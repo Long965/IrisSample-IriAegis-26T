@@ -33,11 +33,11 @@ jobs:
 
       - name: Cài Android SDK (tự chấp nhận license)
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Cài SDK platform 29 và build-tools
         run: sdkmanager "platforms;android-29" "build-tools;30.0.3"
-        with:
-          packages: platform-tools
 
       # Nếu bước build báo thiếu NDK thì bỏ dấu # ở dòng dưới:
       # - run: sdkmanager "ndk;16.1.4479499"
