@@ -36,6 +36,8 @@ jobs:
 
       - name: Cài SDK platform 29 và build-tools
         run: sdkmanager "platforms;android-29" "build-tools;30.0.3"
+        with:
+          packages: platform-tools
 
       # Nếu bước build báo thiếu NDK thì bỏ dấu # ở dòng dưới:
       # - run: sdkmanager "ndk;16.1.4479499"
