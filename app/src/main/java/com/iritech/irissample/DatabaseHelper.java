@@ -72,8 +72,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_RECIPIENT_NAME = "recipient_name";
     public static final String COL_ADDED_DATE = "added_date";
 
+    private final Context context;
+
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
+        this.context = context != null ? context.getApplicationContext() : null;
     }
 
     @Override
@@ -648,6 +651,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             int rows = db.delete(TABLE_STUDENTS, COL_STUDENT_ID + " = ?", new String[]{studentId});
             db.execSQL("PRAGMA foreign_keys = ON");
             db.setTransactionSuccessful();
+            if (rows > 0 && context != null) {
+                new Thread(() -> {
+                    try {
+                        com.iritech.irissample.database.face.FaceRepository.getInstance(context)
+                                .deleteFaceEmbedding(studentId);
+                    } catch (Exception ignored) {}
+                }).start();
+            }
             return rows > 0;
         } finally {
             db.endTransaction();

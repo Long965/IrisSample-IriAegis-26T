@@ -31,6 +31,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.Executors;
+import com.iritech.irissample.database.face.DuplicateCheckResult;
+import com.iritech.irissample.database.face.FaceRepository;
+import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 public class AddStudentActivity extends AppCompatActivity {
 
@@ -53,6 +57,7 @@ public class AddStudentActivity extends AppCompatActivity {
 
     private String currentSelectedPhotoPath = null;
     private Bitmap pendingFaceBitmap        = null;
+    private float[] pendingFaceEmbedding     = null;
 
     // ===================== LIFECYCLE =====================
 
@@ -163,6 +168,7 @@ public class AddStudentActivity extends AppCompatActivity {
 
             if (pendingFaceBitmap != null) pendingFaceBitmap.recycle();
             pendingFaceBitmap        = bitmap;
+            pendingFaceEmbedding     = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING);
             currentSelectedPhotoPath = photoPath; // Đường dẫn file tạm từ FaceCaptureActivity
             imgAvatar.setImageBitmap(bitmap);
             Toast.makeText(this, "✅ Ảnh đại diện hợp lệ!", Toast.LENGTH_SHORT).show();
@@ -266,15 +272,28 @@ public class AddStudentActivity extends AppCompatActivity {
                 }
             }
 
-            String duplicateId = checkIfFaceAlreadyExists(faceBitmap, currentStudentId);
-            if (duplicateId != null) {
+            float[] galleryEmbedding = faceMatchHelper.getFaceEmbedding(faceBitmap);
+            if (!FaceSimilarityCalculator.isValidEmbedding(galleryEmbedding)) {
                 faceBitmap.recycle();
                 deleteIfExists(tempFilePath);
                 runOnUiThread(() -> Toast.makeText(this,
-                        "❌ Gian lận: Khuôn mặt này đã được dùng bởi sinh viên mã: " + duplicateId,
+                        "❌ Không thể trích xuất đặc trưng khuôn mặt từ ảnh này!",
                         Toast.LENGTH_LONG).show());
                 return;
             }
+
+            DuplicateCheckResult dupResult = FaceRepository.getInstance(this)
+                    .checkDuplicateFace(galleryEmbedding, "students", currentStudentId);
+            if (dupResult.isDuplicate()) {
+                faceBitmap.recycle();
+                deleteIfExists(tempFilePath);
+                runOnUiThread(() -> Toast.makeText(this,
+                        "❌ Gian lận: Khuôn mặt này đã được dùng bởi sinh viên mã: " + dupResult.getMatchedEntityId(),
+                        Toast.LENGTH_LONG).show());
+                return;
+            }
+
+            pendingFaceEmbedding = galleryEmbedding;
 
             deleteIfExists(tempFilePath);
             runOnUiThread(() -> {
@@ -309,43 +328,12 @@ public class AddStudentActivity extends AppCompatActivity {
     // ===================== KIỂM TRA TRÙNG KHUÔN MẶT VỚI SINH VIÊN KHÁC =====================
 
     private String checkIfFaceAlreadyExists(Bitmap newFaceCrop, String currentStudentId) {
-        File dir = new File(getExternalFilesDir(null), "students");
-        if (!dir.exists()) return null;
-
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-
+        if (newFaceCrop == null) return null;
         float[] newEmbedding = faceMatchHelper.getFaceEmbedding(newFaceCrop);
-        if (newEmbedding == null) return null;
-
-        BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
-        decodeOptions.inSampleSize = 2;
-
-        for (File file : files) {
-            String name = file.getName();
-            if (name.startsWith("temp_")) continue;
-
-            if (!currentStudentId.isEmpty()
-                    && (name.contains("face_"   + currentStudentId)
-                    ||  name.contains("avatar_" + currentStudentId))) continue;
-
-            if (file.isFile() && name.endsWith(".jpg")) {
-                try {
-                    Bitmap existing = BitmapFactory.decodeFile(file.getAbsolutePath(), decodeOptions);
-                    if (existing != null) {
-                        float[] existingEmbedding = faceMatchHelper.getFaceEmbedding(existing);
-                        existing.recycle();
-                        if (existingEmbedding != null
-                                && faceMatchHelper.compareFaces(existingEmbedding, newEmbedding)) {
-                            return name.replace("avatar_", "").replace("face_", "").replace(".jpg", "");
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Lỗi đối chiếu tệp: " + e.getMessage());
-                }
-            }
-        }
-        return null;
+        if (!FaceSimilarityCalculator.isValidEmbedding(newEmbedding)) return null;
+        DuplicateCheckResult dup = FaceRepository.getInstance(this)
+                .checkDuplicateFace(newEmbedding, "students", currentStudentId);
+        return dup.isDuplicate() ? dup.getMatchedEntityId() : null;
     }
 
     // ===================== LƯU/CHUYỂN FILE ẢNH VÀO THƯ MỤC CHÍNH THỨC =====================
@@ -542,6 +530,32 @@ public class AddStudentActivity extends AppCompatActivity {
 
         long enrollmentResult = db.insert(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollmentValues);
         if (enrollmentResult != -1) {
+            // Lưu vector embedding vào Room Database
+            final float[] embeddingToSave = pendingFaceEmbedding;
+            final String savedId = studentId;
+            final String savedName = studentName;
+            final String savedPath = currentSelectedPhotoPath;
+            Executors.newSingleThreadExecutor().execute(() -> {
+                if (embeddingToSave != null && FaceSimilarityCalculator.isValidEmbedding(embeddingToSave)) {
+                    FaceRepository.getInstance(AddStudentActivity.this)
+                            .saveFaceEmbedding(savedId, "students", savedName, savedPath, embeddingToSave);
+                } else if (savedPath != null) {
+                    try {
+                        Bitmap b = BitmapFactory.decodeFile(savedPath);
+                        if (b != null) {
+                            float[] emb = faceMatchHelper.getFaceEmbedding(b);
+                            b.recycle();
+                            if (emb != null && FaceSimilarityCalculator.isValidEmbedding(emb)) {
+                                FaceRepository.getInstance(AddStudentActivity.this)
+                                        .saveFaceEmbedding(savedId, "students", savedName, savedPath, emb);
+                            }
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Lỗi lưu embedding vào Room khi thêm sinh viên", e);
+                    }
+                }
+            });
+
             Toast.makeText(this, "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
             setResult(RESULT_OK);
             finish();
