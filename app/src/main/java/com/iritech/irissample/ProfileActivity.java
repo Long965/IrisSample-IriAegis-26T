@@ -46,6 +46,9 @@ import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import com.iritech.irissample.database.face.DuplicateCheckResult;
+import com.iritech.irissample.database.face.FaceRepository;
+import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 public class ProfileActivity extends AppCompatActivity {
 
@@ -496,40 +499,18 @@ public class ProfileActivity extends AppCompatActivity {
 
     /** Kiểm tra trùng khuôn mặt trong thư mục admins/ (bỏ qua file của chính adminId) */
     private String checkDuplicateInAdminsFolder(Bitmap newFace, String adminId) {
-        File dir = new File(getExternalFilesDir(null), FaceCaptureActivity.FOLDER_ADMINS);
-        if (!dir.exists()) return null;
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-
+        if (newFace == null) return null;
         float[] newEmb = faceMatchHelper.getFaceEmbedding(newFace);
-        if (newEmb == null) return null;
+        if (!FaceSimilarityCalculator.isValidEmbedding(newEmb)) return null;
 
-        // Chỉ so trùng trong CÙNG role (SUPER_ADMIN chỉ so với SUPER_ADMIN, ADMIN chỉ so với ADMIN)
-        String myRole = dbHelper.getRoleByAdminId(adminId);
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = 2;
-
-        for (File file : files) {
-            String name = file.getName();
-            if (name.contains(adminId)) continue; // bỏ qua file của chính mình
-            if (!file.isFile() || !name.endsWith(".jpg")) continue;
-
-            // Lấy adminId khác từ tên file rồi kiểm tra role có khớp không
-            String otherId = name.replace("avatar_", "").replace("face_", "").replace(".jpg", "");
-            String otherRole = dbHelper.getRoleByAdminId(otherId);
-            if (myRole != null && !myRole.equals(otherRole)) continue; // khác role → bỏ qua, không tính là trùng
-
-            try {
-                Bitmap existing = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-                if (existing != null) {
-                    float[] existEmb = faceMatchHelper.getFaceEmbedding(existing);
-                    existing.recycle();
-                    if (existEmb != null && faceMatchHelper.compareFaces(existEmb, newEmb)) {
-                        return otherId;
-                    }
-                }
-            } catch (Exception e) {
-                android.util.Log.e("ProfileActivity", "Lỗi quét file: " + name, e);
+        DuplicateCheckResult result = FaceRepository.getInstance(this)
+                .checkDuplicateFace(newEmb, FaceCaptureActivity.FOLDER_ADMINS, adminId);
+        if (result.isDuplicate()) {
+            // Chỉ so trùng trong CÙNG role (SUPER_ADMIN chỉ so với SUPER_ADMIN, ADMIN chỉ so với ADMIN)
+            String myRole = dbHelper.getRoleByAdminId(adminId);
+            String otherRole = dbHelper.getRoleByAdminId(result.getMatchedEntityId());
+            if (myRole == null || myRole.equals(otherRole)) {
+                return result.getMatchedEntityId();
             }
         }
         return null;
