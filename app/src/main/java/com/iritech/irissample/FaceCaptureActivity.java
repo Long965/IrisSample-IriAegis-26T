@@ -30,6 +30,9 @@ import com.google.mlkit.vision.face.Face;
 import com.google.mlkit.vision.face.FaceDetection;
 import com.google.mlkit.vision.face.FaceDetector;
 import com.google.mlkit.vision.face.FaceDetectorOptions;
+import com.iritech.irissample.database.face.DuplicateCheckResult;
+import com.iritech.irissample.database.face.FaceRepository;
+import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -58,8 +61,9 @@ public class FaceCaptureActivity extends AppCompatActivity
     public static final String MODE_CHECKIN  = "checkin";
 
     // ── Extras trả về ──────────────────────────────────────────────────────────
-    public static final String RESULT_PHOTO_PATH   = "photo_path";
-    public static final String RESULT_FACE_MATCHED = "face_matched";
+    public static final String RESULT_PHOTO_PATH     = "photo_path";
+    public static final String RESULT_FACE_MATCHED   = "face_matched";
+    public static final String RESULT_FACE_EMBEDDING = "face_embedding";
 
     // ── Views ──────────────────────────────────────────────────────────────────
     private SurfaceView surfaceView;
@@ -111,6 +115,12 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         faceMatchHelper    = new FaceMatchHelper(this);
         backgroundExecutor = Executors.newSingleThreadExecutor();
+
+        // Đồng bộ dữ liệu khuôn mặt cũ (nếu có trong SQLite mà chưa có trong Room) trên background thread
+        backgroundExecutor.execute(() -> {
+            FaceRepository.getInstance(FaceCaptureActivity.this)
+                    .syncLegacyDataIfRequired(FaceCaptureActivity.this, faceMatchHelper);
+        });
 
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -540,6 +550,17 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void processEmbeddingAndSave(Bitmap croppedFace) {
         try {
+            // ── Trích xuất vector đặc trưng khuôn mặt (1 lần duy nhất) ──
+            float[] currentEmbedding = faceMatchHelper.getFaceEmbedding(croppedFace);
+            if (!FaceSimilarityCalculator.isValidEmbedding(currentEmbedding)) {
+                croppedFace.recycle();
+                runOnUiThread(() -> {
+                    tvStatus.setText("❌ Không thể trích xuất đặc trưng khuôn mặt! Vui lòng thử lại.");
+                    resetCaptureState();
+                });
+                return;
+            }
+
             // ── Bước 1: Nếu đã có avatar cũ → kiểm tra khớp chủ ──
             if (entityId != null && !entityId.isEmpty() && !entityId.equals("temp_capture")) {
                 File existingFile = getAvatarFile(entityId);
@@ -549,12 +570,11 @@ public class FaceCaptureActivity extends AppCompatActivity
                     Bitmap oldBitmap = BitmapFactory.decodeFile(existingFile.getAbsolutePath(), opts);
 
                     if (oldBitmap != null) {
-                        float[] oldEmbedding     = faceMatchHelper.getFaceEmbedding(oldBitmap);
-                        float[] currentEmbedding = faceMatchHelper.getFaceEmbedding(croppedFace);
+                        float[] oldEmbedding = faceMatchHelper.getFaceEmbedding(oldBitmap);
                         oldBitmap.recycle();
 
-                        if (oldEmbedding != null && currentEmbedding != null) {
-                            boolean isOwner = faceMatchHelper.compareFaces(oldEmbedding, currentEmbedding);
+                        if (oldEmbedding != null && FaceSimilarityCalculator.isValidEmbedding(oldEmbedding)) {
+                            boolean isOwner = FaceSimilarityCalculator.isMatch(oldEmbedding, currentEmbedding);
                             if (!isOwner) {
                                 croppedFace.recycle();
                                 runOnUiThread(() -> {
@@ -565,25 +585,29 @@ public class FaceCaptureActivity extends AppCompatActivity
                             }
                         }
 
-                        // Khớp chủ → lưu dạng ảnh tạm và trả về
+                        // Khớp chủ → lưu dạng ảnh tạm và trả về kèm embedding
                         runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
-                        savePhotoAndReturn(croppedFace);
+                        savePhotoAndReturn(croppedFace, currentEmbedding);
                         return;
                     }
                 }
             }
 
-            // ── Bước 2: Không có avatar cũ → kiểm tra trùng khuôn mặt ──
-            String duplicateId = checkDuplicateFace(croppedFace);
-            if (duplicateId != null) {
+            // ── Bước 2: Không có avatar cũ → kiểm tra trùng khuôn mặt qua Room ──
+            DuplicateCheckResult dupResult = checkDuplicateFace(currentEmbedding, entityId);
+            if (dupResult.isDuplicate()) {
                 croppedFace.recycle();
                 runOnUiThread(() -> {
-                    tvStatus.setText("❌ Khuôn mặt đã tồn tại: " + duplicateId);
+                    String matchedInfo = dupResult.getMatchedEntityId();
+                    if (dupResult.getMatchedName() != null && !dupResult.getMatchedName().isEmpty()) {
+                        matchedInfo += " (" + dupResult.getMatchedName() + ")";
+                    }
+                    tvStatus.setText("❌ Khuôn mặt đã tồn tại: " + matchedInfo);
                     resetCaptureState();
                 });
             } else {
                 runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
-                savePhotoAndReturn(croppedFace);
+                savePhotoAndReturn(croppedFace, currentEmbedding);
             }
 
         } catch (Exception e) {
@@ -617,45 +641,23 @@ public class FaceCaptureActivity extends AppCompatActivity
         return null;
     }
 
+    /**
+     * Refactored: checkDuplicateFace sử dụng Room Database và FaceRepository.
+     * So sánh vector 192 float đã lưu trên RAM, không nạp ảnh từ đĩa, tốc độ < 5ms.
+     */
+    private DuplicateCheckResult checkDuplicateFace(float[] newEmbedding, String currentEntityId) {
+        return FaceRepository.getInstance(this).checkDuplicateFace(newEmbedding, targetFolder, currentEntityId);
+    }
+
+    /**
+     * Quá tải tương thích ngược (nhận Bitmap) nếu có nơi gọi cũ
+     */
     private String checkDuplicateFace(Bitmap newFaceCrop) {
-        File dir = getTargetDir();
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-
+        if (newFaceCrop == null) return null;
         float[] newEmbedding = faceMatchHelper.getFaceEmbedding(newFaceCrop);
-        if (newEmbedding == null) return null;
-
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = 2;
-
-        for (File file : files) {
-            String name = file.getName();
-
-            // Bỏ qua file tạm và file chính thức thuộc sinh viên này
-            if (name.startsWith("temp_")) continue;
-            if (entityId != null && !entityId.isEmpty()) {
-                if (name.contains("avatar_" + entityId) || name.contains("face_" + entityId)) continue;
-            }
-
-            if (file.isFile() && name.endsWith(".jpg")) {
-                try {
-                    Bitmap existing = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-                    if (existing != null) {
-                        float[] existingEmbedding = faceMatchHelper.getFaceEmbedding(existing);
-                        existing.recycle();
-                        if (existingEmbedding != null
-                                && faceMatchHelper.compareFaces(existingEmbedding, newEmbedding)) {
-                            return name.replace("avatar_", "")
-                                    .replace("face_", "")
-                                    .replace(".jpg", "");
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Lỗi quét file: " + name, e);
-                }
-            }
-        }
-        return null;
+        if (!FaceSimilarityCalculator.isValidEmbedding(newEmbedding)) return null;
+        DuplicateCheckResult result = checkDuplicateFace(newEmbedding, entityId);
+        return result.isDuplicate() ? result.getMatchedEntityId() : null;
     }
 
     private void resetCaptureState() {
@@ -678,7 +680,7 @@ public class FaceCaptureActivity extends AppCompatActivity
      * Lưu ảnh vào file TẠM THỜI (không xóa file avatar chính thức cũ).
      * Chỉ thực hiện đổi tên và xóa file cũ bên màn hình AddStudentActivity khi nhấn Lưu.
      */
-    private void savePhotoAndReturn(Bitmap bitmap) {
+    private void savePhotoAndReturn(Bitmap bitmap, float[] embedding) {
         File dir = getTargetDir();
 
         // Lưu ảnh tạm thời kèm timestamp
@@ -701,6 +703,9 @@ public class FaceCaptureActivity extends AppCompatActivity
         Intent result = new Intent();
         result.putExtra(RESULT_PHOTO_PATH,   tempPhotoFile.getAbsolutePath());
         result.putExtra(RESULT_FACE_MATCHED, true);
+        if (embedding != null && FaceSimilarityCalculator.isValidEmbedding(embedding)) {
+            result.putExtra(RESULT_FACE_EMBEDDING, embedding);
+        }
         setResult(RESULT_OK, result);
         finish();
     }
