@@ -1,6 +1,10 @@
 package com.iritech.irissample;
 
 import android.app.AlertDialog;
+import com.iritech.irissample.database.StudentEntity;
+import com.iritech.irissample.database.face.FaceRepository;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
@@ -43,6 +47,7 @@ public class StudentManagementActivity extends AppCompatActivity {
     private Button btnImportCsv;
     private Button btnCheckinByPassword;
     private DatabaseHelper dbHelper;
+    private final ExecutorService studentWorker = Executors.newSingleThreadExecutor();
     private String currentUserEmail;
     private String currentUserRole;
 
@@ -231,37 +236,29 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void insertStudent(String id, String name, String email, String phone, String pwd) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_STUDENT_ID, id);
-        values.put(DatabaseHelper.COL_FULL_NAME, name);
-        values.put(DatabaseHelper.COL_EMAIL, email);
-        values.put(DatabaseHelper.COL_PHONE, phone);
-        values.put(DatabaseHelper.COL_CHECKIN_PASSWORD, pwd);
-
-        long result = db.insert(DatabaseHelper.TABLE_STUDENTS, null, values);
-        if (result != -1) {
-            Toast.makeText(this, "Thêm sinh viên thành công!", Toast.LENGTH_SHORT).show();
-            loadStudents();
-        } else {
-            Toast.makeText(this, "Mã sinh viên đã tồn tại!", Toast.LENGTH_SHORT).show();
-        }
+        saveStudentMetadata(id, name, email, phone, pwd, false);
     }
 
     private void updateStudent(String id, String name, String email, String phone, String pwd) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_FULL_NAME, name);
-        values.put(DatabaseHelper.COL_EMAIL, email);
-        values.put(DatabaseHelper.COL_PHONE, phone);
-        values.put(DatabaseHelper.COL_CHECKIN_PASSWORD, pwd);
+        saveStudentMetadata(id, name, email, phone, pwd, true);
+    }
 
-        int rows = db.update(DatabaseHelper.TABLE_STUDENTS, values,
-                DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{id});
-        if (rows > 0) {
-            Toast.makeText(this, "Cập nhật thành công!", Toast.LENGTH_SHORT).show();
-            loadStudents();
-        }
+    private void saveStudentMetadata(String id, String name, String email, String phone, String pwd, boolean edit) {
+        studentWorker.execute(() -> {
+            try {
+                FaceRepository repo = FaceRepository.getInstance(this);
+                StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
+                if (edit) repo.saveStudent(input, null, true, false);
+                else if (!repo.insertStudentWithoutFace(input)) throw new IllegalArgumentException("Mã sinh viên đã tồn tại");
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    Toast.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
+                    loadStudents();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show(); });
+            }
+        });
     }
 
     private void confirmDelete(StudentItem student) {
@@ -470,14 +467,8 @@ public class StudentManagementActivity extends AppCompatActivity {
                 return;
             }
 
-            // Cập nhật avatar sinh viên
+            FaceRegistrationSaver.saveStudent(this, pendingStudentId, data, () -> {
             SQLiteDatabase wdb = dbHelper.getWritableDatabase();
-            ContentValues cvPhoto = new ContentValues();
-            cvPhoto.put(DatabaseHelper.COL_PHOTO_PATH, photoPath);
-            wdb.update(DatabaseHelper.TABLE_STUDENTS, cvPhoto,
-                    DatabaseHelper.COL_STUDENT_ID + " = ?",
-                    new String[]{pendingStudentId});
-
             // Ghi điểm danh
             java.util.Calendar cal = java.util.Calendar.getInstance(
                     java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
@@ -507,6 +498,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                             "Ngày: "      + date)
                     .setPositiveButton("OK", null)
                     .show();
+            });
         }
     }
 
@@ -520,6 +512,7 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void importFromCsv(Uri uri) {
+        studentWorker.execute(() -> {
         try {
             InputStream is = getContentResolver().openInputStream(uri);
             BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
@@ -541,39 +534,41 @@ public class StudentManagementActivity extends AppCompatActivity {
                 String name  = t[1].trim();
                 String phone = t.length > 2 ? t[2].trim() : "";
                 String email = t.length > 3 ? t[3].trim() : "";
-                String pwd   = t.length > 5 ? t[5].trim() : "";
+                String pwd   = t.length > 4 ? t[4].trim() : "";
 
                 if (id.isEmpty() || name.isEmpty()) { skip++; continue; }
 
-                SQLiteDatabase db = dbHelper.getWritableDatabase();
-                ContentValues cv = new ContentValues();
-                cv.put(DatabaseHelper.COL_STUDENT_ID, id);
-                cv.put(DatabaseHelper.COL_FULL_NAME, name);
-                cv.put(DatabaseHelper.COL_PHONE, phone);
-                cv.put(DatabaseHelper.COL_EMAIL, email);
-                cv.put(DatabaseHelper.COL_CHECKIN_PASSWORD, pwd);
-
-                long r = db.insertWithOnConflict(DatabaseHelper.TABLE_STUDENTS,
-                        null, cv, SQLiteDatabase.CONFLICT_IGNORE);
-                if (r != -1) success++; else skip++;
+                StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
+                if (FaceRepository.getInstance(this).insertStudentWithoutFace(input)) success++; else skip++;
             }
             reader.close();
 
+            final int imported = success, skipped = skip;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
             new AlertDialog.Builder(this)
                     .setTitle("Kết quả Import CSV")
-                    .setMessage("✅ Thêm thành công: " + success + " sinh viên\n" +
-                            "⏭ Bỏ qua (đã tồn tại/lỗi): " + skip)
+                    .setMessage("✅ Thêm thành công: " + imported + " sinh viên\n" +
+                            "⏭ Bỏ qua (đã tồn tại/lỗi): " + skipped)
                     .setPositiveButton("OK", (d, w) -> loadStudents())
                     .show();
+            });
 
         } catch (Exception e) {
-            Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show(); });
         }
-    }
+
+        });
+}
 
     @Override
     protected void onResume() {
         super.onResume();
     }
+    @Override protected void onDestroy() {
+        studentWorker.execute(() -> { if (dbHelper != null) dbHelper.close(); });
+        studentWorker.shutdown();
+        super.onDestroy();
+    }
+
 }

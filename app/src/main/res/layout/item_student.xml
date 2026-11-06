@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/layoutRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -66,7 +67,7 @@
         android:src="@android:drawable/ic_menu_edit"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Sửa"
-        android:tint="@color/colorWarning" />
+        app:tint="@color/colorWarning" />
 
     <ImageButton
         android:id="@+id/btnDelete"
@@ -75,6 +76,6 @@
         android:src="@android:drawable/ic_menu_delete"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Xóa"
-        android:tint="#F44336" />
+        app:tint="#F44336" />
 
 </LinearLayout>

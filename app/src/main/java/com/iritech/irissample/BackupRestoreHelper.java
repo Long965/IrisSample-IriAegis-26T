@@ -5,6 +5,10 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Environment;
+import android.os.Build;
+import com.iritech.irissample.database.face.FaceDatabase;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import android.util.Log;
 
 import java.io.File;
@@ -70,10 +74,15 @@ public class BackupRestoreHelper {
      */
     public File backupDatabase(String password) {
         try {
+            FaceMatchHelper model = new FaceMatchHelper(context);
+            try {
+                com.iritech.irissample.database.face.FaceRepository.getInstance(context).syncLegacyDataIfRequired(context, model);
+            } finally { model.close(); }
             // 1. Lấy danh sách avatar files TRƯỚC KHI đóng DB
-            List<File> avatarFiles = getAvatarFiles();
+            Map<String, File> avatarFiles = getAvatarFiles();
             
             // 2. Đóng database trước khi backup (để tránh file bị lock)
+            FaceDatabase.closeInstance();
             dbHelper.close();
             
             // 3. Lấy đường dẫn file database hiện tại
@@ -100,7 +109,11 @@ public class BackupRestoreHelper {
             
             // 6. Tạo temp ZIP chứa DB + avatar images
             File tempZip = new File(context.getCacheDir(), "temp_backup.zip");
-            createBackupZip(dbFile, avatarFiles, tempZip);
+            try (SQLiteDatabase snapshot = SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+                snapshot.beginTransaction();
+                try { createBackupZip(dbFile, avatarFiles, tempZip); }
+                finally { snapshot.endTransaction(); }
+            }
             
             // 7. Mã hóa ZIP file
             Log.d(TAG, "Starting backup encryption...");
@@ -138,6 +151,8 @@ public class BackupRestoreHelper {
      */
     public boolean restoreDatabase(File backupFile, String password) {
         try {
+            File oldStaging = new File(context.getCacheDir(), "restore_attendance.db");
+            if (oldStaging.exists() && !oldStaging.delete()) throw new IOException("Cannot reset restore staging");
             // 1. Kiểm tra file backup có tồn tại không
             if (!backupFile.exists()) {
                 Log.e(TAG, "Backup file not found: " + backupFile.getAbsolutePath());
@@ -169,17 +184,45 @@ public class BackupRestoreHelper {
             // 6. Kiểm tra format: ZIP (DB + avatars) hay raw DB (backup cũ)
             if (isZipFile(tempFile)) {
                 Log.d(TAG, "Detected ZIP format backup (DB + avatars)");
-                restoreFromZip(tempFile, dbFile);
+                restoreFromZip(tempFile, new File(context.getCacheDir(), "restore_attendance.db"));
             } else {
                 Log.d(TAG, "Detected legacy format backup (DB only)");
-                if (dbFile.exists()) {
-                    dbFile.delete();
-                }
-                if (!tempFile.renameTo(dbFile)) {
-                    copyFile(tempFile, dbFile);
-                }
+                copyFile(tempFile, new File(context.getCacheDir(), "restore_attendance.db"));
             }
             
+            File stagedDb = new File(context.getCacheDir(), "restore_attendance.db");
+            try (SQLiteDatabase restored = SQLiteDatabase.openDatabase(stagedDb.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+                try (Cursor check = restored.rawQuery("PRAGMA integrity_check", null)) {
+                    if (!check.moveToFirst() || !"ok".equals(check.getString(0))) throw new IOException("Invalid backup database");
+                }
+                if (restored.getVersion() != 20 && restored.getVersion() != 21) throw new IOException("Unsupported backup schema");
+                // Do not import a different device's stale first-CV1 side database after restore.
+                restored.execSQL("CREATE TABLE IF NOT EXISTS cv1_import_state(id INTEGER NOT NULL PRIMARY KEY)");
+                restored.execSQL("INSERT OR IGNORE INTO cv1_import_state(id) VALUES(1)");
+            }
+            File replacement = new File(dbFile.getParentFile(), "attendance.db.restoring");
+            copyFile(stagedDb, replacement);
+            File previous = new File(dbFile.getParentFile(), "attendance.db.before_restore");
+            if (previous.exists() && !previous.delete()) throw new IOException("Cannot prepare restore rollback");
+            if (dbFile.exists() && !dbFile.renameTo(previous)) throw new IOException("Cannot release original database");
+            if (!replacement.renameTo(dbFile)) {
+                previous.renameTo(dbFile);
+                throw new IOException("Cannot commit restored database");
+            }
+            try {
+                FaceDatabase verified = FaceDatabase.getInstance(context);
+                verified.studentDao().getAll();
+                verified.faceEmbeddingDao().getCount();
+                FaceDatabase.closeInstance();
+            } catch (Exception invalid) {
+                FaceDatabase.closeInstance();
+                dbFile.delete();
+                previous.renameTo(dbFile);
+                throw invalid;
+            }
+            stagedDb.delete();
+            previous.delete();
+
             // 7. Xóa file tạm
             tempFile.delete();
             
@@ -313,20 +356,11 @@ public class BackupRestoreHelper {
      * Thư mục này không bị xóa khi uninstall app
      */
     private File getBackupFolder() {
-        // Android 10+ (API 29+): Dùng getExternalFilesDir() thay vì Environment.getExternalStorageDirectory()
-        // Hoặc dùng Documents folder qua MediaStore
-        
-        // Cách 1: Lưu trong thư mục app-specific (bị xóa khi uninstall)
-        // File backupFolder = new File(context.getExternalFilesDir(null), BACKUP_FOLDER_NAME);
-        
-        // Cách 2: Lưu trong Documents (không bị xóa khi uninstall) - KHUYẾN NGHỊ
-        File documentsFolder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
-        File backupFolder = new File(documentsFolder, BACKUP_FOLDER_NAME);
-        
-        Log.d(TAG, "Backup folder path: " + backupFolder.getAbsolutePath());
-        Log.d(TAG, "Backup folder exists: " + backupFolder.exists());
-        
-        return backupFolder;
+        File documents = Build.VERSION.SDK_INT >= 29
+                ? context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+        if (documents == null) documents = context.getFilesDir();
+        return new File(documents, BACKUP_FOLDER_NAME);
     }
     
     // ============ AVATAR BACKUP HELPER METHODS ============
@@ -334,31 +368,17 @@ public class BackupRestoreHelper {
     /**
      * Lấy danh sách file avatar từ DB (phải gọi TRƯỚC KHI đóng DB)
      */
-    private List<File> getAvatarFiles() {
-        List<File> files = new ArrayList<>();
-        try {
-            SQLiteDatabase db = dbHelper.getReadableDatabase();
-            Cursor cursor = db.rawQuery(
-                "SELECT " + DatabaseHelper.COL_ADMIN_PHOTO +
-                " FROM " + DatabaseHelper.TABLE_ADMIN +
-                " WHERE " + DatabaseHelper.COL_ADMIN_PHOTO + " IS NOT NULL" +
-                " AND " + DatabaseHelper.COL_ADMIN_PHOTO + " != ''", null);
-            
-            if (cursor != null) {
+    private Map<String, File> getAvatarFiles() {
+        Map<String, File> files = new LinkedHashMap<>();
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        for (String type : new String[]{"admins", "students"}) {
+            String table = "admins".equals(type) ? "admin" : "students";
+            try (Cursor cursor = db.rawQuery("SELECT photo_path FROM " + table + " WHERE photo_path IS NOT NULL", null)) {
                 while (cursor.moveToNext()) {
-                    String path = cursor.getString(0);
-                    if (path != null && !path.isEmpty()) {
-                        File file = new File(path);
-                        if (file.exists()) {
-                            files.add(file);
-                            Log.d(TAG, "Avatar found: " + file.getName());
-                        }
-                    }
+                    File file = new File(cursor.getString(0));
+                    if (file.isFile()) files.put(type + "/" + file.getName(), file);
                 }
-                cursor.close();
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Error getting avatar files", e);
         }
         return files;
     }
@@ -366,15 +386,15 @@ public class BackupRestoreHelper {
     /**
      * Tạo file ZIP chứa database + avatar images
      */
-    private void createBackupZip(File dbFile, List<File> avatarFiles, File outputZip) throws IOException {
+    private void createBackupZip(File dbFile, Map<String, File> avatarFiles, File outputZip) throws IOException {
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(outputZip));
         
         // Add database file
         addFileToZip(zos, dbFile, DATABASE_NAME);
         
         // Add avatar files
-        for (File avatar : avatarFiles) {
-            addFileToZip(zos, avatar, ZIP_AVATAR_FOLDER + "/" + avatar.getName());
+        for (Map.Entry<String, File> avatar : avatarFiles.entrySet()) {
+            addFileToZip(zos, avatar.getValue(), ZIP_AVATAR_FOLDER + "/" + avatar.getKey());
         }
         
         zos.close();
@@ -418,6 +438,7 @@ public class BackupRestoreHelper {
      * Restore từ file ZIP chứa DB + avatars
      */
     private void restoreFromZip(File zipFile, File dbFile) throws IOException {
+        boolean restoredDatabase = false;
         ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
         ZipEntry entry;
         
@@ -437,6 +458,8 @@ public class BackupRestoreHelper {
             }
             
             if (entryName.equals(DATABASE_NAME)) {
+                if (restoredDatabase) throw new IOException("Duplicate database ZIP entry");
+                restoredDatabase = true;
                 // Restore database
                 if (dbFile.exists()) {
                     dbFile.delete();
@@ -446,16 +469,22 @@ public class BackupRestoreHelper {
                 
             } else if (entryName.startsWith(ZIP_AVATAR_FOLDER + "/") && !entry.isDirectory()) {
                 // Restore avatar image
-                String fileName = entryName.substring((ZIP_AVATAR_FOLDER + "/").length());
-                if (!fileName.isEmpty() && !fileName.contains("/") && avatarDir != null) {
-                    File avatarFile = new File(avatarDir, fileName);
-                    writeStreamToFile(zis, avatarFile);
-                    Log.d(TAG, "Restored avatar: " + fileName);
+                String relative = entryName.substring((ZIP_AVATAR_FOLDER + "/").length());
+                String[] parts = relative.split("/");
+                File targetDir = avatarDir;
+                String fileName = relative;
+                if (parts.length == 2 && (parts[0].equals("admins") || parts[0].equals("students"))) {
+                    targetDir = FacePhotoFiles.directory(context, parts[0]);
+                    fileName = parts[1];
+                }
+                if (!fileName.isEmpty() && !fileName.contains("/") && !fileName.contains("\\") && targetDir != null) {
+                    writeStreamToFile(zis, new File(targetDir, fileName));
                 }
             }
             zis.closeEntry();
         }
         zis.close();
+        if (!restoredDatabase) throw new IOException("Backup ZIP is missing attendance.db");
         
         // Cập nhật photo_path trong DB cho đúng đường dẫn thiết bị hiện tại
         if (avatarDir != null) {
@@ -481,41 +510,24 @@ public class BackupRestoreHelper {
      * (trường hợp restore sang thiết bị khác hoặc đường dẫn thay đổi)
      */
     private void updatePhotoPathsAfterRestore(File dbFile, File avatarDir) {
-        try {
-            SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE);
-            
-            Cursor cursor = db.rawQuery(
-                "SELECT " + DatabaseHelper.COL_ADMIN_ID + ", " + DatabaseHelper.COL_ADMIN_PHOTO +
-                " FROM " + DatabaseHelper.TABLE_ADMIN +
-                " WHERE " + DatabaseHelper.COL_ADMIN_PHOTO + " IS NOT NULL" +
-                " AND " + DatabaseHelper.COL_ADMIN_PHOTO + " != ''", null);
-            
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    String adminId = cursor.getString(0);
-                    String oldPath = cursor.getString(1);
-                    String fileName = new File(oldPath).getName();
-                    File avatarFile = new File(avatarDir, fileName);
-                    
-                    if (avatarFile.exists()) {
-                        String newPath = avatarFile.getAbsolutePath();
-                        if (!newPath.equals(oldPath)) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+            for (String type : new String[]{"admins", "students"}) {
+                String table = "admins".equals(type) ? "admin" : "students";
+                String idColumn = "admins".equals(type) ? "admin_id" : "student_id";
+                try (Cursor cursor = db.rawQuery("SELECT " + idColumn + ",photo_path FROM " + table + " WHERE photo_path IS NOT NULL", null)) {
+                    while (cursor.moveToNext()) {
+                        String fileName = new File(cursor.getString(1)).getName();
+                        File photo = new File(FacePhotoFiles.directory(context, type), fileName);
+                        if (!photo.isFile()) photo = new File(avatarDir, fileName);
+                        if (photo.isFile()) {
                             ContentValues values = new ContentValues();
-                            values.put(DatabaseHelper.COL_ADMIN_PHOTO, newPath);
-                            db.update(DatabaseHelper.TABLE_ADMIN, values,
-                                DatabaseHelper.COL_ADMIN_ID + " = ?", new String[]{adminId});
-                            Log.d(TAG, "Updated photo path: " + oldPath + " -> " + newPath);
+                            values.put("photo_path", photo.getAbsolutePath());
+                            db.update(table, values, idColumn + " = ?", new String[]{cursor.getString(0)});
                         }
                     }
                 }
-                cursor.close();
             }
-            
-            db.close();
-        } catch (Exception e) {
-            Log.e(TAG, "Error updating photo paths after restore", e);
-        }
+        } catch (Exception e) { throw new IllegalStateException("Không thể khôi phục đường dẫn ảnh", e); }
     }
     
     /**
