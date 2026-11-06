@@ -7,6 +7,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FaceEmbeddingConverterTest {
+    @Test public void testZeroVectorRejected() {
+        assertNull(FaceEmbeddingConverter.fromFloatArray(new float[192]));
+        assertNull(FaceEmbeddingConverter.toFloatArray(new byte[768]));
+    }
+
+    @Test public void testCorruptFiniteSizeBlobRejected() {
+        byte[] bytes = new byte[768];
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(Float.NaN);
+        assertNull(FaceEmbeddingConverter.toFloatArray(bytes));
+    }
 
     @Test
     public void testRoundtripConversion() {

@@ -19,12 +19,15 @@ android {
         }
     }
 
-    compileSdkVersion 29
+    compileSdk = 36
+    buildFeatures { buildConfig = true }
+    androidResources { noCompress += 'tflite' }
     defaultConfig {
         applicationId "com.iritech.android.irissample"
-        minSdkVersion 19
-        versionCode 2020126
-        versionName "2.0.20126"
+        minSdk = 23
+        targetSdk = 36
+        versionCode 2020127
+        versionName "2.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         signingConfig signingConfigs.ubioxiris
@@ -35,14 +38,13 @@ android {
         buildConfigField "String", "BREVO_SENDER_EMAIL", "\"phungthuan677mc@gmail.com\""
         buildConfigField "String", "BREVO_SENDER_NAME", "\"Iris Sample System\""
 
-        externalNativeBuild {
-            cmake {
-                cppFlags "-frtti -fexceptions"
-            }
-        }
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
-            ndkVersion "16.1.4479499"
+        }
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments += ["room.schemaLocation": "$projectDir/schemas".toString()]
+            }
         }
     }
     buildTypes {
@@ -54,18 +56,20 @@ android {
         }
         debug{
             signingConfig signingConfigs.ubioxiris
+            ndk { abiFilters 'x86', 'x86_64' }
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
-    ndkVersion ndkVersion
     packagingOptions {
         jniLibs {
             keepDebugSymbols += ['**/libmqel_irisreg704.so', '**/libmqel_irisreg704s.so']
+            // Unused legacy sanitizer runtimes are 4 KB-only. Keep source files for the Iris SDK owner.
+            excludes += ['**/libclang_rt.ubsan_standalone-*-android.so']
         }
         resources {
             excludes += ['META-INF/NOTICE.md', 'META-INF/LICENSE.md', 'META-INF/NOTICE', 'META-INF/LICENSE', 'META-INF/NOTICE.txt', 'META-INF/LICENSE.txt', 'META-INF/DEPENDENCIES']
@@ -74,17 +78,17 @@ android {
 
     // Giải quyết xung đột file META-INF từ JavaMail libraries
 
-    ndkVersion ndkVersion
     namespace 'com.iritech.irissample'
 }
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
-    implementation 'androidx.appcompat:appcompat:1.0.2'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
     implementation 'androidx.constraintlayout:constraintlayout:1.1.3'
-    testImplementation 'junit:junit:4.12'
-    androidTestImplementation 'androidx.test.ext:junit:1.1.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.1.1'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     implementation 'com.google.android.material:material:1.0.0'
     //implementation project(path: ':iris')
     //implementation project(path: ':iricapture+')
@@ -107,14 +111,14 @@ dependencies {
     // AndroidX Biometric - Device Lock (PIN/Pattern/Biometric)
     implementation 'androidx.biometric:biometric:1.1.0'
 
-    implementation 'com.google.mlkit:face-detection:16.0.5'
+    implementation 'com.google.mlkit:face-detection:16.1.7'
     // Thêm thư viện TensorFlow Lite để chạy model AI
-    implementation 'org.tensorflow:tensorflow-lite:2.14.0'
-    implementation 'org.tensorflow:tensorflow-lite-support:0.4.4'
+    // Interpreter-compatible LiteRT, with modern Android native binaries.
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
 
     // Room Database cho Face Biometrics và chống trùng khuôn mặt
-    def room_version = "2.2.6"
+    def room_version = "2.8.5"
     implementation "androidx.room:room-runtime:$room_version"
     annotationProcessor "androidx.room:room-compiler:$room_version"
-    testImplementation "androidx.room:room-testing:$room_version"
+    androidTestImplementation "androidx.room:room-testing:$room_version"
 }

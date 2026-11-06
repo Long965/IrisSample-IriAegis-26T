@@ -7,6 +7,31 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FaceSimilarityCalculatorTest {
+    @Test public void testOrthogonalVectors() {
+        float[] a = new float[192], b = new float[192];
+        a[0] = 1; b[1] = 1;
+        assertEquals(0.0, FaceSimilarityCalculator.calculateCosineSimilarity(a, b), 0.0);
+    }
+
+    @Test public void testExactThresholdAndJustBelow() {
+        float[] a = new float[192], b = new float[192];
+        a[0] = 1; b[0] = 0.75f; b[1] = (float) Math.sqrt(1 - 0.75 * 0.75);
+        double score = FaceSimilarityCalculator.calculateCosineSimilarity(a, b);
+        assertTrue(FaceSimilarityCalculator.isMatch(a, b, score));
+        assertFalse(FaceSimilarityCalculator.isMatch(a, b, Math.nextUp(score)));
+    }
+
+    @Test public void testExtremeFiniteValuesRemainStable() {
+        float[] large = createSampleVector(Float.MAX_VALUE);
+        float[] small = createSampleVector(Float.MIN_VALUE);
+        assertEquals(1.0, FaceSimilarityCalculator.calculateCosineSimilarity(large, small), 1e-12);
+    }
+
+    @Test public void testInvalidThresholdRejected() {
+        float[] vector = createSampleVector(1);
+        assertThrows(IllegalArgumentException.class, () -> FaceSimilarityCalculator.isMatch(vector, vector, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> FaceSimilarityCalculator.isMatch(vector, vector, 0));
+    }
 
     private float[] createSampleVector(float fillValue) {
         float[] v = new float[FaceSimilarityCalculator.VECTOR_DIMENSION];

@@ -11,6 +11,7 @@ import android.graphics.YuvImage;
 import android.hardware.Camera;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -76,6 +77,10 @@ public class FaceCaptureActivity extends AppCompatActivity
     private FaceDetector    faceDetector;
     private FaceMatchHelper faceMatchHelper;
     private ExecutorService backgroundExecutor;
+    private volatile boolean stopped;
+    private volatile boolean ready;
+    private float[] referenceEmbedding;
+    private int imageRotation = 270;
 
     // ── Trạng thái ────────────────────────────────────────────────────────────
     private volatile boolean isSafeToCapture   = false;
@@ -88,7 +93,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private String  targetFolder;       // "students" hoặc "admins"
 
     // ── Timeout (chỉ dùng ở chế độ checkin) ──────────────────────────────────
-    private final Handler timeoutHandler = new Handler();
+    private final Handler timeoutHandler = new Handler(Looper.getMainLooper());
     private Runnable timeoutRunnable;
     private boolean  isTimeoutStarted = false;
 
@@ -113,13 +118,34 @@ public class FaceCaptureActivity extends AppCompatActivity
         btnCapture  = findViewById(R.id.btnCapture);
         btnCancel   = findViewById(R.id.btnCancel);
 
-        faceMatchHelper    = new FaceMatchHelper(this);
         backgroundExecutor = Executors.newSingleThreadExecutor();
 
         // Đồng bộ dữ liệu khuôn mặt cũ (nếu có trong SQLite mà chưa có trong Room) trên background thread
         backgroundExecutor.execute(() -> {
-            FaceRepository.getInstance(FaceCaptureActivity.this)
-                    .syncLegacyDataIfRequired(FaceCaptureActivity.this, faceMatchHelper);
+            try {
+                faceMatchHelper = new FaceMatchHelper(getApplicationContext());
+                FaceRepository repo = FaceRepository.getInstance(this);
+                repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                referenceEmbedding = repo.getEmbedding(entityId, targetFolder);
+                if (MODE_CHECKIN.equals(mode) && !FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
+                    throw new IllegalStateException("Tài khoản chưa có vector hợp lệ. Vui lòng đăng ký lại khuôn mặt.");
+                }
+                ready = true;
+                runOnUiThread(() -> {
+                    if (stopped) return;
+                    if (mode == null && FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
+                        isAutoCheckinMode = true;
+                        btnCapture.setVisibility(View.GONE);
+                        btnCancel.setVisibility(View.GONE);
+                    }
+                    if (isAutoCheckinMode) startTimeoutCount();
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Face initialization failed", e);
+                runOnUiThread(() -> {
+                    if (!stopped) tvStatus.setText(e.getMessage());
+                });
+            }
         });
 
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
@@ -152,7 +178,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
 
         btnCapture.setOnClickListener(v -> {
-            if (isSafeToCapture) capturePhotoManual();
+            if (isSafeToCapture && ready) capturePhotoManual();
         });
 
         btnCancel.setOnClickListener(v -> {
@@ -166,15 +192,32 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        stopped = true;
         stopTimeout();
+        timeoutHandler.removeCallbacksAndMessages(null);
         releaseCamera();
-        if (faceDetector    != null) faceDetector.close();
-        if (faceMatchHelper != null) faceMatchHelper.close();
-        if (backgroundExecutor != null) backgroundExecutor.shutdown();
+        if (backgroundExecutor != null) {
+            backgroundExecutor.execute(() -> {
+                if (faceMatchHelper != null) faceMatchHelper.close();
+                if (faceDetector != null) faceDetector.close();
+            });
+            backgroundExecutor.shutdown();
+        }
         super.onDestroy();
     }
 
     // ==================== TIMEOUT ====================
+
+    @Override protected void onPause() {
+        releaseCamera();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (surfaceView != null && ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) startCamera();
+    }
 
     private void startTimeoutCount() {
         if (isTimeoutStarted) return;
@@ -232,6 +275,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== CAMERA ====================
 
     private void startCamera() {
+        if (camera != null || stopped || !surfaceView.getHolder().getSurface().isValid()) return;
         try {
             int cameraCount   = Camera.getNumberOfCameras();
             int frontCameraId = -1;
@@ -300,10 +344,11 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
         int result;
         if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-            result = (info.orientation + degrees) % 360;
-            result = (360 - result) % 360;
+            imageRotation = (info.orientation + degrees) % 360;
+            result = (360 - imageRotation) % 360;
         } else {
-            result = (info.orientation - degrees + 360) % 360;
+            imageRotation = (info.orientation - degrees + 360) % 360;
+            result = imageRotation;
         }
         camera.setDisplayOrientation(result);
     }
@@ -312,19 +357,21 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     public void onPreviewFrame(byte[] data, Camera camera) {
-        if (!isAutoCheckinMode || isProcessingFrame || !isSafeToCapture) return;
+        if (stopped || !ready || !isAutoCheckinMode || isProcessingFrame || !isSafeToCapture) return;
         isProcessingFrame = true;
+        byte[] frame = data.clone(); // Camera may reuse its callback buffer before ML Kit completes.
 
         try {
             Camera.Parameters parameters = camera.getParameters();
             Camera.Size size = parameters.getPreviewSize();
 
             InputImage image = InputImage.fromByteArray(
-                    data, size.width, size.height, 270, InputImage.IMAGE_FORMAT_NV21);
+                    frame, size.width, size.height, imageRotation, InputImage.IMAGE_FORMAT_NV21);
 
             faceDetector.process(image)
                     .addOnSuccessListener(faces -> {
-                        if (faces == null || faces.isEmpty()) {
+                        if (stopped) return;
+                        if (faces == null || faces.size() != 1) {
                             isProcessingFrame = false;
                             return;
                         }
@@ -333,7 +380,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         backgroundExecutor.execute(() -> {
                             try {
                                 YuvImage yuvImage = new YuvImage(
-                                        data, ImageFormat.NV21, size.width, size.height, null);
+                                        frame, ImageFormat.NV21, size.width, size.height, null);
                                 ByteArrayOutputStream os = new ByteArrayOutputStream();
                                 yuvImage.compressToJpeg(
                                         new Rect(0, 0, size.width, size.height), 75, os);
@@ -347,13 +394,12 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 }
 
                                 Matrix matrix = new Matrix();
-                                matrix.postRotate(270);
-                                matrix.postScale(-1, 1);
+                                matrix.postRotate(imageRotation);
                                 Bitmap rotatedBitmap = Bitmap.createBitmap(
                                         srcBitmap, 0, 0,
                                         srcBitmap.getWidth(), srcBitmap.getHeight(),
                                         matrix, true);
-                                srcBitmap.recycle();
+                                if (srcBitmap != rotatedBitmap) srcBitmap.recycle();
 
                                 Rect bounds = detectedFace.getBoundingBox();
                                 int x = Math.max(0, bounds.left);
@@ -364,7 +410,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 if (w > 0 && h > 0) {
                                     Bitmap croppedFace = Bitmap.createBitmap(
                                             rotatedBitmap, x, y, w, h);
-                                    rotatedBitmap.recycle();
+                                    if (croppedFace != rotatedBitmap) rotatedBitmap.recycle();
                                     verifyFaceAuto(croppedFace);
                                 } else {
                                     rotatedBitmap.recycle();
@@ -388,48 +434,26 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void verifyFaceAuto(Bitmap currentFaceCrop) {
-        if (existingPhotoPath == null || !new File(existingPhotoPath).exists()) {
-            currentFaceCrop.recycle();
-            isProcessingFrame = false;
-            return;
-        }
-
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = 2;
-        Bitmap existingBitmap = BitmapFactory.decodeFile(existingPhotoPath, opts);
-
-        if (existingBitmap == null) {
-            currentFaceCrop.recycle();
-            isProcessingFrame = false;
-            return;
-        }
-
-        float[] existingEmbedding = faceMatchHelper.getFaceEmbedding(existingBitmap);
-        float[] currentEmbedding  = faceMatchHelper.getFaceEmbedding(currentFaceCrop);
-
-        existingBitmap.recycle();
-        currentFaceCrop.recycle();
-
-        if (existingEmbedding == null || currentEmbedding == null) {
-            isProcessingFrame = false;
-            return;
-        }
-
-        boolean matched = faceMatchHelper.compareFaces(existingEmbedding, currentEmbedding);
+        if (stopped) { currentFaceCrop.recycle(); return; }
+        float[] currentEmbedding;
+        try { currentEmbedding = faceMatchHelper.getFaceEmbedding(currentFaceCrop); }
+        finally { currentFaceCrop.recycle(); }
+        boolean matched = FaceSimilarityCalculator.isMatch(referenceEmbedding, currentEmbedding);
 
         if (matched) {
             stopTimeout();
             isSafeToCapture = false;
-            runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
-
-            Intent result = new Intent();
-            result.putExtra(RESULT_FACE_MATCHED, true);
-            setResult(RESULT_OK, result);
-            finish();
+            runOnUiThread(() -> {
+                if (stopped) return;
+                tvStatus.setText("✅ Xác thực thành công!");
+                Intent result = new Intent();
+                result.putExtra(RESULT_FACE_MATCHED, true);
+                setResult(RESULT_OK, result);
+                finish();
+            });
         } else {
-            startTimeoutCount();
             runOnUiThread(() -> tvStatus.setText("❌ Không khớp. Đang quét lại..."));
-            surfaceView.postDelayed(() -> isProcessingFrame = false, 500);
+            timeoutHandler.postDelayed(() -> isProcessingFrame = false, 500);
         }
     }
 
@@ -448,7 +472,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         camera.setPreviewCallback(null);
 
-        new Handler(getMainLooper()).postDelayed(() -> {
+        timeoutHandler.postDelayed(() -> {
             if (camera == null) {
                 resetCaptureState();
                 return;
@@ -465,7 +489,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 });
                                 return;
                             }
-                            new Thread(() -> decodeAndRotateBitmap(data)).start();
+                            if (!stopped) backgroundExecutor.execute(() -> decodeAndRotateBitmap(data));
                         }
                 );
             } catch (Exception e) {
@@ -480,7 +504,13 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void decodeAndRotateBitmap(byte[] data) {
         try {
-            Bitmap srcBitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 1600) options.inSampleSize *= 2;
+            Bitmap srcBitmap = BitmapFactory.decodeByteArray(data, 0, data.length, options);
             if (srcBitmap == null) {
                 runOnUiThread(() -> {
                     tvStatus.setText("Lỗi giải mã hình ảnh!");
@@ -490,15 +520,17 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             Matrix matrix = new Matrix();
-            matrix.postRotate(270);
-            matrix.postScale(-1, 1);
+            matrix.postRotate(imageRotation);
             Bitmap rotatedBitmap = Bitmap.createBitmap(
                     srcBitmap, 0, 0,
                     srcBitmap.getWidth(), srcBitmap.getHeight(),
                     matrix, true);
-            srcBitmap.recycle();
+            if (srcBitmap != rotatedBitmap) srcBitmap.recycle();
 
-            runOnUiThread(() -> detectFaceOnMainThread(rotatedBitmap));
+            runOnUiThread(() -> {
+                if (stopped) rotatedBitmap.recycle();
+                else detectFaceOnMainThread(rotatedBitmap);
+            });
 
         } catch (Exception e) {
             Log.e(TAG, "Lỗi decodeAndRotateBitmap", e);
@@ -514,9 +546,10 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         faceDetector.process(image)
                 .addOnSuccessListener(faces -> {
-                    if (faces == null || faces.isEmpty()) {
+                    if (stopped) { rotatedBitmap.recycle(); return; }
+                    if (faces == null || faces.size() != 1) {
                         rotatedBitmap.recycle();
-                        tvStatus.setText("❌ Không tìm thấy khuôn mặt! Hãy thử lại.");
+                        tvStatus.setText("❌ Hãy chụp ảnh chỉ có một khuôn mặt.");
                         resetCaptureState();
                         return;
                     }
@@ -536,12 +569,13 @@ public class FaceCaptureActivity extends AppCompatActivity
                     }
 
                     Bitmap croppedFace = Bitmap.createBitmap(rotatedBitmap, x, y, w, h);
-                    rotatedBitmap.recycle();
+                    if (croppedFace != rotatedBitmap) rotatedBitmap.recycle();
 
                     backgroundExecutor.execute(() -> processEmbeddingAndSave(croppedFace));
                 })
                 .addOnFailureListener(e -> {
                     rotatedBitmap.recycle();
+                    if (stopped) return;
                     Log.e(TAG, "MLKit faceDetector thất bại", e);
                     tvStatus.setText("Lỗi phân tích: " + e.getMessage());
                     resetCaptureState();
@@ -550,101 +584,37 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void processEmbeddingAndSave(Bitmap croppedFace) {
         try {
-            // ── Trích xuất vector đặc trưng khuôn mặt (1 lần duy nhất) ──
+            if (stopped) return;
             float[] currentEmbedding = faceMatchHelper.getFaceEmbedding(croppedFace);
             if (!FaceSimilarityCalculator.isValidEmbedding(currentEmbedding)) {
-                croppedFace.recycle();
-                runOnUiThread(() -> {
-                    tvStatus.setText("❌ Không thể trích xuất đặc trưng khuôn mặt! Vui lòng thử lại.");
-                    resetCaptureState();
-                });
-                return;
+                throw new IllegalStateException("Không thể trích xuất vector khuôn mặt");
             }
-
-            // ── Bước 1: Nếu đã có avatar cũ → kiểm tra khớp chủ ──
-            if (entityId != null && !entityId.isEmpty() && !entityId.equals("temp_capture")) {
-                File existingFile = getAvatarFile(entityId);
-                if (existingFile != null && existingFile.exists()) {
-                    BitmapFactory.Options opts = new BitmapFactory.Options();
-                    opts.inSampleSize = 2;
-                    Bitmap oldBitmap = BitmapFactory.decodeFile(existingFile.getAbsolutePath(), opts);
-
-                    if (oldBitmap != null) {
-                        float[] oldEmbedding = faceMatchHelper.getFaceEmbedding(oldBitmap);
-                        oldBitmap.recycle();
-
-                        if (oldEmbedding != null && FaceSimilarityCalculator.isValidEmbedding(oldEmbedding)) {
-                            boolean isOwner = FaceSimilarityCalculator.isMatch(oldEmbedding, currentEmbedding);
-                            if (!isOwner) {
-                                croppedFace.recycle();
-                                runOnUiThread(() -> {
-                                    tvStatus.setText("❌ Khuôn mặt không khớp với ảnh hiện tại!");
-                                    resetCaptureState();
-                                });
-                                return;
-                            }
-                        }
-
-                        // Khớp chủ → lưu dạng ảnh tạm và trả về kèm embedding
-                        runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
-                        savePhotoAndReturn(croppedFace, currentEmbedding);
-                        return;
-                    }
-                }
+            FaceRepository repo = FaceRepository.getInstance(this);
+            float[] previous = repo.getEmbedding(entityId, targetFolder);
+            if (previous != null && !FaceSimilarityCalculator.isMatch(previous, currentEmbedding)) {
+                throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
             }
-
-            // ── Bước 2: Không có avatar cũ → kiểm tra trùng khuôn mặt qua Room ──
-            DuplicateCheckResult dupResult = checkDuplicateFace(currentEmbedding, entityId);
-            if (dupResult.isDuplicate()) {
-                croppedFace.recycle();
-                runOnUiThread(() -> {
-                    String matchedInfo = dupResult.getMatchedEntityId();
-                    if (dupResult.getMatchedName() != null && !dupResult.getMatchedName().isEmpty()) {
-                        matchedInfo += " (" + dupResult.getMatchedName() + ")";
-                    }
-                    tvStatus.setText("❌ Khuôn mặt đã tồn tại: " + matchedInfo);
-                    resetCaptureState();
-                });
-            } else {
-                runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
-                savePhotoAndReturn(croppedFace, currentEmbedding);
+            DuplicateCheckResult duplicate = checkDuplicateFace(currentEmbedding, entityId);
+            if (duplicate.isDuplicate()) {
+                throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
             }
-
+            savePhotoAndReturn(croppedFace, currentEmbedding);
         } catch (Exception e) {
-            Log.e(TAG, "Lỗi processEmbeddingAndSave", e);
-            croppedFace.recycle();
+            Log.e(TAG, "Face capture failed", e);
             runOnUiThread(() -> {
-                tvStatus.setText("Lỗi xử lý embedding.");
-                resetCaptureState();
+                if (!stopped) {
+                    tvStatus.setText(e.getMessage());
+                    resetCaptureState();
+                }
             });
+        } finally {
+            if (!croppedFace.isRecycled()) croppedFace.recycle();
         }
     }
 
     // ==================== CÁC HÀM BỔ TRỢ ====================
 
-    private File getTargetDir() {
-        File dir = new File(getExternalFilesDir(null), targetFolder);
-        if (!dir.exists()) dir.mkdirs();
-        return dir;
-    }
-
-    /**
-     * Thống nhất chỉ dùng duy nhất prefix "avatar_"
-     */
-    private File getAvatarFile(String id) {
-        File dir = getTargetDir();
-        File avatar = new File(dir, "avatar_" + id + ".jpg");
-        if (avatar.exists()) return avatar;
-        // Kiểm tra dự phòng nếu còn file face_ cũ từ phiên bản trước
-        File oldFace = new File(dir, "face_" + id + ".jpg");
-        if (oldFace.exists()) return oldFace;
-        return null;
-    }
-
-    /**
-     * Refactored: checkDuplicateFace sử dụng Room Database và FaceRepository.
-     * So sánh vector 192 float đã lưu trên RAM, không nạp ảnh từ đĩa, tốc độ < 5ms.
-     */
+    /** Match stored vectors; display photos are not part of the matching decision. */
     private DuplicateCheckResult checkDuplicateFace(float[] newEmbedding, String currentEntityId) {
         return FaceRepository.getInstance(this).checkDuplicateFace(newEmbedding, targetFolder, currentEntityId);
     }
@@ -662,6 +632,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void resetCaptureState() {
         runOnUiThread(() -> {
+            if (stopped || isFinishing()) return;
             try {
                 if (camera != null) {
                     camera.startPreview();
@@ -680,34 +651,17 @@ public class FaceCaptureActivity extends AppCompatActivity
      * Lưu ảnh vào file TẠM THỜI (không xóa file avatar chính thức cũ).
      * Chỉ thực hiện đổi tên và xóa file cũ bên màn hình AddStudentActivity khi nhấn Lưu.
      */
-    private void savePhotoAndReturn(Bitmap bitmap, float[] embedding) {
-        File dir = getTargetDir();
-
-        // Lưu ảnh tạm thời kèm timestamp
-        String tempFileName = "temp_avatar_" + (entityId != null ? entityId : "new") + "_" + System.currentTimeMillis() + ".jpg";
-        File tempPhotoFile = new File(dir, tempFileName);
-
-        try (FileOutputStream fos = new FileOutputStream(tempPhotoFile)) {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos);
-        } catch (IOException e) {
-            Log.e(TAG, "Lỗi ghi file ảnh tạm", e);
-            runOnUiThread(() -> {
-                tvStatus.setText("Lỗi lưu ảnh. Hãy thử lại.");
-                resetCaptureState();
-            });
-            return;
-        } finally {
-            bitmap.recycle();
-        }
-
-        Intent result = new Intent();
-        result.putExtra(RESULT_PHOTO_PATH,   tempPhotoFile.getAbsolutePath());
-        result.putExtra(RESULT_FACE_MATCHED, true);
-        if (embedding != null && FaceSimilarityCalculator.isValidEmbedding(embedding)) {
+    private void savePhotoAndReturn(Bitmap bitmap, float[] embedding) throws IOException {
+        String path = FacePhotoFiles.stage(this, targetFolder, bitmap);
+        runOnUiThread(() -> {
+            if (stopped || isFinishing()) { FacePhotoFiles.deleteTemp(path); return; }
+            Intent result = new Intent();
+            result.putExtra(RESULT_PHOTO_PATH, path);
+            result.putExtra(RESULT_FACE_MATCHED, true);
             result.putExtra(RESULT_FACE_EMBEDDING, embedding);
-        }
-        setResult(RESULT_OK, result);
-        finish();
+            setResult(RESULT_OK, result);
+            finish();
+        });
     }
 
     // ==================== SURFACE CALLBACKS ====================
@@ -743,10 +697,11 @@ public class FaceCaptureActivity extends AppCompatActivity
     private void releaseCamera() {
         if (camera != null) {
             isSafeToCapture = false;
-            camera.setPreviewCallback(null);
-            camera.stopPreview();
-            camera.release();
-            camera = null;
+            try {
+                camera.setPreviewCallback(null);
+                camera.stopPreview();
+            } catch (RuntimeException e) { Log.w(TAG, "Camera already stopped", e); }
+            finally { camera.release(); camera = null; }
         }
     }
 }

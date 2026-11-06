@@ -79,7 +79,7 @@
             android:src="@android:drawable/ic_menu_edit"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Edit Student"
-            android:tint="#26A69A"/>
+            app:tint="#26A69A"/>
 
         <ImageButton
             android:id="@+id/btnDeleteStudent"
@@ -88,7 +88,7 @@
             android:src="@android:drawable/ic_menu_delete"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Delete Student"
-            android:tint="#F44336"/>
+            app:tint="#F44336"/>
     </LinearLayout>
 
 </androidx.cardview.widget.CardView>
