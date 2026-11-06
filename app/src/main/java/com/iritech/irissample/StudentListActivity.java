@@ -451,17 +451,9 @@ public class StudentListActivity extends AppCompatActivity {
                 boolean isFaceMatched = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
                 if (isFaceMatched) {
-                    if (photoPath != null && !photoPath.isEmpty()) {
-                        SQLiteDatabase db = dbHelper.getWritableDatabase();
-                        ContentValues values = new ContentValues();
-                        values.put(DatabaseHelper.COL_PHOTO_PATH, photoPath);
-
-                        db.update(DatabaseHelper.TABLE_STUDENTS,
-                                values,
-                                DatabaseHelper.COL_STUDENT_ID + " = ?",
-                                new String[]{selectedStudentId});
-                    }
-                    markAttendance(selectedStudentId);
+                    final String capturedStudentId = selectedStudentId;
+                    FaceRegistrationSaver.saveStudent(this, capturedStudentId, data,
+                            () -> markAttendance(capturedStudentId));
                 } else {
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
                 }

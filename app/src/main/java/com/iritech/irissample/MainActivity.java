@@ -550,6 +550,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_IRIS_PERMISSIONS) {
             boolean allGranted = grantResults.length > 0;
             for (int result : grantResults) {

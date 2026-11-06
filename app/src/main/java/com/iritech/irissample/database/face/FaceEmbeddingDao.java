@@ -22,11 +22,11 @@ public interface FaceEmbeddingDao {
     @Query("SELECT * FROM face_embeddings ORDER BY updated_at DESC")
     List<FaceEmbeddingEntity> getAll();
 
-    @Query("SELECT * FROM face_embeddings WHERE entity_id = :entityId LIMIT 1")
-    FaceEmbeddingEntity getByEntityId(String entityId);
+    @Query("SELECT * FROM face_embeddings WHERE entity_id = :entityId AND user_type = :userType LIMIT 1")
+    FaceEmbeddingEntity getByEntityId(String entityId, String userType);
 
-    @Query("DELETE FROM face_embeddings WHERE entity_id = :entityId")
-    int deleteByEntityId(String entityId);
+    @Query("DELETE FROM face_embeddings WHERE entity_id = :entityId AND user_type = :userType")
+    int deleteByEntityId(String entityId, String userType);
 
     @Query("SELECT COUNT(*) FROM face_embeddings")
     int getCount();

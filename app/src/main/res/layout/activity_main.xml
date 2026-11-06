@@ -165,7 +165,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            android:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
@@ -204,7 +204,7 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_manage"
-                                android:tint="@color/colorWarning" />
+                                app:tint="@color/colorWarning" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -235,7 +235,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            android:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
@@ -343,7 +343,7 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_send"
-                                android:tint="@color/colorSuccess" />
+                                app:tint="@color/colorSuccess" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -395,7 +395,7 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            android:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
