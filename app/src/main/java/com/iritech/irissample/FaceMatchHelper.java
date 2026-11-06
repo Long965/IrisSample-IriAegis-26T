@@ -6,6 +6,9 @@ import android.graphics.Bitmap;
 import android.util.Log;
 
 import org.tensorflow.lite.Interpreter;
+import org.tensorflow.lite.DataType;
+import com.iritech.irissample.database.face.FaceSimilarityCalculator;
+import java.util.Arrays;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -23,31 +26,42 @@ public class FaceMatchHelper {
     private static final int INPUT_IMAGE_SIZE = 112;
 
     private Interpreter tflite;
+    private final ByteBuffer imgData = ByteBuffer.allocateDirect(INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE * 3 * 4)
+            .order(ByteOrder.nativeOrder());
+    private final int[] intValues = new int[INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE];
+    private final float[][] outputResult = new float[1][192];
+    private long lastInferenceNanos;
 
     public FaceMatchHelper(Context context) {
         try {
-            tflite = new Interpreter(loadModelFile(context));
+            tflite = new Interpreter(loadModelFile(context), new Interpreter.Options().setNumThreads(2));
+            if (!Arrays.equals(tflite.getInputTensor(0).shape(), new int[]{1,112,112,3})
+                    || !Arrays.equals(tflite.getOutputTensor(0).shape(), new int[]{1,192})
+                    || tflite.getInputTensor(0).dataType() != DataType.FLOAT32
+                    || tflite.getOutputTensor(0).dataType() != DataType.FLOAT32) {
+                throw new IllegalStateException("MobileFaceNet tensor contract must be float32 [1,112,112,3] -> [1,192]");
+            }
             Log.d(TAG, "TFLite Model loaded successfully.");
         } catch (Exception e) {
+            close();
             Log.e(TAG, "Error loading TFLite model: " + e.getLocalizedMessage());
         }
     }
 
     // Đọc file model từ thư mục assets
     private ByteBuffer loadModelFile(Context context) throws IOException {
-        AssetFileDescriptor fileDescriptor = context.getAssets().openFd(MODEL_FILE);
-        FileInputStream inputStream = new FileInputStream(fileDescriptor.getFileDescriptor());
-        FileChannel fileChannel = inputStream.getChannel();
-        long startOffset = fileDescriptor.getStartOffset();
-        long declaredLength = fileDescriptor.getDeclaredLength();
-        return fileChannel.map(FileChannel.MapMode.READ_ONLY, startOffset, declaredLength);
+        try (AssetFileDescriptor descriptor = context.getAssets().openFd(MODEL_FILE);
+             FileInputStream stream = new FileInputStream(descriptor.getFileDescriptor());
+             FileChannel channel = stream.getChannel()) {
+            return channel.map(FileChannel.MapMode.READ_ONLY, descriptor.getStartOffset(), descriptor.getDeclaredLength());
+        }
     }
 
     /**
      * Trích xuất khuôn mặt thành mảng Vector 192 số đặc trưng (Embedding)
      */
-    public float[] getFaceEmbedding(Bitmap bitmap) {
-        if (tflite == null) {
+    public synchronized float[] getFaceEmbedding(Bitmap bitmap) {
+        if (tflite == null || bitmap == null || bitmap.isRecycled()) {
             Log.e(TAG, "TFLite Interpreter is null. Cannot extract embedding.");
             return null;
         }
@@ -57,10 +71,7 @@ public class FaceMatchHelper {
 
         // 2. Chuyển đổi Bitmap thành ByteBuffer (Định dạng Float 32bit, gồm 3 kênh màu R, G, B)
         // 1 ảnh * 112 rộng * 112 cao * 3 kênh màu * 4 bytes (độ rộng kiểu float)
-        ByteBuffer imgData = ByteBuffer.allocateDirect(1 * INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE * 3 * 4);
-        imgData.order(ByteOrder.nativeOrder());
-
-        int[] intValues = new int[INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE];
+        try {
         scaledBitmap.getPixels(intValues, 0, scaledBitmap.getWidth(), 0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
 
         // ĐÃ SỬA: Viết lại đoạn bóc tách và chuẩn hóa màu sắc rõ ràng để tránh lỗi cú pháp toán học
@@ -80,12 +91,16 @@ public class FaceMatchHelper {
         }
 
         // 3. Khai báo mảng chứa kết quả đầu ra (MobileFaceNet trả về mảng dạng 1 dòng x 192 cột số đặc trưng)
-        float[][] outputResult = new float[1][192];
 
         // 4. Chạy AI để tiến hành trích xuất đặc trưng khuôn mặt
+        imgData.rewind();
         tflite.run(imgData, outputResult);
-
-        return outputResult[0];
+        Long nativeTime = tflite.getLastNativeInferenceDurationNanoseconds();
+        lastInferenceNanos = nativeTime == null ? 0L : nativeTime;
+        return FaceSimilarityCalculator.isValidEmbedding(outputResult[0]) ? outputResult[0].clone() : null;
+        } finally {
+            if (scaledBitmap != bitmap) scaledBitmap.recycle();
+        }
     }
 
     /**
@@ -93,26 +108,12 @@ public class FaceMatchHelper {
      * Trả về true nếu độ tương đồng cao hơn ngưỡng (Thường là 0.75 - 0.80 cho MobileFaceNet)
      */
     public boolean compareFaces(float[] embedding1, float[] embedding2) {
-        if (embedding1 == null || embedding2 == null) return false;
-
-        double dotProduct = 0.0;
-        double normA = 0.0;
-        double normB = 0.0;
-
-        for (int i = 0; i < embedding1.length; i++) {
-            dotProduct += embedding1[i] * embedding2[i];
-            normA += Math.pow(embedding1[i], 2);
-            normB += Math.pow(embedding2[i], 2);
-        }
-
-        double similarity = dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-        Log.d(TAG, "Độ tương đồng thực tế giữa 2 khuôn mặt: " + similarity);
-
-        // Ngưỡng khuyến nghị tối ưu cho MobileFaceNet: 0.75 (Càng gần 1.0 càng chính chủ)
-        return similarity > 0.75;
+        return FaceSimilarityCalculator.isMatch(embedding1, embedding2);
     }
 
-    public void close() {
+    public synchronized long getLastInferenceNanos() { return lastInferenceNanos; }
+
+    public synchronized void close() {
         if (tflite != null) {
             tflite.close();
             tflite = null;

@@ -1,6 +1,10 @@
 package com.iritech.irissample;
 
 import android.Manifest;
+import com.google.android.gms.tasks.Tasks;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.List;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -45,6 +49,11 @@ import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 public class AdminDetailActivity extends AppCompatActivity {
+    private final ExecutorService faceWorker = Executors.newSingleThreadExecutor();
+    private volatile boolean faceDestroyed;
+    private float[] pendingFaceEmbedding;
+    private boolean faceBusy;
+
 
     private DatabaseHelper  dbHelper;
     private FaceDetector    faceDetector;
@@ -94,20 +103,32 @@ public class AdminDetailActivity extends AppCompatActivity {
                 .setMinFaceSize(0.15f)
                 .build();
         faceDetector    = FaceDetection.getClient(opts);
-        faceMatchHelper = new FaceMatchHelper(this);
+        faceWorker.execute(() -> faceMatchHelper = new FaceMatchHelper(getApplicationContext()));
 
         initializeViews();
         setupGenderSpinner();
         loadAdminData();
         setViewMode();
         setupListeners();
+        if (savedInstanceState != null && savedInstanceState.getFloatArray("pending_face") != null) {
+            photoPath = savedInstanceState.getString("pending_photo");
+            pendingFaceEmbedding = savedInstanceState.getFloatArray("pending_face");
+            if (photoPath != null) imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
+        }
     }
 
     @Override
     protected void onDestroy() {
+        faceDestroyed = true;
+        boolean changing = isChangingConfigurations();
+        faceWorker.execute(() -> {
+            if (faceDetector != null) faceDetector.close();
+            if (faceMatchHelper != null) faceMatchHelper.close();
+            if (!changing) FacePhotoFiles.deleteTemp(photoPath);
+            if (dbHelper != null) dbHelper.close();
+        });
+        faceWorker.shutdown();
         super.onDestroy();
-        if (faceDetector    != null) faceDetector.close();
-        if (faceMatchHelper != null) faceMatchHelper.close();
     }
 
     private void initializeViews() {
@@ -144,6 +165,8 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void loadAdminData() {
+        FacePhotoFiles.deleteTemp(photoPath);
+        pendingFaceEmbedding = null;
         Cursor cursor = dbHelper.getAdminByEmail(targetAdminEmail);
         if (cursor != null && cursor.moveToFirst()) {
             editTextEmail.setText(cursor.getString(cursor.getColumnIndexOrThrow("email")));
@@ -238,19 +261,11 @@ public class AdminDetailActivity extends AppCompatActivity {
         startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
     }
 
-    private boolean checkStoragePermission() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                    REQUEST_STORAGE_PERMISSION);
-            return false;
-        }
-        return true;
-    }
+    private boolean checkStoragePermission() { return true; }
+
 
     private void openGallery() {
-        Intent pick = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(pick, REQUEST_GALLERY_PICK);
     }
 
@@ -261,11 +276,12 @@ public class AdminDetailActivity extends AppCompatActivity {
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 String capturedPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
-                if (capturedPath != null && !capturedPath.isEmpty()) {
+                if (capturedPath != null && FaceSimilarityCalculator.isValidEmbedding(
+                        data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING))) {
+                    FacePhotoFiles.deleteTemp(photoPath);
                     photoPath = capturedPath;
-                    Bitmap bmp = BitmapFactory.decodeFile(photoPath);
-                    if (bmp != null) imageViewAvatar.setImageBitmap(bmp);
-                    Toast.makeText(this, "✅ Ảnh đại diện hợp lệ!", Toast.LENGTH_SHORT).show();
+                    pendingFaceEmbedding = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING);
+                    imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
                 } else {
                     Toast.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
                 }
@@ -274,136 +290,59 @@ public class AdminDetailActivity extends AppCompatActivity {
         }
 
         if (requestCode == REQUEST_GALLERY_PICK && resultCode == RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri == null) return;
+            if (data.getData() != null && !faceBusy) readGalleryFace(data.getData());
+        }
+    }
+
+    private void readGalleryFace(Uri uri) {
+        String adminId = dbHelper.getAdminIdByEmail(targetAdminEmail);
+        setFaceBusy(true);
+        faceWorker.execute(() -> {
+            Bitmap raw = null, crop = null;
             try {
-                InputStream is        = getContentResolver().openInputStream(uri);
-                Bitmap      rawBitmap = BitmapFactory.decodeStream(is);
-                if (rawBitmap == null) {
-                    Toast.makeText(this, "Không thể đọc ảnh này", Toast.LENGTH_SHORT).show();
-                    return;
+                raw = FacePhotoFiles.decode(this, uri);
+                List<Face> faces = Tasks.await(faceDetector.process(InputImage.fromBitmap(raw, 0)));
+                if (faceDestroyed) return;
+                if (faces.size() != 1) throw new IllegalArgumentException("Hãy chọn ảnh chỉ có một khuôn mặt");
+                Rect bounds = new Rect(faces.get(0).getBoundingBox());
+                if (!bounds.intersect(0, 0, raw.getWidth(), raw.getHeight())) throw new IllegalArgumentException("Vùng mặt không hợp lệ");
+                crop = Bitmap.createBitmap(raw, bounds.left, bounds.top, bounds.width(), bounds.height());
+                FaceRepository repo = FaceRepository.getInstance(this);
+                repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                float[] vector = faceMatchHelper.getFaceEmbedding(crop);
+                float[] previous = repo.getEmbedding(adminId, "admins");
+                if (previous != null && !FaceSimilarityCalculator.isMatch(previous, vector)) {
+                    throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 }
-                InputImage inputImage = InputImage.fromBitmap(rawBitmap, 0);
-                faceDetector.process(inputImage)
-                        .addOnSuccessListener(faces -> {
-                            if (faces == null || faces.isEmpty()) {
-                                Toast.makeText(this, "❌ Không tìm thấy khuôn mặt trong ảnh!", Toast.LENGTH_LONG).show();
-                                rawBitmap.recycle();
-                                return;
-                            }
-                            Face face   = faces.get(0);
-                            Rect bounds = face.getBoundingBox();
-                            int x = Math.max(0, bounds.left);
-                            int y = Math.max(0, bounds.top);
-                            int w = Math.min(bounds.width(),  rawBitmap.getWidth()  - x);
-                            int h = Math.min(bounds.height(), rawBitmap.getHeight() - y);
-
-                            if (w <= 0 || h <= 0) {
-                                Toast.makeText(this, "❌ Không xác định được vùng mặt!", Toast.LENGTH_SHORT).show();
-                                rawBitmap.recycle();
-                                return;
-                            }
-                            Bitmap cropped = Bitmap.createBitmap(rawBitmap, x, y, w, h);
-                            rawBitmap.recycle();
-                            processGalleryFace(cropped);
-                        })
-                        .addOnFailureListener(e -> {
-                            Toast.makeText(this, "Lỗi phân tích ảnh: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                            rawBitmap.recycle();
-                        });
-            } catch (Exception e) {
-                Toast.makeText(this, "Không thể đọc dữ liệu ảnh", Toast.LENGTH_SHORT).show();
+                DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                String staged = FacePhotoFiles.stage(this, "admins", crop);
+                if (faceDestroyed) FacePhotoFiles.deleteTemp(staged);
+                else runOnUiThread(() -> {
+                    if (faceDestroyed || isFinishing()) { FacePhotoFiles.deleteTemp(staged); return; }
+                    FacePhotoFiles.deleteTemp(photoPath);
+                    photoPath = staged;
+                    pendingFaceEmbedding = vector;
+                    imageViewAvatar.setImageURI(Uri.fromFile(new File(staged)));
+                    setFaceBusy(false);
+                });
+            } catch (Exception e) { postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); }); }
+            finally {
+                if (crop != null && crop != raw) crop.recycle();
+                if (raw != null) raw.recycle();
             }
-        }
-    }
-
-    private void processGalleryFace(Bitmap faceBitmap) {
-        new Thread(() -> {
-            String adminId = dbHelper.getAdminIdByEmail(targetAdminEmail);
-
-            File existingFile = getAdminAvatarFile(adminId);
-            if (existingFile != null && existingFile.exists()) {
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inSampleSize = 2;
-                Bitmap oldBitmap = BitmapFactory.decodeFile(existingFile.getAbsolutePath(), opts);
-                if (oldBitmap != null) {
-                    float[] oldEmb = faceMatchHelper.getFaceEmbedding(oldBitmap);
-                    float[] newEmb = faceMatchHelper.getFaceEmbedding(faceBitmap);
-                    oldBitmap.recycle();
-
-                    if (oldEmb != null && newEmb != null && !faceMatchHelper.compareFaces(oldEmb, newEmb)) {
-                        faceBitmap.recycle();
-                        runOnUiThread(() -> Toast.makeText(this, "❌ Khuôn mặt không khớp với ảnh hiện tại!", Toast.LENGTH_LONG).show());
-                        return;
-                    }
-                    saveGalleryPhoto(faceBitmap, adminId);
-                    return;
-                }
-            }
-
-            String duplicateId = checkDuplicateInAdminsFolder(faceBitmap, adminId);
-            if (duplicateId != null) {
-                faceBitmap.recycle();
-                runOnUiThread(() -> Toast.makeText(this, "❌ Khuôn mặt đã tồn tại: " + duplicateId, Toast.LENGTH_LONG).show());
-                return;
-            }
-
-            saveGalleryPhoto(faceBitmap, adminId);
-        }).start();
-    }
-
-    private void saveGalleryPhoto(Bitmap bitmap, String adminId) {
-        File dir = new File(getExternalFilesDir(null), FaceCaptureActivity.FOLDER_ADMINS);
-        if (!dir.exists()) dir.mkdirs();
-
-        new File(dir, "avatar_" + adminId + ".jpg").delete();
-        new File(dir, "face_"   + adminId + ".jpg").delete();
-
-        File outFile = new File(dir, "face_" + adminId + ".jpg");
-        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos);
-        } catch (IOException e) {
-            bitmap.recycle();
-            runOnUiThread(() -> Toast.makeText(this, "Lỗi lưu ảnh. Hãy thử lại.", Toast.LENGTH_SHORT).show());
-            return;
-        }
-
-        String saved = outFile.getAbsolutePath();
-        bitmap.recycle();
-
-        runOnUiThread(() -> {
-            photoPath = saved;
-            Bitmap preview = BitmapFactory.decodeFile(photoPath);
-            if (preview != null) imageViewAvatar.setImageBitmap(preview);
-            Toast.makeText(this, "✅ Ảnh đại diện hợp lệ!", Toast.LENGTH_SHORT).show();
         });
     }
 
-    private File getAdminAvatarFile(String adminId) {
-        File dir    = new File(getExternalFilesDir(null), FaceCaptureActivity.FOLDER_ADMINS);
-        File avatar = new File(dir, "avatar_" + adminId + ".jpg");
-        File face   = new File(dir, "face_"   + adminId + ".jpg");
-        if (avatar.exists()) return avatar;
-        if (face.exists())   return face;
-        return null;
+    private void postFaceUi(Runnable action) {
+        runOnUiThread(() -> { if (!faceDestroyed && !isFinishing()) action.run(); });
     }
-
-    private String checkDuplicateInAdminsFolder(Bitmap newFace, String adminId) {
-        if (newFace == null) return null;
-        float[] newEmb = faceMatchHelper.getFaceEmbedding(newFace);
-        if (!FaceSimilarityCalculator.isValidEmbedding(newEmb)) return null;
-
-        DuplicateCheckResult result = FaceRepository.getInstance(this)
-                .checkDuplicateFace(newEmb, FaceCaptureActivity.FOLDER_ADMINS, adminId);
-        if (result.isDuplicate()) {
-            // Chỉ so trùng trong CÙNG role (SUPER_ADMIN chỉ so với SUPER_ADMIN, ADMIN chỉ so với ADMIN)
-            String myRole = dbHelper.getRoleByAdminId(adminId);
-            String otherRole = dbHelper.getRoleByAdminId(result.getMatchedEntityId());
-            if (myRole == null || myRole.equals(otherRole)) {
-                return result.getMatchedEntityId();
-            }
-        }
-        return null;
+    private void setFaceBusy(boolean busy) {
+        faceBusy = busy;
+        buttonSave.setEnabled(!busy);
+        buttonCamera.setEnabled(!busy);
+        buttonGallery.setEnabled(!busy);
+        buttonCancel.setEnabled(!busy);
     }
 
     private void setViewMode() {
@@ -505,13 +444,28 @@ public class AdminDetailActivity extends AppCompatActivity {
 
         if (TextUtils.isEmpty(fullName)) { showError("Vui lòng nhập họ và tên"); return; }
 
-        boolean result = dbHelper.updateAdmin(
-                targetAdminEmail,
-                TextUtils.isEmpty(password) ? null : password,
-                fullName, dob, phone, gender, photoPath, description
-        );
+        if (faceBusy) return;
+        final String stagedPhoto = photoPath;
+        final float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();
 
-        if (result) {
+        setFaceBusy(true);
+        faceWorker.execute(() -> {
+            String preparedPhoto = null;
+            try {
+                FaceRepository repo = FaceRepository.getInstance(this);
+                repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
+                String finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
+                DuplicateCheckResult duplicate = repo.updateAdmin(targetAdminEmail, targetAdminEmail,
+                        TextUtils.isEmpty(password) ? null : password,
+                        fullName, dob, phone, gender, finalPhoto, description, vector);
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                FacePhotoFiles.deleteTemp(stagedPhoto);
+                postFaceUi(() -> {
+                    photoPath = finalPhoto;
+                    pendingFaceEmbedding = null;
+                    setFaceBusy(false);
+
             Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
 
             StringBuilder changes = new StringBuilder();
@@ -528,9 +482,13 @@ public class AdminDetailActivity extends AppCompatActivity {
 
             loadAdminData();
             setViewMode();
-        } else {
-            Toast.makeText(this, "Cập nhật thất bại", Toast.LENGTH_SHORT).show();
-        }
+
+                });
+            } catch (Exception e) {
+                if (preparedPhoto != null) new File(preparedPhoto).delete();
+                postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); });
+            }
+        });
     }
 
     private void showError(String message) {
@@ -549,4 +507,10 @@ public class AdminDetailActivity extends AppCompatActivity {
             }
         }
     }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("pending_photo", photoPath);
+        state.putFloatArray("pending_face", pendingFaceEmbedding);
+        super.onSaveInstanceState(state);
+    }
+
 }

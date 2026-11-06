@@ -140,13 +140,14 @@ public class LoginActivity extends AppCompatActivity {
             pendingRole  = role;
             pendingName  = fullName;
 
-            // Kiểm tra file ảnh thực sự tồn tại trên đĩa
+            String adminId = dbHelper.getAdminIdByEmail(email);
+            // A saved vector remains usable even when the display photo was removed.
             boolean hasValidPhoto = !android.text.TextUtils.isEmpty(photo)
                     && new File(photo).exists();
+            hasValidPhoto = hasValidPhoto || dbHelper.hasFaceEmbedding(adminId, "admins");
 
             if (hasValidPhoto) {
                 // ── Có avatar → bắt buộc xác thực khuôn mặt ─────────────────
-                String adminId = dbHelper.getAdminIdByEmail(email);
                 Intent intent  = new Intent(LoginActivity.this, FaceCaptureActivity.class);
                 intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID,     adminId);
                 intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, photo);
@@ -549,6 +550,8 @@ public class LoginActivity extends AppCompatActivity {
                 Manifest.permission.ACCESS_NETWORK_STATE
         };
         for (String p : required) {
+            if ((Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(p) && android.os.Build.VERSION.SDK_INT >= 29)
+                    || (Manifest.permission.READ_EXTERNAL_STORAGE.equals(p) && android.os.Build.VERSION.SDK_INT >= 33)) continue;
             if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED)
                 needed.add(p);
         }

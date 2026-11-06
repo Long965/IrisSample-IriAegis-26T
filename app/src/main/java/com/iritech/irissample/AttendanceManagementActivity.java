@@ -1061,11 +1061,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void checkStoragePermissionAndExport() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_CODE_STORAGE_PERMISSION);
-        } else {
-            openCreateDocumentPicker();
-        }
+        openCreateDocumentPicker(); // SAF grants access to this document without storage permission.
     }
 
     private String sanitizeDateForFileName(String date) {

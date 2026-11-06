@@ -6,7 +6,7 @@ import java.nio.ByteOrder;
 
 /**
  * TypeConverter cho Room: Chuyển đổi giữa float[] (192 vector) và byte[] (BLOB).
- * Không lưu dạng plaintext (chuỗi số rõ ràng) để bảo vệ dữ liệu đặc trưng sinh trắc học.
+ * BLOB is a compact binary encoding, NOT encryption.
  */
 public class FaceEmbeddingConverter {
 
@@ -15,12 +15,12 @@ public class FaceEmbeddingConverter {
 
     @TypeConverter
     public static byte[] fromFloatArray(float[] embedding) {
-        if (embedding == null || embedding.length == 0) {
+        if (embedding == null) {
             return null;
         }
 
         // Kiểm tra tính hợp lệ của mảng vector (kích thước, NaN, Infinity)
-        if (embedding.length != EXPECTED_EMBEDDING_SIZE) {
+        if (!FaceSimilarityCalculator.isValidEmbedding(embedding)) {
             return null;
         }
 
@@ -55,6 +55,6 @@ public class FaceEmbeddingConverter {
             }
             floats[i] = val;
         }
-        return floats;
+        return FaceSimilarityCalculator.isValidEmbedding(floats) ? floats : null;
     }
 }

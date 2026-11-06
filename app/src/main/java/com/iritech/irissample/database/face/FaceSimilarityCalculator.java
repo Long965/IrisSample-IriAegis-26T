@@ -7,7 +7,7 @@ package com.iritech.irissample.database.face;
 public class FaceSimilarityCalculator {
 
     public static final int VECTOR_DIMENSION = 192;
-    // Ngưỡng khuyến nghị tối ưu cho MobileFaceNet (khớp với FaceMatchHelper.java)
+    // Initial compatibility threshold; CV03 must calibrate it using real capture data.
     public static final double SIMILARITY_THRESHOLD = 0.75;
 
     /**
@@ -51,8 +51,8 @@ public class FaceSimilarityCalculator {
 
         for (int i = 0; i < VECTOR_DIMENSION; i++) {
             dotProduct += (double) emb1[i] * (double) emb2[i];
-            normA += Math.pow((double) emb1[i], 2);
-            normB += Math.pow((double) emb2[i], 2);
+            normA += (double) emb1[i] * emb1[i];
+            normB += (double) emb2[i] * emb2[i];
         }
 
         if (normA <= 0.0 || normB <= 0.0) {
@@ -87,6 +87,9 @@ public class FaceSimilarityCalculator {
      * So khớp với ngưỡng tùy chọn (phải nằm trong khoảng (0.0, 1.0)).
      */
     public static boolean isMatch(float[] emb1, float[] emb2, double threshold) {
+        if (Double.isNaN(threshold) || threshold <= 0.0 || threshold > 1.0) {
+            throw new IllegalArgumentException("Similarity threshold must be in (0, 1]");
+        }
         return calculateCosineSimilarity(emb1, emb2) >= threshold;
     }
 }

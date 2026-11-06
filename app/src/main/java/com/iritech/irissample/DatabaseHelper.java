@@ -11,7 +11,7 @@ import java.security.NoSuchAlgorithmException;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "attendance.db";
-    private static final int DATABASE_VERSION = 20; // Version 20: Thêm semester_start_date/semester_end_date cho subjects
+    private static final int DATABASE_VERSION = com.iritech.irissample.database.StudentSchema.VERSION;
 
     // Bảng ADMIN
     public static final String TABLE_ADMIN = "admin";
@@ -54,6 +54,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_EMAIL = "email";
     public static final String COL_PHOTO_PATH = "photo_path";
     public static final String COL_CHECKIN_PASSWORD = "checkin_password";
+    public static final String COL_FACE_EMBEDDING = "embedding";
 
     // Bảng ENROLLMENTS
     public static final String TABLE_ENROLLMENTS = "enrollments";
@@ -155,7 +156,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         db.execSQL(CREATE_ADMIN_TABLE);
         db.execSQL(CREATE_SUBJECTS_TABLE);
-        db.execSQL(CREATE_STUDENTS_TABLE);
+        db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_STUDENTS);
+        db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
+        db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
         db.execSQL(CREATE_ENROLLMENTS_TABLE);
         db.execSQL(CREATE_CHECKIN_HISTORY_TABLE);
         db.execSQL(CREATE_EMAIL_RECIPIENTS_TABLE);
@@ -171,13 +174,19 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_EMAIL_RECIPIENTS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_CHECKIN_HISTORY);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_ENROLLMENTS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_STUDENTS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_SUBJECTS);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_ADMIN);
-        onCreate(db);
+        if (oldVersion != 20 || newVersion != 21) {
+            // Never silently erase an unsupported old database. Add a tested migration first.
+            throw new android.database.sqlite.SQLiteException(
+                    "Unsupported database migration " + oldVersion + " -> " + newVersion);
+        }
+        for (String sql : com.iritech.irissample.database.StudentSchema.MIGRATE_20_21) {
+            db.execSQL(sql);
+        }
+        try (Cursor violations = db.rawQuery("PRAGMA foreign_key_check", null)) {
+            if (violations.moveToFirst()) {
+                throw new android.database.sqlite.SQLiteException("Foreign key violation during CV1 migration");
+            }
+        }
     }
 
     private String hashPassword(String password) {
@@ -323,6 +332,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.update(TABLE_SUBJECTS, subjectValues, COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{adminId});
 
             int rowsDeleted = db.delete(TABLE_ADMIN, COL_ADMIN_ID + " = ?", new String[]{adminId});
+            db.delete("face_embeddings", "entity_id = ? AND user_type = 'admins'", new String[]{adminId});
             db.setTransactionSuccessful();
             return rowsDeleted > 0;
         } finally {
@@ -632,6 +642,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " ORDER BY " + COL_FULL_NAME, null);
     }
 
+    public boolean hasFaceEmbedding(String id, String type) {
+        String sql;
+        if ("students".equals(type)) {
+            sql = "SELECT 1 FROM students WHERE student_id = ? AND embedding IS NOT NULL";
+        } else if ("admins".equals(type)) {
+            sql = "SELECT 1 FROM face_embeddings WHERE entity_id = ? AND user_type = 'admins' AND embedding_blob IS NOT NULL";
+        } else throw new IllegalArgumentException("Unknown face user type");
+        try (Cursor cursor = getReadableDatabase().rawQuery(sql, new String[]{id})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     /**
      * XÓA VĨNH VIỄN sinh viên khỏi toàn bộ hệ thống.
      * Sẽ xóa luôn dữ liệu ghi danh (enrollments) và lịch sử điểm danh
@@ -645,20 +667,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = this.getWritableDatabase();
         db.beginTransaction();
         try {
-            db.execSQL("PRAGMA foreign_keys = OFF");
             db.delete(TABLE_CHECKIN_HISTORY, COL_STUDENT_ID + " = ?", new String[]{studentId});
             db.delete(TABLE_ENROLLMENTS, COL_STUDENT_ID + " = ?", new String[]{studentId});
             int rows = db.delete(TABLE_STUDENTS, COL_STUDENT_ID + " = ?", new String[]{studentId});
-            db.execSQL("PRAGMA foreign_keys = ON");
             db.setTransactionSuccessful();
-            if (rows > 0 && context != null) {
-                new Thread(() -> {
-                    try {
-                        com.iritech.irissample.database.face.FaceRepository.getInstance(context)
-                                .deleteFaceEmbedding(studentId);
-                    } catch (Exception ignored) {}
-                }).start();
-            }
             return rows > 0;
         } finally {
             db.endTransaction();

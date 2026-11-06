@@ -4,7 +4,6 @@ import androidx.annotation.NonNull;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Index;
-import androidx.room.PrimaryKey;
 
 /**
  * Entity Room lưu trữ vector đặc trưng khuôn mặt phục vụ chống trùng khuôn mặt.
@@ -12,11 +11,11 @@ import androidx.room.PrimaryKey;
  */
 @Entity(
     tableName = "face_embeddings",
+    primaryKeys = {"entity_id", "user_type"},
     indices = {@Index(value = {"user_type"})}
 )
 public class FaceEmbeddingEntity {
 
-    @PrimaryKey
     @NonNull
     @ColumnInfo(name = "entity_id")
     private String entityId; // student_id hoặc admin_id
