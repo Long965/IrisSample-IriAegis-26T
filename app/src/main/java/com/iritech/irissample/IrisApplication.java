@@ -2,7 +2,9 @@ package com.iritech.irissample;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.pm.ApplicationInfo;
 import android.os.Build;
+import android.os.StrictMode;
 import android.os.Bundle;
 import android.view.View;
 import androidx.core.graphics.Insets;
@@ -14,6 +16,13 @@ import androidx.core.view.WindowInsetsCompat;
 public class IrisApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
+                    .detectLeakedSqlLiteObjects()
+                    .detectLeakedClosableObjects()
+                    .penaltyLog()
+                    .build());
+        }
         if (Build.VERSION.SDK_INT < 35) return;
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) {

@@ -247,14 +247,13 @@ public class EncryptionHelper {
     public static String calculateFileChecksum(File file) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            FileInputStream fis = new FileInputStream(file);
-            
-            byte[] buffer = new byte[8192];
-            int bytesRead;
-            while ((bytesRead = fis.read(buffer)) != -1) {
-                digest.update(buffer, 0, bytesRead);
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                while ((bytesRead = fis.read(buffer)) != -1) {
+                    digest.update(buffer, 0, bytesRead);
+                }
             }
-            fis.close();
             
             byte[] hash = digest.digest();
             return Base64.encodeToString(hash, Base64.NO_WRAP);

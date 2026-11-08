@@ -73,6 +73,31 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_RECIPIENT_NAME = "recipient_name";
     public static final String COL_ADDED_DATE = "added_date";
 
+    private static volatile DatabaseHelper INSTANCE;
+
+    public static DatabaseHelper getInstance(Context context) {
+        if (context == null) {
+            throw new IllegalArgumentException("Context must not be null");
+        }
+        if (INSTANCE == null) {
+            synchronized (DatabaseHelper.class) {
+                if (INSTANCE == null) {
+                    INSTANCE = new DatabaseHelper(context.getApplicationContext());
+                }
+            }
+        }
+        return INSTANCE;
+    }
+
+    public static synchronized void resetInstance() {
+        if (INSTANCE != null) {
+            try {
+                INSTANCE.close();
+            } catch (Exception ignored) {}
+            INSTANCE = null;
+        }
+    }
+
     private final Context context;
 
     public DatabaseHelper(Context context) {

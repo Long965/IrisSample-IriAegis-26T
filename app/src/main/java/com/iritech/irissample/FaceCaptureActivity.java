@@ -41,6 +41,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 
 public class FaceCaptureActivity extends AppCompatActivity
@@ -123,7 +124,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         // Đồng bộ dữ liệu khuôn mặt cũ (nếu có trong SQLite mà chưa có trong Room) trên background thread
         backgroundExecutor.execute(() -> {
             try {
-                faceMatchHelper = new FaceMatchHelper(getApplicationContext());
+                faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext());
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 referenceEmbedding = repo.getEmbedding(entityId, targetFolder);
@@ -217,6 +218,18 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onResume();
         if (surfaceView != null && ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) startCamera();
+    }
+
+    /** Submit an toàn: không ném RejectedExecutionException khi Activity đã destroy/shutdown executor. */
+    private boolean submitBackground(Runnable task) {
+        ExecutorService ex = backgroundExecutor;
+        if (stopped || ex == null || ex.isShutdown()) return false;
+        try {
+            ex.execute(task);
+            return true;
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
     }
 
     private void startTimeoutCount() {
@@ -377,7 +390,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         }
 
                         Face detectedFace = faces.get(0);
-                        backgroundExecutor.execute(() -> {
+                        submitBackground(() -> {
                             try {
                                 YuvImage yuvImage = new YuvImage(
                                         frame, ImageFormat.NV21, size.width, size.height, null);
@@ -393,13 +406,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                                     return;
                                 }
 
-                                Matrix matrix = new Matrix();
-                                matrix.postRotate(imageRotation);
-                                Bitmap rotatedBitmap = Bitmap.createBitmap(
-                                        srcBitmap, 0, 0,
-                                        srcBitmap.getWidth(), srcBitmap.getHeight(),
-                                        matrix, true);
-                                if (srcBitmap != rotatedBitmap) srcBitmap.recycle();
+                                // srcBitmap luôn được recycle bên trong helper (kể cả khi createBitmap ném lỗi).
+                                Bitmap rotatedBitmap = rotateAndRecycleSource(srcBitmap, imageRotation);
 
                                 Rect bounds = detectedFace.getBoundingBox();
                                 int x = Math.max(0, bounds.left);
@@ -408,9 +416,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 int h = Math.min(bounds.height(), rotatedBitmap.getHeight() - y);
 
                                 if (w > 0 && h > 0) {
-                                    Bitmap croppedFace = Bitmap.createBitmap(
-                                            rotatedBitmap, x, y, w, h);
-                                    if (croppedFace != rotatedBitmap) rotatedBitmap.recycle();
+                                    // rotatedBitmap luôn được recycle trong helper (kể cả khi lỗi/OOM).
+                                    Bitmap croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
                                     verifyFaceAuto(croppedFace);
                                 } else {
                                     rotatedBitmap.recycle();
@@ -431,6 +438,49 @@ public class FaceCaptureActivity extends AppCompatActivity
             Log.e(TAG, "onPreviewFrame error", e);
             isProcessingFrame = false;
         }
+    }
+
+    /**
+     * Xoay bitmap và đảm bảo {@code src} được recycle trong mọi trường hợp:
+     * thành công (nếu bitmap mới là đối tượng khác) hoặc createBitmap ném lỗi.
+     * OutOfMemoryError được bọc thành RuntimeException để các khối catch(Exception)
+     * ở nơi gọi vẫn chạy và reset trạng thái (isProcessingFrame / resetCaptureState).
+     */
+    private static Bitmap rotateAndRecycleSource(Bitmap src, int rotationDegrees) {
+        Matrix matrix = new Matrix();
+        matrix.postRotate(rotationDegrees);
+        Bitmap rotated;
+        try {
+            rotated = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), matrix, true);
+        } catch (OutOfMemoryError oom) {
+            src.recycle();
+            throw new RuntimeException("Hết bộ nhớ khi xoay bitmap", oom);
+        } catch (RuntimeException e) {
+            src.recycle();
+            throw e;
+        }
+        if (rotated != src) src.recycle();
+        return rotated;
+    }
+
+    /**
+     * Cắt vùng mặt và đảm bảo {@code src} được recycle trong mọi trường hợp
+     * (thành công hoặc createBitmap ném lỗi). OutOfMemoryError được bọc thành
+     * RuntimeException để các khối catch(Exception) ở nơi gọi vẫn chạy.
+     */
+    private static Bitmap cropAndRecycleSource(Bitmap src, int x, int y, int w, int h) {
+        Bitmap cropped;
+        try {
+            cropped = Bitmap.createBitmap(src, x, y, w, h);
+        } catch (OutOfMemoryError oom) {
+            src.recycle();
+            throw new RuntimeException("Hết bộ nhớ khi cắt khuôn mặt", oom);
+        } catch (RuntimeException e) {
+            src.recycle();
+            throw e;
+        }
+        if (cropped != src) src.recycle();
+        return cropped;
     }
 
     private void verifyFaceAuto(Bitmap currentFaceCrop) {
@@ -489,7 +539,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 });
                                 return;
                             }
-                            if (!stopped) backgroundExecutor.execute(() -> decodeAndRotateBitmap(data));
+                            submitBackground(() -> decodeAndRotateBitmap(data));
                         }
                 );
             } catch (Exception e) {
@@ -519,13 +569,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 return;
             }
 
-            Matrix matrix = new Matrix();
-            matrix.postRotate(imageRotation);
-            Bitmap rotatedBitmap = Bitmap.createBitmap(
-                    srcBitmap, 0, 0,
-                    srcBitmap.getWidth(), srcBitmap.getHeight(),
-                    matrix, true);
-            if (srcBitmap != rotatedBitmap) srcBitmap.recycle();
+            // srcBitmap luôn được recycle bên trong helper (kể cả khi createBitmap ném lỗi).
+            Bitmap rotatedBitmap = rotateAndRecycleSource(srcBitmap, imageRotation);
 
             runOnUiThread(() -> {
                 if (stopped) rotatedBitmap.recycle();
@@ -568,10 +613,20 @@ public class FaceCaptureActivity extends AppCompatActivity
                         return;
                     }
 
-                    Bitmap croppedFace = Bitmap.createBitmap(rotatedBitmap, x, y, w, h);
-                    if (croppedFace != rotatedBitmap) rotatedBitmap.recycle();
+                    Bitmap croppedFace;
+                    try {
+                        // rotatedBitmap luôn được recycle trong helper (kể cả khi lỗi/OOM).
+                        croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
+                    } catch (RuntimeException cropError) {
+                        tvStatus.setText("❌ Vùng khuôn mặt lỗi! Hãy thử lại.");
+                        resetCaptureState();
+                        return;
+                    }
 
-                    backgroundExecutor.execute(() -> processEmbeddingAndSave(croppedFace));
+                    if (!submitBackground(() -> processEmbeddingAndSave(croppedFace))) {
+                        croppedFace.recycle();
+                        isProcessingFrame = false;
+                    }
                 })
                 .addOnFailureListener(e -> {
                     rotatedBitmap.recycle();

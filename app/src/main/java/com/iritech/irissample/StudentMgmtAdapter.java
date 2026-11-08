@@ -61,7 +61,7 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
         holder.tvPassword.setTextColor(hasPwd ? 0xFF4CAF50 : 0xFFFF9800);
 
         // ================= LOGIC HIỂN THỊ ẢNH AVATAR SINH VIÊN TỔNG THỂ =================
-        String photoPath = getStudentPhotoPathFromDb(holder.itemView.getContext(), s.studentId);
+        String photoPath = s.photoPath;
 
         if (photoPath != null && !photoPath.isEmpty() && new File(photoPath).exists()) {
             // Tối ưu hóa đọc luồng dữ liệu thu nhỏ để tránh lỗi tràn bộ nhớ heap (OOM)
@@ -77,25 +77,6 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
 
         holder.btnEdit.setOnClickListener(v -> listener.onEdit(s));
         holder.btnDelete.setOnClickListener(v -> listener.onDelete(s));
-    }
-
-    // Tiện ích hỗ trợ truy vấn trực tiếp photo_path từ SQLite cục bộ dựa vào mã sinh viên
-    private String getStudentPhotoPathFromDb(Context ctx, String studentId) {
-        String path = null;
-        try {
-            DatabaseHelper dbHelper = new DatabaseHelper(ctx);
-            SQLiteDatabase db = dbHelper.getReadableDatabase();
-            Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
-                    " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                    " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-            if (cursor.moveToFirst()) {
-                path = cursor.getString(0);
-            }
-            cursor.close();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return path;
     }
 
     @Override

@@ -71,7 +71,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register_admin);
         
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
         // Giong nhu MainActivity.onCreate() goi CaptureActivity.setUSBActivity(this)
@@ -370,6 +370,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 adminCode = cursor.getString(codeIndex);
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         
         return adminCode != null ? adminCode : "N/A";

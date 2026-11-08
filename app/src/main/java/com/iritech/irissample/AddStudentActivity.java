@@ -60,7 +60,7 @@ public class AddStudentActivity extends AppCompatActivity {
         isEditMode = editStudentId != null && !editStudentId.isEmpty();
         faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build());
-        worker.execute(() -> faceMatchHelper = new FaceMatchHelper(getApplicationContext()));
+        worker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
         if (isEditMode) {
             edtStudentId.setEnabled(false);
             btnSaveStudent.setText("Cập nhật thông tin");

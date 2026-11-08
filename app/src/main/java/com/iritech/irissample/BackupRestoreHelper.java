@@ -61,7 +61,7 @@ public class BackupRestoreHelper {
     
     public BackupRestoreHelper(Context context) {
         this.context = context.getApplicationContext();
-        this.dbHelper = new DatabaseHelper(context);
+        this.dbHelper = DatabaseHelper.getInstance(context);
     }
     
     /**
@@ -83,7 +83,8 @@ public class BackupRestoreHelper {
             
             // 2. Đóng database trước khi backup (để tránh file bị lock)
             FaceDatabase.closeInstance();
-            dbHelper.close();
+            DatabaseHelper.resetInstance();
+            this.dbHelper = DatabaseHelper.getInstance(context);
             
             // 3. Lấy đường dẫn file database hiện tại
             File dbFile = context.getDatabasePath(DATABASE_NAME);
@@ -160,7 +161,7 @@ public class BackupRestoreHelper {
             }
             
             // 2. Đóng database hiện tại
-            dbHelper.close();
+            DatabaseHelper.resetInstance();
             
             // 3. Lấy đường dẫn file database
             File dbFile = context.getDatabasePath(DATABASE_NAME);
@@ -225,6 +226,7 @@ public class BackupRestoreHelper {
 
             // 7. Xóa file tạm
             tempFile.delete();
+            this.dbHelper = DatabaseHelper.getInstance(context);
             
             Log.d(TAG, "Restore completed successfully");
             return true;
@@ -387,7 +389,7 @@ public class BackupRestoreHelper {
      * Tạo file ZIP chứa database + avatar images
      */
     private void createBackupZip(File dbFile, Map<String, File> avatarFiles, File outputZip) throws IOException {
-        ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(outputZip));
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(outputZip))) {
         
         // Add database file
         addFileToZip(zos, dbFile, DATABASE_NAME);
@@ -397,9 +399,10 @@ public class BackupRestoreHelper {
             addFileToZip(zos, avatar.getValue(), ZIP_AVATAR_FOLDER + "/" + avatar.getKey());
         }
         
-        zos.close();
+        zos.finish();
         Log.d(TAG, "Backup ZIP created: " + outputZip.length() + " bytes, " +
               (1 + avatarFiles.size()) + " files");
+        }
     }
     
     /**
@@ -409,13 +412,13 @@ public class BackupRestoreHelper {
         ZipEntry entry = new ZipEntry(entryName);
         zos.putNextEntry(entry);
         
-        FileInputStream fis = new FileInputStream(file);
+        try (FileInputStream fis = new FileInputStream(file)) {
         byte[] buffer = new byte[8192];
         int len;
         while ((len = fis.read(buffer)) > 0) {
             zos.write(buffer, 0, len);
         }
-        fis.close();
+        }
         zos.closeEntry();
     }
     
@@ -424,11 +427,11 @@ public class BackupRestoreHelper {
      */
     private boolean isZipFile(File file) {
         try {
-            FileInputStream fis = new FileInputStream(file);
-            byte[] magic = new byte[2];
-            int read = fis.read(magic);
-            fis.close();
-            return read == 2 && magic[0] == 0x50 && magic[1] == 0x4B;
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] magic = new byte[2];
+                int read = fis.read(magic);
+                return read == 2 && magic[0] == 0x50 && magic[1] == 0x4B;
+            }
         } catch (Exception e) {
             return false;
         }
@@ -447,6 +450,7 @@ public class BackupRestoreHelper {
             avatarDir.mkdirs();
         }
         
+        try {
         while ((entry = zis.getNextEntry()) != null) {
             String entryName = entry.getName();
             
@@ -483,7 +487,7 @@ public class BackupRestoreHelper {
             }
             zis.closeEntry();
         }
-        zis.close();
+        } finally { zis.close(); }
         if (!restoredDatabase) throw new IOException("Backup ZIP is missing attendance.db");
         
         // Cập nhật photo_path trong DB cho đúng đường dẫn thiết bị hiện tại
@@ -496,13 +500,13 @@ public class BackupRestoreHelper {
      * Ghi dữ liệu từ ZipInputStream vào file
      */
     private void writeStreamToFile(ZipInputStream zis, File file) throws IOException {
-        FileOutputStream fos = new FileOutputStream(file);
+        try (FileOutputStream fos = new FileOutputStream(file)) {
         byte[] buffer = new byte[8192];
         int len;
         while ((len = zis.read(buffer)) > 0) {
             fos.write(buffer, 0, len);
         }
-        fos.close();
+        }
     }
     
     /**
@@ -534,17 +538,14 @@ public class BackupRestoreHelper {
      * Copy file thủ công (fallback nếu renameTo() thất bại)
      */
     private void copyFile(File source, File dest) throws Exception {
-        FileInputStream fis = new FileInputStream(source);
-        FileOutputStream fos = new FileOutputStream(dest);
-        
-        byte[] buffer = new byte[8192];
-        int bytesRead;
-        while ((bytesRead = fis.read(buffer)) != -1) {
-            fos.write(buffer, 0, bytesRead);
+        try (FileInputStream fis = new FileInputStream(source);
+             FileOutputStream fos = new FileOutputStream(dest)) {
+            byte[] buffer = new byte[8192];
+            int bytesRead;
+            while ((bytesRead = fis.read(buffer)) != -1) {
+                fos.write(buffer, 0, bytesRead);
+            }
         }
-        
-        fis.close();
-        fos.close();
     }
     
     /**
