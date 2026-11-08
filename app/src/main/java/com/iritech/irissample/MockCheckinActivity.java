@@ -93,7 +93,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_mock_checkin);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         
         // Initialize views
         spinnerSubject = findViewById(R.id.spinnerSubject);

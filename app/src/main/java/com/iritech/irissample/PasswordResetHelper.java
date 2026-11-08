@@ -86,6 +86,8 @@ public class PasswordResetHelper {
                 isValid = currentTime <= expireAt;
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         
         return isValid;

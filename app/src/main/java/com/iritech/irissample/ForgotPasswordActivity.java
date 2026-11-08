@@ -46,7 +46,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_forgot_password);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         resetHelper = new PasswordResetHelper(dbHelper);
 
         // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
@@ -128,6 +128,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (isFinishing() || isDestroyed()) return;
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
                             Toast.makeText(ForgotPasswordActivity.this,
@@ -142,6 +143,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (isFinishing() || isDestroyed()) return;
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
                             showError("Không thể gửi email. Vui lòng thử lại sau.\n" + e.getMessage());

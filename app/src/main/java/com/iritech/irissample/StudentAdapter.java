@@ -24,6 +24,7 @@ public class StudentAdapter extends BaseAdapter {
     private ArrayList<String> studentNames;
     private ArrayList<String> studentIds;
     private ArrayList<String> studentSubjects;
+    private ArrayList<String> studentPhotoPaths;
     private OnStudentActionListener listener;
 
     private int selectedPosition = -1;
@@ -45,11 +46,21 @@ public class StudentAdapter extends BaseAdapter {
                           ArrayList<String> studentIds,
                           ArrayList<String> studentSubjects,
                           OnStudentActionListener listener) {
+        this(context, studentNames, studentIds, studentSubjects, null, listener);
+    }
+
+    public StudentAdapter(Context context,
+                          ArrayList<String> studentNames,
+                          ArrayList<String> studentIds,
+                          ArrayList<String> studentSubjects,
+                          ArrayList<String> studentPhotoPaths,
+                          OnStudentActionListener listener) {
 
         this.context = context;
         this.studentNames = studentNames;
         this.studentIds = studentIds;
         this.studentSubjects = studentSubjects;
+        this.studentPhotoPaths = studentPhotoPaths;
         this.listener = listener;
     }
 
@@ -120,7 +131,7 @@ public class StudentAdapter extends BaseAdapter {
         holder.tvStudentStatus.setText(subjectName);
 
         // ================= LOGIC LOAD ẢNH KHÔNG DÙNG THƯ VIỆN NGOÀI =================
-        String photoPath = getStudentPhotoPathFromLocal(studentId);
+        String photoPath = (studentPhotoPaths != null && position < studentPhotoPaths.size()) ? studentPhotoPaths.get(position) : null;
 
         if (photoPath != null && !photoPath.isEmpty() && new File(photoPath).exists() && holder.imgStudentAvatar != null) {
             holder.imgStudentAvatar.setVisibility(View.VISIBLE);
@@ -170,24 +181,6 @@ public class StudentAdapter extends BaseAdapter {
         }
 
         return convertView;
-    }
-
-    private String getStudentPhotoPathFromLocal(String studentId) {
-        String path = null;
-        try {
-            DatabaseHelper dbHelper = new DatabaseHelper(context);
-            SQLiteDatabase db = dbHelper.getReadableDatabase();
-            Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
-                    " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                    " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-            if (cursor.moveToFirst()) {
-                path = cursor.getString(0);
-            }
-            cursor.close();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return path;
     }
 
     private static class ViewHolder {

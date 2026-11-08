@@ -136,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         //CaptureActivity.setUSBActivity(this);
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
@@ -229,6 +229,8 @@ public class MainActivity extends AppCompatActivity {
                     hasAvatar = photoPath != null && !photoPath.isEmpty();
                 }
                 cursor.close();
+            } else if (cursor != null) {
+                cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
             }
 
             // --- ĐOẠN THAY ĐỔI LOGIC Ở ĐÂY ---
@@ -485,10 +487,10 @@ public class MainActivity extends AppCompatActivity {
         try {
             if (!folder.exists()) folder.mkdirs();
             if (!file.exists())   file.createNewFile();
-            FileOutputStream bos = new FileOutputStream(file);
-            bos.write(byteArray);
-            bos.flush();
-            bos.close();
+            try (FileOutputStream bos = new FileOutputStream(file)) {
+                bos.write(byteArray);
+                bos.flush();
+            }
         } catch (IOException ex) {
             ex.printStackTrace();
         }
@@ -744,7 +746,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         if (wl != null && wl.isHeld()) wl.release();
-        dbHelper.close();
         super.onDestroy();
     }
 }

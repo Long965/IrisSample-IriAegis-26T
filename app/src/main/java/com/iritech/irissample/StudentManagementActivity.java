@@ -62,14 +62,15 @@ public class StudentManagementActivity extends AppCompatActivity {
     private StudentMgmtAdapter adapter;
 
     static class StudentItem {
-        String studentId, fullName, email, phone, checkinPassword;
+        String studentId, fullName, email, phone, checkinPassword, photoPath;
 
-        StudentItem(String id, String name, String email, String phone, String pwd) {
+        StudentItem(String id, String name, String email, String phone, String pwd, String photoPath) {
             this.studentId = id;
             this.fullName = name;
             this.email = email;
             this.phone = phone;
             this.checkinPassword = pwd;
+            this.photoPath = photoPath;
         }
     }
 
@@ -80,7 +81,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle("Quản lý Sinh viên");
@@ -143,10 +144,12 @@ public class StudentManagementActivity extends AppCompatActivity {
                 String pwd   = "";
                 int pwdIdx   = cursor.getColumnIndex(DatabaseHelper.COL_CHECKIN_PASSWORD);
                 if (pwdIdx != -1) pwd = cursor.getString(pwdIdx);
-                allStudents.add(new StudentItem(id, name, email, phone, pwd));
+                int photoIdx = cursor.getColumnIndex(DatabaseHelper.COL_PHOTO_PATH);
+                String photoPath = (photoIdx != -1) ? cursor.getString(photoIdx) : null;
+                allStudents.add(new StudentItem(id, name, email, phone, pwd, photoPath));
             } while (cursor.moveToNext());
-            cursor.close();
         }
+        if (cursor != null) cursor.close();
         filterStudents(editSearch.getText().toString());
     }
 
@@ -291,6 +294,8 @@ public class StudentManagementActivity extends AppCompatActivity {
                 subjectNames.add(subjectCursor.getString(1));
             } while (subjectCursor.moveToNext());
             subjectCursor.close();
+        } else if (subjectCursor != null) {
+            subjectCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         if (subjectIds.isEmpty()) {
@@ -366,6 +371,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         if (enrollCursor != null && enrollCursor.moveToFirst()) {
             enrolled = enrollCursor.getInt(0) > 0;
             enrollCursor.close();
+        } else if (enrollCursor != null) {
+            enrollCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         if (!enrolled) {
             Toast.makeText(this, studentName + " không thuộc môn " + subjectName,
@@ -385,6 +392,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         if (timeSlotCursor != null && timeSlotCursor.moveToFirst()) {
             timeSlot = timeSlotCursor.getString(0);
             timeSlotCursor.close();
+        } else if (timeSlotCursor != null) {
+            timeSlotCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
@@ -430,6 +439,8 @@ public class StudentManagementActivity extends AppCompatActivity {
             existingPhoto = studentCursor.getString(0);
             if (existingPhoto != null && existingPhoto.isEmpty()) existingPhoto = null;
             studentCursor.close();
+        } else if (studentCursor != null) {
+            studentCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         // Bước 5: Mở camera
@@ -513,9 +524,8 @@ public class StudentManagementActivity extends AppCompatActivity {
 
     private void importFromCsv(Uri uri) {
         studentWorker.execute(() -> {
-        try {
-            InputStream is = getContentResolver().openInputStream(uri);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
+        try (InputStream is = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
 
             reader.mark(1);
             if (reader.read() != 0xFEFF) reader.reset();
@@ -566,7 +576,6 @@ public class StudentManagementActivity extends AppCompatActivity {
         super.onResume();
     }
     @Override protected void onDestroy() {
-        studentWorker.execute(() -> { if (dbHelper != null) dbHelper.close(); });
         studentWorker.shutdown();
         super.onDestroy();
     }

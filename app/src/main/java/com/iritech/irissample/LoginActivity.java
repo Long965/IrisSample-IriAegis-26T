@@ -72,7 +72,7 @@ public class LoginActivity extends AppCompatActivity {
 
         android.util.Log.d("LoginActivity", "=== onCreate() started ===");
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         //CaptureActivity.setUSBActivity(this);
         initIrisFolders();
@@ -257,6 +257,7 @@ public class LoginActivity extends AppCompatActivity {
                                     Toast.makeText(this, "Admin chưa đăng kí mống mắt", Toast.LENGTH_LONG).show();
                                 }
                             } else {
+                                if (cursor != null) cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
                                 Toast.makeText(this, "Không tìm thấy thông tin Admin", Toast.LENGTH_SHORT).show();
                             }
                         } else {
@@ -468,7 +469,8 @@ public class LoginActivity extends AppCompatActivity {
     private void performRestoreOnStartup(final java.io.File backupFile,
                                          final String password,
                                          final BackupRestoreHelper backupHelper) {
-        android.app.ProgressDialog progressDialog = new android.app.ProgressDialog(this);
+        final android.app.ProgressDialog progressDialog = new android.app.ProgressDialog(this);
+        restoreProgressDialog = progressDialog;
         progressDialog.setMessage("Đang khôi phục dữ liệu...");
         progressDialog.setCancelable(false);
         progressDialog.show();
@@ -476,6 +478,7 @@ public class LoginActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean success = backupHelper.restoreDatabase(backupFile, password);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
                 if (success) {
                     new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -495,6 +498,17 @@ public class LoginActivity extends AppCompatActivity {
                 }
             });
         }).start();
+    }
+
+    private android.app.ProgressDialog restoreProgressDialog;
+
+    @Override
+    protected void onDestroy() {
+        if (restoreProgressDialog != null && restoreProgressDialog.isShowing()) {
+            try { restoreProgressDialog.dismiss(); } catch (IllegalArgumentException ignored) { }
+        }
+        restoreProgressDialog = null;
+        super.onDestroy();
     }
 
     private void restartApp() {

@@ -61,7 +61,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Khởi tạo helpers
         backupHelper = new BackupRestoreHelper(this);
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         
         // Lấy email user hiện tại
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
@@ -110,6 +110,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
             String role = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ROLE));
             cursor.close();
             return "SUPER_ADMIN".equals(role);
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return false;
     }
@@ -185,6 +187,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private void performBackup(String password) {
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang backup database...");
+        activeProgress = progressDialog;
         progressDialog.setCancelable(false);
         progressDialog.show();
         
@@ -193,6 +196,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
             File backupFile = backupHelper.backupDatabase(password);
             
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
                 
                 if (backupFile != null) {
@@ -271,15 +275,17 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private void performRestore(File backupFile, String password) {
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang restore database...");
+        activeProgress = progressDialog;
         progressDialog.setCancelable(false);
         progressDialog.show();
         
         // Chạy restore trong background thread
         new Thread(() -> {
-            dbHelper.close();
             boolean success = backupHelper.restoreDatabase(backupFile, password);
+            dbHelper = DatabaseHelper.getInstance(this);
             
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
                 
                 if (success) {
@@ -403,6 +409,16 @@ public class BackupRestoreActivity extends AppCompatActivity {
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_TITLE, pendingExport.getName());
         startActivityForResult(picker, EXPORT_BACKUP);
+    }
+
+    private ProgressDialog activeProgress;
+
+    @Override protected void onDestroy() {
+        if (activeProgress != null && activeProgress.isShowing()) {
+            try { activeProgress.dismiss(); } catch (IllegalArgumentException ignored) { }
+        }
+        activeProgress = null;
+        super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {

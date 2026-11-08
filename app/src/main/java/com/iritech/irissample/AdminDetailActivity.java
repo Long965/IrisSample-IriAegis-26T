@@ -87,7 +87,7 @@ public class AdminDetailActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_detail);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         currentSuperAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
         targetAdminEmail       = getIntent().getStringExtra("TARGET_ADMIN_EMAIL");
@@ -103,7 +103,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 .setMinFaceSize(0.15f)
                 .build();
         faceDetector    = FaceDetection.getClient(opts);
-        faceWorker.execute(() -> faceMatchHelper = new FaceMatchHelper(getApplicationContext()));
+        faceWorker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
 
         initializeViews();
         setupGenderSpinner();
@@ -125,7 +125,6 @@ public class AdminDetailActivity extends AppCompatActivity {
             if (faceDetector != null) faceDetector.close();
             if (faceMatchHelper != null) faceMatchHelper.close();
             if (!changing) FacePhotoFiles.deleteTemp(photoPath);
-            if (dbHelper != null) dbHelper.close();
         });
         faceWorker.shutdown();
         super.onDestroy();
@@ -205,6 +204,8 @@ public class AdminDetailActivity extends AppCompatActivity {
             loadAvatarImage(oldFullName);
 
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
     }
 
@@ -402,6 +403,8 @@ public class AdminDetailActivity extends AppCompatActivity {
             } else {
                 Toast.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
             }
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
     }
 

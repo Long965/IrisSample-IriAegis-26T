@@ -51,7 +51,7 @@ public class AdminListActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_list);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
 
         // Lay email cua Super Admin dang dang nhap
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
@@ -131,6 +131,8 @@ public class AdminListActivity extends AppCompatActivity {
                 adminList.add(admin);
             } while (cursor.moveToNext());
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         if (adminList.isEmpty()) {
@@ -171,9 +173,8 @@ public class AdminListActivity extends AppCompatActivity {
      * Tùy chọn: phone, admin_code
      */
     private void importAdminsFromCsv(Uri uri) {
-        try {
-            InputStream inputStream = getContentResolver().openInputStream(uri);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"));
+        try (InputStream inputStream = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
             // Check BOM
             reader.mark(1);

@@ -64,7 +64,7 @@ public class SubjectListActivity extends AppCompatActivity {
         btnAddSubject = findViewById(R.id.btnAddSubject);
         btnImportSubjectsCsv = findViewById(R.id.btnImportSubjectsCsv);
         
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
         currentRole = dbHelper.getAdminRole(currentUserEmail);
@@ -328,9 +328,8 @@ public class SubjectListActivity extends AppCompatActivity {
      * Admin: subject_id,subject_name,time_slot (3 cột, tự động gán instructor = chính mình)
      */
     private void importSubjectsFromCsv(Uri uri) {
-        try {
-            InputStream inputStream = getContentResolver().openInputStream(uri);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"));
+        try (InputStream inputStream = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
             // Check BOM
             reader.mark(1);

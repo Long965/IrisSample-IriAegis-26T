@@ -59,7 +59,7 @@ public class AddSubjectActivity extends AppCompatActivity {
         spinnerInstructor = findViewById(R.id.spinnerInstructor);
         txtInstructorHint = findViewById(R.id.txtInstructorHint);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         mode = getIntent().getStringExtra("MODE") != null ? getIntent().getStringExtra("MODE") : "ADD";
         editSubjectId = getIntent().getStringExtra("SUBJECT_ID");
@@ -105,6 +105,8 @@ public class AddSubjectActivity extends AppCompatActivity {
                 adminNameList.add(name + (code != null ? " (" + code + ")" : ""));
             } while (cursor.moveToNext());
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         if (adminIdList.size() <= 1) {
@@ -152,6 +154,8 @@ public class AddSubjectActivity extends AppCompatActivity {
                 }
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
     }
 

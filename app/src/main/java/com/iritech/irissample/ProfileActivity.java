@@ -102,7 +102,7 @@ public class ProfileActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
 
-        dbHelper         = new DatabaseHelper(this);
+        dbHelper         = DatabaseHelper.getInstance(this);
         validationHelper = new PasswordValidationHelper(dbHelper);
         //CaptureActivity.setUSBActivity(this);
 
@@ -121,7 +121,7 @@ public class ProfileActivity extends AppCompatActivity {
                 .setMinFaceSize(0.15f)
                 .build();
         faceDetector    = FaceDetection.getClient(opts);
-        faceWorker.execute(() -> faceMatchHelper = new FaceMatchHelper(getApplicationContext()));
+        faceWorker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
 
         if (isFirstLogin) isEditMode = true;
 
@@ -145,7 +145,6 @@ public class ProfileActivity extends AppCompatActivity {
             if (faceDetector != null) faceDetector.close();
             if (faceMatchHelper != null) faceMatchHelper.close();
             if (!changing) FacePhotoFiles.deleteTemp(photoPath);
-            if (dbHelper != null) dbHelper.close();
         });
         faceWorker.shutdown();
         super.onDestroy();
@@ -228,6 +227,8 @@ public class ProfileActivity extends AppCompatActivity {
             loadAvatarImage(cursor.getString(cursor.getColumnIndexOrThrow("full_name")));
 
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         // Trạng thái mống mắt

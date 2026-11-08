@@ -31,7 +31,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_reset_password);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         resetHelper = new PasswordResetHelper(dbHelper);
         validationHelper = new PasswordValidationHelper(dbHelper);
 

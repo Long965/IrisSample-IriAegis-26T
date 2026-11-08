@@ -70,9 +70,11 @@ public class StudentListActivity extends AppCompatActivity {
     ArrayList<String> studentList     = new ArrayList<>();
     ArrayList<String> studentIds      = new ArrayList<>();
     ArrayList<String> studentSubs     = new ArrayList<>();
+    ArrayList<String> studentPhotos   = new ArrayList<>();
     ArrayList<String> filteredStudentList = new ArrayList<>();
     ArrayList<String> filteredStudentIds  = new ArrayList<>();
     ArrayList<String> filteredStudentSubs = new ArrayList<>();
+    ArrayList<String> filteredStudentPhotos = new ArrayList<>();
 
     StudentAdapter adapter;
 
@@ -110,7 +112,7 @@ public class StudentListActivity extends AppCompatActivity {
         listViewStudents       = findViewById(R.id.listViewStudents);
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
-        dbHelper               = new DatabaseHelper(this);
+        dbHelper               = DatabaseHelper.getInstance(this);
 
         currentSubjectId = getIntent().getStringExtra("subject_id");
 
@@ -174,14 +176,14 @@ public class StudentListActivity extends AppCompatActivity {
             if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()) {
                 String timeSlot = null;
                 SQLiteDatabase db = dbHelper.getReadableDatabase();
-                Cursor timeSlotCursor = db.rawQuery(
+                try (Cursor timeSlotCursor = db.rawQuery(
                         "SELECT " + DatabaseHelper.COL_TIME_SLOT +
                                 " FROM " + DatabaseHelper.TABLE_SUBJECTS +
                                 " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                        new String[]{currentSubjectId});
+                        new String[]{currentSubjectId})) {
                 if (timeSlotCursor != null && timeSlotCursor.moveToFirst()) {
                     timeSlot = timeSlotCursor.getString(0);
-                    timeSlotCursor.close();
+                }
                 }
 
                 AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
@@ -235,10 +237,11 @@ public class StudentListActivity extends AppCompatActivity {
         studentList.clear();
         studentIds.clear();
         studentSubs.clear();
+        studentPhotos.clear();
 
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        String query = "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_FULL_NAME +
+        String query = "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_FULL_NAME + ", " + DatabaseHelper.COL_PHOTO_PATH +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS + " ORDER BY " + DatabaseHelper.COL_FULL_NAME;
 
         Cursor cursor = db.rawQuery(query, null);
@@ -248,6 +251,7 @@ public class StudentListActivity extends AppCompatActivity {
                 String fullName  = cursor.getString(1);
                 studentIds.add(studentId);
                 studentList.add(fullName);
+                studentPhotos.add(cursor.getString(2));
 
                 String subjectQuery = "SELECT s." + DatabaseHelper.COL_SUBJECT_NAME +
                         " FROM " + DatabaseHelper.TABLE_SUBJECTS + " s " +
@@ -274,10 +278,11 @@ public class StudentListActivity extends AppCompatActivity {
         studentList.clear();
         studentIds.clear();
         studentSubs.clear();
+        studentPhotos.clear();
 
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        String query = "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
+        String query = "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_PHOTO_PATH +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS + " s " +
                 " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
                 " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
@@ -288,6 +293,7 @@ public class StudentListActivity extends AppCompatActivity {
                 studentIds.add(cursor.getString(0));
                 studentList.add(cursor.getString(1));
                 studentSubs.add("");
+                studentPhotos.add(cursor.getString(2));
             } while (cursor.moveToNext());
         }
         cursor.close();
@@ -295,11 +301,13 @@ public class StudentListActivity extends AppCompatActivity {
         filteredStudentList.clear();
         filteredStudentIds.clear();
         filteredStudentSubs.clear();
+        filteredStudentPhotos.clear();
         filteredStudentList.addAll(studentList);
         filteredStudentIds.addAll(studentIds);
         filteredStudentSubs.addAll(studentSubs);
+        filteredStudentPhotos.addAll(studentPhotos);
 
-        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, mStudentActionListener);
+        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
         listViewStudents.setAdapter(adapter);
     }
 
@@ -307,9 +315,11 @@ public class StudentListActivity extends AppCompatActivity {
         studentList.clear();
         studentIds.clear();
         studentSubs.clear();
+        studentPhotos.clear();
         filteredStudentList.clear();
         filteredStudentIds.clear();
         filteredStudentSubs.clear();
+        filteredStudentPhotos.clear();
         if (isAllStudentsMode) {
             loadAllStudents();
         } else {
@@ -336,6 +346,7 @@ public class StudentListActivity extends AppCompatActivity {
         filteredStudentList.clear();
         filteredStudentIds.clear();
         filteredStudentSubs.clear();
+        filteredStudentPhotos.clear();
 
         String searchText        = edtSearch.getText().toString();
         boolean filterNotAttended = !isAllStudentsMode && switchFilterAttendance.isChecked();
@@ -360,15 +371,17 @@ public class StudentListActivity extends AppCompatActivity {
                     filteredStudentList.add(studentName);
                     filteredStudentIds.add(studentId);
                     filteredStudentSubs.add(studentSub);
+                    filteredStudentPhotos.add(i < studentPhotos.size() ? studentPhotos.get(i) : null);
                 }
             } else {
                 filteredStudentList.add(studentName);
                 filteredStudentIds.add(studentId);
                 filteredStudentSubs.add(studentSub);
+                    filteredStudentPhotos.add(i < studentPhotos.size() ? studentPhotos.get(i) : null);
             }
         }
 
-        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, mStudentActionListener);
+        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
         listViewStudents.setAdapter(adapter);
         if(adapter != null) adapter.notifyDataSetChanged();
     }

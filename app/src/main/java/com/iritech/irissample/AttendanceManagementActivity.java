@@ -131,7 +131,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_attendance_management);
 
-        dbHelper = new DatabaseHelper(this);
+        dbHelper = DatabaseHelper.getInstance(this);
         currentSubjectId = getIntent().getStringExtra("subject_id");
 
         if (currentSubjectId == null) {
