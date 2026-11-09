@@ -64,14 +64,28 @@ public class FaceMatchHelper {
     private FaceMatchHelper(Context context, boolean shared) {
         this.shared = shared;
         try {
-            tflite = new Interpreter(loadModelFile(context), new Interpreter.Options().setNumThreads(2));
+            Interpreter.Options options = new Interpreter.Options();
+            int numThreads = Math.min(4, Runtime.getRuntime().availableProcessors());
+            options.setNumThreads(numThreads > 0 ? numThreads : 2);
+            options.setUseXNNPACK(true);
+
+            tflite = new Interpreter(loadModelFile(context), options);
             if (!Arrays.equals(tflite.getInputTensor(0).shape(), new int[]{1,112,112,3})
                     || !Arrays.equals(tflite.getOutputTensor(0).shape(), new int[]{1,192})
                     || tflite.getInputTensor(0).dataType() != DataType.FLOAT32
                     || tflite.getOutputTensor(0).dataType() != DataType.FLOAT32) {
                 throw new IllegalStateException("MobileFaceNet tensor contract must be float32 [1,112,112,3] -> [1,192]");
             }
-            Log.d(TAG, "TFLite Model loaded successfully.");
+
+            // Warm-up inference to initialize native kernels and JIT compilation
+            try {
+                Bitmap dummyBitmap = Bitmap.createBitmap(INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE, Bitmap.Config.ARGB_8888);
+                dummyBitmap.eraseColor(android.graphics.Color.BLACK);
+                getFaceEmbeddingInternal(dummyBitmap, true);
+                dummyBitmap.recycle();
+            } catch (Exception ignored) {}
+
+            Log.d(TAG, "TFLite Model loaded successfully with " + numThreads + " threads and XNNPACK.");
         } catch (Exception e) {
             closeInternal();
             Log.e(TAG, "Error loading TFLite model: " + e.getLocalizedMessage());
@@ -95,20 +109,33 @@ public class FaceMatchHelper {
      * Trích xuất khuôn mặt thành mảng Vector 192 số đặc trưng (Embedding)
      */
     public synchronized float[] getFaceEmbedding(Bitmap bitmap) {
+        return getFaceEmbeddingInternal(bitmap, false);
+    }
+
+    private float[] getFaceEmbeddingInternal(Bitmap bitmap, boolean isWarmup) {
         if (tflite == null || bitmap == null || bitmap.isRecycled()) {
-            Log.e(TAG, "TFLite Interpreter is null. Cannot extract embedding.");
+            if (!isWarmup) {
+                Log.e(TAG, "TFLite Interpreter is null. Cannot extract embedding.");
+            }
             return null;
         }
 
-        // 1. Resize ảnh khuôn mặt về chuẩn 112x112 của bộ model AI
-        Bitmap scaledBitmap = Bitmap.createScaledBitmap(bitmap, INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE, true);
+        // 1. Kiểm tra kích thước: nếu ảnh đã đúng 112x112 thì bỏ qua createScaledBitmap để tăng tốc
+        Bitmap scaledBitmap;
+        boolean needRecycle = false;
+        if (bitmap.getWidth() == INPUT_IMAGE_SIZE && bitmap.getHeight() == INPUT_IMAGE_SIZE) {
+            scaledBitmap = bitmap;
+        } else {
+            scaledBitmap = Bitmap.createScaledBitmap(bitmap, INPUT_IMAGE_SIZE, INPUT_IMAGE_SIZE, false);
+            needRecycle = true;
+        }
 
         // 2. Chuyển đổi Bitmap thành ByteBuffer (Định dạng Float 32bit, gồm 3 kênh màu R, G, B)
-        // 1 ảnh * 112 rộng * 112 cao * 3 kênh màu * 4 bytes (độ rộng kiểu float)
         try {
-            scaledBitmap.getPixels(intValues, 0, scaledBitmap.getWidth(), 0, 0, scaledBitmap.getWidth(), scaledBitmap.getHeight());
+            int width = scaledBitmap.getWidth();
+            int height = scaledBitmap.getHeight();
+            scaledBitmap.getPixels(intValues, 0, width, 0, 0, width, height);
 
-            // ĐÃ SỬA: Viết lại đoạn bóc tách và chuẩn hóa màu sắc rõ ràng để tránh lỗi cú pháp toán học
             imgData.rewind();
             for (int i = 0; i < INPUT_IMAGE_SIZE * INPUT_IMAGE_SIZE; ++i) {
                 final int val = intValues[i];
@@ -124,16 +151,20 @@ public class FaceMatchHelper {
                 imgData.putFloat(b);
             }
 
-            // 3. Khai báo mảng chứa kết quả đầu ra (MobileFaceNet trả về mảng dạng 1 dòng x 192 cột số đặc trưng)
-
-            // 4. Chạy AI để tiến hành trích xuất đặc trưng khuôn mặt
+            // 3. Chạy AI để tiến hành trích xuất đặc trưng khuôn mặt
             imgData.rewind();
             tflite.run(imgData, outputResult);
             Long nativeTime = tflite.getLastNativeInferenceDurationNanoseconds();
             lastInferenceNanos = nativeTime == null ? 0L : nativeTime;
+
+            if (isWarmup) {
+                return null;
+            }
             return FaceSimilarityCalculator.isValidEmbedding(outputResult[0]) ? outputResult[0].clone() : null;
         } finally {
-            if (scaledBitmap != bitmap) scaledBitmap.recycle();
+            if (needRecycle && !scaledBitmap.isRecycled()) {
+                scaledBitmap.recycle();
+            }
         }
     }
 
