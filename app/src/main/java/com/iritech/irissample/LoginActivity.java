@@ -160,6 +160,7 @@ public class LoginActivity extends AppCompatActivity {
             }
 
         } else {
+            if (cursor != null) cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
             // Đăng nhập thất bại
             if (textViewError != null) {
                 textViewError.setText("Tên đăng nhập hoặc mật khẩu không đúng.");

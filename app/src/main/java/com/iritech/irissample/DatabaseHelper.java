@@ -438,6 +438,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 isFirst = cursor.getInt(columnIndex) == 1;
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return isFirst;
     }
@@ -460,6 +462,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 adminId = cursor.getString(columnIndex);
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return adminId;
     }
@@ -474,6 +478,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 email = cursor.getString(columnIndex);
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return email;
     }
@@ -496,6 +502,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 hasIris = cursor.getInt(columnIndex) == 1;
             }
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return hasIris;
     }
@@ -507,6 +515,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (cursor != null && cursor.moveToFirst()) {
             hasAny = cursor.getInt(0) > 0;
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return hasAny;
     }
@@ -519,6 +529,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             int idx = cursor.getColumnIndex(COL_ADMIN_ROLE);
             if (idx != -1) role = cursor.getString(idx);
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return role;
     }
@@ -538,6 +550,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             int idx = cursor.getColumnIndex(COL_ADMIN_ROLE);
             if (idx != -1) role = cursor.getString(idx);
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return role;
     }
@@ -578,6 +592,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (cursor != null && cursor.moveToFirst()) {
             result = new String[]{cursor.getString(0), cursor.getString(1)};
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return result;
     }
@@ -658,6 +674,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (cursor != null && cursor.moveToFirst()) {
             name = cursor.getString(0);
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return name;
     }
