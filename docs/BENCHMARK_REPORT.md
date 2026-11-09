@@ -306,7 +306,7 @@ Lượt điện thoại:
 
 - `docs/benchmark-results/20261110-005436-9a7334f/`
 - Log chính: `logcat-benchmark.txt`
-- Metadata thiết bị: `metadata.txt`, `device-getprop.txt`, `battery-before.txt`, `battery-after.txt`
+- Metadata thiết bị: `metadata.txt`, `battery-before.txt`, `battery-after.txt`, `meminfo-before.txt`, `meminfo-after.txt`
 
 So sánh phiên bản trên emulator: `docs/benchmark-results/controlled-ab-20261109/`
 
@@ -321,12 +321,7 @@ So sánh phiên bản trên emulator: `docs/benchmark-results/controlled-ab-2026
 | `with-leakcanary-debug/`           | Logcat A/B có LeakCanary                     |
 | `mid-nolc-memory/`                 | Logcat mid-nolc                              |
 
-Các lượt emulator standalone, chỉ để thấy dao động cold boot, không dùng làm kết luận:
-
-- `docs/benchmark-results/20261109-232556-f09f13c/`
-- `docs/benchmark-results/20261109-233446-f09f13c/`
-- `docs/benchmark-results/20261109-233711-f09f13c/`
-- `docs/benchmark-results/20261109-234506-f09f13c/`
+Các lượt emulator cold boot riêng lẻ và lượt cài APK thất bại đã được xóa. Dao động của các lượt đó được ghi ở mục 3.5.
 
 ---
 
