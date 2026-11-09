@@ -161,6 +161,8 @@ public class SubjectListActivity extends AppCompatActivity {
                 allSubjectList.add(subject);
             } while (cursor.moveToNext());
             cursor.close();
+        } else if (cursor != null) {
+            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
         // Apply search filter
