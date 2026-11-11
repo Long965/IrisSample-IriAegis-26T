@@ -56,7 +56,7 @@ android {
         }
         debug{
             signingConfig signingConfigs.ubioxiris
-            ndk { abiFilters 'x86', 'x86_64' }
+            ndk { abiFilters 'x86', 'x86_64', 'arm64-v8a' }
         }
     }
 

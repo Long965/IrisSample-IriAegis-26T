@@ -1,0 +1,38 @@
+﻿--------- beginning of main
+11-09 23:51:06.264  3553  3553 I AndroidJUnitRunner: newApplication com.iritech.irissample.IrisApplication
+11-09 23:51:06.326  3553  3553 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=112]
+11-09 23:51:06.420  3553  3568 I TestRunner: run started: 5 tests
+11-09 23:51:06.423  3553  3568 I TestRunner: started: benchmarkMemory(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:06.431  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,device,model=sdk_gphone64_x86_64,android=17,sdk=37,abis=x86_64,arm64-v8a,cores=6,max_heap_mb=192.0
+11-09 23:51:06.988  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=before_load,heap_used_mb=2.01,heap_total_mb=2.56,heap_max_mb=192.00,pss_mb=55.91,java_pss_mb=0.60,native_pss_mb=5.64
+11-09 23:51:07.696  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=after_warmup,heap_used_mb=2.22,heap_total_mb=2.84,heap_max_mb=192.00,pss_mb=73.09,java_pss_mb=0.82,native_pss_mb=15.10
+11-09 23:51:09.197  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=after_100,heap_used_mb=2.23,heap_total_mb=2.85,heap_max_mb=192.00,pss_mb=73.66,java_pss_mb=0.82,native_pss_mb=15.67
+11-09 23:51:09.752  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=after_close,heap_used_mb=2.23,heap_total_mb=2.85,heap_max_mb=192.00,pss_mb=56.29,java_pss_mb=0.82,native_pss_mb=3.22
+11-09 23:51:09.752  3553  3568 I TestRunner: finished: benchmarkMemory(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:09.757  3553  3568 I TestRunner: started: benchmarkModelLifecycle(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:09.758  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,device,model=sdk_gphone64_x86_64,android=17,sdk=37,abis=x86_64,arm64-v8a,cores=6,max_heap_mb=192.0
+11-09 23:51:10.310  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=model_cycle_0,heap_used_mb=2.03,heap_total_mb=2.58,heap_max_mb=192.00,pss_mb=56.27,java_pss_mb=0.62,native_pss_mb=3.24
+11-09 23:51:11.368  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=model_cycle_5,heap_used_mb=2.22,heap_total_mb=2.84,heap_max_mb=192.00,pss_mb=63.13,java_pss_mb=0.82,native_pss_mb=9.83
+11-09 23:51:12.446  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=model_cycle_10,heap_used_mb=2.23,heap_total_mb=2.85,heap_max_mb=192.00,pss_mb=63.23,java_pss_mb=0.83,native_pss_mb=10.01
+11-09 23:51:13.510  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=model_cycle_15,heap_used_mb=2.23,heap_total_mb=2.85,heap_max_mb=192.00,pss_mb=63.24,java_pss_mb=0.83,native_pss_mb=10.02
+11-09 23:51:14.567  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,memory,phase=model_cycle_20,heap_used_mb=2.23,heap_total_mb=2.85,heap_max_mb=192.00,pss_mb=63.26,java_pss_mb=0.83,native_pss_mb=10.04
+11-09 23:51:14.568  3553  3568 I TestRunner: finished: benchmarkModelLifecycle(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:14.572  3553  3568 I TestRunner: started: benchmark112x112(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:14.576  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,device,model=sdk_gphone64_x86_64,android=17,sdk=37,abis=x86_64,arm64-v8a,cores=6,max_heap_mb=192.0
+11-09 23:51:15.672  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=112x112,session=1,iterations=100,mean_ms=9.688,p50_ms=9.251,p95_ms=12.224,min_ms=8.100,max_ms=14.866,stddev_ms=1.220,native_mean_ms=8.172,native_p50_ms=7.844,native_p95_ms=10.475
+11-09 23:51:16.696  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=112x112,session=2,iterations=100,mean_ms=9.263,p50_ms=9.132,p95_ms=10.447,min_ms=7.853,max_ms=12.469,stddev_ms=0.808,native_mean_ms=7.812,native_p50_ms=7.662,native_p95_ms=8.887
+11-09 23:51:17.691  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=112x112,session=3,iterations=100,mean_ms=8.991,p50_ms=8.801,p95_ms=10.555,min_ms=7.980,max_ms=12.637,stddev_ms=0.779,native_mean_ms=7.564,native_p50_ms=7.437,native_p95_ms=8.739
+11-09 23:51:17.691  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed_summary,scenario=112x112,sessions=3,mean_ms=9.263,p50_ms=9.132,p95_ms=10.555,native_mean_ms=7.812
+11-09 23:51:17.692  3553  3568 I TestRunner: finished: benchmark112x112(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:17.695  3553  3568 I TestRunner: started: verifyVectorContract(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:17.696  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,device,model=sdk_gphone64_x86_64,android=17,sdk=37,abis=x86_64,arm64-v8a,cores=6,max_heap_mb=192.0
+11-09 23:51:17.713  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,contract,vector_length=192,valid=true
+11-09 23:51:17.713  3553  3568 I TestRunner: finished: verifyVectorContract(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:17.715  3553  3568 I TestRunner: started: benchmark640x480(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:17.717  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,device,model=sdk_gphone64_x86_64,android=17,sdk=37,abis=x86_64,arm64-v8a,cores=6,max_heap_mb=192.0
+11-09 23:51:18.776  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=640x480,session=1,iterations=100,mean_ms=9.538,p50_ms=9.356,p95_ms=10.691,min_ms=8.195,max_ms=14.126,stddev_ms=0.926,native_mean_ms=7.965,native_p50_ms=7.838,native_p95_ms=9.133
+11-09 23:51:19.807  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=640x480,session=2,iterations=100,mean_ms=9.321,p50_ms=9.079,p95_ms=10.692,min_ms=8.280,max_ms=14.770,stddev_ms=0.861,native_mean_ms=7.802,native_p50_ms=7.559,native_p95_ms=9.228
+11-09 23:51:20.891  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed,scenario=640x480,session=3,iterations=100,mean_ms=9.837,p50_ms=9.353,p95_ms=12.238,min_ms=8.146,max_ms=19.666,stddev_ms=1.596,native_mean_ms=8.195,native_p50_ms=7.799,native_p95_ms=10.631
+11-09 23:51:20.891  3553  3568 I AI_BENCHMARK: AI_BENCHMARK,speed_summary,scenario=640x480,sessions=3,mean_ms=9.538,p50_ms=9.353,p95_ms=10.692,native_mean_ms=7.965
+11-09 23:51:20.892  3553  3568 I TestRunner: finished: benchmark640x480(com.iritech.irissample.FaceBenchmarkTest)
+11-09 23:51:20.895  3553  3568 I TestRunner: run finished: 5 tests, 0 failed, 0 ignored

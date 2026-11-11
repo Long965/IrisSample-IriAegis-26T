@@ -1,0 +1,12 @@
+﻿timestamp=20261110-005436
+git_commit=9a7334f
+git_branch=benchmark/edge-ai-report
+avd=Medium_Phone_API_37.0
+avd_reported=
+device_serial=e44e24e5
+gpu_mode=swiftshader_indirect
+settle_seconds=15
+test_class=com.iritech.irissample.FaceBenchmarkTest
+host_cpu=12th Gen Intel(R) Core(TM) i5-12450H
+host_ram_gb=15.6
+emulator=Android emulator version 37.2.12.0 (build_id 16428233) (CL:N/A)

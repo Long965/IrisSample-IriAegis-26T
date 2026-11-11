@@ -1,0 +1,3 @@
+variant,cycle,pss_after_warmup_mb,pss_after_100_mb,native_pss_after_100_mb,pss_after_close_mb,native_pss_after_close_mb,pss_cycle_5_mb,pss_cycle_20_mb
+mid-nolc,1,73.14,73.73,15.67,56.42,3.26,63.22,63.24
+mid-nolc,2,73.10,73.83,15.51,56.46,3.08,63.10,63.09
