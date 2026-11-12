@@ -39,6 +39,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -241,8 +242,15 @@ public class StudentListActivity extends AppCompatActivity {
 
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        String query = "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_FULL_NAME + ", " + DatabaseHelper.COL_PHOTO_PATH +
-                " FROM " + DatabaseHelper.TABLE_STUDENTS + " ORDER BY " + DatabaseHelper.COL_FULL_NAME;
+        String query = "SELECT st." + DatabaseHelper.COL_STUDENT_ID + ", st." + DatabaseHelper.COL_FULL_NAME
+                + ", st." + DatabaseHelper.COL_PHOTO_PATH + ", GROUP_CONCAT(s."
+                + DatabaseHelper.COL_SUBJECT_NAME + ", ', ') FROM " + DatabaseHelper.TABLE_STUDENTS + " st"
+                + " LEFT JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON e." + DatabaseHelper.COL_STUDENT_ID
+                + " = st." + DatabaseHelper.COL_STUDENT_ID
+                + " LEFT JOIN " + DatabaseHelper.TABLE_SUBJECTS + " s ON s." + DatabaseHelper.COL_SUBJECT_ID
+                + " = e." + DatabaseHelper.COL_SUBJECT_ID
+                + " GROUP BY st." + DatabaseHelper.COL_STUDENT_ID
+                + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME;
 
         Cursor cursor = db.rawQuery(query, null);
         if (cursor.moveToFirst()) {
@@ -253,20 +261,8 @@ public class StudentListActivity extends AppCompatActivity {
                 studentList.add(fullName);
                 studentPhotos.add(cursor.getString(2));
 
-                String subjectQuery = "SELECT s." + DatabaseHelper.COL_SUBJECT_NAME +
-                        " FROM " + DatabaseHelper.TABLE_SUBJECTS + " s " +
-                        " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_SUBJECT_ID + " = e." + DatabaseHelper.COL_SUBJECT_ID +
-                        " WHERE e." + DatabaseHelper.COL_STUDENT_ID + " = ?";
-                Cursor subCursor = db.rawQuery(subjectQuery, new String[]{studentId});
-                StringBuilder subNames = new StringBuilder();
-                if (subCursor.moveToFirst()) {
-                    do {
-                        if (subNames.length() > 0) subNames.append(", ");
-                        subNames.append(subCursor.getString(0));
-                    } while (subCursor.moveToNext());
-                }
-                subCursor.close();
-                studentSubs.add(subNames.length() > 0 ? subNames.toString() : "Chưa có môn học");
+                String subjects = cursor.getString(3);
+                studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
             } while (cursor.moveToNext());
         }
         cursor.close();
@@ -354,6 +350,15 @@ public class StudentListActivity extends AppCompatActivity {
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
         String today = dateFormat.format(calendar.getTime());
+        HashSet<String> attended = new HashSet<>();
+        if (filterNotAttended) {
+            SQLiteDatabase db = dbHelper.getReadableDatabase();
+            try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_STUDENT_ID + " FROM "
+                    + DatabaseHelper.TABLE_CHECKIN_HISTORY + " WHERE " + DatabaseHelper.COL_SUBJECT_ID
+                    + " = ? AND " + DatabaseHelper.COL_CHECKIN_DATE + " = ?", new String[]{currentSubjectId, today})) {
+                while (cursor.moveToNext()) attended.add(cursor.getString(0));
+            }
+        }
 
         for (int i = 0; i < studentList.size(); i++) {
             String studentName = studentList.get(i);
@@ -367,7 +372,7 @@ public class StudentListActivity extends AppCompatActivity {
             if (!matchesSearch) continue;
 
             if (filterNotAttended) {
-                if (!hasStudentCheckedInToday(studentId, today)) {
+                if (!attended.contains(studentId)) {
                     filteredStudentList.add(studentName);
                     filteredStudentIds.add(studentId);
                     filteredStudentSubs.add(studentSub);

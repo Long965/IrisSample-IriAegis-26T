@@ -3,6 +3,8 @@ package com.iritech.irissample;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 import org.junit.Test;
+import java.util.Arrays;
+import java.util.Locale;
 
 import static org.junit.Assert.*;
 
@@ -142,5 +144,24 @@ public class FaceSimilarityCalculatorTest {
         } else {
             assertFalse(FaceSimilarityCalculator.isMatch(base, target));
         }
+    }
+
+    @Test public void measuresJvmCosineOnlyWithSyntheticVectors() {
+        float[] a = createNormalizedRandomVector(42);
+        float[] b = createNormalizedRandomVector(43);
+        for (int i = 0; i < 500; i++) FaceSimilarityCalculator.calculateCosineSimilarity(a, b);
+        long[] nanos = new long[2000];
+        double sum = 0;
+        for (int i = 0; i < nanos.length; i++) {
+            long start = System.nanoTime();
+            sum += FaceSimilarityCalculator.calculateCosineSimilarity(a, b);
+            nanos[i] = System.nanoTime() - start;
+        }
+        assertTrue(Double.isFinite(sum));
+        Arrays.sort(nanos);
+        System.out.printf(Locale.US, "JVM_COSINE synthetic runs=%d median_us=%.3f p95_us=%.3f min_us=%.3f max_us=%.3f%n",
+                nanos.length, nanos[nanos.length / 2] / 1000.0,
+                nanos[(int) Math.ceil(nanos.length * 0.95) - 1] / 1000.0,
+                nanos[0] / 1000.0, nanos[nanos.length - 1] / 1000.0);
     }
 }
