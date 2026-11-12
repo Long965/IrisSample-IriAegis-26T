@@ -3,6 +3,7 @@ package com.iritech.irissample;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -12,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.util.Log;
@@ -58,6 +60,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.biometric.BiometricPrompt;
+import androidx.biometric.BiometricManager;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
@@ -71,6 +74,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int PERMISSIONS_READ_PHONE_STATE = 3;
     private static final int PERMISSIONS_ACCESS_NETWORK_STATE = 4;
     private static final int REQUEST_IRIS_PERMISSIONS = 5;
+    private static final int REQUEST_ADMIN_DEVICE_CREDENTIAL = 6;
 
     private Intent pendingIrisIntent;
     private int pendingRequestCode;
@@ -375,6 +379,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_ADMIN_DEVICE_CREDENTIAL) {
+            if (resultCode == RESULT_OK) openAdminManagement();
+            else Toast.makeText(this, "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (data != null) {
             //mResultCode = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
         }
@@ -717,6 +726,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void authenticateDeviceLockForAdminManagement() {
+        if (!"SUPER_ADMIN".equals(currentUserRole)
+                || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) return;
+        // AndroidX cannot build a DEVICE_CREDENTIAL-only prompt below API 30.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                != BiometricManager.BIOMETRIC_SUCCESS) {
+            KeyguardManager lock = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            if (lock != null && lock.isDeviceSecure()) {
+                Intent challenge = lock.createConfirmDeviceCredentialIntent(
+                        "Xác thực để quản lý Admin", "Nhập mã khóa thiết bị");
+                if (challenge != null) {
+                    startActivityForResult(challenge, REQUEST_ADMIN_DEVICE_CREDENTIAL);
+                    return;
+                }
+            }
+        }
         BiometricAuthHelper.showBiometricPrompt(
                 this,
                 "Xác thực để quản lý Admin",
@@ -725,11 +750,7 @@ public class MainActivity extends AppCompatActivity {
                 dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess() {
-                        Toast.makeText(MainActivity.this,
-                                "Xác thực thành công!", Toast.LENGTH_SHORT).show();
-                        Intent intent = new Intent(MainActivity.this, AdminListActivity.class);
-                        intent.putExtra("USER_EMAIL", currentUserEmail);
-                        startActivity(intent);
+                        openAdminManagement();
                     }
                     @Override public void onAuthFailed() {
                         Toast.makeText(MainActivity.this,
@@ -741,6 +762,14 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
         );
+    }
+
+    private void openAdminManagement() {
+        if (!"SUPER_ADMIN".equals(currentUserRole)
+                || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) return;
+        Intent intent = new Intent(this, AdminListActivity.class);
+        intent.putExtra("USER_EMAIL", currentUserEmail);
+        startActivity(intent);
     }
 
     @Override

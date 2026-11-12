@@ -1,0 +1,72 @@
+package com.iritech.irissample;
+
+import android.app.Activity;
+import android.content.Intent;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 29)
+public class AdminAuthRobolectricTest {
+    private static final String EMAIL = "qa_admin@example.invalid";
+
+    @Before public void setUp() {
+        DatabaseHelper.resetInstance();
+        RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+        DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        assertTrue(db.insertSuperAdmin(EMAIL, "test-only-password", "QA Admin", "", "", "", null, ""));
+        db.markFirstLoginComplete(EMAIL);
+    }
+
+    @After public void tearDown() {
+        DatabaseHelper.resetInstance();
+        RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+    }
+
+    private MainActivity launch(String role, String email) {
+        Intent intent = new Intent().putExtra("USER_ROLE", role).putExtra("USER_EMAIL", email);
+        return Robolectric.buildActivity(MainActivity.class, intent).setup().get();
+    }
+
+    private Intent startedAdmin(MainActivity activity) {
+        Intent started;
+        while ((started = Shadows.shadowOf(activity).getNextStartedActivity()) != null) {
+            if (started.getComponent() != null
+                    && AdminListActivity.class.getName().equals(started.getComponent().getClassName())) return started;
+        }
+        return null;
+    }
+
+    @Test public void cancelledDeviceCredentialDoesNotOpenAdmin() {
+        MainActivity activity = launch("SUPER_ADMIN", EMAIL);
+        activity.onActivityResult(6, Activity.RESULT_CANCELED, null);
+        assertNull(startedAdmin(activity));
+    }
+
+    @Test public void successfulDeviceCredentialOpensAdminForSuperAdmin() {
+        MainActivity activity = launch("SUPER_ADMIN", EMAIL);
+        activity.onActivityResult(6, Activity.RESULT_OK, null);
+        Intent opened = startedAdmin(activity);
+        assertNotNull(opened);
+        assertEquals(AdminListActivity.class.getName(), opened.getComponent().getClassName());
+        assertEquals(EMAIL, opened.getStringExtra("USER_EMAIL"));
+    }
+
+    @Test public void credentialResultCannotElevateWrongRoleOrUnknownAccount() {
+        MainActivity wrongRole = launch("ADMIN", EMAIL);
+        wrongRole.onActivityResult(6, Activity.RESULT_OK, null);
+        assertNull(startedAdmin(wrongRole));
+
+        MainActivity unknown = launch("SUPER_ADMIN", "unknown@example.invalid");
+        unknown.onActivityResult(6, Activity.RESULT_OK, null);
+        assertNull(startedAdmin(unknown));
+    }
+}
