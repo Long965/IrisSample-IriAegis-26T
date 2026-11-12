@@ -517,7 +517,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
     private void openCsvPicker() {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("text/*");
+        intent.setType("*/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(Intent.createChooser(intent, "Chọn file CSV sinh viên"),
                 REQUEST_CODE_IMPORT_CSV);

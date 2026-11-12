@@ -463,6 +463,11 @@ public class StudentListActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
         //if (data != null) mResultCode = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
 
+        if (requestCode == 1001 && resultCode == RESULT_OK) {
+            reloadStudents(currentSubjectId);
+            return;
+        }
+
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 String photoPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);

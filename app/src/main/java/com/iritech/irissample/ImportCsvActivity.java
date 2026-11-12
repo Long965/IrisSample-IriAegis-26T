@@ -31,7 +31,6 @@ public class ImportCsvActivity extends AppCompatActivity {
         btnChooseCsv.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*");
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "application/csv", "text/plain"});
             startActivityForResult(intent, REQUEST_CODE_PICK_CSV);
         });
     }
