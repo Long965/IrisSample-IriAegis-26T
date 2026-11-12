@@ -63,6 +63,14 @@ public class AddSubjectActivity extends AppCompatActivity {
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         mode = getIntent().getStringExtra("MODE") != null ? getIntent().getStringExtra("MODE") : "ADD";
         editSubjectId = getIntent().getStringExtra("SUBJECT_ID");
+        AccessPolicy.Action action = "EDIT".equals(mode)
+                ? AccessPolicy.Action.SUBJECT_EDIT : AccessPolicy.Action.SUBJECT_CREATE;
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, action, editSubjectId)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
 
         // Lấy admin_id và role từ email
         currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
@@ -163,6 +171,10 @@ public class AddSubjectActivity extends AppCompatActivity {
      * Lưu hoặc cập nhật môn học vào database
      */
     private void saveSubject() {
+        isSuperAdmin = AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
+        currentAdminId = dbHelper.getAdminIdByEmail(AccessPolicy.email());
+        if (!AccessPolicy.can(dbHelper, "EDIT".equals(mode)
+                ? AccessPolicy.Action.SUBJECT_EDIT : AccessPolicy.Action.SUBJECT_CREATE, editSubjectId)) return;
         String id = edtSubjectId.getText().toString().trim();
         String name = edtSubjectName.getText().toString().trim();
         String timeSlot = edtTimeSlot.getText().toString().trim();

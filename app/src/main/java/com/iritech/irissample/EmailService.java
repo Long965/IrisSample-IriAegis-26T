@@ -39,6 +39,11 @@ public class EmailService {
     private static final String SMTP_KEY = BuildConfig.BREVO_SMTP_KEY;
     private static final String SENDER_EMAIL = BuildConfig.BREVO_SENDER_EMAIL;
     private static final String SENDER_NAME = BuildConfig.BREVO_SENDER_NAME;
+
+    private static boolean smtpAvailable() {
+        return BuildConfig.DEBUG && !SMTP_USERNAME.isEmpty() && !SMTP_KEY.isEmpty()
+                && !SENDER_EMAIL.isEmpty();
+    }
     
     // Landing page redirect URL - GitHub Pages
     // Trang này sẽ tự động redirect đến app khi user click link trong email
@@ -172,6 +177,7 @@ public class EmailService {
      * @throws Exception nếu gửi email thất bại
      */
     private static void sendEmailSync(String recipientEmail, String subject, String body) throws Exception {
+        if (!smtpAvailable()) throw new IllegalStateException("Gửi email chưa được cấu hình cho bản này");
         // Cấu hình properties cho Brevo SMTP
         Properties props = new Properties();
         props.put("mail.smtp.auth", "true");
@@ -269,6 +275,10 @@ public class EmailService {
     public static void sendAttendanceReportEmail(final String[] recipients, final String subject, 
                                                    final String htmlBody, final File csvFile,
                                                    final EmailCallback callback) {
+        if (!smtpAvailable()) {
+            if (callback != null) callback.onError("Gửi email chưa được cấu hình cho bản này");
+            return;
+        }
         new AsyncTask<Void, Void, Boolean>() {
             private Exception exception;
             
@@ -289,11 +299,6 @@ public class EmailService {
                     Session session = Session.getInstance(props, new Authenticator() {
                         @Override
                         protected PasswordAuthentication getPasswordAuthentication() {
-
-                            // ---- CHÈN 2 DÒNG LOG VÀO ĐÚNG ĐOẠN NÀY ----
-                            Log.d("CHECK_BREVO", "DỮ LIỆU LOGIN: " + SMTP_USERNAME);
-                            Log.d("CHECK_BREVO", "DỮ LIỆU KEY: " + SMTP_KEY);
-                            // ------------------------------------------
 
                             return new PasswordAuthentication(SMTP_USERNAME, SMTP_KEY);
                         }
@@ -372,6 +377,10 @@ public class EmailService {
      * @param body Nội dung email HTML
      */
     private static void sendEmailHtml(final String recipientEmail, final String subject, final String body) {
+        if (!smtpAvailable()) {
+            Log.w(TAG, "Gửi email chưa được cấu hình cho bản này");
+            return;
+        }
         // Sử dụng AsyncTask để gửi email trong background thread
         new AsyncTask<Void, Void, Boolean>() {
             @Override

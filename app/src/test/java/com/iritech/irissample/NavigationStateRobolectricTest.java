@@ -4,11 +4,13 @@ import android.content.Intent;
 import android.view.MenuItem;
 import android.view.View;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.fakes.RoboMenuItem;
@@ -17,7 +19,19 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class NavigationStateRobolectricTest {
-    @After public void cleanup() { DatabaseHelper.resetInstance(); }
+    @Before public void setUp() {
+        DatabaseHelper.resetInstance();
+        RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+        assertTrue(DatabaseHelper.getInstance(RuntimeEnvironment.getApplication()).insertAdmin(
+                "qa@example.invalid", "test-only-password", "QA Teacher", null, null, null, null, null, "GV-QA"));
+        AccessPolicy.signIn("qa@example.invalid");
+    }
+
+    @After public void cleanup() {
+        AccessPolicy.signOut();
+        DatabaseHelper.resetInstance();
+        RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+    }
 
     private MainActivity main(String role) {
         Intent start = new Intent().putExtra("USER_EMAIL", "qa@example.invalid").putExtra("USER_ROLE", role);
@@ -60,13 +74,10 @@ public class NavigationStateRobolectricTest {
         assertEquals("qa@example.invalid", opened.getStringExtra("USER_EMAIL"));
     }
 
-    @Test public void studentMenuPassesRoleAndEmail() {
+    @Test public void teacherCannotOpenGlobalStudentMenu() {
         MainActivity activity = main("ADMIN");
-        assertTrue(activity.findViewById(R.id.cardSinhVien).performClick());
-        Intent opened = nextScreen(activity, StudentListActivity.class);
-        assertNotNull(opened);
-        assertEquals("qa@example.invalid", opened.getStringExtra("USER_EMAIL"));
-        assertEquals("ADMIN", opened.getStringExtra("USER_ROLE"));
+        assertEquals(View.GONE, activity.findViewById(R.id.cardSinhVien).getVisibility());
+        assertNull(nextScreen(activity, StudentListActivity.class));
     }
 
     @Test public void adminMenuIsHiddenForRegularAdmin() {
@@ -86,14 +97,14 @@ public class NavigationStateRobolectricTest {
 
     @Test public void firstDestinationWinsWhenDifferentCardsAreClickedTogether() {
         MainActivity activity = main("ADMIN");
-        activity.findViewById(R.id.cardSinhVien).performClick();
         activity.findViewById(R.id.cardMonHoc).performClick();
+        activity.findViewById(R.id.cardSinhVien).performClick();
         activity.findViewById(R.id.cardMockCheckin).performClick();
         MenuItem profile = new RoboMenuItem(R.id.action_profile);
         activity.onOptionsItemSelected(profile);
 
         Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertEquals(StudentListActivity.class.getName(), opened.getComponent().getClassName());
+        assertEquals(SubjectListActivity.class.getName(), opened.getComponent().getClassName());
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
@@ -104,12 +115,12 @@ public class NavigationStateRobolectricTest {
                      Robolectric.buildActivity(MainActivity.class, intent).setup()) {
             MainActivity activity = controller.get();
             discardStartupPermissionRequests(activity);
-            activity.findViewById(R.id.cardMockCheckin).performClick();
-            assertNotNull(nextScreen(activity, MockCheckinActivity.class));
-
-            controller.pause().stop().restart().start().resume();
             activity.findViewById(R.id.cardMonHoc).performClick();
             assertNotNull(nextScreen(activity, SubjectListActivity.class));
+
+            controller.pause().stop().restart().start().resume();
+            activity.onOptionsItemSelected(new RoboMenuItem(R.id.action_profile));
+            assertNotNull(nextScreen(activity, ProfileActivity.class));
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         }
     }
@@ -137,8 +148,8 @@ public class NavigationStateRobolectricTest {
                 new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
                 new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
         assertNoNewStoragePermissionRequest(activity);
-        activity.findViewById(R.id.cardSinhVien).performClick();
-        assertNotNull(nextScreen(activity, StudentListActivity.class));
+        activity.findViewById(R.id.cardMonHoc).performClick();
+        assertNotNull(nextScreen(activity, SubjectListActivity.class));
     }
 
     @Test public void cancelledStorageRequestDoesNotRequestPermissionAgain() {
@@ -170,10 +181,19 @@ public class NavigationStateRobolectricTest {
     }
 
     @Test public void allStudentsImportDoesNotInventSubjectId() {
-        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class).setup().get();
+        String email = "all_students_super_qa@example.invalid";
+        DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        if (db.getAdminRole(email) == null) {
+            assertTrue(db.insertSuperAdmin(email, "test-only-password", "QA Admin", "", "", "", null, ""));
+        }
+        AccessPolicy.signIn(email);
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent(RuntimeEnvironment.getApplication(), StudentListActivity.class)
+                        .putExtra("USER_EMAIL", email)).setup().get();
         assertTrue(activity.findViewById(R.id.btnImportCsv).performClick());
         Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(ImportCsvActivity.class.getName(), opened.getComponent().getClassName());
         assertFalse(opened.hasExtra("subject_id"));
+        assertEquals(email, opened.getStringExtra("USER_EMAIL"));
     }
 }

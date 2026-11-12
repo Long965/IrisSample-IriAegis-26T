@@ -87,18 +87,30 @@ public class AttendanceTimeUtils {
 
     /** Xác định trạng thái điểm danh tại thời điểm hiện tại so với khung giờ ca học. */
     public static String evaluateCheckinWindow(String currentTimeHms, TimeWindow w) {
-        if (currentTimeHms.compareTo(w.startTime) < 0) {
-            return STATUS_CLOSED; // chưa tới giờ học
-        }
-        if (currentTimeHms.compareTo(w.onTimeLimit) <= 0) {
+        int start = toSeconds(w.startTime);
+        int current = afterStart(toSeconds(currentTimeHms), start);
+        int onTimeLimit = afterStart(toSeconds(w.onTimeLimit), start);
+        int end = afterStart(toSeconds(w.endTime), start);
+        int lateLimit = afterStart(toSeconds(w.lateLimit), start);
+        if (current <= onTimeLimit) {
             return STATUS_ON_TIME_WINDOW;
         }
-        if (currentTimeHms.compareTo(w.endTime) <= 0) {
+        if (current <= end) {
             return STATUS_WAIT_END;
         }
-        if (currentTimeHms.compareTo(w.lateLimit) <= 0) {
+        if (current <= lateLimit) {
             return STATUS_LATE_WINDOW;
         }
         return STATUS_CLOSED;
+    }
+
+    private static int toSeconds(String hms) {
+        String[] parts = hms.split(":");
+        return Integer.parseInt(parts[0]) * 3600 + Integer.parseInt(parts[1]) * 60
+                + Integer.parseInt(parts[2]);
+    }
+
+    private static int afterStart(int seconds, int start) {
+        return seconds < start ? seconds + 24 * 3600 : seconds;
     }
 }

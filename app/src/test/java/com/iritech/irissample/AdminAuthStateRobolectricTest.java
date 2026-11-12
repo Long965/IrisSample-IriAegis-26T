@@ -33,9 +33,11 @@ public class AdminAuthStateRobolectricTest {
         DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertSuperAdmin(EMAIL, "test-only-password", "QA Admin", "", "", "", null, ""));
         assertTrue(db.markFirstLoginComplete(EMAIL));
+        AccessPolicy.signIn(EMAIL);
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
     }
@@ -175,8 +177,7 @@ public class AdminAuthStateRobolectricTest {
         activity.onActivityResult(6, Activity.RESULT_OK, null);
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         activity.findViewById(R.id.cardSinhVien).performClick();
-        assertEquals(StudentListActivity.class.getName(), Shadows.shadowOf(activity)
-                .getNextStartedActivity().getComponent().getClassName());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
     private AlertDialog passwordPrompt(MainActivity activity) {
