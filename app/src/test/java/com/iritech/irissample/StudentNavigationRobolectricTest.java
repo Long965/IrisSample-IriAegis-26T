@@ -1,6 +1,7 @@
 package com.iritech.irissample;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.view.View;
 import org.junit.After;
@@ -40,8 +41,24 @@ public class StudentNavigationRobolectricTest {
         assertTrue(button.performClick());
         Intent picker = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
+        assertEquals("*/*", picker.getType());
+        assertFalse(picker.hasExtra(Intent.EXTRA_MIME_TYPES));
         assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE));
         activity.onActivityResult(1, Activity.RESULT_CANCELED, null);
         assertTrue(button.isEnabled());
+    }
+
+    @Test public void successfulCsvImportReloadsStudentList() {
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class).setup().get();
+        assertFalse(activity.studentIds.contains("QA_IMPORT_REFRESH"));
+
+        ContentValues student = new ContentValues();
+        student.put(DatabaseHelper.COL_STUDENT_ID, "QA_IMPORT_REFRESH");
+        student.put(DatabaseHelper.COL_FULL_NAME, "QA Import Refresh");
+        DatabaseHelper.getInstance(activity).getWritableDatabase()
+                .insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
+
+        activity.onActivityResult(1001, Activity.RESULT_OK, null);
+        assertTrue(activity.studentIds.contains("QA_IMPORT_REFRESH"));
     }
 }
