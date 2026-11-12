@@ -518,51 +518,35 @@ public class StudentManagementActivity extends AppCompatActivity {
     private void openCsvPicker() {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("text/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(Intent.createChooser(intent, "Chọn file CSV sinh viên"),
                 REQUEST_CODE_IMPORT_CSV);
     }
 
     private void importFromCsv(Uri uri) {
         studentWorker.execute(() -> {
-        try (InputStream is = getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
+        try (InputStream is = getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new IllegalArgumentException("Không thể mở file CSV");
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
+                StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
+                int success = 0, skip = parsed.skipped;
+                for (StudentEntity input : parsed.students) {
+                    try {
+                        if (FaceRepository.getInstance(this).insertStudentWithoutFace(input)) success++; else skip++;
+                    } catch (RuntimeException saveError) { skip++; }
+                }
 
-            reader.mark(1);
-            if (reader.read() != 0xFEFF) reader.reset();
-            reader.readLine(); // bỏ header
-
-            int success = 0, skip = 0;
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
-
-                String[] t = line.split(",", -1);
-                if (t.length < 2) { skip++; continue; }
-
-                String id    = t[0].trim();
-                String name  = t[1].trim();
-                String phone = t.length > 2 ? t[2].trim() : "";
-                String email = t.length > 3 ? t[3].trim() : "";
-                String pwd   = t.length > 4 ? t[4].trim() : "";
-
-                if (id.isEmpty() || name.isEmpty()) { skip++; continue; }
-
-                StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
-                if (FaceRepository.getInstance(this).insertStudentWithoutFace(input)) success++; else skip++;
+                final int imported = success, skipped = skip;
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Kết quả Import CSV")
+                            .setMessage("✅ Thêm thành công: " + imported + " sinh viên\n" +
+                                    "⏭ Bỏ qua (đã tồn tại/lỗi): " + skipped)
+                            .setPositiveButton("OK", (d, w) -> loadStudents())
+                            .show();
+                });
             }
-            reader.close();
-
-            final int imported = success, skipped = skip;
-            runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
-            new AlertDialog.Builder(this)
-                    .setTitle("Kết quả Import CSV")
-                    .setMessage("✅ Thêm thành công: " + imported + " sinh viên\n" +
-                            "⏭ Bỏ qua (đã tồn tại/lỗi): " + skipped)
-                    .setPositiveButton("OK", (d, w) -> loadStudents())
-                    .show();
-            });
 
         } catch (Exception e) {
             runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show(); });

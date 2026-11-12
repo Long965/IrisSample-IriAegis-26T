@@ -164,10 +164,7 @@ public class BiometricAuthHelper {
                         callback.onAuthError("Vui lòng nhập mật khẩu");
                         return;
                     }
-                    // Debug log
-                    android.util.Log.d("BiometricAuthHelper", "Verifying password for email: " + currentUserEmail);
                     boolean verified = dbHelper.verifyAdminPassword(currentUserEmail, enteredPassword);
-                    android.util.Log.d("BiometricAuthHelper", "Verification result: " + verified);
 
                     if (verified) {
                         callback.onAuthSuccess();

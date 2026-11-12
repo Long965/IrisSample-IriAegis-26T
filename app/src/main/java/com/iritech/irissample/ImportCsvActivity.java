@@ -48,31 +48,23 @@ public class ImportCsvActivity extends AppCompatActivity {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IllegalArgumentException("Không thể mở file CSV");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                reader.mark(1);
-                if (reader.read() != 0xFEFF) reader.reset();
-                reader.readLine();
+                StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
                 FaceRepository repo = FaceRepository.getInstance(this);
-                int count = 0;
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (line.trim().isEmpty()) continue;
-                    String[] tokens = line.split(",", -1);
-                    if (tokens.length < 4) continue;
-                    String id = tokens[0].trim(), name = tokens[1].trim();
-                    if (id.isEmpty() || name.isEmpty()) continue;
-                    String password = tokens.length > 4 ? tokens[4].trim() : "";
-                    String path = tokens.length > 5 ? tokens[5].trim() : "";
-                    StudentEntity student = new StudentEntity(id, name, tokens[3].trim(), tokens[2].trim(),
-                            path.isEmpty() || "NULL".equalsIgnoreCase(path) ? null : path, password, null);
-                    repo.saveStudent(student, subjectId, false, false);
-                    count++;
+                int count = 0, existing = 0, failed = parsed.skipped;
+                for (StudentEntity student : parsed.students) {
+                    try {
+                        boolean isNew = repo.students().getById(student.studentId) == null;
+                        repo.saveStudent(student, subjectId, false, false);
+                        if (isNew) count++; else existing++;
+                    } catch (RuntimeException saveError) { failed++; }
                 }
-                final int imported = count;
+                final int imported = count, alreadyPresent = existing, skipped = failed;
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     btnChooseCsv.setEnabled(true);
-                    Toast.makeText(this, "Đã xử lý " + imported + " sinh viên", Toast.LENGTH_LONG).show();
-                    if (imported > 0) { setResult(RESULT_OK); finish(); }
+                    Toast.makeText(this, "Thêm mới: " + imported + ", đã tồn tại: " + alreadyPresent
+                            + ", dòng lỗi: " + skipped, Toast.LENGTH_LONG).show();
+                    if (imported + alreadyPresent > 0) { setResult(RESULT_OK); finish(); }
                 });
             }
         } catch (Exception e) {
