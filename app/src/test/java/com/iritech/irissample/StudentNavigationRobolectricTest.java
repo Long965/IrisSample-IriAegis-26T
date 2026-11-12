@@ -26,6 +26,24 @@ public class StudentNavigationRobolectricTest {
         assertEquals(StudentListActivity.class.getName(), launched.getComponent().getClassName());
     }
 
+    @Test public void repeatedStudentMenuClicksOpenOnlyOneList() {
+        Intent start = new Intent().putExtra("USER_EMAIL", "qa@example.invalid").putExtra("USER_ROLE", "ADMIN");
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class, start).setup().get();
+        Intent initial;
+        while ((initial = Shadows.shadowOf(activity).getNextStartedActivity()) != null) {
+            assertEquals("android.content.pm.action.REQUEST_PERMISSIONS", initial.getAction());
+        }
+        for (int i = 0; i < 20; i++) {
+            activity.findViewById(R.id.cardSinhVien).performClick();
+        }
+        Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(StudentListActivity.class.getName(), launched.getComponent().getClassName());
+        assertEquals("qa@example.invalid", launched.getStringExtra("USER_EMAIL"));
+        assertEquals("ADMIN", launched.getStringExtra("USER_ROLE"));
+        assertFalse(launched.hasExtra("subject_id"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
     @Test public void importButtonOpensCsvScreenWithSubject() {
         Intent start = new Intent().putExtra("subject_id", "SUBJECT_1");
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class, start).setup().get();
