@@ -68,6 +68,7 @@ public class LoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AccessPolicy.signOut();
         setContentView(R.layout.activity_login);
 
         android.util.Log.d("LoginActivity", "=== onCreate() started ===");
@@ -176,6 +177,7 @@ public class LoginActivity extends AppCompatActivity {
      * Chuyển sang MainActivity với thông tin đã xác thực.
      */
     private void goToMain() {
+        AccessPolicy.signIn(pendingEmail);
         Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);

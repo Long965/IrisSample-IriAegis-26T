@@ -56,7 +56,7 @@ public class InitialsAvatarHelper {
      * Extract initials from full name (e.g., "Nguyen Van A" -> "NA")
      */
     public static String getInitials(String fullName) {
-        if (TextUtils.isEmpty(fullName)) return "?";
+        if (TextUtils.isEmpty(fullName) || fullName.trim().isEmpty()) return "?";
         String[] parts = fullName.trim().split("\\s+");
         if (parts.length == 1) {
             return parts[0].substring(0, 1).toUpperCase();
@@ -71,7 +71,6 @@ public class InitialsAvatarHelper {
      */
     private static int getColorForName(String name) {
         if (TextUtils.isEmpty(name)) return COLORS[0];
-        int hash = Math.abs(name.hashCode());
-        return COLORS[hash % COLORS.length];
+        return COLORS[Math.floorMod(name.hashCode(), COLORS.length)];
     }
 }

@@ -25,9 +25,11 @@ public class AdminAuthRobolectricTest {
         DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertSuperAdmin(EMAIL, "test-only-password", "QA Admin", "", "", "", null, ""));
         db.markFirstLoginComplete(EMAIL);
+        AccessPolicy.signIn(EMAIL);
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
     }

@@ -21,14 +21,22 @@ public class ImportCsvActivity extends AppCompatActivity {
     private static final int REQUEST_CODE_PICK_CSV = 1;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private String subjectId;
+    private String currentUserEmail;
     private Button btnChooseCsv;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_import_csv);
         subjectId = getIntent().getStringExtra("subject_id");
+        currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         btnChooseCsv = findViewById(R.id.btnChooseCsv);
+        if (!canImportStudents()) {
+            Toast.makeText(this, "Bạn không có quyền import sinh viên", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         btnChooseCsv.setOnClickListener(v -> {
+            if (!canImportStudents()) return;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*");
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(intent, REQUEST_CODE_PICK_CSV);
@@ -38,12 +46,21 @@ public class ImportCsvActivity extends AppCompatActivity {
     @Override protected void onActivityResult(int request, int result, @Nullable Intent data) {
         super.onActivityResult(request, result, data);
         if (request != REQUEST_CODE_PICK_CSV || result != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        if (!canImportStudents()) return;
         Uri uri = data.getData();
         btnChooseCsv.setEnabled(false);
         worker.execute(() -> importCsv(uri));
     }
 
     private void importCsv(Uri uri) {
+        if (!canImportStudents()) {
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                btnChooseCsv.setEnabled(true);
+                Toast.makeText(this, "Bạn không có quyền import sinh viên", Toast.LENGTH_LONG).show();
+            });
+            return;
+        }
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IllegalArgumentException("Không thể mở file CSV");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -73,6 +90,11 @@ public class ImportCsvActivity extends AppCompatActivity {
                 Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
             });
         }
+    }
+
+    private boolean canImportStudents() {
+        return AccessPolicy.matchesIntentEmail(getIntent())
+                && AccessPolicy.can(DatabaseHelper.getInstance(this), AccessPolicy.Action.STUDENT_IMPORT, subjectId);
     }
 
     @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }

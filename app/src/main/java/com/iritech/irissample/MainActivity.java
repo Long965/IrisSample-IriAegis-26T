@@ -153,6 +153,12 @@ public class MainActivity extends AppCompatActivity {
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
         currentUserName  = getIntent().getStringExtra("USER_NAME");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
+        currentUserEmail = AccessPolicy.email();
+        currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        getIntent().putExtra("USER_EMAIL", currentUserEmail);
+        getIntent().putExtra("USER_ROLE", currentUserRole);
 
         if (savedInstanceState != null
                 && savedInstanceState.getBoolean(STATE_ADMIN_CREDENTIAL_PENDING)) {
@@ -193,8 +199,12 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Mock Checkin
+        cardMockCheckin.setVisibility("SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))
+                ? View.VISIBLE : View.GONE);
         cardMockCheckin.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
             Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
+            intent.putExtra("USER_EMAIL", currentUserEmail);
             openMenuActivity(intent);
         });
 
@@ -214,7 +224,10 @@ public class MainActivity extends AppCompatActivity {
         //}
 
         // ---- SINH VIÊN: mở StudentListActivity, không cần subject_id ----
+        cardSinhVien.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
+                ? View.VISIBLE : View.GONE);
         cardSinhVien.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
@@ -326,6 +339,25 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (dbHelper == null || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
+        String previousRole = currentUserRole;
+        currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        getIntent().putExtra("USER_EMAIL", currentUserEmail);
+        getIntent().putExtra("USER_ROLE", currentUserRole);
+        if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
+        if (cardMockCheckin != null) cardMockCheckin.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
+                        ? View.VISIBLE : View.GONE);
+        if (cardSinhVien != null) cardSinhVien.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
+                        ? View.VISIBLE : View.GONE);
+        if (cardQuanLyAdmin != null) cardQuanLyAdmin.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
+                        ? View.VISIBLE : View.GONE);
         // A credential result can launch Admin before this onResume runs. Only
         // unlock after actually leaving for a destination and coming back.
         if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
@@ -694,6 +726,7 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(intent);
             return true;
         } else if (id == R.id.action_backup_restore) {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return true;
             Intent intent = new Intent(this, BackupRestoreActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             openMenuActivity(intent);
@@ -704,6 +737,7 @@ public class MainActivity extends AppCompatActivity {
             return true;
         } else if (id == R.id.action_logout) {
             if (!canStartMenuAction()) return true;
+            AccessPolicy.signOut();
             Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
             SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
             preferences.edit().clear().apply();
@@ -850,7 +884,7 @@ public class MainActivity extends AppCompatActivity {
         if (menuActionState != MenuActionState.AUTHENTICATING_ADMIN
                 || isFinishing() || isDestroyed()) return;
         if (!"SUPER_ADMIN".equals(currentUserRole)
-                || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) {
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) {
             menuActionState = MenuActionState.IDLE;
             return;
         }

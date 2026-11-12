@@ -65,6 +65,12 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Lấy email user hiện tại
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.BACKUP, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
         
         // Kiểm tra quyền Super Admin
         if (!isSuperAdmin()) {
@@ -185,6 +191,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Thực hiện backup database
      */
     private void performBackup(String password) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang backup database...");
         activeProgress = progressDialog;
@@ -193,6 +200,10 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Chạy backup trong background thread
         new Thread(() -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) {
+                runOnUiThread(progressDialog::dismiss);
+                return;
+            }
             File backupFile = backupHelper.backupDatabase(password);
             
             runOnUiThread(() -> {
@@ -273,6 +284,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Thực hiện restore database
      */
     private void performRestore(File backupFile, String password) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang restore database...");
         activeProgress = progressDialog;
@@ -281,6 +293,10 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Chạy restore trong background thread
         new Thread(() -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) {
+                runOnUiThread(progressDialog::dismiss);
+                return;
+            }
             boolean success = backupHelper.restoreDatabase(backupFile, password);
             dbHelper = DatabaseHelper.getInstance(this);
             
@@ -356,6 +372,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Xóa tất cả file backup
      */
     private void deleteAllBackups() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         int deletedCount = backupHelper.deleteAllBackups();
         
         if (deletedCount > 0) {
@@ -404,6 +421,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         System.exit(0);
     }
     private void exportBackup() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         if (pendingExport == null) return;
         Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream");
         picker.addCategory(Intent.CATEGORY_OPENABLE);

@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Activity hiển thị danh sách môn học
@@ -66,9 +67,20 @@ public class SubjectListActivity extends AppCompatActivity {
         
         dbHelper = DatabaseHelper.getInstance(this);
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
         currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
         currentRole = dbHelper.getAdminRole(currentUserEmail);
         isSuperAdmin = "SUPER_ADMIN".equals(currentRole);
+        if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Bạn không có quyền quản lý môn học", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         setupRecyclerView();
         loadSubjects();
@@ -76,6 +88,7 @@ public class SubjectListActivity extends AppCompatActivity {
 
         // Nút thêm môn học
         btnAddSubject.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
             Intent intent = new Intent(SubjectListActivity.this, AddSubjectActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("MODE", "ADD");
@@ -106,15 +119,19 @@ public class SubjectListActivity extends AppCompatActivity {
 
             @Override
             public void onViewStudentsClick(SubjectWithSchedules subject) {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_VIEW, subject.getSubjectId())) return;
                 Intent intent = new Intent(SubjectListActivity.this, StudentListActivity.class);
                 intent.putExtra("subject_id", subject.getSubjectId());
+                intent.putExtra("USER_EMAIL", currentUserEmail);
                 startActivity(intent);
             }
 
             @Override
             public void onImportStudentsClick(SubjectWithSchedules subject) {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, subject.getSubjectId())) return;
                 Intent intent = new Intent(SubjectListActivity.this, ImportCsvActivity.class);
                 intent.putExtra("subject_id", subject.getSubjectId());
+                intent.putExtra("USER_EMAIL", currentUserEmail);
                 startActivity(intent);
             }
 
@@ -241,6 +258,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Mở màn hình sửa môn học
      */
     private void openEditSubject(SubjectWithSchedules subject) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_EDIT, subject.getSubjectId())) return;
         Intent intent = new Intent(this, AddSubjectActivity.class);
         intent.putExtra("USER_EMAIL", currentUserEmail);
         intent.putExtra("MODE", "EDIT");
@@ -265,6 +283,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Xóa môn học khỏi database
      */
     private void deleteSubject(SubjectWithSchedules subject) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_EDIT, subject.getSubjectId())) return;
         // Kiểm tra quyền: Admin chỉ xóa được môn của mình
         if (!isSuperAdmin && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
             Toast.makeText(this, "Bạn không có quyền xóa môn học này", Toast.LENGTH_SHORT).show();
@@ -309,6 +328,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Mở file picker để chọn CSV import môn học
      */
     private void openSubjectCsvPicker() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("text/*");
         startActivityForResult(Intent.createChooser(intent, "Chọn file CSV môn học"), REQUEST_CODE_IMPORT_SUBJECTS_CSV);
@@ -330,6 +350,13 @@ public class SubjectListActivity extends AppCompatActivity {
      * Admin: subject_id,subject_name,time_slot (3 cột, tự động gán instructor = chính mình)
      */
     private void importSubjectsFromCsv(Uri uri) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+        isSuperAdmin = AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
+        currentAdminId = dbHelper.getAdminIdByEmail(AccessPolicy.email());
+        if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Bạn không có quyền import môn học", Toast.LENGTH_LONG).show();
+            return;
+        }
         try (InputStream inputStream = getContentResolver().openInputStream(uri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
@@ -347,9 +374,12 @@ public class SubjectListActivity extends AppCompatActivity {
             List<String> errors = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
 
-            // Skip header
-            reader.readLine();
+            String header = reader.readLine();
             lineNumber++;
+            if (!isSubjectCsvHeader(header)) {
+                Toast.makeText(this, "File CSV không đúng mẫu môn học", Toast.LENGTH_LONG).show();
+                return;
+            }
 
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
@@ -420,6 +450,18 @@ public class SubjectListActivity extends AppCompatActivity {
         }
     }
 
+    static boolean isSubjectCsvHeader(String header) {
+        if (header == null) return false;
+        if (header.startsWith("\uFEFF")) header = header.substring(1);
+        String[] columns = header.split(",", -1);
+        if (columns.length != 3 && columns.length != 4) return false;
+        String[] expected = {"subject_id", "subject_name", "time_slot", "instructor_id"};
+        for (int i = 0; i < columns.length; i++) {
+            if (!expected[i].equals(columns[i].trim().toLowerCase(Locale.ROOT))) return false;
+        }
+        return true;
+    }
+
     /**
      * Hiển thị báo cáo kết quả import CSV
      */
@@ -465,6 +507,7 @@ public class SubjectListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         loadSubjects();
     }
 
