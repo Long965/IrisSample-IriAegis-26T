@@ -34,3 +34,9 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Integration handoff: local signing material, sample biometric data, and temp files
+android/app/keystore/
+android/app/src/main/assets/test_*.raw
+android/build_log.txt
+~$*.docx
