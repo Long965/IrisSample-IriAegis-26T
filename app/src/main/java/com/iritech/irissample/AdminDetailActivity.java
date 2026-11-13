@@ -7,6 +7,7 @@ import java.util.concurrent.Executors;
 import java.util.List;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -44,6 +45,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Locale;
 import com.iritech.irissample.database.face.DuplicateCheckResult;
 import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
@@ -107,6 +111,7 @@ public class AdminDetailActivity extends AppCompatActivity {
 
         initializeViews();
         setupGenderSpinner();
+        setupDatePicker();
         loadAdminData();
         setViewMode();
         setupListeners();
@@ -161,6 +166,55 @@ public class AdminDetailActivity extends AppCompatActivity {
                 R.array.gender_array, android.R.layout.simple_spinner_item);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerGender.setAdapter(adapter);
+    }
+
+    private void setupDatePicker() {
+        final Calendar calendar = Calendar.getInstance();
+        final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+
+        editTextDob.setFocusable(false);
+        editTextDob.setClickable(true);
+
+        editTextDob.setOnClickListener(v -> {
+            if (!isEditMode) return;
+            int defaultYear = 1995;
+            int defaultMonth = 0;
+            int defaultDay = 1;
+
+            String currentDob = editTextDob.getText().toString();
+            if (!currentDob.isEmpty()) {
+                try {
+                    calendar.setTime(dateFormat.parse(currentDob));
+                    defaultYear = calendar.get(Calendar.YEAR);
+                    defaultMonth = calendar.get(Calendar.MONTH);
+                    defaultDay = calendar.get(Calendar.DAY_OF_MONTH);
+                } catch (Exception e) {
+                    // Keep default
+                }
+            }
+
+            DatePickerDialog datePickerDialog = new DatePickerDialog(
+                    AdminDetailActivity.this,
+                    android.R.style.Theme_Holo_Light_Dialog_NoActionBar,
+                    (view, selectedYear, selectedMonth, selectedDay) -> {
+                        calendar.set(selectedYear, selectedMonth, selectedDay);
+                        editTextDob.setText(dateFormat.format(calendar.getTime()));
+                    },
+                    defaultYear, defaultMonth, defaultDay
+            );
+
+            datePickerDialog.getDatePicker().setCalendarViewShown(false);
+            datePickerDialog.getDatePicker().setSpinnersShown(true);
+
+            Calendar minDate = Calendar.getInstance();
+            minDate.set(1980, 0, 1);
+            datePickerDialog.getDatePicker().setMinDate(minDate.getTimeInMillis());
+
+            Calendar maxDate = Calendar.getInstance();
+            datePickerDialog.getDatePicker().setMaxDate(maxDate.getTimeInMillis());
+
+            datePickerDialog.show();
+        });
     }
 
     private void loadAdminData() {

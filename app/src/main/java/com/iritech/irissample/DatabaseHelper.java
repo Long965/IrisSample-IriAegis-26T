@@ -500,6 +500,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return rowsAffected > 0;
     }
 
+    public boolean updateAdminIrisEnrollmentStatus(String email, boolean enrolled) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put(COL_ADMIN_HAS_IRIS, enrolled ? 1 : 0);
+        int rowsAffected = db.update(TABLE_ADMIN, values, COL_ADMIN_EMAIL + " = ?", new String[]{email});
+        return rowsAffected > 0;
+    }
+
     public boolean hasAdminEnrolledIris(String email) {
         SQLiteDatabase db = this.getReadableDatabase();
         Cursor cursor = db.rawQuery("SELECT " + COL_ADMIN_HAS_IRIS + " FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email});

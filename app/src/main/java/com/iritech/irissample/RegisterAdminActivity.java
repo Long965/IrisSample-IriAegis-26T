@@ -415,8 +415,25 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
     /** Email hợp lệ theo chuẩn của Android (vd: "super@." hoặc "abc@" sẽ bị từ chối). */
     private static boolean isValidEmail(String email) {
-        return email != null
-                && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches();
+        if (email == null) return false;
+        String trimmed = email.trim();
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+            return false;
+        }
+        int atIndex = trimmed.lastIndexOf('@');
+        if (atIndex == -1 || atIndex >= trimmed.length() - 1) return false;
+        String domain = trimmed.substring(atIndex + 1);
+        if (!domain.contains(".") || domain.startsWith(".") || domain.endsWith(".")) return false;
+        return true;
+    }
+
+    private boolean isIrisHardwareSupported() {
+        boolean isEmulator = android.os.Build.FINGERPRINT.startsWith("generic")
+                || android.os.Build.MODEL.contains("google_sdk")
+                || android.os.Build.MODEL.contains("Emulator")
+                || android.os.Build.HARDWARE.contains("goldfish")
+                || android.os.Build.HARDWARE.contains("ranchu");
+        return !isEmulator;
     }
 
     /**
@@ -437,6 +454,22 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         // Lưu email tạm để dùng làm ID cho template
         tempAdminEmail = email;
+
+        if (!isIrisHardwareSupported()) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Thiết bị không hỗ trợ mống mắt")
+                    .setMessage("Thiết bị hiện tại (Emulator) không hỗ trợ phần cứng quét mống mắt hoặc SDK phần cứng quét mống mắt chưa được kết nối.\n\nBạn có muốn bật chế độ giả lập (Mock Mode) để đánh dấu 'Đã ghi danh mống mắt' cho tài khoản này không?")
+                    .setPositiveButton("Bật Mock Mode (Đã ghi danh)", (dialog, which) -> {
+                        hasEnrolledIris = true;
+                        textViewIrisStatus.setText("Đã ghi danh mống mắt");
+                        textViewIrisStatus.setTextColor(0xFF4CAF50);
+                        buttonEnrollIris.setText("Ghi danh lại");
+                        Toast.makeText(this, "Đã giả lập ghi danh mống mắt thành công (Mock Mode)", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return;
+        }
 
         // Convert email thành format an toàn cho SDK (SDK không chấp nhận @, .)
         // VD: admin@example.com -> admin_at_example_com
