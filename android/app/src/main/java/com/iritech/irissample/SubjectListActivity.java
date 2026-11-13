@@ -149,8 +149,9 @@ public class SubjectListActivity extends AppCompatActivity {
             cursor = dbHelper.getSubjectsByInstructor(currentAdminId);
         }
 
-        if (cursor != null && cursor.moveToFirst()) {
-            do {
+        if (cursor != null) {
+            try {
+                if (cursor.moveToFirst()) do {
                 String subjectId = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_ID));
                 String subjectName = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME));
                 String timeSlot = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_TIME_SLOT));
@@ -168,8 +169,10 @@ public class SubjectListActivity extends AppCompatActivity {
                     instructorId, subjectStatus, instructorName, createdAt);
 
                 allSubjectList.add(subject);
-            } while (cursor.moveToNext());
-            cursor.close();
+                } while (cursor.moveToNext());
+            } finally {
+                cursor.close();
+            }
         }
 
         // Apply search filter
@@ -387,6 +390,11 @@ public class SubjectListActivity extends AppCompatActivity {
                 }
 
                 String timeSlot = tokens.length > 2 ? tokens[2].trim() : "";
+                if (!timeSlot.isEmpty() && !AttendanceTimeUtils.parseTimeSlot(timeSlot).configured) {
+                    errors.add("Dòng " + lineNumber + ": Khung giờ không hợp lệ");
+                    errorCount++;
+                    continue;
+                }
                 String rawInstructorId = tokens.length > 3 ? tokens[3].trim() : "";
 
                 // Xử lý instructor_id
@@ -422,6 +430,9 @@ public class SubjectListActivity extends AppCompatActivity {
             }
 
             reader.close();
+            if (successCount > 0) {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            }
 
             // Hiển thị báo cáo kết quả
             showImportReport(successCount, warningCount, errorCount, warnings, errors);

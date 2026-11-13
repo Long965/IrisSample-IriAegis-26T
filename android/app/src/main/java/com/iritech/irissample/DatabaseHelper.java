@@ -686,15 +686,12 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public String getAdminRole(String email) {
+        if (email == null || email.trim().isEmpty()) return null;
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT " + COL_ADMIN_ROLE + " FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email});
-        String role = null;
-        if (cursor != null && cursor.moveToFirst()) {
-            int idx = cursor.getColumnIndex(COL_ADMIN_ROLE);
-            if (idx != -1) role = cursor.getString(idx);
-            cursor.close();
+        try (Cursor cursor = db.rawQuery("SELECT " + COL_ADMIN_ROLE + " FROM " + TABLE_ADMIN +
+                " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email})) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
         }
-        return role;
     }
 
     /**

@@ -4,7 +4,7 @@ import redis
 from rq import Queue
 from rq.job import Job
 from rq.exceptions import NoSuchJobError
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from sqlalchemy.exc import IntegrityError, DataError
 
 from app import db
@@ -19,7 +19,7 @@ from app.auth import (
 from app.repositories.student_repository import StudentRepository
 from app.repositories.subject_repository import SubjectRepository
 from app.repositories.sync_repository import SyncRepository
-from app.tasks import process_csv_import
+from app.tasks import process_csv_import, resolve_csv_import_type
 
 api_bp = Blueprint("api_v1", __name__)
 
@@ -54,6 +54,7 @@ def require_sync_access(view):
         admin = Admin.query.filter_by(admin_id=payload.get("sub"), deleted_at=None).first()
         if admin is None:
             return error_response("INVALID_TOKEN", "Tài khoản không còn hoạt động.", 401)
+        g.current_admin = admin
         return view(*args, **kwargs)
     return wrapped
 
@@ -153,10 +154,14 @@ def auth_refresh():
     except ValueError as exc:
         return error_response("INVALID_TOKEN", str(exc), 401)
 
+    admin = Admin.query.filter_by(admin_id=payload.get("sub"), deleted_at=None).first()
+    if admin is None:
+        return error_response("INVALID_TOKEN", "Tài khoản không còn hoạt động.", 401)
+
     new_access_token = create_jwt_token(
-        admin_id=payload.get("sub", ""),
-        email=payload.get("email", ""),
-        role=payload.get("role", "ADMIN"),
+        admin_id=admin.admin_id,
+        email=admin.email,
+        role=admin.role,
         token_type="access",
     )
 
@@ -182,7 +187,7 @@ def auth_me():
             401,
         )
     try:
-        payload = decode_jwt_token(token)
+        payload = decode_jwt_token(token, expected_type="access")
     except ValueError as exc:
         return error_response("INVALID_TOKEN", str(exc), 401)
 
@@ -254,6 +259,9 @@ def import_csv():
 
     import_type = request.form.get("type") or request.args.get("type")
     subject_id = request.form.get("subject_id") or request.args.get("subject_id")
+    resolved_type = resolve_csv_import_type(csv_content, import_type)
+    if resolved_type in {"admin", "admins", "lecturer", "lecturers"} and g.current_admin.role != "SUPER_ADMIN":
+        return error_response("FORBIDDEN", "Chỉ Super Admin được import tài khoản.", 403)
 
     conn = _get_redis_conn()
     queue = Queue("default", connection=conn)
@@ -325,6 +333,51 @@ def sync_push():
             "Body request phải là một JSON object chứa dữ liệu đồng bộ.",
             400,
         )
+
+    if g.current_admin.role != "SUPER_ADMIN":
+        changes = payload.get("changes", payload)
+        if isinstance(changes, list):
+            admin_changes = [change for change in changes if isinstance(change, dict)
+                             and str(change.get("table_name", "")).lower() in {"admin", "admins"}]
+        elif isinstance(changes, dict):
+            admin_changes = changes.get("admin", [])
+        else:
+            admin_changes = []
+        for change in admin_changes:
+            if not isinstance(change, dict):
+                return error_response("FORBIDDEN", "Không có quyền thay đổi tài khoản.", 403)
+            operation = str(change.get("operation", "UPDATE")).upper()
+            record = change.get("payload", {}) if isinstance(changes, list) else change
+            target_uuid = change.get("uuid") if isinstance(changes, list) else record.get("uuid")
+            uuid_owner = Admin.query.filter_by(uuid=target_uuid).first() if target_uuid else None
+            if (operation == "DELETE" or not isinstance(record, dict)
+                    or record.get("admin_id") != g.current_admin.admin_id
+                    or record.get("role", g.current_admin.role) != g.current_admin.role
+                    or record.get("deleted_at") is not None
+                    or (uuid_owner is not None and uuid_owner.admin_id != g.current_admin.admin_id)):
+                return error_response("FORBIDDEN", "Admin chỉ được đồng bộ hồ sơ của chính mình.", 403)
+
+        if isinstance(changes, list):
+            subject_changes = [change for change in changes if isinstance(change, dict)
+                               and str(change.get("table_name", "")).lower() in {"subject", "subjects"}]
+        elif isinstance(changes, dict):
+            subject_changes = changes.get("subjects", [])
+        else:
+            subject_changes = []
+        for change in subject_changes:
+            if not isinstance(change, dict):
+                return error_response("FORBIDDEN", "Không có quyền thay đổi môn học.", 403)
+            operation = str(change.get("operation", "UPDATE")).upper()
+            record = change.get("payload", {}) if isinstance(changes, list) else change
+            if not isinstance(record, dict):
+                return error_response("FORBIDDEN", "Không có quyền thay đổi môn học.", 403)
+            target_uuid = change.get("uuid") if isinstance(changes, list) else record.get("uuid")
+            existing = Subject.query.filter_by(uuid=target_uuid).first() if target_uuid else None
+            if existing is None and record.get("subject_id"):
+                existing = Subject.query.filter_by(subject_id=record["subject_id"]).first()
+            if ((existing is not None and existing.instructor_id != g.current_admin.admin_id)
+                    or (operation != "DELETE" and record.get("instructor_id") != g.current_admin.admin_id)):
+                return error_response("FORBIDDEN", "Admin chỉ được sửa môn mình phụ trách.", 403)
 
     try:
         result = SyncRepository.push_changes(payload)

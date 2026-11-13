@@ -6,6 +6,21 @@ from app.repositories.base_repository import BaseRepository
 from app.auth import hash_password_sha256
 
 
+def resolve_csv_import_type(csv_content: str, import_type: str = None) -> str:
+    """Use the same type detection before queueing and inside the worker."""
+    selected = (import_type or "").strip().lower()
+    if selected:
+        return selected
+    reader = csv.DictReader(io.StringIO(csv_content.strip()))
+    headers = {h.strip().lower() for h in (reader.fieldnames or []) if h}
+    if "subject_name" in headers:
+        return "subjects"
+    if "admin_id" in headers or ("email" in headers and "role" in headers
+                                    and "student_id" not in headers):
+        return "admin"
+    return "students"
+
+
 def process_csv_import(csv_content: str, import_type: str = None, default_subject_id: str = None) -> dict:
     """
     Hàm xử lý import CSV chạy trên RQ Worker (hoặc trực tiếp).
@@ -27,17 +42,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
         if not reader.fieldnames:
             raise ValueError("File CSV thiếu dòng tiêu đề (header).")
 
-        headers = [h.strip().lower() for h in reader.fieldnames if h]
-
-        # Tự động nhận diện loại CSV nếu client không truyền trường `type`
-        resolved_type = (import_type or "").strip().lower()
-        if not resolved_type:
-            if "subject_name" in headers:
-                resolved_type = "subjects"
-            elif "admin_id" in headers or ("email" in headers and "role" in headers and "student_id" not in headers):
-                resolved_type = "admin"
-            else:
-                resolved_type = "students"
+        resolved_type = resolve_csv_import_type(csv_content, import_type)
 
         total_rows = 0
         imported = 0

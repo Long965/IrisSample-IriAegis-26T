@@ -476,6 +476,7 @@ public class AdminDetailActivity extends AppCompatActivity {
             deleteAdminPhotoFiles(adminId);
             boolean success = dbHelper.deleteAdmin(adminId);
             if (success) {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 Toast.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
                 EmailService.sendAccountDeletedEmail(targetAdminEmail, adminFullName);
                 finish();
@@ -531,6 +532,7 @@ public class AdminDetailActivity extends AppCompatActivity {
         );
 
         if (result) {
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
             Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
 
             StringBuilder changes = new StringBuilder();

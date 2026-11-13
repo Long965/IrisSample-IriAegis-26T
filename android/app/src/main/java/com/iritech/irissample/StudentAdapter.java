@@ -106,6 +106,7 @@ public class StudentAdapter extends BaseAdapter {
         }
 
         String studentName = studentNames.get(position);
+        if (studentName == null || studentName.trim().isEmpty()) studentName = "Chưa có tên";
         String studentId = studentIds.get(position);
         String subjectName = studentSubjects.get(position);
 
@@ -141,7 +142,7 @@ public class StudentAdapter extends BaseAdapter {
 
             GradientDrawable avatarBg = new GradientDrawable();
             avatarBg.setShape(GradientDrawable.OVAL);
-            avatarBg.setColor(AVATAR_COLORS[Math.abs(studentName.hashCode()) % AVATAR_COLORS.length]);
+            avatarBg.setColor(AVATAR_COLORS[(studentName.hashCode() & 0x7fffffff) % AVATAR_COLORS.length]);
             holder.tvAvatar.setBackground(avatarBg);
         }
         // =========================================================================

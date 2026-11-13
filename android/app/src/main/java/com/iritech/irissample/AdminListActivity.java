@@ -55,6 +55,11 @@ public class AdminListActivity extends AppCompatActivity {
 
         // Lay email cua Super Admin dang dang nhap
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) {
+            Toast.makeText(this, "Chỉ Super Admin được quản lý tài khoản", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         listViewAdmins = findViewById(R.id.listViewAdmins);
         textViewEmpty = findViewById(R.id.textViewEmpty);
@@ -243,6 +248,9 @@ public class AdminListActivity extends AppCompatActivity {
             }
 
             reader.close();
+            if (successCount > 0) {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            }
 
             // Hiển thị báo cáo
             showAdminImportReport(successCount, errorCount, errors);
@@ -297,6 +305,7 @@ public class AdminListActivity extends AppCompatActivity {
                     // Xác thực thành công -> xóa Admin
                     boolean success = dbHelper.deleteAdmin(admin.id);
                     if (success) {
+                        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(AdminListActivity.this);
                         Toast.makeText(AdminListActivity.this,
                                 "Đã xóa Admin: " + admin.fullName, Toast.LENGTH_SHORT).show();
 

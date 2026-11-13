@@ -263,6 +263,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 // Lưu trạng thái đã ghi danh (eye photo sẽ được lưu sau khi capture - tạm để null)
                 dbHelper.updateAdminIrisEnrollment(email);
             }
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
             
             String message = isCreatingSuperAdmin ? 
                     "Tạo Super Admin thành công!" : 

@@ -146,7 +146,12 @@ public class StudentListActivity extends AppCompatActivity {
         });
 
         Button btnIdentify = findViewById(R.id.btnIdentify);
+        btnIdentify.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
         btnIdentify.setOnClickListener(v -> {
+            if (isAllStudentsMode || currentSubjectId == null || currentSubjectId.isEmpty()) {
+                Toast.makeText(this, "Hãy mở một môn học để điểm danh", Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (selectedStudentId == null) {
                 Toast.makeText(StudentListActivity.this, "Vui lòng chọn sinh viên", Toast.LENGTH_SHORT).show();
                 return;
@@ -154,9 +159,7 @@ public class StudentListActivity extends AppCompatActivity {
 
             // FIX: Chặn điểm danh lần 2 trong cùng buổi học để không làm sai lệch thống kê
             if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()) {
-                Calendar nowCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-                SimpleDateFormat todayFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-                String todayStr = todayFormat.format(nowCal.getTime());
+                String todayStr = AttendanceTimeUtils.formatVietnamDate(System.currentTimeMillis());
 
                 if (hasStudentCheckedInToday(selectedStudentId, todayStr)) {
                     new AlertDialog.Builder(StudentListActivity.this)
@@ -179,8 +182,9 @@ public class StudentListActivity extends AppCompatActivity {
                                 " FROM " + DatabaseHelper.TABLE_SUBJECTS +
                                 " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
                         new String[]{currentSubjectId});
-                if (timeSlotCursor != null && timeSlotCursor.moveToFirst()) {
-                    timeSlot = timeSlotCursor.getString(0);
+                try {
+                    if (timeSlotCursor.moveToFirst()) timeSlot = timeSlotCursor.getString(0);
+                } finally {
                     timeSlotCursor.close();
                 }
 
@@ -188,7 +192,7 @@ public class StudentListActivity extends AppCompatActivity {
                 String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
                 String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
 
-                /*if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
+                if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
                     new AlertDialog.Builder(StudentListActivity.this)
                             .setTitle("Chưa đến giờ điểm danh")
                             .setMessage("Đã quá 15 phút đầu giờ học.\n" +
@@ -206,7 +210,7 @@ public class StudentListActivity extends AppCompatActivity {
                             .setPositiveButton("Đóng", null)
                             .show();
                     return;
-                }*/
+                }
                 // ON_TIME_WINDOW hoặc LATE_WINDOW -> hợp lệ, tiếp tục nhập mật khẩu
             }
 
@@ -333,6 +337,7 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private void applyFilters() {
+        selectedStudentId = null;
         filteredStudentList.clear();
         filteredStudentIds.clear();
         filteredStudentSubs.clear();
@@ -340,9 +345,7 @@ public class StudentListActivity extends AppCompatActivity {
         String searchText        = edtSearch.getText().toString();
         boolean filterNotAttended = !isAllStudentsMode && switchFilterAttendance.isChecked();
 
-        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        String today = dateFormat.format(calendar.getTime());
+        String today = AttendanceTimeUtils.formatVietnamDate(System.currentTimeMillis());
 
         for (int i = 0; i < studentList.size(); i++) {
             String studentName = studentList.get(i);
@@ -350,7 +353,7 @@ public class StudentListActivity extends AppCompatActivity {
             String studentSub  = studentSubs.get(i);
 
             boolean matchesSearch = searchText.isEmpty()
-                    || studentName.toLowerCase().contains(searchText.toLowerCase())
+                    || (studentName != null && studentName.toLowerCase().contains(searchText.toLowerCase()))
                     || studentId.toLowerCase().contains(searchText.toLowerCase());
 
             if (!matchesSearch) continue;
@@ -387,11 +390,8 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private void markAttendance(String studentId) {
-        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
-        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        String currentTime = timeFormat.format(calendar.getTime());
-        String currentDate = dateFormat.format(calendar.getTime());
+        String currentTime = AttendanceTimeUtils.getCurrentTimeHms();
+        String currentDate = AttendanceTimeUtils.formatVietnamDate(System.currentTimeMillis());
 
         // FIX: Chốt chặn an toàn - không cho ghi điểm danh trùng trong cùng ngày/môn học
         // (phòng trường hợp gọi markAttendance() từ luồng nhận diện tự động, bỏ qua bước

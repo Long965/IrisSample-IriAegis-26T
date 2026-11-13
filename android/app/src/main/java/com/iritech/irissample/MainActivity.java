@@ -219,11 +219,16 @@ public class MainActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        // Mock Checkin
-        cardMockCheckin.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
-            startActivity(intent);
-        });
+        // Demo check-in can bypass the attendance window; keep it in debug builds only.
+        boolean canUseMockCheckin = BuildConfig.DEBUG && "SUPER_ADMIN".equals(currentUserRole);
+        cardMockCheckin.setVisibility(canUseMockCheckin ? View.VISIBLE : View.GONE);
+        if (canUseMockCheckin) {
+            cardMockCheckin.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
+                intent.putExtra("USER_EMAIL", currentUserEmail);
+                startActivity(intent);
+            });
+        }
 
         // Quản lý Admin (chỉ Super Admin)
         if ("SUPER_ADMIN".equals(currentUserRole)) {
