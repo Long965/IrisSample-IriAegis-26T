@@ -300,6 +300,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public boolean insertSuperAdmin(String email, String password,
                                     String fullName, String dob, String phone,
                                     String gender, String photoPath, String description) {
+        if (email == null
+                || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+            return false; // không lưu tài khoản với email sai định dạng
+        }
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         String hashedPassword = hashPassword(password);
@@ -325,6 +329,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                                String fullName, String dob, String phone,
                                String gender, String photoPath, String description,
                                String adminCode) {
+        if (email == null
+                || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+            return false; // không lưu tài khoản với email sai định dạng
+        }
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         String hashedPassword = hashPassword(password);

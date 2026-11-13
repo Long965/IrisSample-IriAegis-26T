@@ -62,22 +62,30 @@ public class LoginActivity extends AppCompatActivity {
     private String pendingEmail;
     private String pendingRole;
     private String pendingName;
+    private String pendingAdminId;
+    private String pendingPhoto;
+
+    /** Số lần quét khuôn mặt thất bại liên tiếp cho phiên đăng nhập hiện tại. */
+    private int faceFailCount = 0;
+    /** Sau số lần thất bại này sẽ hiện tuỳ chọn đăng nhập dự phòng. */
+    private static final int MAX_FACE_ATTEMPTS = 3;
 
     // ==================== LIFECYCLE ====================
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        AccessPolicy.signOut();
-        setContentView(R.layout.activity_login);
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
 
-        android.util.Log.d("LoginActivity", "=== onCreate() started ===");
+    AccessPolicy.signOut();
+
+    android.util.Log.d("LoginActivity", "=== onCreate() started ===");
 
         dbHelper = DatabaseHelper.getInstance(this);
 
         //CaptureActivity.setUSBActivity(this);
         initIrisFolders();
-        requestCriticalPermissions();
+        // true = đang chờ người dùng cấp quyền (kết quả xử lý ở onRequestPermissionsResult)
+        boolean permissionRequestPending = requestCriticalPermissions();
 
         if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -89,17 +97,21 @@ public class LoginActivity extends AppCompatActivity {
         android.util.Log.d("LoginActivity", "Super Admin exists: " + superAdminExists);
 
         if (!superAdminExists) {
-            if (!checkStoragePermission()) {
-                android.util.Log.d("LoginActivity", "Storage permission not granted, waiting...");
-                return;
+            // Chưa có Super Admin → KHÔNG BAO GIỜ hiển thị màn hình đăng nhập.
+            if (permissionRequestPending) {
+                android.util.Log.d("LoginActivity", "Waiting for permission result...");
+                return; // onRequestPermissionsResult sẽ chuyển sang đăng ký/khôi phục
             }
-            if (checkForBackupOnStartup()) return;
+            if (checkStoragePermission() && checkForBackupOnStartup()) return;
 
-            android.util.Log.d("LoginActivity", "No backup found → RegisterAdminActivity");
+            android.util.Log.d("LoginActivity", "No Super Admin → RegisterAdminActivity");
             startActivity(new Intent(this, RegisterAdminActivity.class));
             finish();
             return;
         }
+
+        // Đã có Super Admin → hiển thị màn hình đăng nhập
+        setContentView(R.layout.activity_login);
 
         // ── Ánh xạ view ──────────────────────────────────────────────────────
         editTextEmail        = findViewById(R.id.editTextEmail);
@@ -128,6 +140,10 @@ public class LoginActivity extends AppCompatActivity {
         String email    = editTextEmail.getText().toString().trim();
         String password = editTextPassword.getText().toString().trim();
 
+        // Xoá thông báo lỗi cũ để không bị hiển thị chồng với lỗi của lần thử này
+        hideError();
+        faceFailCount = 0;
+
         Cursor cursor = dbHelper.authenticateUser(email, password);
 
         if (cursor != null && cursor.moveToFirst()) {
@@ -149,12 +165,9 @@ public class LoginActivity extends AppCompatActivity {
 
             if (hasValidPhoto) {
                 // ── Có avatar → bắt buộc xác thực khuôn mặt ─────────────────
-                Intent intent  = new Intent(LoginActivity.this, FaceCaptureActivity.class);
-                intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID,     adminId);
-                intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, photo);
-                intent.putExtra(FaceCaptureActivity.EXTRA_MODE,   FaceCaptureActivity.MODE_CHECKIN);
-                intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_ADMINS);
-                startActivityForResult(intent, REQUEST_CODE_FACE_VERIFY);
+                pendingAdminId = adminId;
+                pendingPhoto   = photo;
+                startFaceVerify();
             } else {
                 // ── Chưa có avatar → vào thẳng MainActivity ──────────────────
                 goToMain();
@@ -171,6 +184,103 @@ public class LoginActivity extends AppCompatActivity {
             }
             editTextPassword.setText("");
         }
+    }
+
+    private void hideError() {
+        if (textViewError != null) {
+            textViewError.setText("");
+            textViewError.setVisibility(View.GONE);
+        }
+    }
+
+    /** Mở màn hình quét khuôn mặt cho admin đã qua bước email/mật khẩu. */
+    private void startFaceVerify() {
+        Intent intent = new Intent(LoginActivity.this, FaceCaptureActivity.class);
+        intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID,     pendingAdminId);
+        intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, pendingPhoto);
+        intent.putExtra(FaceCaptureActivity.EXTRA_MODE,   FaceCaptureActivity.MODE_CHECKIN);
+        intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_ADMINS);
+        startActivityForResult(intent, REQUEST_CODE_FACE_VERIFY);
+    }
+
+    /**
+     * Xử lý khi quét khuôn mặt thất bại / bị huỷ / hết thời gian.
+     * Chỉ hiện thông báo của luồng khuôn mặt (không dùng khung lỗi mật khẩu) và
+     * từ lần thất bại thứ MAX_FACE_ATTEMPTS thì mở tuỳ chọn dự phòng.
+     */
+    private void onFaceVerifyFailed(String message) {
+        faceFailCount++;
+        hideError();
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        editTextPassword.setText("");
+        if (faceFailCount >= MAX_FACE_ATTEMPTS) {
+            showFaceFallbackDialog();
+        } else {
+            showFaceRetryDialog(message);
+        }
+    }
+
+    private void showFaceRetryDialog(String message) {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Xác thực khuôn mặt")
+                .setMessage(message + "\nLần thử " + faceFailCount + "/" + MAX_FACE_ATTEMPTS + ".")
+                .setCancelable(false)
+                .setPositiveButton("Thử lại", (d, w) -> startFaceVerify())
+                .setNegativeButton("Dùng phương thức khác", (d, w) -> showFaceFallbackDialog())
+                .show();
+    }
+
+    /**
+     * Luồng dự phòng khi không quét được khuôn mặt (camera lỗi, nhận diện thất bại):
+     * xác thực bằng PIN/mẫu hình/vân tay của thiết bị (nếu thiết bị chưa đặt khoá thì
+     * BiometricAuthHelper tự yêu cầu nhập lại mật khẩu tài khoản), hoặc quay lại đăng nhập.
+     */
+    private void showFaceFallbackDialog() {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Không thể xác thực khuôn mặt")
+                .setMessage("Bạn có thể xác thực bằng mã PIN/khoá thiết bị, thử quét lại, "
+                        + "hoặc liên hệ Super Admin để được hỗ trợ.")
+                .setCancelable(false)
+                .setPositiveButton("Dùng PIN / khoá thiết bị", (d, w) -> startFallbackAuth())
+                .setNeutralButton("Thử quét lại", (d, w) -> {
+                    faceFailCount = 0;
+                    startFaceVerify();
+                })
+                .setNegativeButton("Đăng nhập lại", (d, w) -> {
+                    faceFailCount = 0;
+                    pendingEmail   = null;
+                    pendingRole    = null;
+                    pendingName    = null;
+                    pendingAdminId = null;
+                    pendingPhoto   = null;
+                    editTextPassword.setText("");
+                    hideError();
+                })
+                .show();
+    }
+
+    private void startFallbackAuth() {
+        BiometricAuthHelper.showBiometricPrompt(
+                this,
+                "Xác thực dự phòng",
+                "Nhập mã PIN / mật khẩu thiết bị để hoàn tất đăng nhập",
+                pendingEmail,
+                dbHelper,
+                new BiometricAuthHelper.AuthCallback() {
+                    @Override public void onAuthSuccess() {
+                        goToMain();
+                    }
+                    @Override public void onAuthFailed() {
+                        Toast.makeText(LoginActivity.this,
+                                "Xác thực dự phòng bị huỷ.", Toast.LENGTH_SHORT).show();
+                        showFaceFallbackDialog();
+                    }
+                    @Override public void onAuthError(String errorMessage) {
+                        Toast.makeText(LoginActivity.this,
+                                errorMessage, Toast.LENGTH_SHORT).show();
+                        showFaceFallbackDialog();
+                    }
+                });
     }
 
     /**
@@ -199,18 +309,16 @@ public class LoginActivity extends AppCompatActivity {
                 boolean matched = data.getBooleanExtra(
                         FaceCaptureActivity.RESULT_FACE_MATCHED, false);
                 if (matched) {
+                    hideError();
+                    faceFailCount = 0;
                     goToMain();
                 } else {
-                    // Không khớp → báo lỗi, cho nhập lại
-                    Toast.makeText(this,
-                            "❌ Xác thực khuôn mặt thất bại. Vui lòng thử lại.",
-                            Toast.LENGTH_LONG).show();
-                    editTextPassword.setText("");
+                    // Không khớp / hết thời gian quét
+                    onFaceVerifyFailed("Xác thực khuôn mặt thất bại. Vui lòng thử lại.");
                 }
             } else {
-                // Người dùng bấm hủy hoặc hết timeout
-                Toast.makeText(this, "Đã hủy xác thực khuôn mặt.", Toast.LENGTH_SHORT).show();
-                editTextPassword.setText("");
+                // Người dùng bấm huỷ hoặc camera không khởi tạo được
+                onFaceVerifyFailed("Đã huỷ xác thực khuôn mặt.");
             }
             return; // Đã xử lý xong, không rơi xuống các case khác
         }
@@ -372,8 +480,8 @@ public class LoginActivity extends AppCompatActivity {
             for (int r : grantResults)
                 if (r != PackageManager.PERMISSION_GRANTED) { allGranted = false; break; }
             if (allGranted && pendingIrisIntent != null) {
-               // LicenseCheckHelper.checkLicenseAndStartCapture(
-               //         this, pendingIrisIntent, REQUEST_CODE_IDENTIFY_LOGIN);
+                // LicenseCheckHelper.checkLicenseAndStartCapture(
+                //         this, pendingIrisIntent, REQUEST_CODE_IDENTIFY_LOGIN);
                 pendingIrisIntent = null;
             } else {
                 Toast.makeText(this,
@@ -403,6 +511,9 @@ public class LoginActivity extends AppCompatActivity {
     // ==================== BACKUP / RESTORE ====================
 
     private boolean checkStoragePermission() {
+        // Từ Android 10 (API 29) thư mục backup nằm trong bộ nhớ riêng của app,
+        // không cần READ_EXTERNAL_STORAGE (quyền này không còn được cấp ở API 33+).
+        if (Build.VERSION.SDK_INT >= 29) return true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED;
@@ -557,7 +668,8 @@ public class LoginActivity extends AppCompatActivity {
         new File(base + File.separator + "verify").mkdirs();
     }
 
-    private void requestCriticalPermissions() {
+    /** @return true nếu đã mở hộp thoại xin quyền (cần chờ kết quả). */
+    private boolean requestCriticalPermissions() {
         List<String> needed = new ArrayList<>();
         String[] required = {
                 Manifest.permission.CAMERA,
@@ -576,6 +688,8 @@ public class LoginActivity extends AppCompatActivity {
             android.util.Log.d("LoginActivity", "Requesting " + needed.size() + " permissions");
             ActivityCompat.requestPermissions(this,
                     needed.toArray(new String[0]), REQUEST_ALL_PERMISSIONS);
+            return true;
         }
+        return false;
     }
 }
