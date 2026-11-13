@@ -34,3 +34,17 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Integration handoff: local signing material, sample biometric data, and temp files
+android/app/keystore/
+android/app/src/main/assets/test_*.raw
+android/build_log.txt
+~$*.docx
+
+# Local VS Code/Codex state accidentally created inside the repository
+/$HOME/
+/.vscode/settings.json.bak-*
+
+# Generated Docker test artifacts
+/artifacts/docker-tests/
+/artifacts/backend-tests/

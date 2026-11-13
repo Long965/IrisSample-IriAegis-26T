@@ -107,6 +107,12 @@ public class ProfileActivity extends AppCompatActivity {
         //CaptureActivity.setUSBActivity(this);
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.PROFILE, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
         isFirstLogin     = getIntent().getBooleanExtra("IS_FIRST_LOGIN", false);
 
         if (TextUtils.isEmpty(currentUserEmail)) {
@@ -481,6 +487,8 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void attemptSave() {
+        if (!java.util.Objects.equals(currentUserEmail, AccessPolicy.email())
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.PROFILE, null)) return;
         textViewError.setVisibility(View.GONE);
 
         String email           = editTextEmail.getText().toString().trim();
@@ -522,6 +530,9 @@ public class ProfileActivity extends AppCompatActivity {
         faceWorker.execute(() -> {
             String preparedPhoto = null;
             try {
+                if (!java.util.Objects.equals(currentUserEmail, AccessPolicy.email())
+                        || !AccessPolicy.can(dbHelper, AccessPolicy.Action.PROFILE, null))
+                    throw new SecurityException("Không có quyền sửa hồ sơ");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
@@ -548,6 +559,7 @@ public class ProfileActivity extends AppCompatActivity {
                 EmailService.sendAccountUpdatedEmail(currentUserEmail, fullName,
                         "- Email đã thay đổi: " + currentUserEmail + " → " + email + "\n");
                 currentUserEmail = email;
+                AccessPolicy.signIn(email);
             }
             loadUserData();
             setViewMode();

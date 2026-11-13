@@ -91,9 +91,18 @@ public class AdminDetailActivity extends AppCompatActivity {
 
         currentSuperAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
         targetAdminEmail       = getIntent().getStringExtra("TARGET_ADMIN_EMAIL");
+        if (!java.util.Objects.equals(AccessPolicy.email(), currentSuperAdminEmail)
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) {
+            finish();
+            return;
+        }
 
         if (TextUtils.isEmpty(currentSuperAdminEmail) || TextUtils.isEmpty(targetAdminEmail)) {
             Toast.makeText(this, "Lỗi: Không tìm thấy thông tin", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+        if (!"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail))) {
             finish();
             return;
         }
@@ -389,6 +398,8 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void performDelete() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+        if (!"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail))) return;
         String adminFullName = editTextFullName.getText().toString().trim();
         Cursor cursor = dbHelper.getAdminByEmail(targetAdminEmail);
         if (cursor != null && cursor.moveToFirst()) {
@@ -430,6 +441,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void attemptSave() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
         textViewError.setVisibility(View.GONE);
 
         String password        = editTextPassword.getText().toString().trim();
@@ -455,6 +467,9 @@ public class AdminDetailActivity extends AppCompatActivity {
         faceWorker.execute(() -> {
             String preparedPhoto = null;
             try {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
+                        || !"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail)))
+                    throw new SecurityException("Không có quyền sửa giáo viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);

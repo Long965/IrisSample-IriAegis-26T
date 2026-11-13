@@ -82,6 +82,13 @@ public class StudentManagementActivity extends AppCompatActivity {
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
         dbHelper = DatabaseHelper.getInstance(this);
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
+        currentUserRole = dbHelper.getAdminRole(currentUserEmail);
 
         Toolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle("Quản lý Sinh viên");
@@ -97,6 +104,9 @@ public class StudentManagementActivity extends AppCompatActivity {
         btnAdd               = findViewById(R.id.btnAddStudent);
         btnImportCsv         = findViewById(R.id.btnImportCsv);
         btnCheckinByPassword = findViewById(R.id.btnCheckinByPassword);
+
+        btnImportCsv.setVisibility(ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)
+                ? View.VISIBLE : View.GONE);
 
         setupRecyclerView();
         setupSearch();
@@ -247,6 +257,7 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void saveStudentMetadata(String id, String name, String email, String phone, String pwd, boolean edit) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
         studentWorker.execute(() -> {
             try {
                 FaceRepository repo = FaceRepository.getInstance(this);
@@ -265,10 +276,12 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void confirmDelete(StudentItem student) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
         new AlertDialog.Builder(this)
                 .setTitle("Xóa sinh viên")
                 .setMessage("Xóa sinh viên \"" + student.fullName + "\"?\n\nTất cả dữ liệu điểm danh sẽ bị xóa!")
                 .setPositiveButton("Xóa", (d, w) -> {
+                    if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
                     if (dbHelper.deleteStudent(student.studentId)) {
                         Toast.makeText(this, "Đã xóa sinh viên", Toast.LENGTH_SHORT).show();
                         loadStudents();
@@ -347,6 +360,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
     private void performCheckin(String subjectId, String subjectName,
                                 String studentId, String password) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
         // Bước 1: Xác thực mật khẩu
         String studentName = dbHelper.verifyCheckinPassword(studentId, password);
         if (studentName == null) {
@@ -399,6 +413,11 @@ public class StudentManagementActivity extends AppCompatActivity {
         AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
         String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
         String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
+        if (AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
+                || AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
+            Toast.makeText(this, "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
+                    Toast.LENGTH_LONG).show();
+        }
 
         /*if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
             new AlertDialog.Builder(this)
@@ -447,6 +466,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         Intent intent = new Intent(this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
         intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, existingPhoto);
+        intent.putExtra("subject_id", subjectId);
         startActivityForResult(intent, REQUEST_FACE_CAPTURE);
     }
 
@@ -524,7 +544,12 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void importFromCsv(Uri uri) {
+        if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)) {
+            Toast.makeText(this, "Bạn không có quyền import sinh viên toàn hệ thống", Toast.LENGTH_LONG).show();
+            return;
+        }
         studentWorker.execute(() -> {
+        if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)) return;
         try (InputStream is = getContentResolver().openInputStream(uri)) {
             if (is == null) throw new IllegalArgumentException("Không thể mở file CSV");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
