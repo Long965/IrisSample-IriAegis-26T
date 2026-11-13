@@ -1,5 +1,9 @@
 # IrisSample — IriAegis 26T
 
+Tích hợp backend Nhóm 1 và Android nhánh `dev-trong`: xem [hướng dẫn tích hợp](docs/integration-backend-android.md). Ứng dụng kết nối server nằm trong `android/`; ứng dụng Android hiện tại của kho vẫn ở `app/`.
+
+Báo cáo dễ hiểu để gửi hai nhóm: [Báo cáo chi tiết tích hợp Nhóm 1 và Nhóm 2](docs/Bao-cao-chi-tiet-tich-hop-Nhom-1-Nhom-2.docx).
+
 <p align="center">
   <strong>Ứng dụng Android hỗ trợ quản lý lớp học và điểm danh bằng nhận diện khuôn mặt.</strong>
 </p>
