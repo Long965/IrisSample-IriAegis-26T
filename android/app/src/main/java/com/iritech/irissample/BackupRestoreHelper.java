@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Environment;
+import android.os.Build;
 import android.util.Log;
 
 import java.io.File;
@@ -37,7 +38,7 @@ import java.util.zip.ZipOutputStream;
  * 4. Nếu đúng password → Restore database → Restart app
  * 5. Nếu sai password → Báo lỗi, cho phép thử lại hoặc bỏ qua
  */
-public class BackupRestoreHelper {
+public class BackupRestoreHelper implements AutoCloseable {
 
     private static final String TAG = "BackupRestoreHelper";
 
@@ -58,6 +59,10 @@ public class BackupRestoreHelper {
     public BackupRestoreHelper(Context context) {
         this.context = context.getApplicationContext();
         this.dbHelper = new DatabaseHelper(context);
+    }
+
+    @Override public void close() {
+        dbHelper.close();
     }
 
     /**
@@ -316,18 +321,14 @@ public class BackupRestoreHelper {
     }
 
     /**
-     * Lấy thư mục backup (Documents/IrisSample)
-     * Thư mục này không bị xóa khi uninstall app
+     * Modern Android uses app storage; export with the document picker to keep
+     * a backup outside the app. Older Android retains the public Documents path.
      */
     private File getBackupFolder() {
-        // Android 10+ (API 29+): Dùng getExternalFilesDir() thay vì Environment.getExternalStorageDirectory()
-        // Hoặc dùng Documents folder qua MediaStore
-
-        // Cách 1: Lưu trong thư mục app-specific (bị xóa khi uninstall)
-        // File backupFolder = new File(context.getExternalFilesDir(null), BACKUP_FOLDER_NAME);
-
-        // Cách 2: Lưu trong Documents (không bị xóa khi uninstall) - KHUYẾN NGHỊ
-        File documentsFolder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+        File documentsFolder = Build.VERSION.SDK_INT >= 29
+                ? context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+        if (documentsFolder == null) documentsFolder = context.getFilesDir();
         File backupFolder = new File(documentsFolder, BACKUP_FOLDER_NAME);
 
         Log.d(TAG, "Backup folder path: " + backupFolder.getAbsolutePath());

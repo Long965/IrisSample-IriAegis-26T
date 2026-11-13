@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.Base64;
+import android.util.Base64;
 
 /**
  * Helper class cho chức năng reset password
@@ -37,7 +37,7 @@ public class PasswordResetHelper {
         SecureRandom random = new SecureRandom();
         byte[] tokenBytes = new byte[32];
         random.nextBytes(tokenBytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
         
         // Thời gian hiệu lực: 120 giây (2 phút) từ bây giờ
         long currentTime = System.currentTimeMillis();
@@ -179,7 +179,7 @@ public class PasswordResetHelper {
         SecureRandom random = new SecureRandom();
         byte[] tokenBytes = new byte[32];
         random.nextBytes(tokenBytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
         
         // Thời gian hiệu lực: 30 phút (dài hơn email reset vì đã verify rồi)
         long currentTime = System.currentTimeMillis();

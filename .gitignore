@@ -44,3 +44,7 @@ android/build_log.txt
 # Local VS Code/Codex state accidentally created inside the repository
 /$HOME/
 /.vscode/settings.json.bak-*
+
+# Generated Docker test artifacts
+/artifacts/docker-tests/
+/artifacts/backend-tests/

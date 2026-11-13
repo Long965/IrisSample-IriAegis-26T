@@ -104,3 +104,38 @@ Chạy Android instrumented tests trên thiết bị/emulator:
 ```powershell
 .\gradlew.bat connectedAndroidTest
 ```
+
+### Kiểm thử bằng Docker trên Windows/OneDrive
+
+Trong **Bash của container Android SDK**, tại thư mục repo, chạy:
+
+```bash
+# App kết nối backend trong android/
+bash scripts/test-docker.sh server
+
+# App cục bộ ở thư mục gốc
+bash scripts/test-docker.sh local
+```
+
+Bản Server Mode cần JDK 17 trong container. Nếu chưa cài:
+
+```bash
+apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk-headless
+```
+
+Script sao chép source vào thư mục Linux tạm, dùng cache Gradle trong container,
+chọn SDK/NDK có sẵn và chuẩn hóa xuống dòng của Gradle Wrapper. Nhờ vậy, Gradle
+không ghi lock/cache/build qua bind mount Windows/OneDrive, tránh lỗi
+`java.io.IOException: Input/output error`. File `local.properties` trên Windows
+được giữ riêng. Chỉ APK, log và báo cáo được chép về
+`artifacts/docker-tests/<server|local>/<thời-gian-UTC>/`.
+
+Mặc định script chạy build APK debug, unit test, Android Lint và build APK
+instrumentation. Có thể truyền task riêng sau tên bản app. Instrumentation test
+vẫn cần emulator/thiết bị Android.
+
+`ServerConnectionTest` trong `android/` là test server thật: đăng nhập qua
+`AuthRepository`, truyền một sinh viên từ SQLite A qua backend sang SQLite B,
+cập nhật từ B về A, rồi kiểm tra đồng bộ xóa. Test dùng database/preferences riêng
+và chỉ chạy khi truyền các instrumentation argument `server_url`, `server_email`,
+`server_password`; URL trên emulator cùng máy là `http://10.0.2.2:5000/`.

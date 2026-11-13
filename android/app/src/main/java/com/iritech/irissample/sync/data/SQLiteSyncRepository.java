@@ -22,7 +22,7 @@ import java.util.HashSet;
 import java.util.Set;
 import com.google.gson.JsonElement;
 
-public class SQLiteSyncRepository implements SyncRepository {
+public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
     private static final int MAX_RETRIES = 5;
 
@@ -42,6 +42,11 @@ public class SQLiteSyncRepository implements SyncRepository {
         this.dbHelper = new DatabaseHelper(
                 context.getApplicationContext()
         );
+    }
+
+    @Override
+    public void close() {
+        dbHelper.close();
     }
 
     @Override

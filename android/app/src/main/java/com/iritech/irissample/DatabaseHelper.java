@@ -11,7 +11,7 @@ import java.security.NoSuchAlgorithmException;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "attendance.db";
-    private static final int DATABASE_VERSION = 22; // Version 21: Thêm cột/bảng/trigger phục vụ đồng bộ (uuid, updated_at, sync_outbox, sync_state, sync_meta)
+    private static final int DATABASE_VERSION = 23; // v23: millisecond, monotonic sync timestamps; preserves v20-v22 data.
 
 
     // ===================== ĐỒNG BỘ (v21) =====================
@@ -34,7 +34,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     "substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6)))";
 
     /** Thời điểm hiện tại, tính bằng mili giây. */
-    private static final String NOW_SQL = "(strftime('%s','now')*1000)";
+    private static final String NOW_SQL = "(strftime('%s','now')*1000 + CAST(substr(strftime('%f','now'),4,3) AS INTEGER))";
 
     /** Điều kiện bật trigger: chỉ chạy khi cờ chặn đang tắt (tức không phải đang ghi dữ liệu kéo từ server về). */
     private static final String SYNC_ON =
@@ -217,6 +217,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 22) {
             migrateAdminPasswordNullable(db);
         }
+        if (oldVersion < 23) {
+            // Rebuild only triggers. Keep business rows, pending outbox and cursor.
+            for (String table : SYNC_TABLES) {
+                db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_insert");
+                db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_update");
+                db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_delete");
+            }
+            applySyncSchema(db);
+        }
     }
 
     // ===================== ĐỒNG BỘ (v21) =====================
@@ -226,7 +235,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
         try {
             while (c.moveToNext()) {
-                if (column.equalsIgnoreCase(c.getString(c.getColumnIndex("name")))) return true;
+                if (column.equalsIgnoreCase(c.getString(c.getColumnIndexOrThrow("name")))) return true;
             }
             return false;
         } finally {
@@ -282,20 +291,20 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     "UPDATE " + t + " SET uuid=COALESCE(uuid," + UUID_SQL + "), updated_at=" + NOW_SQL +
                     " WHERE rowid=NEW.rowid; " +
                     "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
-                    "SELECT uuid,'" + t + "','INSERT'," + NOW_SQL + " FROM " + t + " WHERE rowid=NEW.rowid; END");
+                    "SELECT uuid,'" + t + "','INSERT',updated_at FROM " + t + " WHERE rowid=NEW.rowid; END");
 
             // UPDATE: cập nhật updated_at của dòng và ghi outbox (điều kiện chống lặp vô hạn)
             db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_update AFTER UPDATE ON " + t +
                     " WHEN " + SYNC_ON + " AND NEW.updated_at IS OLD.updated_at AND NEW.uuid IS OLD.uuid BEGIN " +
-                    "UPDATE " + t + " SET updated_at=" + NOW_SQL + " WHERE rowid=NEW.rowid; " +
+                    "UPDATE " + t + " SET updated_at=MAX(" + NOW_SQL + ",OLD.updated_at+1) WHERE rowid=NEW.rowid; " +
                     "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
-                    "VALUES(NEW.uuid,'" + t + "','UPDATE'," + NOW_SQL + "); END");
+                    "SELECT uuid,'" + t + "','UPDATE',updated_at FROM " + t + " WHERE rowid=NEW.rowid; END");
 
             // DELETE: ghi lại OLD.uuid để server biết dòng nào đã xóa
             db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_delete AFTER DELETE ON " + t +
                     " WHEN " + SYNC_ON + " BEGIN " +
                     "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
-                    "VALUES(OLD.uuid,'" + t + "','DELETE'," + NOW_SQL + "); END");
+                    "VALUES(OLD.uuid,'" + t + "','DELETE',MAX(" + NOW_SQL + ",OLD.updated_at+1)); END");
         }
     }
 

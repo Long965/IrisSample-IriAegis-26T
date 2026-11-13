@@ -52,7 +52,7 @@ android {
             buildConfigField "String", "BREVO_SENDER_NAME", configString('Iris Sample System')
         }
         debug{
-            signingConfig signingConfigs.ubioxiris
+            signingConfig = signingConfigs.ubioxiris
             buildConfigField "String", "BREVO_SMTP_LOGIN", configString(localProperties.getProperty('BREVO_SMTP_LOGIN', ''))
             buildConfigField "String", "BREVO_SMTP_KEY", configString(localProperties.getProperty('BREVO_SMTP_KEY', ''))
             buildConfigField "String", "BREVO_SENDER_EMAIL", configString(localProperties.getProperty('BREVO_SENDER_EMAIL', ''))
@@ -79,7 +79,7 @@ android {
 
     // Giải quyết xung đột file META-INF từ JavaMail libraries
 
-    namespace 'com.iritech.irissample'
+    namespace = 'com.iritech.irissample'
 }
 
 tasks.register('requireReleaseSigning') {
