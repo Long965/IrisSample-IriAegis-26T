@@ -114,7 +114,6 @@ public class DatabaseV21SyncTest {
         long t0 = c.getLong(1);
         c.close();
         db.execSQL("DELETE FROM sync_outbox");
-        Thread.sleep(1100);
 
         db.execSQL("UPDATE students SET full_name='An2' WHERE student_id='S1'");
 
@@ -138,6 +137,49 @@ public class DatabaseV21SyncTest {
 
         assertEquals(1, count(db, "SELECT COUNT(*) FROM sync_outbox WHERE table_name='students' AND operation='DELETE'"));
         helper.close();
+    }
+
+    @Test public void rapidEditsAndDeleteAlwaysAdvanceTimestamp() {
+        try (DatabaseHelper helper = new DatabaseHelper(context)) {
+            SQLiteDatabase db = helper.getWritableDatabase();
+            db.execSQL("INSERT INTO students(student_id,full_name) VALUES('FAST','Initial')");
+            long previous = count(db, "SELECT updated_at FROM students WHERE student_id='FAST'");
+            for (int i = 0; i < 20; i++) {
+                db.execSQL("UPDATE students SET full_name=? WHERE student_id='FAST'", new Object[]{"Edit " + i});
+                long next = count(db, "SELECT updated_at FROM students WHERE student_id='FAST'");
+                assertTrue("Consecutive writes must not share a timestamp", next > previous);
+                previous = next;
+            }
+            db.execSQL("DELETE FROM students WHERE student_id='FAST'");
+            assertTrue(count(db, "SELECT updated_at FROM sync_outbox WHERE operation='DELETE'") > previous);
+        }
+    }
+
+    @Test public void upgradeFromV22PreservesPendingChangesAndReplacesLegacyTriggers() {
+        try (DatabaseHelper helper = new DatabaseHelper(context)) {
+            SQLiteDatabase db = helper.getWritableDatabase();
+            db.execSQL("INSERT INTO students(student_id,full_name) VALUES('KEPT','Pending')");
+            helper.setLastSeq(123);
+            // Reproduce the v22 second-resolution trigger on an otherwise unchanged schema.
+            db.execSQL("DROP TRIGGER trg_students_update");
+            db.execSQL("CREATE TRIGGER trg_students_update AFTER UPDATE ON students " +
+                    "WHEN (SELECT is_suppressed FROM sync_state WHERE id=1)=0 " +
+                    "AND NEW.updated_at IS OLD.updated_at AND NEW.uuid IS OLD.uuid BEGIN " +
+                    "UPDATE students SET updated_at=(strftime('%s','now')*1000) WHERE rowid=NEW.rowid; " +
+                    "INSERT INTO sync_outbox(uuid,table_name,operation,updated_at) " +
+                    "VALUES(NEW.uuid,'students','UPDATE',strftime('%s','now')*1000); END");
+            db.setVersion(22);
+        }
+        try (DatabaseHelper helper = new DatabaseHelper(context)) {
+            SQLiteDatabase db = helper.getWritableDatabase();
+            assertEquals(23, db.getVersion());
+            assertEquals(1, count(db, "SELECT COUNT(*) FROM students WHERE student_id='KEPT'"));
+            assertEquals(1, count(db, "SELECT COUNT(*) FROM sync_outbox WHERE status='PENDING'"));
+            assertEquals(123, helper.getLastSeq());
+            long before = count(db, "SELECT updated_at FROM students WHERE student_id='KEPT'");
+            db.execSQL("UPDATE students SET full_name='Updated' WHERE student_id='KEPT'");
+            assertTrue(count(db, "SELECT updated_at FROM students WHERE student_id='KEPT'") > before);
+        }
     }
 
     @Test

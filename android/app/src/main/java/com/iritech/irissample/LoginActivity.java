@@ -597,6 +597,9 @@ public class LoginActivity extends AppCompatActivity {
                 Manifest.permission.ACCESS_NETWORK_STATE
         };
         for (String p : required) {
+            if (android.os.Build.VERSION.SDK_INT >= 29
+                    && (Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(p)
+                    || Manifest.permission.READ_EXTERNAL_STORAGE.equals(p))) continue;
             if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED)
                 needed.add(p);
         }

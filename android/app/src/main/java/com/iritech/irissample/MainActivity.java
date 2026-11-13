@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.util.Log;
@@ -573,6 +574,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void checkStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 29) return;
         if (ContextCompat.checkSelfPermission(this,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             if (ActivityCompat.shouldShowRequestPermissionRationale(this,
@@ -628,6 +630,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_IRIS_PERMISSIONS) {
             boolean allGranted = grantResults.length > 0;
             for (int result : grantResults) {
@@ -788,6 +791,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static void checkStorage(final Context context) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            checkNetWork(context);
+            return;
+        }
         if (ContextCompat.checkSelfPermission(context,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             if (ActivityCompat.shouldShowRequestPermissionRationale((Activity) context,
