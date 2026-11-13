@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Locale;
 
 public class RegisterAdminActivity extends AppCompatActivity {
-    
+
     private EditText editTextEmail;
     private EditText editTextPassword;
     private EditText editTextConfirmPassword;
@@ -52,14 +52,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
     private CheckBox checkBoxShowPassword;
     private Button buttonEnrollIris;
     private TextView textViewIrisStatus;
-    
+
     private DatabaseHelper dbHelper;
     private boolean isCreatingSuperAdmin;
     private String tempAdminEmail; // Email tạm để ghi danh mống mắt
     private boolean hasEnrolledIris = false; // Đánh dấu đã ghi danh chưa
     private Intent pendingIrisIntent; // Intent chờ được cấp permission
     private String superAdminEmail; // Email Super Admin đang đăng nhập (dùng khi tạo Admin mới)
-    
+
     private static final int REQUEST_CODE_ENROLL_IRIS = 2001;
     private static final int REQUEST_IRIS_PERMISSIONS = 2002;
     private static final int REQUEST_IRIS_SDK_PERMISSION = 2003;
@@ -70,7 +70,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register_admin);
-        
+
         dbHelper = DatabaseHelper.getInstance(this);
 
         // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
@@ -85,7 +85,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
         }
-        
+
         // Khoi tao views
         editTextEmail = findViewById(R.id.editTextEmail);
         editTextPassword = findViewById(R.id.editTextPassword);
@@ -104,14 +104,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
         checkBoxShowPassword = findViewById(R.id.checkBoxShowPassword);
         buttonEnrollIris = findViewById(R.id.buttonEnrollIris);
         textViewIrisStatus = findViewById(R.id.textViewIrisStatus);
-        
+
         // Setup Spinner cho gioi tinh
         String[] genders = {"Nam", "Nữ", "Khác"};
-        ArrayAdapter<String> genderAdapter = new ArrayAdapter<>(this, 
+        ArrayAdapter<String> genderAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, genders);
         genderAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerGender.setAdapter(genderAdapter);
-        
+
         // QUAN TRONG: Kiem tra dang tao Super Admin hay Admin thuong
         isCreatingSuperAdmin = !dbHelper.isSuperAdminExists();
 
@@ -135,10 +135,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 return;
             }
         }
-        
+
         // Setup DatePickerDialog cho ngày sinh
         setupDatePicker();
-        
+
         // Xu ly checkbox hien thi password
         checkBoxShowPassword.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -157,7 +157,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 editTextConfirmPassword.setSelection(editTextConfirmPassword.getText().length());
             }
         });
-        
+
         buttonRegister.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -170,14 +170,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 }
             }
         });
-        
+
         buttonCancel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finish();
             }
         });
-        
+
         buttonEnrollIris.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -185,7 +185,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             }
         });
     }
-    
+
     private void attemptRegister() {
         // Lay du lieu tu form
         String email = editTextEmail.getText().toString().trim();
@@ -197,13 +197,13 @@ public class RegisterAdminActivity extends AppCompatActivity {
         String phone = editTextPhone.getText().toString().trim();
         String gender = spinnerGender.getSelectedItem().toString();
         String description = editTextDescription.getText().toString().trim();
-        
+
         // Validate du lieu
         if (email.isEmpty() || password.isEmpty() || fullName.isEmpty()) {
             showError("Vui lòng điền đầy đủ các trường bắt buộc (*)");
             return;
         }
-        
+
         // Validate mã số giảng viên (chỉ khi tạo Admin thường)
         if (!isCreatingSuperAdmin) {
             if (adminCode.isEmpty()) {
@@ -216,63 +216,63 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 return;
             }
         }
-        
-        if (!email.contains("@")) {
-            showError("Email không hợp lệ");
+
+        if (!isValidEmail(email)) {
+            showError("Địa chỉ email không hợp lệ. Vui lòng kiểm tra và nhập lại.");
             return;
         }
-        
+
         if (password.length() < 6) {
             showError("Password phải có ít nhất 6 ký tự");
             return;
         }
-        
+
         // Validate số điện thoại (phải đúng 10 số)
         if (!phone.isEmpty() && !phone.matches("^\\d{10}$")) {
             showError("Số điện thoại phải đúng 10 chữ số");
             return;
         }
-        
+
         // Kiem tra password khop nhau
         if (!password.equals(confirmPassword)) {
             showError("Password xác nhận không khớp");
             return;
         }
-        
+
         // Kiem tra email da ton tai chua
         if (dbHelper.isEmailExists(email)) {
             showError("Email đã tồn tại trong hệ thống");
             return;
         }
-        
+
         // Luu vao database
         boolean success;
         if (isCreatingSuperAdmin) {
             // Tao Super Admin
-            success = dbHelper.insertSuperAdmin(email, password, fullName, 
+            success = dbHelper.insertSuperAdmin(email, password, fullName,
                     dob, phone, gender, null, description);
         } else {
             // Tao Admin thuong
             success = dbHelper.insertAdmin(email, password, fullName,
                     dob, phone, gender, null, description, adminCode);
         }
-        
+
         if (success) {
             // Nếu đã ghi danh mống mắt, cập nhật trạng thái trong database
             if (hasEnrolledIris) {
                 // Lưu trạng thái đã ghi danh (eye photo sẽ được lưu sau khi capture - tạm để null)
                 dbHelper.updateAdminIrisEnrollment(email);
             }
-            
-            String message = isCreatingSuperAdmin ? 
-                    "Tạo Super Admin thành công!" : 
+
+            String message = isCreatingSuperAdmin ?
+                    "Tạo Super Admin thành công!" :
                     "Thêm Admin mới thành công!";
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-            
+
             if (isCreatingSuperAdmin) {
                 // Super Admin tự đăng ký - gửi email chào mừng
                 EmailService.sendRegistrationSuccessEmail(email, fullName, "Super Admin");
-                
+
                 // Sau khi tao Super Admin -> quay ve LoginActivity
                 Intent intent = new Intent(RegisterAdminActivity.this, LoginActivity.class);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -286,12 +286,12 @@ public class RegisterAdminActivity extends AppCompatActivity {
             showError("Lỗi khi lưu vào database");
         }
     }
-    
+
     private void showError(String message) {
         textViewError.setText(message);
         textViewError.setVisibility(View.VISIBLE);
     }
-    
+
     /**
      * Setup DatePickerDialog cho trường ngày sinh
      * Giới hạn: Từ 1980 đến năm hiện tại
@@ -300,11 +300,11 @@ public class RegisterAdminActivity extends AppCompatActivity {
     private void setupDatePicker() {
         final Calendar calendar = Calendar.getInstance();
         final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        
+
         // Disable keyboard input, chỉ cho chọn từ DatePicker
         editTextDob.setFocusable(false);
         editTextDob.setClickable(true);
-        
+
         editTextDob.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -313,7 +313,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 int defaultYear = 1995;
                 int defaultMonth = 0; // January
                 int defaultDay = 1;
-                
+
                 // Nếu đã có ngày được chọn trước đó, dùng ngày đó
                 String currentDob = editTextDob.getText().toString();
                 if (!currentDob.isEmpty()) {
@@ -326,44 +326,44 @@ public class RegisterAdminActivity extends AppCompatActivity {
                         // Keep default values
                     }
                 }
-                
+
                 DatePickerDialog datePickerDialog = new DatePickerDialog(
-                    RegisterAdminActivity.this,
-                    android.R.style.Theme_Holo_Light_Dialog_NoActionBar, // Theme cho spinner mode
-                    new DatePickerDialog.OnDateSetListener() {
-                        @Override
-                        public void onDateSet(android.widget.DatePicker view, int selectedYear, int selectedMonth, int selectedDay) {
-                            calendar.set(selectedYear, selectedMonth, selectedDay);
-                            editTextDob.setText(dateFormat.format(calendar.getTime()));
-                        }
-                    },
-                    defaultYear, defaultMonth, defaultDay
+                        RegisterAdminActivity.this,
+                        android.R.style.Theme_Holo_Light_Dialog_NoActionBar, // Theme cho spinner mode
+                        new DatePickerDialog.OnDateSetListener() {
+                            @Override
+                            public void onDateSet(android.widget.DatePicker view, int selectedYear, int selectedMonth, int selectedDay) {
+                                calendar.set(selectedYear, selectedMonth, selectedDay);
+                                editTextDob.setText(dateFormat.format(calendar.getTime()));
+                            }
+                        },
+                        defaultYear, defaultMonth, defaultDay
                 );
-                
+
                 // Chuyển sang Spinner Mode (3 cột: Ngày | Tháng | Năm) - dễ cuộn hơn
                 datePickerDialog.getDatePicker().setCalendarViewShown(false);
                 datePickerDialog.getDatePicker().setSpinnersShown(true);
-                
+
                 // Giới hạn năm: Từ 1980 đến năm hiện tại
                 Calendar minDate = Calendar.getInstance();
                 minDate.set(1980, 0, 1); // 01/01/1980
                 datePickerDialog.getDatePicker().setMinDate(minDate.getTimeInMillis());
-                
+
                 Calendar maxDate = Calendar.getInstance(); // Năm hiện tại
                 datePickerDialog.getDatePicker().setMaxDate(maxDate.getTimeInMillis());
-                
+
                 datePickerDialog.show();
             }
         });
     }
-    
+
     /**
      * Lấy mã số giảng viên từ database sau khi tạo Admin
      */
     private String getAdminCodeByEmail(String email) {
         android.database.Cursor cursor = dbHelper.getAdminByEmail(email);
         String adminCode = null;
-        
+
         if (cursor != null && cursor.moveToFirst()) {
             int codeIndex = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
             if (codeIndex != -1) {
@@ -373,10 +373,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
         } else if (cursor != null) {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
-        
+
         return adminCode != null ? adminCode : "N/A";
     }
-    
+
     /**
      * Xác thực Device Lock trước khi Super Admin tạo Admin mới
      */
@@ -412,7 +412,13 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 }
         );
     }
-    
+
+    /** Email hợp lệ theo chuẩn của Android (vd: "super@." hoặc "abc@" sẽ bị từ chối). */
+    private static boolean isValidEmail(String email) {
+        return email != null
+                && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches();
+    }
+
     /**
      * Ghi danh mống mắt cho Admin đang đăng ký
      */
@@ -423,19 +429,19 @@ public class RegisterAdminActivity extends AppCompatActivity {
             showError("Vui lòng nhập email trước khi ghi danh mống mắt");
             return;
         }
-        
-        if (!email.contains("@")) {
-            showError("Email không hợp lệ");
+
+        if (!isValidEmail(email)) {
+            showError("Địa chỉ email không hợp lệ. Vui lòng kiểm tra và nhập lại.");
             return;
         }
-        
+
         // Lưu email tạm để dùng làm ID cho template
         tempAdminEmail = email;
-        
+
         // Convert email thành format an toàn cho SDK (SDK không chấp nhận @, .)
         // VD: admin@example.com -> admin_at_example_com
         String safeUserId = email.replace("@", "_at_").replace(".", "_");
-        
+
         // Nếu đã ghi danh rồi (hasEnrolledIris = true), hiển thị cảnh báo
         /*if (hasEnrolledIris) {
             new android.app.AlertDialog.Builder(this)
@@ -514,19 +520,19 @@ public class RegisterAdminActivity extends AppCompatActivity {
             }
         }
     }
-    
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        
+
         if (requestCode == REQUEST_CODE_ENROLL_IRIS && resultCode == RESULT_OK) {
             /*if (data != null) {
                 int resultCodeExt = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
                 String resultMsg = data.getStringExtra(Constants.EXTRA_RESULT_MSG);
-                
+
                 // Log chi tiết để debug
                 android.util.Log.d("RegisterAdmin", "Iris enroll result: code=" + resultCodeExt + ", msg=" + resultMsg);
-                
+
                 if (resultCodeExt == 0) {
                     // Ghi danh thành công
                     hasEnrolledIris = true;
