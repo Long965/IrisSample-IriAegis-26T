@@ -152,7 +152,7 @@ public class StudentAdapter extends BaseAdapter {
 
             GradientDrawable avatarBg = new GradientDrawable();
             avatarBg.setShape(GradientDrawable.OVAL);
-            avatarBg.setColor(AVATAR_COLORS[Math.abs(studentName.hashCode()) % AVATAR_COLORS.length]);
+            avatarBg.setColor(AVATAR_COLORS[Math.floorMod(studentName.hashCode(), AVATAR_COLORS.length)]);
             holder.tvAvatar.setBackground(avatarBg);
         }
         // =========================================================================

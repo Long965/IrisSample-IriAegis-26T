@@ -15,7 +15,7 @@ allprojects {
         google()
         mavenCentral()
         // Thêm dòng này để tải thư viện MPAndroidChart từ kho lưu trữ JitPack
-        maven { url 'https://jitpack.io' }
+        maven { url = 'https://jitpack.io' }
     }
 }
 

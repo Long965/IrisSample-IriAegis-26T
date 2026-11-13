@@ -133,6 +133,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         dbHelper = DatabaseHelper.getInstance(this);
         currentSubjectId = getIntent().getStringExtra("subject_id");
+        if (!AccessPolicy.require(this, dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
 
         if (currentSubjectId == null) {
             Toast.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
@@ -167,6 +168,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnTabExport = findViewById(R.id.btnTabExport);
         btnTabEmail = findViewById(R.id.btnTabEmail);
+        btnTabEmail.setVisibility(View.GONE);
         btnTabItemView = findViewById(R.id.btnTabItemView);
 
         layoutExportTab = findViewById(R.id.layoutExportTab);
@@ -187,6 +189,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         textEmptyEmailList = findViewById(R.id.textEmptyEmailList);
         recyclerEmailList = findViewById(R.id.recyclerEmailList);
         btnSendEmail = findViewById(R.id.btnSendEmail);
+        btnSendEmail.setVisibility(View.GONE);
 
         viewModeTabLayout = findViewById(R.id.viewModeTabLayout);
         btnSelectDateRange = findViewById(R.id.btnSelectDateRange);
@@ -420,6 +423,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         });
 
         btnSendEmail.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) return;
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
             if (!isFileExported) {
                 Toast.makeText(this, "Vui lòng xuất file báo cáo trước khi gửi email!", Toast.LENGTH_LONG).show();
@@ -1127,6 +1131,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void writeCsvToUri(Uri uri) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
         try (FileOutputStream fos = (FileOutputStream) getContentResolver().openOutputStream(uri)) {
             if (fos != null) {
                 if (EXPORT_MODE_SEMESTER.equals(exportMode)) {
