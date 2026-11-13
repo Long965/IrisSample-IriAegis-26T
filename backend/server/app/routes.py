@@ -1,3 +1,6 @@
+import csv
+import hashlib
+import io
 import os
 from functools import wraps
 import redis
@@ -8,7 +11,7 @@ from flask import Blueprint, g, jsonify, request
 from sqlalchemy.exc import IntegrityError, DataError
 
 from app import db
-from app.models import Admin, Subject
+from app.models import Admin, CheckinHistory, EmailRecipient, Enrollment, Student, Subject
 from app.auth import (
     ACCESS_TOKEN_EXPIRES,
     create_jwt_token,
@@ -18,7 +21,7 @@ from app.auth import (
 )
 from app.repositories.student_repository import StudentRepository
 from app.repositories.subject_repository import SubjectRepository
-from app.repositories.sync_repository import SyncRepository
+from app.repositories.sync_repository import SyncRepository, TABLE_NAME_ALIASES
 from app.tasks import process_csv_import, resolve_csv_import_type
 
 api_bp = Blueprint("api_v1", __name__)
@@ -39,6 +42,27 @@ def error_response(code: str, message: str, status_code: int = 400, details: dic
 def _get_redis_conn():
     redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
     return redis.from_url(redis_url)
+
+
+def _sync_change_rows(payload):
+    changes = payload.get("changes", payload)
+    if isinstance(changes, list):
+        for change in changes:
+            if not isinstance(change, dict):
+                continue
+            table = TABLE_NAME_ALIASES.get(str(change.get("table_name", "")).lower())
+            if table:
+                yield (table[0], str(change.get("operation", "UPDATE")).upper(),
+                       change.get("payload") if isinstance(change.get("payload"), dict) else {},
+                       change.get("uuid"))
+    elif isinstance(changes, dict):
+        for table_name, rows in changes.items():
+            table = TABLE_NAME_ALIASES.get(table_name)
+            if table and isinstance(rows, list):
+                for row in rows:
+                    if isinstance(row, dict):
+                        yield (table[0], "DELETE" if row.get("deleted_at") else "UPDATE",
+                               row, row.get("uuid"))
 
 
 def require_sync_access(view):
@@ -204,7 +228,12 @@ def auth_me():
 def list_students():
     limit = request.args.get("limit", 100, type=int)
     offset = request.args.get("offset", 0, type=int)
-    students = StudentRepository.get_all(limit=max(1, min(limit, 500)), offset=max(0, offset))
+    if g.current_admin.role == "SUPER_ADMIN":
+        students = StudentRepository.get_all(limit=max(1, min(limit, 500)), offset=max(0, offset))
+    else:
+        students = (SyncRepository.scoped_query(Student, g.current_admin.admin_id)
+                    .filter(Student.deleted_at.is_(None))
+                    .offset(max(0, offset)).limit(max(1, min(limit, 500))).all())
     return jsonify({"count": len(students), "students": [s.to_dict() for s in students]}), 200
 
 
@@ -212,7 +241,11 @@ def list_students():
 @require_sync_access
 def list_subjects():
     instructor_id = request.args.get("instructor_id")
-    if instructor_id:
+    if g.current_admin.role != "SUPER_ADMIN":
+        if instructor_id and instructor_id != g.current_admin.admin_id:
+            return error_response("FORBIDDEN", "Chỉ được xem môn mình phụ trách.", 403)
+        subjects = Subject.query.filter_by(instructor_id=g.current_admin.admin_id, deleted_at=None).all()
+    elif instructor_id:
         subjects = SubjectRepository.get_by_instructor(instructor_id)
     else:
         subjects = Subject.query.filter_by(deleted_at=None).all()
@@ -222,7 +255,11 @@ def list_subjects():
 @api_bp.route("/admins", methods=["GET"])
 @require_sync_access
 def list_admins():
-    admins = Admin.query.filter_by(deleted_at=None).all()
+    query = SyncRepository.scoped_query(
+        Admin,
+        None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id,
+    )
+    admins = query.filter(Admin.deleted_at.is_(None)).all()
     return jsonify({"count": len(admins), "admins": [a.to_dict(include_password=False) for a in admins]}), 200
 
 
@@ -260,8 +297,19 @@ def import_csv():
     import_type = request.form.get("type") or request.args.get("type")
     subject_id = request.form.get("subject_id") or request.args.get("subject_id")
     resolved_type = resolve_csv_import_type(csv_content, import_type)
-    if resolved_type in {"admin", "admins", "lecturer", "lecturers"} and g.current_admin.role != "SUPER_ADMIN":
-        return error_response("FORBIDDEN", "Chỉ Super Admin được import tài khoản.", 403)
+    if g.current_admin.role != "SUPER_ADMIN":
+        if resolved_type not in {"student", "students"}:
+            return error_response("FORBIDDEN", "Admin chỉ được import sinh viên của môn mình phụ trách.", 403)
+        assigned = {row.subject_id for row in Subject.query.filter_by(
+            instructor_id=g.current_admin.admin_id, deleted_at=None
+        ).all()}
+        reader = csv.DictReader(io.StringIO(csv_content.strip()))
+        for row in reader:
+            if not any(row.values()):
+                continue
+            row_subject_id = row.get("subject_id") or subject_id
+            if row_subject_id not in assigned:
+                return error_response("FORBIDDEN", "CSV chứa sinh viên ngoài môn được phân công.", 403)
 
     conn = _get_redis_conn()
     queue = Queue("default", connection=conn)
@@ -379,6 +427,52 @@ def sync_push():
                     or (operation != "DELETE" and record.get("instructor_id") != g.current_admin.admin_id)):
                 return error_response("FORBIDDEN", "Admin chỉ được sửa môn mình phụ trách.", 403)
 
+        requested = list(_sync_change_rows(payload))
+        assigned = {row.subject_id for row in Subject.query.filter_by(
+            instructor_id=g.current_admin.admin_id, deleted_at=None
+        ).all()}
+        assigned.update(record.get("subject_id") for table, operation, record, _ in requested
+                        if table == "subjects" and operation != "DELETE"
+                        and record.get("instructor_id") == g.current_admin.admin_id)
+        pending_students = {record.get("student_id") for table, operation, record, _ in requested
+                            if table == "enrollments" and operation != "DELETE"
+                            and record.get("subject_id") in assigned}
+        scoped_models = {
+            "students": Student,
+            "enrollments": Enrollment,
+            "checkin_history": CheckinHistory,
+            "email_recipients": EmailRecipient,
+        }
+        for table, operation, record, record_uuid in requested:
+            model = scoped_models.get(table)
+            if model is None:
+                continue
+            existing = model.query.filter_by(uuid=record_uuid).first() if record_uuid else None
+            if table == "students":
+                student_id = record.get("student_id") or getattr(existing, "student_id", None)
+                if (not student_id or (existing and record.get("student_id")
+                                       and record["student_id"] != existing.student_id)):
+                    return error_response("FORBIDDEN", "Không có quyền sửa sinh viên này.", 403)
+                has_assigned_enrollment = Enrollment.query.filter(
+                    Enrollment.student_id == student_id,
+                    Enrollment.subject_id.in_(assigned),
+                ).first() is not None
+                if not has_assigned_enrollment and student_id not in pending_students:
+                    return error_response("FORBIDDEN", "Sinh viên không thuộc môn được phân công.", 403)
+                if operation == "DELETE" and Enrollment.query.filter(
+                    Enrollment.student_id == student_id,
+                    Enrollment.subject_id.notin_(assigned),
+                    Enrollment.deleted_at.is_(None),
+                ).first() is not None:
+                    return error_response("FORBIDDEN", "Sinh viên còn thuộc môn của giảng viên khác.", 403)
+            else:
+                subject_id = record.get("subject_id") or getattr(existing, "subject_id", None)
+                if (subject_id not in assigned or (existing is not None
+                        and existing.subject_id not in assigned)):
+                    return error_response("FORBIDDEN", "Bản ghi ngoài môn được phân công.", 403)
+                if existing is not None and record.get("subject_id") not in (None, existing.subject_id):
+                    return error_response("FORBIDDEN", "Không được chuyển bản ghi sang môn khác.", 403)
+
     try:
         result = SyncRepository.push_changes(payload)
         return jsonify(result), 200
@@ -439,6 +533,7 @@ def sync_pull():
         after_seq=after_seq,
         limit=limit,
         flat_changes=flat_mode,
+        admin_id=None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id,
     )
     return jsonify(result), 200
 
@@ -446,11 +541,21 @@ def sync_pull():
 @api_bp.route("/sync/status", methods=["GET"])
 @require_sync_access
 def sync_status():
+    if g.current_admin.role == "SUPER_ADMIN":
+        scope_signature = "super-admin"
+    else:
+        subject_ids = sorted(row.subject_id for row in Subject.query.filter_by(
+            instructor_id=g.current_admin.admin_id, deleted_at=None
+        ).all())
+        scope_signature = hashlib.sha256("\n".join(subject_ids).encode("utf-8")).hexdigest()
     return (
         jsonify(
             {
                 "status": "ok",
-                "latest_seq": SyncRepository.get_latest_seq(),
+                "scope_signature": scope_signature,
+                "latest_seq": SyncRepository.get_latest_seq(
+                    None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id
+                ),
             }
         ),
         200,

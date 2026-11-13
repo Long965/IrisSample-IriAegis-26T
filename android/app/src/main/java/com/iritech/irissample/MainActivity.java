@@ -109,6 +109,7 @@ public class MainActivity extends AppCompatActivity {
 
     private String currentUserEmail;
     private String currentUserRole;
+    private String currentAdminId;
     private String currentUserName;
 
     private static class Subject {
@@ -176,6 +177,7 @@ public class MainActivity extends AppCompatActivity {
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
+        currentAdminId  = getIntent().getStringExtra("USER_ADMIN_ID");
         currentUserName  = getIntent().getStringExtra("USER_NAME");
 
         AndroidSyncPrefs syncPrefs = new AndroidSyncPrefs(this);
@@ -210,12 +212,16 @@ public class MainActivity extends AppCompatActivity {
         cardMonHoc.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
+            intent.putExtra("USER_ADMIN_ID", currentAdminId);
+            intent.putExtra("USER_ROLE", currentUserRole);
             startActivity(intent);
         });
 
         btnMonHoc.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
+            intent.putExtra("USER_ADMIN_ID", currentAdminId);
+            intent.putExtra("USER_ROLE", currentUserRole);
             startActivity(intent);
         });
 
@@ -250,6 +256,7 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
+            intent.putExtra("USER_ADMIN_ID", currentAdminId);
             // subject_id = null → StudentListActivity sẽ load tất cả sinh viên
             startActivity(intent);
         });

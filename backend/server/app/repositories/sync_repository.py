@@ -62,6 +62,26 @@ def _validate_embedding(emb):
 
 class SyncRepository(BaseRepository):
     @staticmethod
+    def scoped_query(model_class, admin_id=None):
+        query = model_class.query
+        if admin_id is None:
+            return query
+
+        assigned_subjects = sa.select(Subject.subject_id).where(
+            Subject.instructor_id == admin_id
+        )
+        if model_class is Admin:
+            return query.filter(Admin.admin_id == admin_id)
+        if model_class is Subject:
+            return query.filter(Subject.instructor_id == admin_id)
+        if model_class is Student:
+            enrolled_students = sa.select(Enrollment.student_id).where(
+                Enrollment.subject_id.in_(assigned_subjects)
+            )
+            return query.filter(Student.student_id.in_(enrolled_students))
+        return query.filter(model_class.subject_id.in_(assigned_subjects))
+
+    @staticmethod
     def pull_changes_by_seq(model_class, after_seq: int, limit: int = 100):
         """
         Lấy danh sách bản ghi thay đổi của một bảng dựa vào cột seq lớn hơn after_seq.
@@ -76,16 +96,19 @@ class SyncRepository(BaseRepository):
         )
 
     @staticmethod
-    def get_latest_seq() -> int:
+    def get_latest_seq(admin_id=None) -> int:
         max_seqs = []
         for _, model_cls in SYNC_TABLES:
-            val = db.session.query(sa.func.max(model_cls.seq)).scalar()
+            val = SyncRepository.scoped_query(model_cls, admin_id).with_entities(
+                sa.func.max(model_cls.seq)
+            ).scalar()
             if val is not None:
                 max_seqs.append(int(val))
         return max(max_seqs) if max_seqs else 0
 
     @staticmethod
-    def pull_all_changes(after_seq: int = 0, limit: int = 100, flat_changes: bool = False) -> dict:
+    def pull_all_changes(after_seq: int = 0, limit: int = 100,
+                         flat_changes: bool = False, admin_id=None) -> dict:
         """
         Lấy thay đổi trên toàn bộ 6 bảng có seq > after_seq, phân trang theo global seq.
         - Khi flat_changes=False (mặc định khi gọi qua after_seq): trả về changes gom nhóm theo tên bảng.
@@ -99,7 +122,7 @@ class SyncRepository(BaseRepository):
         candidates = []
         for table_name, model_cls in SYNC_TABLES:
             rows = (
-                model_cls.query
+                SyncRepository.scoped_query(model_cls, admin_id)
                 .filter(model_cls.seq > after_seq)
                 .order_by(model_cls.seq.asc())
                 .limit(limit + 1)
@@ -113,7 +136,7 @@ class SyncRepository(BaseRepository):
         selected = candidates[:limit]
 
         next_seq = selected[-1][0] if selected else after_seq
-        latest_seq = SyncRepository.get_latest_seq()
+        latest_seq = SyncRepository.get_latest_seq(admin_id)
 
         if flat_changes:
             change_list = []

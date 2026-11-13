@@ -15,6 +15,7 @@ import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import com.google.gson.JsonObject;
+import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.sync.api.RetrofitSyncApi;
 import com.iritech.irissample.sync.api.SyncApi;
 import com.iritech.irissample.sync.api.SyncApiFactory;
@@ -245,6 +246,24 @@ public class SyncWorkScheduler {
                                     SyncApiService service = SyncApiFactory.createService(prefs);
                                     Response<JsonObject> resp = service.getSyncStatus().execute();
                                     if (resp.isSuccessful() && resp.body() != null && resp.body().has("latest_seq")) {
+                                        if (resp.body().has("scope_signature")) {
+                                            String scope = resp.body().get("scope_signature").getAsString();
+                                            String previousScope = prefs.getScopeSignature();
+                                            if (previousScope == null) {
+                                                prefs.setScopeSignature(scope);
+                                            } else if (!previousScope.equals(scope)
+                                                    && repo.getPendingCount() == 0 && repo.getFailedCount() == 0) {
+                                                SyncManager active = SyncManager.getInstanceOrNull();
+                                                if (active == null || !active.isSyncingNow()) {
+                                                    new DatabaseHelper(appCtx).clearServerCache();
+                                                    prefs.setLastSeq(0);
+                                                    prefs.setLastSyncTime(0);
+                                                    prefs.setScopeSignature(scope);
+                                                    lastDisplayedSeq[0] = -1;
+                                                    shouldSync = true;
+                                                }
+                                            }
+                                        }
                                         long latestSeq = resp.body().get("latest_seq").getAsLong();
                                         if (latestSeq > repo.getLastSeq()) {
                                             shouldSync = true;

@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 
 /*import com.iritech.android.widget.alertdialog.BestImageDialog;
 import com.iritech.iris.CaptureActivity;
@@ -61,6 +62,8 @@ public class StudentListActivity extends AppCompatActivity {
     private int pendingRequestCode;
 
     private boolean isAllStudentsMode = false;
+    private boolean restrictToAssignedSubjects = false;
+    private String currentAdminId;
 
     ListView listViewStudents;
     EditText edtSearch;
@@ -112,6 +115,14 @@ public class StudentListActivity extends AppCompatActivity {
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
         dbHelper               = new DatabaseHelper(this);
 
+        String userEmail = getIntent().getStringExtra("USER_EMAIL");
+        String userRole = getIntent().getStringExtra("USER_ROLE");
+        if (userRole == null) userRole = dbHelper.getAdminRole(userEmail);
+        currentAdminId = getIntent().getStringExtra("USER_ADMIN_ID");
+        if (currentAdminId == null) currentAdminId = dbHelper.getAdminIdByEmail(userEmail);
+        restrictToAssignedSubjects = new AndroidSyncPrefs(this).isServerMode()
+                && !"SUPER_ADMIN".equals(userRole);
+
         currentSubjectId = getIntent().getStringExtra("subject_id");
 
         if (currentSubjectId == null || currentSubjectId.isEmpty()) {
@@ -128,6 +139,7 @@ public class StudentListActivity extends AppCompatActivity {
         setupAttendanceFilter();
 
         Button btnAddStudent = findViewById(R.id.btnAddStudent);
+        if (restrictToAssignedSubjects && isAllStudentsMode) btnAddStudent.setVisibility(View.GONE);
         btnAddStudent.setOnClickListener(v -> {
             Intent intent = new Intent(StudentListActivity.this, AddStudentActivity.class);
             if (!isAllStudentsMode) {
@@ -137,6 +149,7 @@ public class StudentListActivity extends AppCompatActivity {
         });
 
         Button btnImportCsv = findViewById(R.id.btnImportCsv);
+        if (restrictToAssignedSubjects && isAllStudentsMode) btnImportCsv.setVisibility(View.GONE);
         btnImportCsv.setOnClickListener(v -> {
             Intent intent = new Intent(StudentListActivity.this, ImportCsvActivity.class);
             if (!isAllStudentsMode) {
@@ -242,10 +255,25 @@ public class StudentListActivity extends AppCompatActivity {
 
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        String query = "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_FULL_NAME +
-                " FROM " + DatabaseHelper.TABLE_STUDENTS + " ORDER BY " + DatabaseHelper.COL_FULL_NAME;
+        String query;
+        String[] args;
+        if (restrictToAssignedSubjects) {
+            query = "SELECT DISTINCT st." + DatabaseHelper.COL_STUDENT_ID + ", st."
+                    + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS + " st"
+                    + " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON st."
+                    + DatabaseHelper.COL_STUDENT_ID + "=e." + DatabaseHelper.COL_STUDENT_ID
+                    + " JOIN " + DatabaseHelper.TABLE_SUBJECTS + " s ON e."
+                    + DatabaseHelper.COL_SUBJECT_ID + "=s." + DatabaseHelper.COL_SUBJECT_ID
+                    + " WHERE s." + DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID + "=?"
+                    + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME;
+            args = new String[]{currentAdminId == null ? "" : currentAdminId};
+        } else {
+            query = "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_FULL_NAME
+                    + " FROM " + DatabaseHelper.TABLE_STUDENTS + " ORDER BY " + DatabaseHelper.COL_FULL_NAME;
+            args = null;
+        }
 
-        Cursor cursor = db.rawQuery(query, null);
+        Cursor cursor = db.rawQuery(query, args);
         if (cursor.moveToFirst()) {
             do {
                 String studentId = cursor.getString(0);
@@ -256,8 +284,12 @@ public class StudentListActivity extends AppCompatActivity {
                 String subjectQuery = "SELECT s." + DatabaseHelper.COL_SUBJECT_NAME +
                         " FROM " + DatabaseHelper.TABLE_SUBJECTS + " s " +
                         " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_SUBJECT_ID + " = e." + DatabaseHelper.COL_SUBJECT_ID +
-                        " WHERE e." + DatabaseHelper.COL_STUDENT_ID + " = ?";
-                Cursor subCursor = db.rawQuery(subjectQuery, new String[]{studentId});
+                        " WHERE e." + DatabaseHelper.COL_STUDENT_ID + " = ?"
+                        + (restrictToAssignedSubjects ? " AND s."
+                        + DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID + " = ?" : "");
+                Cursor subCursor = db.rawQuery(subjectQuery,
+                        restrictToAssignedSubjects ? new String[]{studentId, currentAdminId == null ? "" : currentAdminId}
+                                : new String[]{studentId});
                 StringBuilder subNames = new StringBuilder();
                 if (subCursor.moveToFirst()) {
                     do {
@@ -284,9 +316,15 @@ public class StudentListActivity extends AppCompatActivity {
         String query = "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS + " s " +
                 " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
-                " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
+                " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?"
+                + (restrictToAssignedSubjects ? " AND EXISTS (SELECT 1 FROM "
+                + DatabaseHelper.TABLE_SUBJECTS + " subj WHERE subj." + DatabaseHelper.COL_SUBJECT_ID
+                + "=e." + DatabaseHelper.COL_SUBJECT_ID + " AND subj."
+                + DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID + "=?)" : "");
 
-        Cursor cursor = db.rawQuery(query, new String[]{subjectId});
+        Cursor cursor = db.rawQuery(query, restrictToAssignedSubjects
+                ? new String[]{subjectId, currentAdminId == null ? "" : currentAdminId}
+                : new String[]{subjectId});
         if (cursor.moveToFirst()) {
             do {
                 studentIds.add(cursor.getString(0));
