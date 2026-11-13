@@ -739,6 +739,7 @@ public class ProfileActivity extends AppCompatActivity {
         if (emailChanged && result) result = dbHelper.updateAdminEmail(currentUserEmail, email);
 
         if (result) {
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
             if (isFirstLogin) {
                 String emailToMark = emailChanged ? email : currentUserEmail;
                 dbHelper.markFirstLoginComplete(emailToMark);

@@ -91,9 +91,14 @@ public class MockCheckinActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_mock_checkin);
-
         dbHelper = new DatabaseHelper(this);
+        String email = getIntent().getStringExtra("USER_EMAIL");
+        if (!BuildConfig.DEBUG || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(email))) {
+            Toast.makeText(this, "Không có quyền dùng màn hình điểm danh thử", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        setContentView(R.layout.activity_mock_checkin);
         
         // Initialize views
         spinnerSubject = findViewById(R.id.spinnerSubject);

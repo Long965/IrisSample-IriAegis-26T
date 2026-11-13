@@ -96,15 +96,18 @@ public class AddSubjectActivity extends AppCompatActivity {
         adminNameList.add("— Phân công sau —");
 
         Cursor cursor = dbHelper.getAllAdmins();
-        if (cursor != null && cursor.moveToFirst()) {
-            do {
+        if (cursor != null) {
+            try {
+                if (cursor.moveToFirst()) do {
                 String id = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ID));
                 String name = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_FULL_NAME));
                 String code = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_CODE));
                 adminIdList.add(id);
                 adminNameList.add(name + (code != null ? " (" + code + ")" : ""));
-            } while (cursor.moveToNext());
-            cursor.close();
+                } while (cursor.moveToNext());
+            } finally {
+                cursor.close();
+            }
         }
 
         if (adminIdList.size() <= 1) {
@@ -134,7 +137,9 @@ public class AddSubjectActivity extends AppCompatActivity {
         btnSaveSubject.setText("Cập nhật môn học");
 
         Cursor cursor = dbHelper.getSubjectById(editSubjectId);
-        if (cursor != null && cursor.moveToFirst()) {
+        if (cursor != null) {
+            try {
+            if (!cursor.moveToFirst()) return;
             String name = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME));
             String timeSlot = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_TIME_SLOT));
             String instructorId = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID));
@@ -151,7 +156,9 @@ public class AddSubjectActivity extends AppCompatActivity {
                     }
                 }
             }
-            cursor.close();
+            } finally {
+                cursor.close();
+            }
         }
     }
 
@@ -173,6 +180,10 @@ public class AddSubjectActivity extends AppCompatActivity {
         if (TextUtils.isEmpty(name)) {
             Toast.makeText(this, "Vui lòng nhập tên môn học", Toast.LENGTH_SHORT).show();
             edtSubjectName.requestFocus();
+            return;
+        }
+        if (!TextUtils.isEmpty(timeSlot) && !AttendanceTimeUtils.parseTimeSlot(timeSlot).configured) {
+            edtTimeSlot.setError("Khung giờ không hợp lệ. Ví dụ: Thứ 2 - 7:00 đến 9:00");
             return;
         }
 

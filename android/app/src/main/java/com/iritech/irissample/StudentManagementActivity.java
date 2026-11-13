@@ -369,8 +369,9 @@ public class StudentManagementActivity extends AppCompatActivity {
                         DatabaseHelper.COL_SUBJECT_ID + " = ?",
                 new String[]{studentId, subjectId});
         boolean enrolled = false;
-        if (enrollCursor != null && enrollCursor.moveToFirst()) {
-            enrolled = enrollCursor.getInt(0) > 0;
+        try {
+            if (enrollCursor.moveToFirst()) enrolled = enrollCursor.getInt(0) > 0;
+        } finally {
             enrollCursor.close();
         }
         if (!enrolled) {
@@ -388,8 +389,9 @@ public class StudentManagementActivity extends AppCompatActivity {
                         " FROM " + DatabaseHelper.TABLE_SUBJECTS +
                         " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
                 new String[]{subjectId});
-        if (timeSlotCursor != null && timeSlotCursor.moveToFirst()) {
-            timeSlot = timeSlotCursor.getString(0);
+        try {
+            if (timeSlotCursor.moveToFirst()) timeSlot = timeSlotCursor.getString(0);
+        } finally {
             timeSlotCursor.close();
         }
 
@@ -397,7 +399,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
         String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
 
-        /*if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
+        if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
             new AlertDialog.Builder(this)
                     .setTitle("Chưa đến giờ điểm danh")
                     .setMessage("Đã quá 15 phút đầu giờ học.\n" +
@@ -416,7 +418,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                     .setPositiveButton("Đóng", null)
                     .show();
             return;
-        }*/
+        }
         // Nếu windowStatus là ON_TIME_WINDOW hoặc LATE_WINDOW -> cho phép mở camera điểm danh
 
         // Bước 3: Lưu thông tin chờ camera
@@ -432,9 +434,12 @@ public class StudentManagementActivity extends AppCompatActivity {
                         " FROM " + DatabaseHelper.TABLE_STUDENTS +
                         " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?",
                 new String[]{studentId});
-        if (studentCursor != null && studentCursor.moveToFirst()) {
-            existingPhoto = studentCursor.getString(0);
-            if (existingPhoto != null && existingPhoto.isEmpty()) existingPhoto = null;
+        try {
+            if (studentCursor.moveToFirst()) {
+                existingPhoto = studentCursor.getString(0);
+                if (existingPhoto != null && existingPhoto.isEmpty()) existingPhoto = null;
+            }
+        } finally {
             studentCursor.close();
         }
 
@@ -473,8 +478,36 @@ public class StudentManagementActivity extends AppCompatActivity {
                 return;
             }
 
-            // Cập nhật avatar sinh viên
             SQLiteDatabase wdb = dbHelper.getWritableDatabase();
+            String date = AttendanceTimeUtils.formatVietnamDate(System.currentTimeMillis());
+            String time = AttendanceTimeUtils.getCurrentTimeHms();
+            String latestTimeSlot = null;
+            try (Cursor slot = wdb.rawQuery(
+                    "SELECT " + DatabaseHelper.COL_TIME_SLOT + " FROM " + DatabaseHelper.TABLE_SUBJECTS +
+                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                    new String[]{pendingSubjectId})) {
+                if (slot.moveToFirst()) latestTimeSlot = slot.getString(0);
+            }
+            String status = AttendanceTimeUtils.evaluateCheckinWindow(time,
+                    AttendanceTimeUtils.parseTimeSlot(latestTimeSlot));
+            if (AttendanceTimeUtils.STATUS_CLOSED.equals(status)
+                    || AttendanceTimeUtils.STATUS_WAIT_END.equals(status)) {
+                Toast.makeText(this, "Đã ngoài khung giờ điểm danh", Toast.LENGTH_LONG).show();
+                return;
+            }
+            try (Cursor existing = wdb.rawQuery(
+                    "SELECT 1 FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
+                            " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " +
+                            DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
+                            DatabaseHelper.COL_CHECKIN_DATE + " = ? LIMIT 1",
+                    new String[]{pendingStudentId, pendingSubjectId, date})) {
+                if (existing.moveToFirst()) {
+                    Toast.makeText(this, "Sinh viên đã điểm danh môn này hôm nay", Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+
+            // Cập nhật avatar sinh viên
             ContentValues cvPhoto = new ContentValues();
             cvPhoto.put(DatabaseHelper.COL_PHOTO_PATH, photoPath);
             wdb.update(DatabaseHelper.TABLE_STUDENTS, cvPhoto,
@@ -482,25 +515,15 @@ public class StudentManagementActivity extends AppCompatActivity {
                     new String[]{pendingStudentId});
 
             // Ghi điểm danh
-            java.util.Calendar cal = java.util.Calendar.getInstance(
-                    java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-            String date = String.format(java.util.Locale.getDefault(),
-                    "%02d/%02d/%04d",
-                    cal.get(java.util.Calendar.DAY_OF_MONTH),
-                    cal.get(java.util.Calendar.MONTH) + 1,
-                    cal.get(java.util.Calendar.YEAR));
-            String time = String.format(java.util.Locale.getDefault(),
-                    "%02d:%02d:%02d",
-                    cal.get(java.util.Calendar.HOUR_OF_DAY),
-                    cal.get(java.util.Calendar.MINUTE),
-                    cal.get(java.util.Calendar.SECOND));
-
             ContentValues cvCheckin = new ContentValues();
             cvCheckin.put(DatabaseHelper.COL_STUDENT_ID, pendingStudentId);
             cvCheckin.put(DatabaseHelper.COL_SUBJECT_ID, pendingSubjectId);
             cvCheckin.put(DatabaseHelper.COL_CHECKIN_TIME, time);
             cvCheckin.put(DatabaseHelper.COL_CHECKIN_DATE, date);
-            wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin);
+            if (wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin) == -1) {
+                Toast.makeText(this, "Không thể lưu điểm danh", Toast.LENGTH_LONG).show();
+                return;
+            }
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
             new AlertDialog.Builder(this)
