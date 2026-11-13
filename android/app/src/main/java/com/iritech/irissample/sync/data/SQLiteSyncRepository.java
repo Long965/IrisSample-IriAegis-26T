@@ -58,6 +58,7 @@ public class SQLiteSyncRepository implements SyncRepository {
     @Override
     public List<SyncChange> getPendingChanges(int limit) {
         List<SyncChange> changes = new ArrayList<>();
+        List<String> missingPayloadIds = new ArrayList<>();
 
         if (limit <= 0) {
             return changes;
@@ -70,14 +71,13 @@ public class SQLiteSyncRepository implements SyncRepository {
                         "payload, updated_at " +
                         "FROM sync_outbox " +
                         "WHERE status = 'PENDING' " +
-                        "ORDER BY change_id ASC " +
-                        "LIMIT ?";
+                        "ORDER BY change_id ASC";
 
         try (Cursor cursor = db.rawQuery(
                 sql,
-                new String[]{String.valueOf(limit)}
+                null
         )) {
-            while (cursor.moveToNext()) {
+            while (changes.size() < limit && cursor.moveToNext()) {
 
                 String changeId = cursor.getString(0);
                 String uuid = cursor.getString(1);
@@ -90,26 +90,18 @@ public class SQLiteSyncRepository implements SyncRepository {
 
                 if (!"DELETE".equalsIgnoreCase(operation)) {
 
-                    if (payloadText != null &&
-                            !payloadText.trim().isEmpty()) {
-
-                        payload = new JsonParser().parse(payloadText).getAsJsonObject();
-
-                    } else {
-                        payload = loadPayload(
-                                db,
-                                tableName,
-                                uuid
-                        );
+                    try {
+                        if (payloadText != null && !payloadText.trim().isEmpty()) {
+                            payload = new JsonParser().parse(payloadText).getAsJsonObject();
+                        } else {
+                            payload = loadPayload(db, tableName, uuid);
+                        }
+                    } catch (RuntimeException e) {
+                        android.util.Log.w("SYNC_REPO", "Invalid payload for change_id=" + changeId, e);
                     }
 
                     if (payload == null) {
-                        // Bản ghi không còn trong SQLite.
-                        // Không gửi payload rỗng lên server.
-                        android.util.Log.w(
-                                "SYNC_REPO",
-                                "Missing payload for change_id=" + changeId
-                        );
+                        missingPayloadIds.add(changeId);
                         continue;
                     }
                     payload = sanitizePushPayload(tableName, payload);
@@ -127,6 +119,10 @@ public class SQLiteSyncRepository implements SyncRepository {
                 changes.add(change);
             }
         }
+
+        // Quarantine broken rows after closing the read cursor. Otherwise the
+        // same first page can block every valid change behind it indefinitely.
+        markFailed(missingPayloadIds, "Local payload is missing or invalid");
 
         return changes;
     }
@@ -348,11 +344,7 @@ public class SQLiteSyncRepository implements SyncRepository {
                     );
                 }
 
-                if (hasLocalPendingChange(
-                        db,
-                        table,
-                        change.getUuid()
-                )) {
+                if (hasLocalPendingChange(db, change)) {
                     throw new IllegalStateException(
                             "Local changes must be resolved before Pull: "
                                     + table + "/" + change.getUuid()
@@ -717,15 +709,26 @@ public class SQLiteSyncRepository implements SyncRepository {
 
     private boolean hasLocalPendingChange(
             SQLiteDatabase db,
-            String table,
-            String uuid
+            SyncChange change
     ) {
+        String table = change.getTableName();
+        String uuid = change.getUuid();
+        String[] naturalKey = change.getPayload() == null
+                ? null : naturalKey(table, change.getPayload());
+        String condition = "uuid = ?";
+        List<String> args = new ArrayList<>();
+        args.add(table);
+        args.add(uuid);
+        if (naturalKey != null) {
+            condition += " OR uuid IN (SELECT uuid FROM " + table + " WHERE " + naturalKey[0] + ")";
+            args.addAll(Arrays.asList(naturalKey).subList(1, naturalKey.length));
+        }
         try (Cursor cursor = db.rawQuery(
                 "SELECT 1 FROM sync_outbox " +
-                        "WHERE table_name = ? AND uuid = ? " +
-                        "AND status IN ('PENDING', 'FAILED') " +
+                        "WHERE table_name = ? AND status IN ('PENDING', 'FAILED') " +
+                        "AND (" + condition + ") " +
                         "LIMIT 1",
-                new String[]{table, uuid}
+                args.toArray(new String[0])
         )) {
             return cursor.moveToFirst();
         }
