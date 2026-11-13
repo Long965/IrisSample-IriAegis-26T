@@ -85,29 +85,25 @@ public class LoginActivity extends AppCompatActivity {
 
         //CaptureActivity.setUSBActivity(this);
         initIrisFolders();
-        requestCriticalPermissions();
-
-        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
-        }
 
         boolean superAdminExists = dbHelper.isSuperAdminExists();
         android.util.Log.d("LoginActivity", "Super Admin exists: " + superAdminExists);
 
         if (!superAdminExists
                 && !new AndroidSyncPrefs(this).isServerMode()) {
-            if (!checkStoragePermission()) {
-                android.util.Log.d("LoginActivity", "Storage permission not granted, waiting...");
-                return;
-            }
-            if (checkForBackupOnStartup()) return;
+            if (checkStoragePermission() && checkForBackupOnStartup()) return;
 
             android.util.Log.d("LoginActivity", "No backup found → RegisterAdminActivity");
             startActivity(new Intent(this, RegisterAdminActivity.class));
             finish();
             return;
+        }
+
+        requestCriticalPermissions();
+        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
         }
 
         // ── Ánh xạ view ──────────────────────────────────────────────────────
