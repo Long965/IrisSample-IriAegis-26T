@@ -136,6 +136,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                         new DatabaseHelper(this).clearServerCache();
                         prefs.setLastSeq(0);
                         prefs.setLastSyncTime(0);
+                        prefs.setScopeSignature(null);
                         prefs.setInitialImportDone(true);
                     }
                     prefs.setAutoSyncEnabled(false);

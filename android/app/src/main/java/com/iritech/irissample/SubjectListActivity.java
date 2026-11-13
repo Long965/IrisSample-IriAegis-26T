@@ -19,6 +19,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 
 import com.iritech.irissample.adapter.SubjectWithSchedulesAdapter;
 import com.iritech.irissample.model.SubjectWithSchedules;
@@ -66,8 +67,10 @@ public class SubjectListActivity extends AppCompatActivity {
         
         dbHelper = new DatabaseHelper(this);
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
-        currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
-        currentRole = dbHelper.getAdminRole(currentUserEmail);
+        currentAdminId = getIntent().getStringExtra("USER_ADMIN_ID");
+        if (currentAdminId == null) currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
+        currentRole = getIntent().getStringExtra("USER_ROLE");
+        if (currentRole == null) currentRole = dbHelper.getAdminRole(currentUserEmail);
         isSuperAdmin = "SUPER_ADMIN".equals(currentRole);
 
         setupRecyclerView();
@@ -108,6 +111,9 @@ public class SubjectListActivity extends AppCompatActivity {
             public void onViewStudentsClick(SubjectWithSchedules subject) {
                 Intent intent = new Intent(SubjectListActivity.this, StudentListActivity.class);
                 intent.putExtra("subject_id", subject.getSubjectId());
+                intent.putExtra("USER_EMAIL", currentUserEmail);
+                intent.putExtra("USER_ROLE", currentRole);
+                intent.putExtra("USER_ADMIN_ID", currentAdminId);
                 startActivity(intent);
             }
 
@@ -129,7 +135,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Load danh sách môn học từ database (phân quyền theo role)
      */
     private void loadSubjects() {
-        if (currentUserEmail != null) {
+        if (currentUserEmail != null && !new AndroidSyncPrefs(this).isServerMode()) {
             String dbAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
             String dbRole = dbHelper.getAdminRole(currentUserEmail);
             if (dbAdminId != null) currentAdminId = dbAdminId;

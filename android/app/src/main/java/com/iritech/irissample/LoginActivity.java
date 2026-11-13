@@ -20,6 +20,8 @@ import android.widget.Toast;
 
 import com.iritech.irissample.auth.MeResponse;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.data.SQLiteSyncRepository;
+import com.iritech.irissample.sync.manager.SyncManager;
 import com.iritech.irissample.auth.AuthRepository;
 import com.iritech.irissample.auth.LoginResponse;
 
@@ -68,6 +70,7 @@ public class LoginActivity extends AppCompatActivity {
     private String pendingEmail;
     private String pendingRole;
     private String pendingName;
+    private String pendingAdminId;
 
     // ==================== LIFECYCLE ====================
 
@@ -225,6 +228,8 @@ public class LoginActivity extends AppCompatActivity {
         intent.putExtra("USER_EMAIL", pendingEmail);
         intent.putExtra("USER_ROLE",  pendingRole);
         intent.putExtra("USER_NAME",  pendingName);
+        intent.putExtra("USER_ADMIN_ID", pendingAdminId != null
+                ? pendingAdminId : dbHelper.getAdminIdByEmail(pendingEmail));
         startActivity(intent);
         finish();
     }
@@ -634,6 +639,7 @@ public class LoginActivity extends AppCompatActivity {
 
                 if (response == null
                         || response.admin == null
+                        || response.admin.adminId == null
                         || response.accessToken == null
                         || response.accessToken.isEmpty()) {
 
@@ -647,6 +653,42 @@ public class LoginActivity extends AppCompatActivity {
                 AndroidSyncPrefs prefs =
                         new AndroidSyncPrefs(LoginActivity.this);
 
+                String previousAccountId = prefs.getServerAccountId();
+                boolean differentAccount = previousAccountId != null
+                        && !previousAccountId.equals(response.admin.adminId);
+                boolean legacyCache = previousAccountId == null && dbHelper.getLastSeq() > 0;
+                boolean refreshSameAccount = previousAccountId != null
+                        && previousAccountId.equals(response.admin.adminId)
+                        && dbHelper.getLastSeq() > 0;
+                if (differentAccount || legacyCache || refreshSameAccount) {
+                    SyncManager running = SyncManager.getInstanceOrNull();
+                    if (running != null && running.isSyncingNow()) {
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+                        textViewError.setText("Đang đồng bộ tài khoản cũ. Vui lòng thử lại sau.");
+                        textViewError.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    SQLiteSyncRepository syncRepo = new SQLiteSyncRepository(LoginActivity.this);
+                    boolean hasUnsentChanges = syncRepo.getPendingCount() > 0
+                            || syncRepo.getFailedCount() > 0;
+                    if (hasUnsentChanges && (differentAccount || legacyCache)) {
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+                        textViewError.setText("Còn dữ liệu chưa gửi của tài khoản cũ. Hãy đồng bộ trước khi đổi tài khoản.");
+                        textViewError.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    if (!hasUnsentChanges) {
+                        dbHelper.clearServerCache();
+                        prefs.setLastSeq(0);
+                        prefs.setLastSyncTime(0);
+                        prefs.setScopeSignature(null);
+                    }
+                }
+                if (previousAccountId == null || differentAccount) prefs.setScopeSignature(null);
+                prefs.setServerAccountId(response.admin.adminId);
+
                 // Lưu JWT
                 prefs.setAuthToken(response.accessToken);
 
@@ -656,6 +698,7 @@ public class LoginActivity extends AppCompatActivity {
                 pendingEmail = response.admin.email;
                 pendingRole = response.admin.role;
                 pendingName = response.admin.fullName;
+                pendingAdminId = response.admin.adminId;
 
                 editTextPassword.setText("");
                 buttonLogin.setText("Đang xác thực JWT...");

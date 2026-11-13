@@ -43,6 +43,8 @@ curl.exe http://localhost:5000/health
 
 ## Kết nối Android
 
+Trong Server Mode, tài khoản `ADMIN` chỉ nhận các môn được phân công và sinh viên, ghi danh, điểm danh, người nhận email thuộc các môn đó. Backend kiểm tra quyền ở API đọc, nhập CSV và đồng bộ ghi; `SUPER_ADMIN` có phạm vi toàn bộ. Khi đổi tài khoản trên cùng điện thoại, app chỉ xóa cache cũ sau khi các thay đổi chờ gửi đã được xử lý. Khi phân công môn thay đổi, màn hình danh sách đang mở kiểm tra phạm vi mỗi 30 giây và tải lại cache theo quyền mới. Đăng nhập lại cũng tải lại cache nếu không còn thay đổi chờ gửi.
+
 Màn hình **Cấu hình máy chủ** trong `android/` có ô URL Flask, chọn Standalone/Server, Lưu cấu hình, Kiểm tra kết nối, Đồng bộ ngay và Tự động đồng bộ 15 phút/lần. Có thể mở từ nút ở trang đăng nhập hoặc mục cùng tên trong menu trang chính. Đã xác minh các thành phần này có trong APK build cuối bằng cách đọc tài nguyên và manifest đã đóng gói. Emulator hiện tại gặp ANR ở nhiều tiến trình hệ thống khi thử mở màn hình, nên chưa có ảnh chụp trực tiếp của trang này trên bản cuối. Dự án `app/` ở gốc là phiên bản khác và không có màn hình đó.
 
 1. Dùng JDK 17 để build project `android/` (Gradle 7.6.6).
