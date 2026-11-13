@@ -175,7 +175,7 @@ public class SyncWorkScheduler {
     private static final long FOREGROUND_POLL_INTERVAL_MS = 30_000L;
     private static final Handler sMainHandler = new Handler(Looper.getMainLooper());
     private static final ExecutorService sPollExecutor = Executors.newSingleThreadExecutor();
-    private static Runnable sCurrentPollTask = null;
+    private static volatile Runnable sCurrentPollTask = null;
 
     /**
      * Kích hoạt đồng bộ ngay nếu đang ở Server Mode và đã có JWT Token.
@@ -217,17 +217,20 @@ public class SyncWorkScheduler {
         stopForegroundAutoSync();
         if (activity == null) return;
         final Context appCtx = activity.getApplicationContext();
+        final long[] lastDisplayedSeq = {new SQLiteSyncRepository(appCtx).getLastSeq()};
 
         sCurrentPollTask = new Runnable() {
             @Override
             public void run() {
-                if (activity.isFinishing() || activity.isDestroyed()) {
+                if (sCurrentPollTask != this || activity.isFinishing() || activity.isDestroyed()) {
                     return;
                 }
+                final Runnable pollTask = this;
                 sPollExecutor.execute(new Runnable() {
                     @Override
                     public void run() {
                         try {
+                            if (sCurrentPollTask != pollTask) return;
                             AndroidSyncPrefs prefs = new AndroidSyncPrefs(appCtx);
                             String token = prefs.getAuthToken();
                             if (!prefs.isServerMode() || token == null || token.trim().isEmpty()) {
@@ -255,10 +258,19 @@ public class SyncWorkScheduler {
                             if (shouldSync) {
                                 SyncManager manager = initDefaultSyncManager(appCtx);
                                 SyncResult result = manager.sync();
-                                if (result != null && (result.getPushedCount() > 0 || result.getPulledCount() > 0)) {
-                                    if (onUiRefresh != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                                        activity.runOnUiThread(onUiRefresh);
-                                    }
+                                if (result != null && result.getPushedCount() > 0) {
+                                    // Local writes can change visible rows without advancing the pull cursor.
+                                    lastDisplayedSeq[0] = -1;
+                                }
+                            }
+                            long currentSeq = repo.getLastSeq();
+                            if (currentSeq != lastDisplayedSeq[0] && sCurrentPollTask == pollTask) {
+                                lastDisplayedSeq[0] = currentSeq;
+                                if (onUiRefresh != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                    activity.runOnUiThread(() -> {
+                                        if (sCurrentPollTask == pollTask && !activity.isFinishing()
+                                                && !activity.isDestroyed()) onUiRefresh.run();
+                                    });
                                 }
                             }
                         } catch (Exception e) {
