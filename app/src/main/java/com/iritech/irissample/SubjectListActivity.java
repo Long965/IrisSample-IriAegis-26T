@@ -69,9 +69,20 @@ public class SubjectListActivity extends AppCompatActivity {
         
         dbHelper = DatabaseHelper.getInstance(this);
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
         currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
         currentRole = dbHelper.getAdminRole(currentUserEmail);
         isSuperAdmin = "SUPER_ADMIN".equals(currentRole);
+        if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Bạn không có quyền quản lý môn học", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         setupRecyclerView();
         loadSubjects();
@@ -79,6 +90,7 @@ public class SubjectListActivity extends AppCompatActivity {
 
         // Nút thêm môn học
         btnAddSubject.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
             Intent intent = new Intent(SubjectListActivity.this, AddSubjectActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("MODE", "ADD");
@@ -109,15 +121,19 @@ public class SubjectListActivity extends AppCompatActivity {
 
             @Override
             public void onViewStudentsClick(SubjectWithSchedules subject) {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_VIEW, subject.getSubjectId())) return;
                 Intent intent = new Intent(SubjectListActivity.this, StudentListActivity.class);
                 intent.putExtra("subject_id", subject.getSubjectId());
+                intent.putExtra("USER_EMAIL", currentUserEmail);
                 startActivity(intent);
             }
 
             @Override
             public void onImportStudentsClick(SubjectWithSchedules subject) {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, subject.getSubjectId())) return;
                 Intent intent = new Intent(SubjectListActivity.this, ImportCsvActivity.class);
                 intent.putExtra("subject_id", subject.getSubjectId());
+                intent.putExtra("USER_EMAIL", currentUserEmail);
                 startActivity(intent);
             }
 
@@ -244,6 +260,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Mở màn hình sửa môn học
      */
     private void openEditSubject(SubjectWithSchedules subject) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_EDIT, subject.getSubjectId())) return;
         Intent intent = new Intent(this, AddSubjectActivity.class);
         intent.putExtra("USER_EMAIL", currentUserEmail);
         intent.putExtra("MODE", "EDIT");
@@ -268,6 +285,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Xóa môn học khỏi database
      */
     private void deleteSubject(SubjectWithSchedules subject) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_EDIT, subject.getSubjectId())) return;
         // Kiểm tra quyền: Admin chỉ xóa được môn của mình
         if (!isSuperAdmin && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
             Toast.makeText(this, "Bạn không có quyền xóa môn học này", Toast.LENGTH_SHORT).show();
@@ -312,6 +330,7 @@ public class SubjectListActivity extends AppCompatActivity {
      * Mở file picker để chọn CSV import môn học
      */
     private void openSubjectCsvPicker() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("text/*");
         startActivityForResult(Intent.createChooser(intent, "Chọn file CSV môn học"), REQUEST_CODE_IMPORT_SUBJECTS_CSV);
@@ -333,6 +352,13 @@ public class SubjectListActivity extends AppCompatActivity {
      * Cột tùy chọn: time_slot, instructor_id
      */
     private void importSubjectsFromCsv(Uri uri) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+        isSuperAdmin = AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
+        currentAdminId = dbHelper.getAdminIdByEmail(AccessPolicy.email());
+        if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Bạn không có quyền import môn học", Toast.LENGTH_LONG).show();
+            return;
+        }
         try (InputStream inputStream = getContentResolver().openInputStream(uri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
@@ -581,6 +607,7 @@ public class SubjectListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         loadSubjects();
     }
 

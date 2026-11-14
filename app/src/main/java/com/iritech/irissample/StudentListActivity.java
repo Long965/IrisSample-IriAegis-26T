@@ -116,6 +116,14 @@ public class StudentListActivity extends AppCompatActivity {
         dbHelper               = DatabaseHelper.getInstance(this);
 
         currentSubjectId = getIntent().getStringExtra("subject_id");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper,
+                currentSubjectId == null || currentSubjectId.isEmpty()
+                        ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_VIEW,
+                currentSubjectId)) {
+            finish();
+            return;
+        }
 
         if (currentSubjectId == null || currentSubjectId.isEmpty()) {
             isAllStudentsMode = true;
@@ -132,6 +140,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         Button btnAddStudent = findViewById(R.id.btnAddStudent);
         btnAddStudent.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_EDIT, currentSubjectId)) return;
             Intent intent = new Intent(StudentListActivity.this, AddStudentActivity.class);
             if (!isAllStudentsMode) {
                 intent.putExtra("subject_id", currentSubjectId);
@@ -140,8 +149,14 @@ public class StudentListActivity extends AppCompatActivity {
         });
 
         Button btnImportCsv = findViewById(R.id.btnImportCsv);
+        String currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        btnImportCsv.setVisibility(ImportPermissions.canImportStudents(dbHelper, currentUserEmail, currentSubjectId)
+                ? View.VISIBLE : View.GONE);
         btnImportCsv.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, currentSubjectId)) return;
+            if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, currentSubjectId)) return;
             Intent intent = new Intent(StudentListActivity.this, ImportCsvActivity.class);
+            intent.putExtra("USER_EMAIL", currentUserEmail);
             if (!isAllStudentsMode) {
                 intent.putExtra("subject_id", currentSubjectId);
             }
@@ -150,6 +165,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         Button btnIdentify = findViewById(R.id.btnIdentify);
         btnIdentify.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
             if (selectedStudentId == null) {
                 Toast.makeText(StudentListActivity.this, "Vui lòng chọn sinh viên", Toast.LENGTH_SHORT).show();
                 return;
@@ -190,6 +206,11 @@ public class StudentListActivity extends AppCompatActivity {
                 AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
                 String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
                 String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
+                if (AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
+                        || AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
+                    Toast.makeText(this, "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
+                            Toast.LENGTH_LONG).show();
+                }
 
                 /*if (AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
                     new AlertDialog.Builder(StudentListActivity.this)
@@ -218,6 +239,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         Button btnExport = findViewById(R.id.btnExport);
         btnExport.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
             if (isAllStudentsMode || currentSubjectId == null || currentSubjectId.isEmpty()) {
                 Toast.makeText(StudentListActivity.this, "Vui lòng vào một môn học cụ thể trước khi xuất dữ liệu điểm danh!", Toast.LENGTH_LONG).show();
                 return;
@@ -405,6 +427,7 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private void markAttendance(String studentId) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
@@ -523,6 +546,7 @@ public class StudentListActivity extends AppCompatActivity {
         Intent intent = new Intent(StudentListActivity.this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
         intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, existingPhotoPath);
+        intent.putExtra("subject_id", currentSubjectId);
         startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
     }
 
@@ -640,12 +664,16 @@ public class StudentListActivity extends AppCompatActivity {
      *    bị ảnh hưởng.
      */
     private void confirmDelete(String studentId) {
+        if (!AccessPolicy.can(dbHelper, isAllStudentsMode
+                ? AccessPolicy.Action.STUDENT_DELETE_GLOBAL : AccessPolicy.Action.STUDENT_UNENROLL,
+                currentSubjectId)) return;
         if (isAllStudentsMode) {
             new AlertDialog.Builder(this)
                     .setTitle("Xóa sinh viên khỏi hệ thống")
                     .setMessage("Bạn có chắc muốn xóa VĨNH VIỄN sinh viên này khỏi hệ thống?\n" +
                             "Toàn bộ dữ liệu ghi danh và điểm danh ở TẤT CẢ các môn học sẽ bị xóa.")
                     .setPositiveButton("Xóa", (dialog, which) -> {
+                        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
                         // Xóa file ảnh trước khi xóa khỏi DB
                         deleteStudentPhotoFile(studentId);
 
@@ -668,6 +696,7 @@ public class StudentListActivity extends AppCompatActivity {
                     .setMessage("Bạn có chắc muốn xóa sinh viên này khỏi môn học hiện tại?\n" +
                             "Sinh viên vẫn được giữ nguyên ở các môn học khác (nếu có).")
                     .setPositiveButton("Xóa", (dialog, which) -> {
+                        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_UNENROLL, currentSubjectId)) return;
                         boolean success = dbHelper.unenrollStudentFromSubject(studentId, currentSubjectId);
                         if (success) {
                             Toast.makeText(StudentListActivity.this, "Đã xóa sinh viên khỏi môn học", Toast.LENGTH_SHORT).show();

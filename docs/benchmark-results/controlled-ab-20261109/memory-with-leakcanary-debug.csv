@@ -1,7 +1,0 @@
-variant,cycle,pss_after_warmup_mb,pss_after_100_mb,native_pss_after_100_mb,pss_after_close_mb,native_pss_after_close_mb,pss_cycle_5_mb,pss_cycle_20_mb
-baseline,1,72.92,73.51,15.50,56.13,3.06,62.86,62.97
-baseline,2,73.09,73.66,15.67,56.29,3.22,63.13,63.26
-baseline,3,73.08,73.66,15.65,56.29,3.21,63.11,63.11
-after-debug-leakcanary,1,77.43,77.43,14.92,60.62,3.05,67.49,67.37
-after-debug-leakcanary,2,77.62,77.62,15.11,60.76,3.18,67.68,67.53
-after-debug-leakcanary,3,77.63,77.63,14.95,60.81,3.06,68.00,67.87

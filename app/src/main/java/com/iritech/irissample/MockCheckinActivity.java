@@ -94,6 +94,27 @@ public class MockCheckinActivity extends AppCompatActivity {
         setContentView(R.layout.activity_mock_checkin);
 
         dbHelper = DatabaseHelper.getInstance(this);
+        String email = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.DEMO, null)) {
+            finish();
+            return;
+        }
+        if (email == null || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(email))) {
+            Toast.makeText(this, "Chỉ Super Admin được dùng điểm danh demo", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Xác nhận điểm danh demo")
+                .setMessage("Chế độ demo có thể ghi hoặc xóa dữ liệu điểm danh thật. Bạn muốn tiếp tục?")
+                .setPositiveButton("Tiếp tục", (dialog, which) -> initializeDemo())
+                .setNegativeButton("Hủy", (dialog, which) -> finish())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void initializeDemo() {
         
         // Initialize views
         spinnerSubject = findViewById(R.id.spinnerSubject);
@@ -212,6 +233,10 @@ public class MockCheckinActivity extends AppCompatActivity {
         } else {
             currentTime = timeFormat.format(new Date());
         }
+        if (!isValidCheckinTime(currentTime)) {
+            Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
+            return;
+        }
         
         // Insert vào database đơn giản
         SQLiteDatabase db = dbHelper.getWritableDatabase();
@@ -275,6 +300,10 @@ public class MockCheckinActivity extends AppCompatActivity {
      * Điểm danh sinh viên với thời gian cụ thể
      */
     private void checkinStudentWithTime(StudentInfo student, int position, String time) {
+        if (!isValidCheckinTime(time)) {
+            Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
+            return;
+        }
         String currentDate = dateFormat.format(new Date());
         
         // Insert vào database đơn giản
@@ -301,6 +330,10 @@ public class MockCheckinActivity extends AppCompatActivity {
             Toast.makeText(this, "Lỗi khi điểm danh " + student.fullName, 
                           Toast.LENGTH_SHORT).show();
         }
+    }
+
+    static boolean isValidCheckinTime(String time) {
+        return time != null && time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]");
     }
     
     /**
@@ -337,6 +370,7 @@ public class MockCheckinActivity extends AppCompatActivity {
      * Random điểm danh tất cả với thời gian đa dạng
      */
     private void randomCheckinAllStudents() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
         if (studentList.isEmpty()) {
             Toast.makeText(this, "Không có sinh viên để điểm danh!", 
                           Toast.LENGTH_SHORT).show();
@@ -360,6 +394,7 @@ public class MockCheckinActivity extends AppCompatActivity {
      * Điểm danh tất cả với thời gian hiện tại
      */
     private void checkinAllStudents() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
         if (studentList.isEmpty()) {
             Toast.makeText(this, "Không có sinh viên để điểm danh!", 
                           Toast.LENGTH_SHORT).show();
@@ -387,6 +422,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             .setTitle("Xác nhận xóa")
             .setMessage("Xóa tất cả dữ liệu điểm danh hôm nay của môn này?")
             .setPositiveButton("Xóa", (dialog, which) -> {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
                 String today = dateFormat.format(new Date());
                 SQLiteDatabase db = dbHelper.getWritableDatabase();
                 int deleted = db.delete(DatabaseHelper.TABLE_CHECKIN_HISTORY,

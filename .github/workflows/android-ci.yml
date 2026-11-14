@@ -48,20 +48,6 @@ jobs:
       - name: Cấp quyền chạy cho gradlew
         run: chmod +x ./gradlew
 
-      - name: Tạo local.properties từ Secrets
-        env:
-          BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
-          BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
-          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
-          BREVO_SENDER_NAME: ${{ secrets.BREVO_SENDER_NAME }}
-        run: |
-          {
-            echo "BREVO_SMTP_LOGIN=${BREVO_SMTP_LOGIN}"
-            echo "BREVO_SMTP_KEY=${BREVO_SMTP_KEY}"
-            echo "BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL}"
-            echo "BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-Iris Sample System}"
-          } > local.properties
-
       - name: Build bản debug
         run: ./gradlew assembleDebug --stacktrace
 
@@ -70,7 +56,6 @@ jobs:
 
       - name: Chạy lint
         run: ./gradlew lintDebug
-        continue-on-error: true
 
       - name: Lưu file APK
         uses: actions/upload-artifact@v4
@@ -93,7 +78,7 @@ jobs:
 
   release:
     name: Tạo GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ false }} # Chờ khóa ký release riêng; không phát hành APK debug theo tag.
     needs: build
     runs-on: ubuntu-latest
     permissions:
