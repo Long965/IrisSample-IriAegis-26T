@@ -95,9 +95,6 @@ public class ResetPasswordActivity extends AppCompatActivity {
                 // Token hết hạn hoặc không hợp lệ
                 Toast.makeText(this, "Link đã hết hạn hoặc không hợp lệ.\nVui lòng yêu cầu link mới.", Toast.LENGTH_LONG).show();
                 
-                // Xóa token hết hạn
-                resetHelper.clearExpiredToken(email);
-                
                 navigateToLogin();
                 return;
             }

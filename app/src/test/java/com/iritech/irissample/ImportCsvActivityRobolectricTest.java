@@ -26,13 +26,19 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class ImportCsvActivityRobolectricTest {
+    private static final String SUPER_EMAIL = "csv_super_qa@example.invalid";
+
     @Before public void setUp() {
         FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+        assertTrue(DatabaseHelper.getInstance(RuntimeEnvironment.getApplication())
+                .insertSuperAdmin(SUPER_EMAIL, "test-only-password", "QA Admin", "", "", "", null, ""));
+        AccessPolicy.signIn(SUPER_EMAIL);
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
@@ -53,8 +59,14 @@ public class ImportCsvActivityRobolectricTest {
         return Uri.fromFile(file);
     }
 
+    private ImportCsvActivity authorizedActivity() {
+        return Robolectric.buildActivity(ImportCsvActivity.class,
+                new Intent(RuntimeEnvironment.getApplication(), ImportCsvActivity.class)
+                        .putExtra("USER_EMAIL", SUPER_EMAIL)).setup().get();
+    }
+
     @Test public void importsQuotedVietnameseNameAndKeepsFirstDuplicate() throws Exception {
-        ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class).setup().get();
+        ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name,phone,email,photo_path\n"
                 + "QA_S1,\"Nguyễn, An\",123,a@example.invalid,\n"
                 + "QA_S1,Changed,456,b@example.invalid,\n"));
@@ -68,7 +80,7 @@ public class ImportCsvActivityRobolectricTest {
     }
 
     @Test public void headerOnlyAndUnreadableFileLeaveImportReady() throws Exception {
-        ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class).setup().get();
+        ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name\n"));
         assertTrue(activity.findViewById(R.id.btnChooseCsv).isEnabled());
         assertFalse(activity.isFinishing());
@@ -77,5 +89,10 @@ public class ImportCsvActivityRobolectricTest {
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(0, rows.getCount());
         }
+    }
+
+    @Test public void missingIdentityCannotOpenStudentImport() {
+        ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class).setup().get();
+        assertTrue(activity.isFinishing());
     }
 }
