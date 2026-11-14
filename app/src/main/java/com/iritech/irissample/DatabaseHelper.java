@@ -667,12 +667,32 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return rows > 0;
     }
 
-    public boolean isAdminIdExists(String adminId) {
+    /**
+     * Tra cứu thông minh admin_id nội bộ theo Mã số giảng viên (admin_code), Email hoặc Admin ID.
+     * Trả về admin_id chuẩn (dạng ADM_...) nếu tìm thấy, ngược lại trả về null.
+     */
+    public String findAdminId(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) return null;
+        String id = identifier.trim();
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT 1 FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_ID + " = ?", new String[]{adminId});
-        boolean exists = cursor.moveToFirst();
-        cursor.close();
-        return exists;
+        Cursor cursor = db.rawQuery(
+                "SELECT " + COL_ADMIN_ID + " FROM " + TABLE_ADMIN +
+                        " WHERE " + COL_ADMIN_ID + " = ?" +
+                        " OR " + COL_ADMIN_CODE + " = ?" +
+                        " OR " + COL_ADMIN_EMAIL + " = ? LIMIT 1",
+                new String[]{id, id, id});
+        String foundAdminId = null;
+        if (cursor != null && cursor.moveToFirst()) {
+            foundAdminId = cursor.getString(0);
+            cursor.close();
+        } else if (cursor != null) {
+            cursor.close();
+        }
+        return foundAdminId;
+    }
+
+    public boolean isAdminIdExists(String adminId) {
+        return findAdminId(adminId) != null;
     }
 
     public String verifyCheckinPassword(String studentId, String password) {
