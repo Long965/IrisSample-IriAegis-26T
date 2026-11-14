@@ -559,6 +559,18 @@ public class SubjectListActivity extends AppCompatActivity {
         processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
     }
 
+    public static boolean isSubjectCsvHeader(String header) {
+        if (header == null) return false;
+        if (header.startsWith("\uFEFF")) header = header.substring(1);
+        String[] columns = header.split(",", -1);
+        if (columns.length != 3 && columns.length != 4) return false;
+        String[] expected = {"subject_id", "subject_name", "time_slot", "instructor_id"};
+        for (int i = 0; i < columns.length; i++) {
+            if (!expected[i].equals(columns[i].trim().toLowerCase(java.util.Locale.ROOT))) return false;
+        }
+        return true;
+    }
+
     private String stripQuotes(String str) {
         if (str != null && str.startsWith("\"") && str.endsWith("\"") && str.length() >= 2) {
             return str.substring(1, str.length() - 1).trim();
