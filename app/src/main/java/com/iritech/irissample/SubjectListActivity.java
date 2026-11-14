@@ -28,8 +28,10 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Activity hiển thị danh sách môn học
@@ -345,9 +347,9 @@ public class SubjectListActivity extends AppCompatActivity {
     }
 
     /**
-     * Import môn học từ file CSV (hỗ trợ cột instructor_id)
-     * Super Admin: subject_id,subject_name,time_slot,instructor_id (4 cột, instructor_id tùy chọn)
-     * Admin: subject_id,subject_name,time_slot (3 cột, tự động gán instructor = chính mình)
+     * Import môn học từ file CSV (hỗ trợ cột instructor_id và ánh xạ động theo header)
+     * Header bắt buộc chứa các cột: subject_id, subject_name (thứ tự bất kỳ)
+     * Cột tùy chọn: time_slot, instructor_id
      */
     private void importSubjectsFromCsv(Uri uri) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
@@ -366,20 +368,48 @@ public class SubjectListActivity extends AppCompatActivity {
                 reader.reset();
             }
 
+            String headerLine = reader.readLine();
+            int lineNumber = 1;
+            if (headerLine == null || headerLine.trim().isEmpty()) {
+                Toast.makeText(this, "File CSV rỗng hoặc không có dữ liệu!", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            // Parse header columns
+            String[] headerCols = headerLine.split(",", -1);
+            Map<String, Integer> headerIndexMap = new HashMap<>();
+            for (int i = 0; i < headerCols.length; i++) {
+                String colName = headerCols[i].trim().toLowerCase(Locale.ROOT);
+                if (colName.startsWith("\"") && colName.endsWith("\"") && colName.length() >= 2) {
+                    colName = colName.substring(1, colName.length() - 1).trim();
+                }
+                headerIndexMap.put(colName, i);
+            }
+
+            // Validate required columns: subject_id and subject_name
+            if (!headerIndexMap.containsKey("subject_id") || !headerIndexMap.containsKey("subject_name")) {
+                Toast.makeText(this, "File CSV không hợp lệ: Thiếu cột bắt buộc 'subject_id' hoặc 'subject_name' trong header!", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            Integer valSubjId = headerIndexMap.get("subject_id");
+            Integer valSubjName = headerIndexMap.get("subject_name");
+            if (valSubjId == null || valSubjName == null) {
+                Toast.makeText(this, "File CSV không hợp lệ: Thiếu cột bắt buộc 'subject_id' hoặc 'subject_name' trong header!", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            int idxSubjectId = valSubjId;
+            int idxSubjectName = valSubjName;
+            Integer idxTimeSlot = headerIndexMap.get("time_slot");
+            Integer idxInstructorId = headerIndexMap.get("instructor_id");
+
             String line;
             int successCount = 0;
             int warningCount = 0;
             int errorCount = 0;
-            int lineNumber = 0;
             List<String> errors = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
-
-            String header = reader.readLine();
-            lineNumber++;
-            if (!isSubjectCsvHeader(header)) {
-                Toast.makeText(this, "File CSV không đúng mẫu môn học", Toast.LENGTH_LONG).show();
-                return;
-            }
 
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
@@ -388,38 +418,55 @@ public class SubjectListActivity extends AppCompatActivity {
 
                 String[] tokens = line.split(",", -1);
 
-                // Validate bắt buộc: subject_id và subject_name
-                String subjectId = tokens.length > 0 ? tokens[0].trim() : "";
-                String subjectName = tokens.length > 1 ? tokens[1].trim() : "";
+                // Extract values based on header index
+                String subjectId = idxSubjectId < tokens.length ? tokens[idxSubjectId].trim() : "";
+                String subjectName = idxSubjectName < tokens.length ? tokens[idxSubjectName].trim() : "";
+                String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.length) ? tokens[idxTimeSlot].trim() : "";
+                String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.length) ? tokens[idxInstructorId].trim() : "";
 
-                if (subjectId.isEmpty()) {
-                    errors.add("Dòng " + lineNumber + ": Thiếu subject_id");
+                // Strip quotes if present
+                subjectId = stripQuotes(subjectId);
+                subjectName = stripQuotes(subjectName);
+                timeSlot = stripQuotes(timeSlot);
+                rawInstructorId = stripQuotes(rawInstructorId);
+
+                if (!SubjectValidator.isValidSubjectId(subjectId)) {
+                    errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ (chỉ gồm 2-20 ký tự chữ cái không dấu, chữ số, '-' hoặc '_')");
                     errorCount++;
                     continue;
                 }
-                if (subjectName.isEmpty()) {
-                    errors.add("Dòng " + lineNumber + ": Thiếu subject_name");
+                if (!SubjectValidator.isValidSubjectName(subjectName)) {
+                    errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ (phải chứa ký tự chữ/số)");
                     errorCount++;
                     continue;
                 }
-
-                String timeSlot = tokens.length > 2 ? tokens[2].trim() : "";
-                String rawInstructorId = tokens.length > 3 ? tokens[3].trim() : "";
+                if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
+                    errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
+                    errorCount++;
+                    continue;
+                }
 
                 // Xử lý instructor_id
                 String instructorId = null;
                 if (!isSuperAdmin) {
-                    // Admin: tự động gán instructor = chính mình
+                    // Admin thường: chỉ được phép gán môn cho chính mình. Nếu truyền instructor_id của người khác -> Từ chối dòng
+                    String resolvedRawId = !rawInstructorId.isEmpty() ? dbHelper.findAdminId(rawInstructorId) : null;
+                    if (!rawInstructorId.isEmpty() && (resolvedRawId == null || !resolvedRawId.equals(currentAdminId))) {
+                        errors.add("Dòng " + lineNumber + ": Bỏ qua \u2013 Tài khoản Admin thường không có quyền phân công môn học cho giảng viên khác ('" + rawInstructorId + "')");
+                        errorCount++;
+                        continue;
+                    }
                     instructorId = currentAdminId;
                 } else if (!rawInstructorId.isEmpty()) {
-                    if (dbHelper.isAdminIdExists(rawInstructorId)) {
-                        instructorId = rawInstructorId;
+                    String foundAdminId = dbHelper.findAdminId(rawInstructorId);
+                    if (foundAdminId != null) {
+                        instructorId = foundAdminId;
                     } else {
                         warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại \u2192 Chưa phân công");
                         warningCount++;
                     }
                 } else {
-                    if (tokens.length > 3) {
+                    if (idxInstructorId != null && idxInstructorId < tokens.length) {
                         warnings.add("Dòng " + lineNumber + ": Không có instructor_id \u2192 Chưa phân công");
                         warningCount++;
                     }
@@ -450,16 +497,11 @@ public class SubjectListActivity extends AppCompatActivity {
         }
     }
 
-    static boolean isSubjectCsvHeader(String header) {
-        if (header == null) return false;
-        if (header.startsWith("\uFEFF")) header = header.substring(1);
-        String[] columns = header.split(",", -1);
-        if (columns.length != 3 && columns.length != 4) return false;
-        String[] expected = {"subject_id", "subject_name", "time_slot", "instructor_id"};
-        for (int i = 0; i < columns.length; i++) {
-            if (!expected[i].equals(columns[i].trim().toLowerCase(Locale.ROOT))) return false;
+    private String stripQuotes(String str) {
+        if (str != null && str.startsWith("\"") && str.endsWith("\"") && str.length() >= 2) {
+            return str.substring(1, str.length() - 1).trim();
         }
-        return true;
+        return str;
     }
 
     /**
