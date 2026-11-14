@@ -114,6 +114,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         // QUAN TRONG: Kiem tra dang tao Super Admin hay Admin thuong
         isCreatingSuperAdmin = !dbHelper.isSuperAdminExists();
+        if (!isCreatingSuperAdmin && !AccessPolicy.require(this, dbHelper,
+                AccessPolicy.Action.ADMIN_MANAGE, null)) return;
 
         if (isCreatingSuperAdmin) {
             // Lan dau tien - tao Super Admin
@@ -129,7 +131,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
             // Lấy email Super Admin từ Intent (để xác thực khi tạo Admin mới)
             superAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
-            if (superAdminEmail == null || superAdminEmail.isEmpty()) {
+            if (!java.util.Objects.equals(superAdminEmail, AccessPolicy.email())) {
                 Toast.makeText(this, "Lỗi: Không tìm thấy thông tin Super Admin", Toast.LENGTH_SHORT).show();
                 finish();
                 return;
@@ -187,6 +189,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
     }
 
     private void attemptRegister() {
+        if (isCreatingSuperAdmin ? dbHelper.isSuperAdminExists()
+                : !AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
         // Lay du lieu tu form
         String email = editTextEmail.getText().toString().trim();
         String password = editTextPassword.getText().toString().trim();

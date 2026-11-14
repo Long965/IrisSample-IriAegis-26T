@@ -57,7 +57,16 @@ public class AddStudentActivity extends AppCompatActivity {
         imgAvatar = findViewById(R.id.imgAvatar);
         subjectId = getIntent().getStringExtra("subject_id");
         editStudentId = getIntent().getStringExtra("student_id");
+        if (!AccessPolicy.require(this, DatabaseHelper.getInstance(this),
+                subjectId == null || subjectId.isEmpty()
+                        ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT,
+                subjectId)) return;
         isEditMode = editStudentId != null && !editStudentId.isEmpty();
+        if (isEditMode && !AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this),
+                subjectId, editStudentId)) {
+            finish();
+            return;
+        }
         faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build());
         worker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
@@ -81,6 +90,7 @@ public class AddStudentActivity extends AppCompatActivity {
                             intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, edtStudentId.getText().toString().trim());
                             intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_REGISTER);
                             intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
+                            intent.putExtra("subject_id", subjectId);
                             startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
                         } else {
                             Intent intent = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
@@ -189,6 +199,12 @@ public class AddStudentActivity extends AppCompatActivity {
     }
 
     private void saveStudent() {
+        if (!AccessPolicy.can(DatabaseHelper.getInstance(this),
+                subjectId == null || subjectId.isEmpty()
+                        ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT,
+                subjectId)) return;
+        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId,
+                edtStudentId.getText().toString().trim())) return;
         if (busy) return;
         String id = edtStudentId.getText().toString().trim(), name = edtStudentName.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
@@ -203,6 +219,8 @@ public class AddStudentActivity extends AppCompatActivity {
         worker.execute(() -> {
             String committedPhoto = null;
             try {
+                if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId, id))
+                    throw new SecurityException("Không có quyền sửa sinh viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (photoChanged) {

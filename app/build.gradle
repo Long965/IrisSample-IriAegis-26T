@@ -8,6 +8,7 @@ if (localPropertiesFile.exists()) {
         localProperties.load(stream)
     }
 }
+def configString = { value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
     testOptions { unitTests.includeAndroidResources = true }
@@ -31,14 +32,6 @@ android {
         versionName "2.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        signingConfig signingConfigs.ubioxiris
-
-        // Inject Brevo SMTP config từ local.properties vào BuildConfig
-        buildConfigField "String", "BREVO_SMTP_LOGIN", "\"ad41bc001@smtp-brevo.com\""
-        buildConfigField "String", "BREVO_SMTP_KEY", "\"xsmtpsib-37b0a754f53009f6adee66a4dd80c72214baa52173a451c504acdc5197bb012c-m6UPjIbK9WsS7N5q\""
-        buildConfigField "String", "BREVO_SENDER_EMAIL", "\"phungthuan677mc@gmail.com\""
-        buildConfigField "String", "BREVO_SENDER_NAME", "\"Iris Sample System\""
-
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
@@ -53,10 +46,17 @@ android {
             minifyEnabled true
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.ubioxiris
+            buildConfigField "String", "BREVO_SMTP_LOGIN", configString('')
+            buildConfigField "String", "BREVO_SMTP_KEY", configString('')
+            buildConfigField "String", "BREVO_SENDER_EMAIL", configString('')
+            buildConfigField "String", "BREVO_SENDER_NAME", configString('Iris Sample System')
         }
         debug{
-            signingConfig signingConfigs.ubioxiris
+            signingConfig = signingConfigs.ubioxiris
+            buildConfigField "String", "BREVO_SMTP_LOGIN", configString(localProperties.getProperty('BREVO_SMTP_LOGIN', ''))
+            buildConfigField "String", "BREVO_SMTP_KEY", configString(localProperties.getProperty('BREVO_SMTP_KEY', ''))
+            buildConfigField "String", "BREVO_SENDER_EMAIL", configString(localProperties.getProperty('BREVO_SENDER_EMAIL', ''))
+            buildConfigField "String", "BREVO_SENDER_NAME", configString(localProperties.getProperty('BREVO_SENDER_NAME', 'Iris Sample System'))
             ndk { abiFilters 'x86', 'x86_64', 'arm64-v8a' }
         }
     }
@@ -79,7 +79,14 @@ android {
 
     // Giải quyết xung đột file META-INF từ JavaMail libraries
 
-    namespace 'com.iritech.irissample'
+    namespace = 'com.iritech.irissample'
+}
+
+tasks.register('requireReleaseSigning') {
+    doLast { throw new GradleException('Release bị chặn: cần cấu hình khóa ký release riêng trước khi phát hành.') }
+}
+tasks.configureEach {
+    if (name == 'preReleaseBuild') dependsOn('requireReleaseSigning')
 }
 
 dependencies {

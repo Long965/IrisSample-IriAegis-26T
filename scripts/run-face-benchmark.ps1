@@ -5,9 +5,12 @@ param(
     [string]$GpuMode = 'swiftshader_indirect',
     [int]$BootTimeoutSeconds = 180,
     [int]$SettleSeconds = 30,
+    [string]$FacesDir = '',
     [switch]$SkipEmulatorStart,
+    [switch]$SkipAppClear,
     [switch]$KeepEmulator,
-    [switch]$ShowWindow
+    [switch]$ShowWindow,
+    [switch]$AdbInstrumentation
 )
 
 $ErrorActionPreference = 'Continue'
@@ -45,7 +48,7 @@ function Get-ConnectedDevices {
     foreach ($line in (& $adb devices)) {
         if ($line -match '^(\S+)\s+device$') { $devices += $Matches[1] }
     }
-    return ,@($devices)
+    return $devices
 }
 
 function Wait-ForBoot {
@@ -108,7 +111,18 @@ if ($SettleSeconds -gt 0) {
     Write-Host "Waiting $SettleSeconds seconds for the host/emulator to settle ..."
     Start-Sleep -Seconds $SettleSeconds
 }
-& $adb -s $serial shell pm clear com.iritech.android.irissample 2>&1 | Out-Null
+if (-not $SkipAppClear) {
+    & $adb -s $serial shell pm clear com.iritech.android.irissample 2>&1 | Out-Null
+}
+if ($FacesDir) {
+    $facesPath = (Resolve-Path -LiteralPath $FacesDir).Path
+    $deviceFacesDir = '/sdcard/Android/data/com.iritech.android.irissample/files/benchmark_faces'
+    & $adb -s $serial shell rm -rf $deviceFacesDir 2>&1 | Out-Null
+    & $adb -s $serial shell mkdir -p $deviceFacesDir 2>&1 | Out-Null
+    Get-ChildItem -LiteralPath $facesPath -File | ForEach-Object {
+        & $adb -s $serial push $_.FullName "$deviceFacesDir/" 2>&1 | Out-Null
+    }
+}
 & $adb -s $serial logcat -c 2>&1 | Out-Null
 
 $commit = (& git rev-parse --short HEAD).Trim()
@@ -120,21 +134,25 @@ $cpuName = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 $hostRamGb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
 $emulatorVersion = ($(if (Test-Path -LiteralPath $emulator) { & $emulator -version 2>&1 } else { 'not found' }) | Select-Object -First 1)
 $avdReportedName = (& $adb -s $serial emu avd name 2>$null | Select-Object -First 1)
+$avdMetadata = if ($serial -like 'emulator-*' -and -not [string]::IsNullOrWhiteSpace($avdReportedName)) { $avdReportedName } else { 'n/a' }
 $gitBranch = (& git rev-parse --abbrev-ref HEAD).Trim()
 if ([string]::IsNullOrWhiteSpace($gitBranch)) { $gitBranch = 'detached' }
 $metadata = @(
     "timestamp=$stamp",
     "git_commit=$commit",
     "git_branch=$gitBranch",
-    "avd=$AvdName",
+    "avd=$avdMetadata",
     "avd_reported=$avdReportedName",
     "device_serial=$serial",
     "gpu_mode=$GpuMode",
     "settle_seconds=$SettleSeconds",
+    "faces_dir=$FacesDir",
+    "app_cleared=$(-not $SkipAppClear)",
     "test_class=$TestClass",
+    "test_runner=$(if ($AdbInstrumentation) { 'adb-instrumentation' } else { 'gradle-connected' })",
     "host_cpu=$cpuName",
     "host_ram_gb=$hostRamGb",
-    "emulator=$emulatorVersion"
+    "emulator_version=$emulatorVersion"
 )
 $metadata | Out-File -FilePath (Join-Path $outDir 'metadata.txt') -Encoding utf8
 
@@ -144,22 +162,48 @@ $metadata | Out-File -FilePath (Join-Path $outDir 'metadata.txt') -Encoding utf8
 
 $env:ANDROID_SERIAL = $serial
 Write-Host "Running $TestClass ..."
-& $gradlew ':app:connectedDebugAndroidTest' "-Pandroid.testInstrumentationRunnerArguments.class=$TestClass" 2>&1 |
-    Tee-Object -FilePath (Join-Path $outDir 'gradle-test.log')
-$exitCode = $LASTEXITCODE
+if ($AdbInstrumentation) {
+    $appApk = Join-Path $repoRoot 'app\build\outputs\apk\debug\app-debug.apk'
+    $testApk = Join-Path $repoRoot 'app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk'
+    & $gradlew ':app:assembleDebug' ':app:assembleDebugAndroidTest' --console=plain 2>&1 |
+        Tee-Object -FilePath (Join-Path $outDir 'build.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to build APKs.' }
+
+    foreach ($apk in @($appApk, $testApk)) {
+        $installOutput = & $adb -s $serial install -r -t -g -i com.android.vending $apk 2>&1
+        $installOutput | Tee-Object -FilePath (Join-Path $outDir 'adb-install.log') -Append
+        if ($LASTEXITCODE -ne 0 -or ($installOutput -join "`n") -match 'Failure \[') {
+            throw "Failed to install $apk"
+        }
+    }
+
+    $instrumentOutput = & $adb -s $serial shell am instrument -w -e class $TestClass `
+        com.iritech.android.irissample.test/androidx.test.runner.AndroidJUnitRunner 2>&1
+    $exitCode = $LASTEXITCODE
+    $instrumentOutput | Tee-Object -FilePath (Join-Path $outDir 'instrumentation.log')
+    if (($instrumentOutput -join "`n") -match 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed') {
+        $exitCode = 1
+    }
+} else {
+    & $gradlew ':app:connectedDebugAndroidTest' "-Pandroid.testInstrumentationRunnerArguments.class=$TestClass" 2>&1 |
+        Tee-Object -FilePath (Join-Path $outDir 'gradle-test.log')
+    $exitCode = $LASTEXITCODE
+}
 
 & $adb -s $serial logcat -d -v threadtime -s 'AI_BENCHMARK:I' 'TestRunner:I' 'AndroidJUnitRunner:I' '*:S' |
     Out-File -FilePath (Join-Path $outDir 'logcat-benchmark.txt') -Encoding utf8
 & $adb -s $serial shell dumpsys meminfo com.iritech.android.irissample | Out-File -FilePath (Join-Path $outDir 'meminfo-after.txt') -Encoding utf8
 & $adb -s $serial shell dumpsys battery | Out-File -FilePath (Join-Path $outDir 'battery-after.txt') -Encoding utf8
 
-$testResults = Join-Path $repoRoot 'app\build\outputs\androidTest-results\connected\debug'
-if (Test-Path -LiteralPath $testResults) {
-    Get-ChildItem -LiteralPath $testResults -File -Filter '*.xml' -ErrorAction SilentlyContinue |
-        Copy-Item -Destination $outDir -Force -ErrorAction SilentlyContinue
-    $testProto = Join-Path $testResults 'test-result.pb'
-    if (Test-Path -LiteralPath $testProto) {
-        Copy-Item -LiteralPath $testProto -Destination $outDir -Force -ErrorAction SilentlyContinue
+if (-not $AdbInstrumentation) {
+    $testResults = Join-Path $repoRoot 'app\build\outputs\androidTest-results\connected\debug'
+    if (Test-Path -LiteralPath $testResults) {
+        Get-ChildItem -LiteralPath $testResults -File -Filter '*.xml' -ErrorAction SilentlyContinue |
+            Copy-Item -Destination $outDir -Force -ErrorAction SilentlyContinue
+        $testProto = Join-Path $testResults 'test-result.pb'
+        if (Test-Path -LiteralPath $testProto) {
+            Copy-Item -LiteralPath $testProto -Destination $outDir -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

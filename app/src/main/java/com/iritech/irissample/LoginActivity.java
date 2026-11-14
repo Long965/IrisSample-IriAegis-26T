@@ -73,10 +73,12 @@ public class LoginActivity extends AppCompatActivity {
     // ==================== LIFECYCLE ====================
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
 
-        android.util.Log.d("LoginActivity", "=== onCreate() started ===");
+    AccessPolicy.signOut();
+
+    android.util.Log.d("LoginActivity", "=== onCreate() started ===");
 
         dbHelper = DatabaseHelper.getInstance(this);
 
@@ -285,6 +287,7 @@ public class LoginActivity extends AppCompatActivity {
      * Chuyển sang MainActivity với thông tin đã xác thực.
      */
     private void goToMain() {
+        AccessPolicy.signIn(pendingEmail);
         Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);
