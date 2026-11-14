@@ -137,7 +137,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             } else if (StudentListActivity.class.getName().equals(caller)
                     || StudentManagementActivity.class.getName().equals(caller)) {
-                allowed = AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
+                allowed = MODE_CHECKIN.equals(mode)
+                        && AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             }
         }
@@ -176,7 +177,14 @@ public class FaceCaptureActivity extends AppCompatActivity
             } catch (Exception e) {
                 Log.e(TAG, "Face initialization failed", e);
                 runOnUiThread(() -> {
-                    if (!stopped) tvStatus.setText(e.getMessage());
+                    if (stopped) return;
+                    tvStatus.setText(e.getMessage());
+                    if (MODE_CHECKIN.equals(mode)) {
+                        Toast.makeText(FaceCaptureActivity.this,
+                                e.getMessage(), Toast.LENGTH_LONG).show();
+                        setResult(RESULT_CANCELED);
+                        finish();
+                    }
                 });
             }
         });
