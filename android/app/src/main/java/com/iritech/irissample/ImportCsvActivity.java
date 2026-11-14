@@ -2,6 +2,7 @@ package com.iritech.irissample;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Bundle;
@@ -99,6 +100,13 @@ public class ImportCsvActivity extends AppCompatActivity {
             // Skip the header line
             String header = reader.readLine();
             lineNumber++;
+            if (header == null || !header.replace("\uFEFF", "").trim().toLowerCase(java.util.Locale.ROOT)
+                    .matches("student_id,\\s*full_name,\\s*phone,\\s*email(,\\s*checkin_password)?(,\\s*photo_path)?")) {
+                throw new IllegalArgumentException("File CSV phải có cột student_id,full_name,phone,email");
+            }
+            String[] columns = header.split(",", -1);
+            boolean fifthIsPhoto = columns.length == 5 && columns[4].trim().equalsIgnoreCase("photo_path");
+            java.util.Set<String> seenIds = new java.util.HashSet<>();
 
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
@@ -113,19 +121,26 @@ public class ImportCsvActivity extends AppCompatActivity {
                 String[] tokens = line.split(",", -1);
 
                 // Cần ít nhất 4 cột: student_id, full_name, phone, email để validate cơ bản
-                if (tokens.length >= 4) {
+                if (tokens.length == columns.length) {
                     String studentId = tokens[0].trim();
                     String fullName = tokens[1].trim();
                     String phone = tokens.length > 2 ? tokens[2].trim() : "";
                     String email = tokens.length > 3 ? tokens[3].trim() : "";
 
                     // 2. THAY ĐỔI: Tách thêm trường checkinPassword và dời photoPath xuống vị trí tiếp theo
-                    String checkinPassword = tokens.length > 4 ? tokens[4].trim() : "";
-                    String photoPath = tokens.length > 5 ? tokens[5].trim() : "";
+                    String checkinPassword = tokens.length > 4 && !fifthIsPhoto ? tokens[4].trim() : "";
+                    String photoPath = fifthIsPhoto ? tokens[4].trim() : tokens.length > 5 ? tokens[5].trim() : "";
 
                     // Validate required fields
                     if (studentId.isEmpty() || fullName.isEmpty()) {
                         continue;
+                    }
+                    if ((!email.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())
+                            || (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
+                            || !seenIds.add(studentId)) continue;
+                    try (Cursor existing = db.rawQuery("SELECT 1 FROM " + DatabaseHelper.TABLE_STUDENTS
+                            + " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? LIMIT 1", new String[]{studentId})) {
+                        if (existing.moveToFirst()) continue;
                     }
 
                     // 3 & 4. THAY ĐỔI: Sửa câu lệnh INSERT và mảng Object[] để chèn cột COL_CHECKIN_PASSWORD vào DB
@@ -146,7 +161,7 @@ public class ImportCsvActivity extends AppCompatActivity {
                             });
 
                     // Insert into TABLE_ENROLLMENTS with default values (pre-attendance state)
-                    db.execSQL("INSERT OR REPLACE INTO " + DatabaseHelper.TABLE_ENROLLMENTS + " (" +
+                    if (subjectId != null && !subjectId.isEmpty()) db.execSQL("INSERT OR IGNORE INTO " + DatabaseHelper.TABLE_ENROLLMENTS + " (" +
                                     DatabaseHelper.COL_STUDENT_ID + ", " +
                                     DatabaseHelper.COL_SUBJECT_ID + ", " +
                                     DatabaseHelper.COL_ENROLLMENT_STATUS + ") VALUES (?, ?, ?)",

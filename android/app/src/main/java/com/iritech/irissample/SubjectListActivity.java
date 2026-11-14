@@ -369,8 +369,12 @@ public class SubjectListActivity extends AppCompatActivity {
             List<String> errors = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
 
-            // Skip header
-            reader.readLine();
+            String header = reader.readLine();
+            if (!isSubjectCsvHeader(header)) {
+                Toast.makeText(this, "File CSV không đúng mẫu môn học", Toast.LENGTH_LONG).show();
+                return;
+            }
+            int columnCount = header.split(",", -1).length;
             lineNumber++;
 
             while ((line = reader.readLine()) != null) {
@@ -379,6 +383,11 @@ public class SubjectListActivity extends AppCompatActivity {
                 if (line.isEmpty()) continue;
 
                 String[] tokens = line.split(",", -1);
+                if (tokens.length != columnCount) {
+                    errors.add("Dòng " + lineNumber + ": Sai số cột CSV môn học");
+                    errorCount++;
+                    continue;
+                }
 
                 // Validate bắt buộc: subject_id và subject_name
                 String subjectId = tokens.length > 0 ? tokens[0].trim() : "";
@@ -448,6 +457,11 @@ public class SubjectListActivity extends AppCompatActivity {
             e.printStackTrace();
             Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    static boolean isSubjectCsvHeader(String header) {
+        return header != null && header.replace("\uFEFF", "").trim().toLowerCase(java.util.Locale.ROOT)
+                .matches("subject_id,\\s*subject_name,\\s*time_slot(,\\s*instructor_id)?");
     }
 
     /**

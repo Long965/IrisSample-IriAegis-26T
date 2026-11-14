@@ -45,6 +45,7 @@ public class LoginActivity extends AppCompatActivity {
     private TextView  textViewForgotPassword;
 
     private DatabaseHelper dbHelper;
+    private boolean hasResumed;
 
     // ── Request codes ────────────────────────────────────────────────────────
     private static final int REQUEST_CODE_IDENTIFY_LOGIN   = 3001;
@@ -136,6 +137,17 @@ public class LoginActivity extends AppCompatActivity {
 
         textViewForgotPassword.setOnClickListener(v ->
                 startActivity(new Intent(this, ForgotPasswordActivity.class)));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!hasResumed) { hasResumed = true; return; }
+        if (!isFinishing() && !new AndroidSyncPrefs(this).isServerMode()
+                && !dbHelper.isSuperAdminExists()) {
+            startActivity(new Intent(this, RegisterAdminActivity.class));
+            finish();
+        }
     }
 
     // ==================== ĐĂNG NHẬP BẰNG EMAIL + PASSWORD ====================
@@ -446,6 +458,7 @@ public class LoginActivity extends AppCompatActivity {
     // ==================== BACKUP / RESTORE ====================
 
     private boolean checkStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 29) return true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED;

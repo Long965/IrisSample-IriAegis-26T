@@ -192,8 +192,11 @@ public class AdminListActivity extends AppCompatActivity {
             int lineNumber = 0;
             List<String> errors = new ArrayList<>();
 
-            // Skip header
-            reader.readLine();
+            String header = reader.readLine();
+            if (!isTeacherCsvHeader(header)) {
+                Toast.makeText(this, "File CSV không đúng mẫu giảng viên", Toast.LENGTH_LONG).show();
+                return;
+            }
             lineNumber++;
 
             while ((line = reader.readLine()) != null) {
@@ -202,6 +205,11 @@ public class AdminListActivity extends AppCompatActivity {
                 if (line.isEmpty()) continue;
 
                 String[] tokens = line.split(",", -1);
+                if (tokens.length != 5) {
+                    errors.add("Dòng " + lineNumber + ": Sai số cột CSV giảng viên");
+                    errorCount++;
+                    continue;
+                }
 
                 // Parse các cột
                 String email = tokens.length > 0 ? tokens[0].trim() : "";
@@ -223,6 +231,16 @@ public class AdminListActivity extends AppCompatActivity {
                 }
                 if (password.isEmpty()) {
                     errors.add("Dòng " + lineNumber + ": Thiếu mật khẩu");
+                    errorCount++;
+                    continue;
+                }
+
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
+                        || (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
+                        || !adminCode.matches("^GV\\d{9}$")
+                        || dbHelper.isAdminCodeExists(adminCode)
+                        || dbHelper.isEmailExists(email)) {
+                    errors.add("Dòng " + lineNumber + ": Email, số điện thoại hoặc mã giảng viên không hợp lệ/trùng");
                     errorCount++;
                     continue;
                 }
@@ -260,6 +278,11 @@ public class AdminListActivity extends AppCompatActivity {
             e.printStackTrace();
             Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    static boolean isTeacherCsvHeader(String header) {
+        return header != null && header.replace("\uFEFF", "").trim().toLowerCase(java.util.Locale.ROOT)
+                .matches("email,\\s*full_name,\\s*password,\\s*phone,\\s*admin_code");
     }
 
     /**

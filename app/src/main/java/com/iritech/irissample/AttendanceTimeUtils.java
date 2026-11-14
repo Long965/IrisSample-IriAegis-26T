@@ -16,6 +16,22 @@ import java.util.TimeZone;
  */
 public class AttendanceTimeUtils {
 
+    public static boolean isValidTimeSlot(String slot) {
+        if (slot == null || !slot.matches("(?i)^Thứ [2-7]\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
+            return false;
+        String[] times = slot.substring(slot.indexOf('-') + 1).trim().split("\\s+đến\\s+");
+        int start = validMinuteOfDay(times[0]);
+        int end = validMinuteOfDay(times[1]);
+        return start >= 0 && end >= 0 && (end > start || (start >= 18 * 60 && end <= 6 * 60));
+    }
+
+    private static int validMinuteOfDay(String time) {
+        String[] parts = time.split(":");
+        int hour = Integer.parseInt(parts[0]);
+        int minute = Integer.parseInt(parts[1]);
+        return hour < 24 && minute < 60 ? hour * 60 + minute : -1;
+    }
+
     public static final String STATUS_ON_TIME_WINDOW = "ON_TIME_WINDOW";
     public static final String STATUS_WAIT_END        = "WAIT_END";
     public static final String STATUS_LATE_WINDOW     = "LATE_WINDOW";

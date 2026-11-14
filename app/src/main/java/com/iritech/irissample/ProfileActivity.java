@@ -136,6 +136,7 @@ public class ProfileActivity extends AppCompatActivity {
         loadUserData();
         setViewMode();
         setupListeners();
+        if (isFirstLogin) setEditMode();
         if (savedInstanceState != null && savedInstanceState.getFloatArray("pending_face") != null) {
             photoPath = savedInstanceState.getString("pending_photo");
             pendingFaceEmbedding = savedInstanceState.getFloatArray("pending_face");
@@ -166,6 +167,7 @@ public class ProfileActivity extends AppCompatActivity {
         checkBoxShowPassword    = findViewById(R.id.checkBoxShowPassword);
         editTextFullName        = findViewById(R.id.editTextFullName);
         editTextDob             = findViewById(R.id.editTextDob);
+        ProfileDatePicker.attach(this, editTextDob);
         editTextPhone           = findViewById(R.id.editTextPhone);
         spinnerGender           = findViewById(R.id.spinnerGender);
         editTextDescription     = findViewById(R.id.editTextDescription);
@@ -294,9 +296,7 @@ public class ProfileActivity extends AppCompatActivity {
         buttonCamera.setOnClickListener(v -> openFaceCapture());
 
         // ── Nút Thư viện → chọn ảnh rồi detect + check trùng ──
-        buttonGallery.setOnClickListener(v -> {
-            if (checkStoragePermission()) openGallery();
-        });
+        buttonGallery.setOnClickListener(v -> openGallery());
 
         buttonEnrollIris.setOnClickListener(v -> enrollIrisForCurrentUser());
 
@@ -499,6 +499,11 @@ public class ProfileActivity extends AppCompatActivity {
         String phone           = editTextPhone.getText().toString().trim();
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
+
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            showError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
+            return;
+        }
 
         if (!email.equals(currentUserEmail)) {
             if (TextUtils.isEmpty(email) || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {

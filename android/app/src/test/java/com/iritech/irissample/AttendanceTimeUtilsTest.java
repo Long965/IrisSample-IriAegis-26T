@@ -5,8 +5,16 @@ import java.util.Calendar;
 import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 public class AttendanceTimeUtilsTest {
+
+    @Test public void rejectsMalformedOrOutOfOrderClassTimes() {
+        assertFalse(AttendanceTimeUtils.parseTimeSlot("Thứ 9 - 7:00 đến 9:00").configured);
+        assertFalse(AttendanceTimeUtils.parseTimeSlot("Thứ 2 - 25:00 đến 9:00").configured);
+        assertFalse(AttendanceTimeUtils.parseTimeSlot("Thứ 2 - 9:00 đến 7:00").configured);
+        assertFalse(AttendanceTimeUtils.parseTimeSlot("9:00 đến 10:00").configured);
+    }
 
     @Test
     public void scheduledClassOnlyAcceptsCorrectWeekdayAndWindow() {

@@ -244,6 +244,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
             showError("Email đã tồn tại trong hệ thống");
             return;
         }
+        if (!isCreatingSuperAdmin && dbHelper.isAdminCodeExists(adminCode)) {
+            showError("Mã giảng viên đã tồn tại trong hệ thống");
+            return;
+        }
         
         // Luu vao database
         boolean success;

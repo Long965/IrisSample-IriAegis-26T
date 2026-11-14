@@ -57,6 +57,8 @@ public class AttendanceTimeUtils {
         if (timeSlotStr != null) {
             try {
                 String slot = timeSlotStr.trim().toLowerCase(Locale.ROOT);
+                if (!slot.matches("^(thứ\\s*[2-7]|chủ nhật)\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
+                    throw new IllegalArgumentException("Invalid time slot format");
                 Matcher weekday = Pattern.compile("thứ\\s*([2-7])").matcher(slot);
                 if (weekday.find()) dayOfWeek = Integer.parseInt(weekday.group(1));
                 else if (slot.contains("chủ nhật")) dayOfWeek = Calendar.SUNDAY;

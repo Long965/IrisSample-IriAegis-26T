@@ -68,8 +68,8 @@ public class ImportCsvActivityRobolectricTest {
     @Test public void importsQuotedVietnameseNameAndKeepsFirstDuplicate() throws Exception {
         ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name,phone,email,photo_path\n"
-                + "QA_S1,\"Nguyễn, An\",123,a@example.invalid,\n"
-                + "QA_S1,Changed,456,b@example.invalid,\n"));
+                + "QA_S1,\"Nguyễn, An\",0912345678,a@example.invalid,\n"
+                + "QA_S1,Changed,0912345679,b@example.invalid,\n"));
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(1, rows.getCount());
             assertTrue(rows.moveToFirst());
