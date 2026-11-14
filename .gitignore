@@ -10,6 +10,9 @@ local.properties
 # Log/OS Files
 *.log
 
+# Local real-face benchmark inputs
+benchmark-faces/
+
 # Android Studio generated files and folders
 captures/
 .externalNativeBuild/
