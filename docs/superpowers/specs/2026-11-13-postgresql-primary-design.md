@@ -2,7 +2,7 @@
 
 ## Mục tiêu
 
-Hai thiết bị Android dùng cùng dữ liệu PostgreSQL của backend Nhóm 1 qua API. SQLite trong `android/` chỉ là bộ nhớ tạm và hàng đợi thay đổi; app không chứa thông tin đăng nhập PostgreSQL và không kết nối trực tiếp đến cổng 5432.
+Hai thiết bị Android dùng cùng dữ liệu PostgreSQL của backend Nhóm 1 qua API. SQLite trong `app/` chỉ là bộ nhớ tạm và hàng đợi thay đổi; app không chứa thông tin đăng nhập PostgreSQL và không kết nối trực tiếp đến cổng 5432.
 
 ## Cách thực hiện
 

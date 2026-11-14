@@ -204,6 +204,14 @@
                         android:textAllCaps="false"
                         android:visibility="gone" />
 
+                    <Button
+                        android:id="@+id/buttonServerSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Cấu hình máy chủ"
+                        android:textAllCaps="false" />
+
                     <TextView
                         android:id="@+id/textViewError"
                         android:layout_width="match_parent"

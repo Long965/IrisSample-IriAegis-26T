@@ -5,6 +5,20 @@ import pytest
 pytestmark = pytest.mark.api
 
 
+def test_list_and_error_response_contract(sync_api, v1):
+    for resource in ("students", "subjects", "admins"):
+        response = sync_api.get(f"{v1}/{resource}?limit=1&offset=0", timeout=5)
+        assert response.status_code == 200
+        body = response.json()
+        assert set(("items", "total", "limit", "offset")) <= body.keys()
+        assert isinstance(body["items"], list)
+        assert body["limit"] == 1 and body["offset"] == 0
+
+    response = sync_api.get(f"{v1}/sync/pull?after_seq=invalid", timeout=5)
+    assert response.status_code == 400
+    assert set(("code", "message")) <= response.json()["error"].keys()
+
+
 def test_android_delete_without_payload(sync_api, v1):
     """SQLite outbox only sends UUID for DELETE; server must accept it."""
     rec_uuid = str(uuid.uuid4())
@@ -179,7 +193,7 @@ def test_sync_push_invalid_vector_returns_422(sync_api, v1):
     assert "error" in r.json()
 
 
-def test_sync_android_outbox_push_and_since_seq_pull(sync_api, v1):
+def test_sync_android_outbox_push_and_after_seq_pull(sync_api, v1):
     """Kiểm tra tương thích định dạng SyncPushRequest & SyncPullResponse của Android (since_seq)."""
     chg_id = f"chg_{uuid.uuid4().hex[:8]}"
     stu_uuid = str(uuid.uuid4())
@@ -216,7 +230,7 @@ def test_sync_android_outbox_push_and_since_seq_pull(sync_api, v1):
     assert chg_id in p_json["synced_change_ids"]
     assert p_json["applied"]["students"] == 1
 
-    r_pull = sync_api.get(f"{v1}/sync/pull?since_seq={since_seq}&limit=50", timeout=5)
+    r_pull = sync_api.get(f"{v1}/sync/pull?after_seq={since_seq}&limit=50&format=flat", timeout=5)
     assert r_pull.status_code == 200
     pull_json = r_pull.json()
     assert "new_seq" in pull_json

@@ -292,6 +292,7 @@ public class SubjectListActivity extends AppCompatActivity {
 
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         
+        boolean deleted = false;
         try {
             db.beginTransaction();
             
@@ -313,6 +314,7 @@ public class SubjectListActivity extends AppCompatActivity {
                      new String[]{subject.getSubjectId()});
             
             db.setTransactionSuccessful();
+            deleted = true;
             Toast.makeText(this, "Đã xóa môn học", Toast.LENGTH_SHORT).show();
             loadSubjects(); // Reload danh sách
             
@@ -322,6 +324,7 @@ public class SubjectListActivity extends AppCompatActivity {
         } finally {
             db.endTransaction();
         }
+        if (deleted) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
     }
 
     /**
@@ -515,6 +518,13 @@ public class SubjectListActivity extends AppCompatActivity {
         super.onResume();
         if (isFinishing()) return;
         loadSubjects();
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(this, this::loadSubjects);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
     }
 
     /**

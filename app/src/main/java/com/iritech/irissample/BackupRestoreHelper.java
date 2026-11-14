@@ -196,7 +196,8 @@ public class BackupRestoreHelper {
                 try (Cursor check = restored.rawQuery("PRAGMA integrity_check", null)) {
                     if (!check.moveToFirst() || !"ok".equals(check.getString(0))) throw new IOException("Invalid backup database");
                 }
-                if (restored.getVersion() != 20 && restored.getVersion() != 21) throw new IOException("Unsupported backup schema");
+                if (restored.getVersion() < 20 || restored.getVersion() > com.iritech.irissample.database.StudentSchema.VERSION)
+                    throw new IOException("Unsupported backup schema");
                 // Do not import a different device's stale first-CV1 side database after restore.
                 restored.execSQL("CREATE TABLE IF NOT EXISTS cv1_import_state(id INTEGER NOT NULL PRIMARY KEY)");
                 restored.execSQL("INSERT OR IGNORE INTO cv1_import_state(id) VALUES(1)");
@@ -215,6 +216,9 @@ public class BackupRestoreHelper {
                 verified.studentDao().getAll();
                 verified.faceEmbeddingDao().getCount();
                 FaceDatabase.closeInstance();
+                try (DatabaseHelper restoredHelper = new DatabaseHelper(context)) {
+                    restoredHelper.resetSyncAfterRestore();
+                }
             } catch (Exception invalid) {
                 FaceDatabase.closeInstance();
                 dbFile.delete();

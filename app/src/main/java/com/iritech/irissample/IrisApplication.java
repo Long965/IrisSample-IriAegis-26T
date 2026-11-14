@@ -11,6 +11,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
 /** Apply system bar/keyboard insets to the existing layouts on edge-to-edge Android. */
 public class IrisApplication extends Application {
@@ -23,6 +24,19 @@ public class IrisApplication extends Application {
                     .penaltyLog()
                     .build());
         }
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity activity) {
+                if (!(activity instanceof LoginActivity) && !(activity instanceof ServerSettingsActivity)) {
+                    SyncWorkScheduler.triggerForegroundSyncIfServerMode(activity);
+                }
+            }
+            @Override public void onActivityCreated(Activity activity, Bundle state) { }
+            @Override public void onActivityStarted(Activity activity) { }
+            @Override public void onActivityPaused(Activity activity) { }
+            @Override public void onActivityStopped(Activity activity) { }
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity activity) { }
+        });
         if (Build.VERSION.SDK_INT < 35) return;
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle state) {

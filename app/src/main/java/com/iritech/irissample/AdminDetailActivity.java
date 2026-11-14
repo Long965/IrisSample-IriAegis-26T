@@ -407,6 +407,7 @@ public class AdminDetailActivity extends AppCompatActivity {
             deleteAdminPhotoFiles(adminId);
             boolean success = dbHelper.deleteAdmin(adminId);
             if (success) {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 Toast.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
                 EmailService.sendAccountDeletedEmail(targetAdminEmail, adminFullName);
                 finish();
