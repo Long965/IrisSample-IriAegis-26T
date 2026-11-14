@@ -509,6 +509,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                                String fullName, String dob, String phone,
                                String gender, String photoPath, String description,
                                String adminCode) {
+        if (email == null || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+                || (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$"))
+                || adminCode == null || adminCode.trim().isEmpty()
+                || isAdminCodeExists(adminCode)) return false;
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         String hashedPassword = hashPassword(password);
@@ -529,6 +533,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         long result = db.insert(TABLE_ADMIN, null, values);
         return result != -1;
+    }
+
+    public boolean isAdminCodeExists(String adminCode) {
+        if (adminCode == null || adminCode.isEmpty()) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_CODE + " = ? LIMIT 1",
+                new String[]{adminCode})) {
+            return cursor.moveToFirst();
+        }
     }
 
     public boolean deleteAdmin(String adminId) {

@@ -192,6 +192,12 @@ public class AddSubjectActivity extends AppCompatActivity {
             return;
         }
 
+        if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
+            edtTimeSlot.setError("Nhập theo mẫu Thứ 2 - 7:00 đến 9:00; giờ kết thúc phải sau giờ bắt đầu");
+            edtTimeSlot.requestFocus();
+            return;
+        }
+
         // Xác định instructor_id
         String instructorId;
         if (isSuperAdmin) {

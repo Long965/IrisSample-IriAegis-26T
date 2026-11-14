@@ -70,8 +70,9 @@ public class ImportCsvActivity extends AppCompatActivity {
                 for (StudentEntity student : parsed.students) {
                     try {
                         boolean isNew = repo.students().getById(student.studentId) == null;
+                        if (!isNew) { existing++; continue; }
                         repo.saveStudent(student, subjectId, false, false);
-                        if (isNew) count++; else existing++;
+                        count++;
                     } catch (RuntimeException saveError) { failed++; }
                 }
                 final int imported = count, alreadyPresent = existing, skipped = failed;

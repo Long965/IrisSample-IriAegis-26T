@@ -147,6 +147,7 @@ public class AdminDetailActivity extends AppCompatActivity {
         checkBoxShowPassword    = findViewById(R.id.checkBoxShowPassword);
         editTextFullName        = findViewById(R.id.editTextFullName);
         editTextDob             = findViewById(R.id.editTextDob);
+        ProfileDatePicker.attach(this, editTextDob);
         editTextPhone           = findViewById(R.id.editTextPhone);
         spinnerGender           = findViewById(R.id.spinnerGender);
         editTextDescription     = findViewById(R.id.editTextDescription);
@@ -256,9 +257,7 @@ public class AdminDetailActivity extends AppCompatActivity {
 
         buttonSave.setOnClickListener(v -> showBiometricAuthentication());
         buttonCamera.setOnClickListener(v -> openFaceCapture());
-        buttonGallery.setOnClickListener(v -> {
-            if (checkStoragePermission()) openGallery();
-        });
+        buttonGallery.setOnClickListener(v -> openGallery());
     }
 
     private void openFaceCapture() {

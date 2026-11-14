@@ -248,6 +248,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
             showError("Email đã tồn tại trong hệ thống");
             return;
         }
+        if (!isCreatingSuperAdmin && dbHelper.isAdminCodeExists(adminCode)) {
+            showError("Mã giảng viên đã tồn tại trong hệ thống");
+            return;
+        }
 
         // Luu vao database
         boolean success;
@@ -581,11 +585,11 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
 
         // Storage - cho lưu template và ảnh
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             permissionsNeeded.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             permissionsNeeded.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         }

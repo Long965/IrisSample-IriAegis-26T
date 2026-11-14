@@ -121,14 +121,8 @@ public class ProfileActivity extends AppCompatActivity {
         setupGenderSpinner();
         loadUserData();
         setViewMode();
-        if (new AndroidSyncPrefs(this).isServerMode()) {
-            buttonEdit.setVisibility(View.GONE);
-            buttonSave.setEnabled(false);
-            buttonCamera.setEnabled(false);
-            buttonGallery.setEnabled(false);
-            buttonEnrollIris.setEnabled(false);
-        }
         setupListeners();
+        if (isFirstLogin) setEditMode();
     }
 
     @Override
@@ -148,6 +142,7 @@ public class ProfileActivity extends AppCompatActivity {
         checkBoxShowPassword    = findViewById(R.id.checkBoxShowPassword);
         editTextFullName        = findViewById(R.id.editTextFullName);
         editTextDob             = findViewById(R.id.editTextDob);
+        ProfileDatePicker.attach(this, editTextDob);
         editTextPhone           = findViewById(R.id.editTextPhone);
         spinnerGender           = findViewById(R.id.spinnerGender);
         editTextDescription     = findViewById(R.id.editTextDescription);
@@ -253,6 +248,8 @@ public class ProfileActivity extends AppCompatActivity {
             @Override
             public void onSuccess(MeResponse response) {
 
+                if (isEditMode) return;
+
                 if (response == null || response.admin == null) {
                     showError("Không tìm thấy thông tin Admin từ Flask.");
                     return;
@@ -337,21 +334,7 @@ public class ProfileActivity extends AppCompatActivity {
 
     private void setupListeners() {
 
-        buttonEdit.setOnClickListener(v -> {
-
-            AndroidSyncPrefs prefs = new AndroidSyncPrefs(this);
-
-            if (prefs.isServerMode()) {
-                Toast.makeText(
-                        this,
-                        "Chức năng chỉnh sửa hồ sơ Server đang được phát triển",
-                        Toast.LENGTH_LONG
-                ).show();
-                return;
-            }
-
-            setEditMode();
-        });
+        buttonEdit.setOnClickListener(v -> setEditMode());
 
         buttonCancel.setOnClickListener(v -> {
             loadUserData();
@@ -370,13 +353,14 @@ public class ProfileActivity extends AppCompatActivity {
         buttonCamera.setOnClickListener(v -> openFaceCapture());
 
         // ── Nút Thư viện → chọn ảnh rồi detect + check trùng ──
-        buttonGallery.setOnClickListener(v -> {
-            if (checkStoragePermission()) openGallery();
-        });
+        buttonGallery.setOnClickListener(v -> openGallery());
 
         buttonEnrollIris.setOnClickListener(v -> enrollIrisForCurrentUser());
 
-        buttonSave.setOnClickListener(v -> showBiometricAuthentication());
+        buttonSave.setOnClickListener(v -> {
+            if (new AndroidSyncPrefs(this).isServerMode()) attemptSave();
+            else showBiometricAuthentication();
+        });
     }
 
     // ==================== MỞ FACE CAPTURE (CAMERA) ====================
@@ -409,7 +393,7 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void openGallery() {
-        Intent pick = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(pick, REQUEST_GALLERY_PICK);
     }
 
@@ -664,12 +648,21 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void setEditMode() {
+        boolean serverMode = new AndroidSyncPrefs(this).isServerMode();
+        if (serverMode) {
+            try (Cursor local = dbHelper.getAdminByEmail(currentUserEmail)) {
+                if (local == null || !local.moveToFirst()) {
+                    showError("Hồ sơ đang đồng bộ. Vui lòng thử lại sau.");
+                    return;
+                }
+            }
+        }
         isEditMode = true;
         buttonEdit.setVisibility(View.GONE);
         layoutActionButtons.setVisibility(View.VISIBLE);
-        layoutPasswordSection.setVisibility(View.VISIBLE);
+        layoutPasswordSection.setVisibility(serverMode ? View.GONE : View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setEnabled(true);
+        editTextEmail.setEnabled(!serverMode);
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
@@ -706,6 +699,11 @@ public class ProfileActivity extends AppCompatActivity {
         String phone           = editTextPhone.getText().toString().trim();
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
+
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            showError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
+            return;
+        }
 
         if (!email.equals(currentUserEmail)) {
             if (TextUtils.isEmpty(email) || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
@@ -746,14 +744,16 @@ public class ProfileActivity extends AppCompatActivity {
                 Toast.makeText(this, "Đã hoàn thành thiết lập tài khoản!", Toast.LENGTH_LONG).show();
                 isFirstLogin = false;
             } else {
-                Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, new AndroidSyncPrefs(this).isServerMode()
+                        ? "Đã lưu trên máy, đang đồng bộ lên Server"
+                        : "Cập nhật thành công", Toast.LENGTH_SHORT).show();
             }
             if (emailChanged) {
                 EmailService.sendAccountUpdatedEmail(currentUserEmail, fullName,
                         "- Email đã thay đổi: " + currentUserEmail + " → " + email + "\n");
                 currentUserEmail = email;
             }
-            loadUserData();
+            if (!new AndroidSyncPrefs(this).isServerMode()) loadUserData();
             setViewMode();
         } else {
             Toast.makeText(this, "Cập nhật thất bại", Toast.LENGTH_SHORT).show();

@@ -406,6 +406,12 @@ public class SubjectListActivity extends AppCompatActivity {
                 String timeSlot = tokens.length > 2 ? tokens[2].trim() : "";
                 String rawInstructorId = tokens.length > 3 ? tokens[3].trim() : "";
 
+                if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
+                    errors.add("Dòng " + lineNumber + ": time_slot không hợp lệ");
+                    errorCount++;
+                    continue;
+                }
+
                 // Xử lý instructor_id
                 String instructorId = null;
                 if (!isSuperAdmin) {

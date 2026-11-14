@@ -130,8 +130,8 @@ public class AddStudentActivity extends AppCompatActivity {
                                 currentId.isEmpty() ? "temp_capture" : currentId);
                         startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
                     } else {
-                        Intent pickPhoto = new Intent(
-                                Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                        Intent pickPhoto = new Intent(Intent.ACTION_GET_CONTENT)
+                                .setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
                         startActivityForResult(pickPhoto, REQUEST_IMAGE_PICK);
                     }
                 })
