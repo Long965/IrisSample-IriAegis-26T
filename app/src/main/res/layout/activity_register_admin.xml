@@ -46,6 +46,13 @@
                 android:textSize="14sp"
                 android:textColor="#D0FFFFFF"
                 android:layout_marginTop="4dp" />
+
+            <Button
+                android:id="@+id/buttonUseServerMode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Dùng tài khoản máy chủ" />
         </LinearLayout>
 
         <LinearLayout

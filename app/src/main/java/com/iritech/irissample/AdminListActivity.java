@@ -244,6 +244,16 @@ public class AdminListActivity extends AppCompatActivity {
                     continue;
                 }
 
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
+                        || (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
+                        || !adminCode.matches("^GV\\d{9}$")
+                        || dbHelper.isAdminCodeExists(adminCode)
+                        || dbHelper.isEmailExists(email)) {
+                    errors.add("Dòng " + lineNumber + ": Email, số điện thoại hoặc mã giảng viên không hợp lệ/trùng");
+                    errorCount++;
+                    continue;
+                }
+
                 // Insert Admin (password sẽ được hash trong DatabaseHelper)
                 boolean result = dbHelper.insertAdmin(
                         email, password, fullName,

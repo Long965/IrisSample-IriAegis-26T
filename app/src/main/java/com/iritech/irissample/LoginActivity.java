@@ -19,6 +19,12 @@ import android.content.Intent;
 import android.widget.Toast;
 
 import com.iritech.irissample.R;
+import com.iritech.irissample.auth.AuthRepository;
+import com.iritech.irissample.auth.LoginResponse;
+import com.iritech.irissample.auth.MeResponse;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.data.SQLiteSyncRepository;
+import com.iritech.irissample.sync.manager.SyncManager;
 //import com.iritech.iris.CaptureActivity;
 //import com.iritech.iris.Constants;
 
@@ -31,6 +37,7 @@ public class LoginActivity extends AppCompatActivity {
     private EditText  editTextEmail;
     private EditText  editTextPassword;
     private Button    buttonLogin;
+    private Button    buttonServerSettings;
     private Button    buttonLoginWithIris;
     private Button    buttonRegister;
     private TextView  textViewError;
@@ -96,7 +103,7 @@ protected void onCreate(Bundle savedInstanceState) {
         boolean superAdminExists = dbHelper.isSuperAdminExists();
         android.util.Log.d("LoginActivity", "Super Admin exists: " + superAdminExists);
 
-        if (!superAdminExists) {
+        if (!superAdminExists && !new AndroidSyncPrefs(this).isServerMode()) {
             // Chưa có Super Admin → KHÔNG BAO GIỜ hiển thị màn hình đăng nhập.
             if (permissionRequestPending) {
                 android.util.Log.d("LoginActivity", "Waiting for permission result...");
@@ -117,6 +124,7 @@ protected void onCreate(Bundle savedInstanceState) {
         editTextEmail        = findViewById(R.id.editTextEmail);
         editTextPassword     = findViewById(R.id.editTextPassword);
         buttonLogin          = findViewById(R.id.buttonLogin);
+        buttonServerSettings = findViewById(R.id.buttonServerSettings);
         buttonLoginWithIris  = findViewById(R.id.buttonLoginWithIris);
         buttonRegister       = findViewById(R.id.buttonRegister);
         textViewError        = findViewById(R.id.textViewError);
@@ -127,6 +135,8 @@ protected void onCreate(Bundle savedInstanceState) {
         buttonRegister.setVisibility(View.GONE);
 
         buttonLogin.setOnClickListener(v -> attemptLogin());
+        buttonServerSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, ServerSettingsActivity.class)));
 
         buttonLoginWithIris.setOnClickListener(v -> loginWithIris());
 
@@ -143,6 +153,11 @@ protected void onCreate(Bundle savedInstanceState) {
         // Xoá thông báo lỗi cũ để không bị hiển thị chồng với lỗi của lần thử này
         hideError();
         faceFailCount = 0;
+
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            attemptServerLogin(email, password);
+            return;
+        }
 
         Cursor cursor = dbHelper.authenticateUser(email, password);
 
@@ -287,7 +302,8 @@ protected void onCreate(Bundle savedInstanceState) {
      * Chuyển sang MainActivity với thông tin đã xác thực.
      */
     private void goToMain() {
-        AccessPolicy.signIn(pendingEmail);
+        AccessPolicy.signIn(pendingEmail, pendingRole, pendingAdminId != null
+                ? pendingAdminId : dbHelper.getAdminIdByEmail(pendingEmail));
         Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);
@@ -460,7 +476,7 @@ protected void onCreate(Bundle savedInstanceState) {
             android.util.Log.d("LoginActivity",
                     "Critical permissions: " + granted + "/" + grantResults.length + " granted");
 
-            if (!dbHelper.isSuperAdminExists()) {
+            if (!dbHelper.isSuperAdminExists() && !new AndroidSyncPrefs(this).isServerMode()) {
                 if (checkStoragePermission()) {
                     if (checkForBackupOnStartup()) return;
                     startActivity(new Intent(this, RegisterAdminActivity.class));
@@ -494,7 +510,7 @@ protected void onCreate(Bundle savedInstanceState) {
         if (requestCode == REQUEST_CODE_STORAGE_PERMISSION) {
             if (grantResults.length > 0
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                if (!dbHelper.isSuperAdminExists()) {
+                if (!dbHelper.isSuperAdminExists() && !new AndroidSyncPrefs(this).isServerMode()) {
                     if (checkForBackupOnStartup()) return;
                     startActivity(new Intent(this, RegisterAdminActivity.class));
                     finish();
@@ -692,4 +708,170 @@ protected void onCreate(Bundle savedInstanceState) {
         }
         return false;
     }
+
+    private void attemptServerLogin(String email, String password) {
+
+        textViewError.setVisibility(View.GONE);
+        buttonLogin.setEnabled(false);
+        buttonLogin.setText("Đang đăng nhập...");
+
+        AuthRepository repository;
+
+        try {
+            repository = new AuthRepository(this);
+        } catch (Exception e) {
+            buttonLogin.setEnabled(true);
+            buttonLogin.setText("Đăng nhập");
+            textViewError.setText("Chưa cấu hình Server URL hợp lệ.");
+            textViewError.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        repository.login(email, password, new AuthRepository.LoginCallback() {
+
+            @Override
+            public void onSuccess(LoginResponse response) {
+
+                if (response == null
+                        || response.admin == null
+                        || response.admin.adminId == null
+                        || response.accessToken == null
+                        || response.accessToken.isEmpty()) {
+
+                    buttonLogin.setEnabled(true);
+                    buttonLogin.setText("Đăng nhập");
+                    textViewError.setText("Server trả về dữ liệu đăng nhập không hợp lệ");
+                    textViewError.setVisibility(View.VISIBLE);
+                    return;
+                }
+
+                AndroidSyncPrefs prefs =
+                        new AndroidSyncPrefs(LoginActivity.this);
+
+                String previousAccountId = prefs.getServerAccountId();
+                boolean differentAccount = previousAccountId != null
+                        && !previousAccountId.equals(response.admin.adminId);
+                boolean legacyCache = previousAccountId == null && dbHelper.getLastSeq() > 0;
+                boolean refreshSameAccount = previousAccountId != null
+                        && previousAccountId.equals(response.admin.adminId)
+                        && dbHelper.getLastSeq() > 0;
+                if (differentAccount || legacyCache || refreshSameAccount) {
+                    SyncManager running = SyncManager.getInstanceOrNull();
+                    if (running != null && running.isSyncingNow()) {
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+                        textViewError.setText("Đang đồng bộ tài khoản cũ. Vui lòng thử lại sau.");
+                        textViewError.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    SQLiteSyncRepository syncRepo = new SQLiteSyncRepository(LoginActivity.this);
+                    boolean hasUnsentChanges = syncRepo.getPendingCount() > 0
+                            || syncRepo.getFailedCount() > 0;
+                    if (hasUnsentChanges && (differentAccount || legacyCache)) {
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+                        textViewError.setText("Còn dữ liệu chưa gửi của tài khoản cũ. Hãy đồng bộ trước khi đổi tài khoản.");
+                        textViewError.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    if (!hasUnsentChanges) {
+                        dbHelper.clearServerCache();
+                        prefs.setLastSeq(0);
+                        prefs.setLastSyncTime(0);
+                        prefs.setScopeSignature(null);
+                    }
+                }
+                if (previousAccountId == null || differentAccount) prefs.setScopeSignature(null);
+                prefs.setServerAccountId(response.admin.adminId);
+
+                // Lưu JWT
+                prefs.setAuthToken(response.accessToken);
+
+                prefs.setRefreshToken(response.refreshToken);
+
+                // Lưu thông tin Admin
+                pendingEmail = response.admin.email;
+                pendingRole = response.admin.role;
+                pendingName = response.admin.fullName;
+                pendingAdminId = response.admin.adminId;
+
+                editTextPassword.setText("");
+                buttonLogin.setText("Đang xác thực JWT...");
+
+                // Kiểm tra JWT bằng API /api/v1/auth/me
+                repository.getCurrentUser(new AuthRepository.MeCallback() {
+
+                    @Override
+                    public void onSuccess(MeResponse meResponse) {
+
+                        if (meResponse == null || meResponse.admin == null) {
+                            onError("Server không trả về thông tin Admin");
+                            return;
+                        }
+
+                        Toast.makeText(
+                                LoginActivity.this,
+                                "JWT hợp lệ: " + meResponse.admin.fullName,
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                        // Cập nhật thông tin từ API /me
+                        pendingEmail = meResponse.admin.email;
+                        pendingRole = meResponse.admin.role;
+                        pendingName = meResponse.admin.fullName;
+                        pendingAdminId = meResponse.admin.adminId;
+
+                        // The app's existing screens read the current account from SQLite.
+                        android.content.ContentValues account = new android.content.ContentValues();
+                        account.put(DatabaseHelper.COL_ADMIN_EMAIL, pendingEmail);
+                        account.put(DatabaseHelper.COL_ADMIN_FULL_NAME, pendingName);
+                        account.put(DatabaseHelper.COL_ADMIN_ROLE, pendingRole);
+                        if (meResponse.admin.uuid != null) account.put("uuid", meResponse.admin.uuid);
+                        dbHelper.applyRemote(() -> {
+                            android.database.sqlite.SQLiteDatabase db = dbHelper.getWritableDatabase();
+                            if (db.update(DatabaseHelper.TABLE_ADMIN, account,
+                                    "admin_id=?", new String[]{pendingAdminId}) == 0) {
+                                account.put(DatabaseHelper.COL_ADMIN_ID, pendingAdminId);
+                                db.insertWithOnConflict(DatabaseHelper.TABLE_ADMIN, null, account,
+                                        android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE);
+                            }
+                        });
+
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+
+                        com.iritech.irissample.sync.worker.SyncWorkScheduler.schedulePeriodicSync(LoginActivity.this);
+                        prefs.setAutoSyncEnabled(true);
+                        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(LoginActivity.this);
+
+                        goToMain();
+                    }
+
+                    @Override
+                    public void onError(String message) {
+
+                        buttonLogin.setEnabled(true);
+                        buttonLogin.setText("Đăng nhập");
+
+                        textViewError.setText(
+                                "Đăng nhập thành công nhưng xác thực JWT thất bại: "
+                                        + message
+                        );
+                        textViewError.setVisibility(View.VISIBLE);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+
+                buttonLogin.setEnabled(true);
+                buttonLogin.setText("Đăng nhập");
+
+                textViewError.setText("Đăng nhập thất bại: " + message);
+                textViewError.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
 }

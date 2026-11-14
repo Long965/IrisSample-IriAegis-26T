@@ -231,6 +231,7 @@ public class AddStudentActivity extends AppCompatActivity {
                         photoChanged ? committedPhoto : staged, password, vector);
                 DuplicateCheckResult duplicate = repo.saveStudent(student, subjectId, isEditMode, photoChanged);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 saved = true;
                 FacePhotoFiles.deleteTemp(staged);
                 ui(() -> {

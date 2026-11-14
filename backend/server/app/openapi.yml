@@ -463,12 +463,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Thông tin tài khoản hiện tại
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Hồ sơ của tài khoản trong access token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admin]
+                properties:
+                  admin: {"$ref": "#/components/schemas/AdminRecord"}
+        '401':
+          description: Thiếu hoặc hết hạn access token
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
   /auth/refresh:
     post:
       tags: [Authentication]
       summary: Làm mới Access Token bằng Refresh Token
-      security:
-        - BearerAuth: []
+      description: Gửi refresh token trong JSON body hoặc header Authorization Bearer.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: {type: string}
       responses:
         '200':
           description: Cấp lại access_token mới thành công
@@ -651,11 +680,130 @@ paths:
                   code: "JOB_NOT_FOUND"
                   message: "Không tìm thấy tác vụ nền với id 'does-not-exist-123'."
 
+  /admins:
+    get:
+      tags: [Synchronization]
+      summary: Danh sách giảng viên trong phạm vi tài khoản
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, default: 100, minimum: 1, maximum: 500}
+        - name: offset
+          in: query
+          schema: {type: integer, default: 0, minimum: 0}
+      responses:
+        '200':
+          description: Danh sách có phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items: {type: array, items: {"$ref": "#/components/schemas/AdminRecord"}}
+                  total: {type: integer}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '401':
+          description: Thiếu hoặc hết hạn JWT
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+  /students:
+    get:
+      tags: [Synchronization]
+      summary: Danh sách sinh viên trong phạm vi tài khoản
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, default: 100, minimum: 1, maximum: 500}
+        - name: offset
+          in: query
+          schema: {type: integer, default: 0, minimum: 0}
+      responses:
+        '200':
+          description: Danh sách có phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items: {type: array, items: {"$ref": "#/components/schemas/StudentRecord"}}
+                  total: {type: integer}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '401':
+          description: Thiếu hoặc hết hạn JWT
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+  /subjects:
+    get:
+      tags: [Synchronization]
+      summary: Danh sách môn học trong phạm vi tài khoản
+      parameters:
+        - name: instructor_id
+          in: query
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, default: 100, minimum: 1, maximum: 500}
+        - name: offset
+          in: query
+          schema: {type: integer, default: 0, minimum: 0}
+      responses:
+        '200':
+          description: Danh sách có phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items: {type: array, items: {"$ref": "#/components/schemas/SubjectRecord"}}
+                  total: {type: integer}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '401':
+          description: Thiếu hoặc hết hạn JWT
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+  /sync/status:
+    get:
+      tags: [Synchronization]
+      summary: Kiểm tra sequence mới để Android tự đồng bộ khi màn hình đang mở
+      responses:
+        '200':
+          description: Sequence mới nhất trong phạm vi tài khoản
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, latest_seq, scope_signature]
+                properties:
+                  status: {type: string, enum: [ok]}
+                  latest_seq: {type: integer, format: int64}
+                  scope_signature: {type: string}
+        '401':
+          description: Thiếu hoặc hết hạn JWT
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
   /sync/push:
     post:
       tags: [Synchronization]
       summary: Đẩy các bản ghi thêm mới, cập nhật và xóa mềm từ Client lên Server
       description: |
+        Android may send an outbox body: `{device_id, changes: [{change_id, uuid, table_name, operation, payload, updated_at}]}`.
+        `operation` is `INSERT`, `UPDATE`, or `DELETE`; `payload` may be omitted for DELETE.
+        Outbox responses include `synced_change_ids`, `failed_change_ids`, `success`, and `error_message`.
+        Only IDs in `synced_change_ids` may be removed from the local outbox.
         - Server tự động xử lý các bảng theo thứ tự từ bảng cha đến bảng con:
           `admin` -> `subjects` -> `students` -> `enrollments` -> `checkin_history` -> `email_recipients`.
         - **Thêm mới (Insert):** Bản ghi có `uuid` / khóa chính chưa tồn tại trên Server, `deleted_at: null`.
@@ -668,6 +816,20 @@ paths:
             schema:
               type: object
               properties:
+                device_id:
+                  type: string
+                changes:
+                  type: array
+                  items:
+                    type: object
+                    required: [change_id, uuid, table_name, operation]
+                    properties:
+                      change_id: {type: string}
+                      uuid: {type: string}
+                      table_name: {type: string, enum: [admin, subjects, students, enrollments, checkin_history, email_recipients]}
+                      operation: {type: string, enum: [INSERT, UPDATE, DELETE]}
+                      payload: {type: object}
+                      updated_at: {type: integer, format: int64, description: Unix milliseconds}
                 admin:
                   type: array
                   items:
@@ -777,11 +939,19 @@ paths:
       tags: [Synchronization]
       summary: Kéo danh sách các bản ghi thay đổi từ Server có `seq > after_seq`
       description: |
+        Android uses `GET /sync/pull?after_seq=<cursor>&limit=100&format=flat`.
+        With `format=flat`, `changes` is an array of `{change_id, uuid, table_name, operation, payload, updated_at, seq}`
+        and `new_seq` equals `next_seq`. Without this flag, `changes` is grouped by table as shown below.
         - Trả về tất cả các bản ghi có `seq > after_seq` trên cả 6 bảng, sắp xếp theo `seq` tăng dần.
         - Giới hạn mặc định mỗi lần là `limit = 100` (tối đa `500` bản ghi/lần).
         - Nếu còn dữ liệu phía sau, `has_more` sẽ là `true`; Client tiếp tục gọi `/sync/pull?after_seq=<next_seq>` cho đến khi `has_more = false`.
         - **Lưu ý:** Kết quả trả về **bao gồm cả các bản ghi đã xóa mềm** (`deleted_at != null`) để Client đồng bộ trạng thái xóa.
       parameters:
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [flat]}
+          description: Use `flat` for the Android outbox client response.
         - name: after_seq
           in: query
           required: false

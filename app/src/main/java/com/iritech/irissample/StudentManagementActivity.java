@@ -264,6 +264,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                 StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
                 if (edit) repo.saveStudent(input, null, true, false);
                 else if (!repo.insertStudentWithoutFace(input)) throw new IllegalArgumentException("Mã sinh viên đã tồn tại");
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     Toast.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
@@ -283,6 +284,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                 .setPositiveButton("Xóa", (d, w) -> {
                     if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
                     if (dbHelper.deleteStudent(student.studentId)) {
+                        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                         Toast.makeText(this, "Đã xóa sinh viên", Toast.LENGTH_SHORT).show();
                         loadStudents();
                     }
@@ -519,7 +521,11 @@ public class StudentManagementActivity extends AppCompatActivity {
             cvCheckin.put(DatabaseHelper.COL_SUBJECT_ID, pendingSubjectId);
             cvCheckin.put(DatabaseHelper.COL_CHECKIN_TIME, time);
             cvCheckin.put(DatabaseHelper.COL_CHECKIN_DATE, date);
-            wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin);
+            if (wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin) == -1) {
+                Toast.makeText(this, "Không thể lưu điểm danh", Toast.LENGTH_LONG).show();
+                return;
+            }
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
             new AlertDialog.Builder(this)
                     .setTitle("✅ Điểm danh thành công!")
@@ -562,6 +568,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                 }
 
                 final int imported = success, skipped = skip;
+                if (success > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     new AlertDialog.Builder(this)

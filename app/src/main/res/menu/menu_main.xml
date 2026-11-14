@@ -6,7 +6,7 @@
     <item
         android:id="@+id/action_profile"
         android:orderInCategory="50"
-        android:title="Thông tin cá nhân"
+        android:title="Cập nhật thông tin"
         app:showAsAction="never" />
 
     <item
@@ -18,8 +18,8 @@
 
     <item
         android:id="@+id/action_settings"
-        android:orderInCategory="100"
-        android:title="Settings"
+        android:orderInCategory="90"
+        android:title="Cấu hình máy chủ"
         app:showAsAction="never" />
 
     <item

@@ -114,6 +114,9 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         // QUAN TRONG: Kiem tra dang tao Super Admin hay Admin thuong
         isCreatingSuperAdmin = !dbHelper.isSuperAdminExists();
+        findViewById(R.id.buttonUseServerMode).setVisibility(isCreatingSuperAdmin ? View.VISIBLE : View.GONE);
+        findViewById(R.id.buttonUseServerMode).setOnClickListener(v ->
+                startActivity(new Intent(this, ServerSettingsActivity.class)));
         if (!isCreatingSuperAdmin && !AccessPolicy.require(this, dbHelper,
                 AccessPolicy.Action.ADMIN_MANAGE, null)) return;
 
@@ -248,6 +251,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
             showError("Email đã tồn tại trong hệ thống");
             return;
         }
+        if (!isCreatingSuperAdmin && dbHelper.isAdminCodeExists(adminCode)) {
+            showError("Mã giảng viên đã tồn tại trong hệ thống");
+            return;
+        }
 
         // Luu vao database
         boolean success;
@@ -262,6 +269,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
 
         if (success) {
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
             // Nếu đã ghi danh mống mắt, cập nhật trạng thái trong database
             if (hasEnrolledIris) {
                 // Lưu trạng thái đã ghi danh (eye photo sẽ được lưu sau khi capture - tạm để null)
@@ -581,11 +589,11 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
 
         // Storage - cho lưu template và ảnh
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             permissionsNeeded.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             permissionsNeeded.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         }
@@ -607,6 +615,16 @@ public class RegisterAdminActivity extends AppCompatActivity {
             ActivityCompat.requestPermissions(this,
                     permissionsNeeded.toArray(new String[0]),
                     REQUEST_ALL_PERMISSIONS);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (isCreatingSuperAdmin
+                && new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
         }
     }
 }

@@ -50,6 +50,10 @@ class SyncMetadataMixin:
 
 class Admin(db.Model, SyncMetadataMixin):
     __tablename__ = "admin"
+    __table_args__ = (
+        db.Index("uq_admin_admin_code_nonempty", "admin_code", unique=True,
+                 postgresql_where=sa.text("admin_code IS NOT NULL AND admin_code <> ''")),
+    )
 
     admin_id = db.Column(db.String(255), primary_key=True)
     email = db.Column(db.String(255), unique=True, nullable=False)

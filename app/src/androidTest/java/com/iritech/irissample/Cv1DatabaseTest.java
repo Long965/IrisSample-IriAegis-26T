@@ -181,7 +181,7 @@ public class Cv1DatabaseTest {
             old.execSQL("INSERT INTO students VALUES(?, 'Legacy Name','legacy@example.test','0123',NULL,'pwd')", new Object[]{invalidId ? null : "legacy"});
             old.execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('M1','Math')");
             if (!invalidId) {
-                old.execSQL("INSERT INTO enrollments VALUES('legacy','M1','Enrolled')");
+                old.execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('legacy','M1','Enrolled')");
                 old.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date) VALUES('legacy','M1','06/11/2026')");
             }
             old.execSQL("DROP TABLE face_embeddings");
@@ -197,6 +197,32 @@ public class Cv1DatabaseTest {
         try (DatabaseHelper helper = new DatabaseHelper(context);
              Cursor c = helper.getReadableDatabase().rawQuery("SELECT (SELECT COUNT(*) FROM enrollments),(SELECT COUNT(*) FROM checkin_history)", null)) {
             assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(1, c.getInt(1));
+        }
+    }
+    @Test public void migration21To24KeepsRoomStudentsAndPendingSync() {
+        repo.saveStudent(student("legacy", 0), null, false, true);
+        FaceDatabase.closeInstance();
+        try (SQLiteDatabase old = SQLiteDatabase.openDatabase(
+                context.getDatabasePath("attendance.db").getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+            old.execSQL("DROP TABLE students");
+            old.execSQL("CREATE TABLE students(student_id TEXT NOT NULL PRIMARY KEY,full_name TEXT,email TEXT,phone TEXT,photo_path TEXT,checkin_password TEXT,embedding BLOB)");
+            old.execSQL("INSERT INTO students(student_id,full_name,email,embedding) VALUES('legacy','Old Name','old@example.test',?)",
+                    new Object[]{FaceEmbeddingConverter.fromFloatArray(vector(0))});
+            old.execSQL("DELETE FROM sync_outbox");
+            old.execSQL("INSERT OR REPLACE INTO room_master_table(id,identity_hash) VALUES(42,'d1d013bf2b71bb3d8ca3f5884b0f63a3')");
+            old.setVersion(21);
+        }
+        repo = FaceRepository.getInstance(context);
+        assertEquals("Old Name", repo.students().getById("legacy").fullName);
+        assertArrayEquals(vector(0), repo.getEmbedding("legacy", "students"), 0);
+        try (DatabaseHelper helper = new DatabaseHelper(context);
+             Cursor c = helper.getReadableDatabase().rawQuery("SELECT uuid FROM students WHERE student_id='legacy'", null)) {
+            assertTrue(c.moveToFirst()); assertNotNull(c.getString(0));
+            helper.enqueueAllForSync();
+            try (Cursor queued = helper.getReadableDatabase().rawQuery(
+                    "SELECT COUNT(*) FROM sync_outbox WHERE table_name='students'", null)) {
+                assertTrue(queued.moveToFirst()); assertEquals(1, queued.getInt(0));
+            }
         }
     }
     @Test public void failedMigrationRollsBackAndPreservesOriginalDatabase() {

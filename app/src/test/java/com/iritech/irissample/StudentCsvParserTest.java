@@ -12,8 +12,8 @@ public class StudentCsvParserTest {
 
     @Test public void readsSampleSchemaAndQuotedVietnameseName() throws Exception {
         StudentCsvParser.Result result = parse("student_id,full_name,phone,email,photo_path\n"
-                + "SV001,Nguyễn Văn A,0123,a@example.com,\n"
-                + "SV002,\"Trần, Thị B\",0456,b@example.com,avatar.jpg\n");
+                + "SV001,Nguyễn Văn A,0123456789,a@example.com,\n"
+                + "SV002,\"Trần, Thị B\",0987654321,b@example.com,avatar.jpg\n");
         assertEquals(2, result.students.size());
         assertEquals("Trần, Thị B", result.students.get(1).fullName);
         assertEquals("", result.students.get(0).checkinPassword);
@@ -45,14 +45,23 @@ public class StudentCsvParserTest {
 
     @Test public void countsMalformedAndMissingRequiredRowsWithoutDiscardingValidRows() throws Exception {
         StudentCsvParser.Result result = parse("student_id,full_name,phone\n"
-                + "S1,Valid,123\nS2,Too few\nS3,\"Bad\"quote,456\nS4,Valid too,789\n");
+                + "S1,Valid,0123456789\nS2,Too few\nS3,\"Bad\"quote,456\nS4,Valid too,0987654321\n");
         assertEquals(2, result.students.size());
         assertEquals(2, result.skipped);
     }
 
-    @Test public void parserKeepsDuplicateIdsForRepositoryToResolve() throws Exception {
+    @Test public void parserRejectsDuplicateIdsInSameFile() throws Exception {
         StudentCsvParser.Result result = parse("student_id,full_name\nS1,First\nS1,Second\n");
-        assertEquals(2, result.students.size());
-        assertEquals(0, result.skipped);
+        assertEquals(1, result.students.size());
+        assertEquals(1, result.skipped);
+    }
+
+    @Test public void rejectsInvalidEmailAndPhone() throws Exception {
+        StudentCsvParser.Result result = parse("student_id,full_name,email,phone\n"
+                + "S1,One,invalid,0123456789\n"
+                + "S2,Two,valid@example.com,123\n"
+                + "S3,Three,valid@example.com,0123456789\n");
+        assertEquals(1, result.students.size());
+        assertEquals(2, result.skipped);
     }
 }

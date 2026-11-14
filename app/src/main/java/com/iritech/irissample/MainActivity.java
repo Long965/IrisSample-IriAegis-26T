@@ -732,11 +732,17 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(intent);
             return true;
         } else if (id == R.id.action_settings) {
-//            SettingDialog dialog = new SettingDialog(this);
- //           dialog.show();
+            openMenuActivity(new Intent(this, ServerSettingsActivity.class));
             return true;
         } else if (id == R.id.action_logout) {
             if (!canStartMenuAction()) return true;
+            com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
+                    new com.iritech.irissample.sync.data.AndroidSyncPrefs(this);
+            if (syncPrefs.isServerMode()) {
+                syncPrefs.setAutoSyncEnabled(false);
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.cancelAllSync(getApplicationContext());
+                syncPrefs.clearAuthSession();
+            }
             AccessPolicy.signOut();
             Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
             SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
