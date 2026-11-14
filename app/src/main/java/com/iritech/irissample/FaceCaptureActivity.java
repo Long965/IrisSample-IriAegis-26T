@@ -113,6 +113,38 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (targetFolder == null || targetFolder.isEmpty()) {
             targetFolder = FOLDER_STUDENTS;
         }
+        DatabaseHelper accessDb = DatabaseHelper.getInstance(this);
+        android.content.ComponentName callingActivity = getCallingActivity();
+        String caller = callingActivity == null ? null : callingActivity.getClassName();
+        boolean allowed = false;
+        if (FOLDER_ADMINS.equals(targetFolder)) {
+            if (LoginActivity.class.getName().equals(caller) && AccessPolicy.email() == null
+                    && MODE_CHECKIN.equals(mode)) {
+                allowed = true;
+            } else if (ProfileActivity.class.getName().equals(caller)) {
+                allowed = AccessPolicy.can(accessDb, AccessPolicy.Action.PROFILE, null)
+                        && java.util.Objects.equals(entityId,
+                        accessDb.getAdminIdByEmail(AccessPolicy.email()));
+            } else if (AdminDetailActivity.class.getName().equals(caller)) {
+                allowed = AccessPolicy.can(accessDb, AccessPolicy.Action.ADMIN_MANAGE, null)
+                        && "ADMIN".equals(accessDb.getRoleByAdminId(entityId));
+            }
+        } else if (FOLDER_STUDENTS.equals(targetFolder)) {
+            String subjectId = getIntent().getStringExtra("subject_id");
+            if (AddStudentActivity.class.getName().equals(caller)) {
+                allowed = AccessPolicy.can(accessDb, subjectId == null
+                        ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT, subjectId)
+                        && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
+            } else if (StudentListActivity.class.getName().equals(caller)
+                    || StudentManagementActivity.class.getName().equals(caller)) {
+                allowed = AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
+                        && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
+            }
+        }
+        if (!allowed) {
+            finish();
+            return;
+        }
 
         surfaceView = findViewById(R.id.surfaceView);
         tvStatus    = findViewById(R.id.tvStatus);

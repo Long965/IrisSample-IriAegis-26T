@@ -75,6 +75,14 @@ public class MainActivity extends AppCompatActivity {
     private static final int PERMISSIONS_ACCESS_NETWORK_STATE = 4;
     private static final int REQUEST_IRIS_PERMISSIONS = 5;
     private static final int REQUEST_ADMIN_DEVICE_CREDENTIAL = 6;
+    private static final String STATE_ADMIN_CREDENTIAL_PENDING = "admin_device_credential_pending";
+
+    private enum MenuActionState { IDLE, AUTHENTICATING_ADMIN, NAVIGATING }
+
+    private MenuActionState menuActionState = MenuActionState.IDLE;
+    private boolean navigationDepartureObserved;
+    private boolean adminDeviceCredentialPending;
+    private int adminAuthGeneration;
 
     private Intent pendingIrisIntent;
     private int pendingRequestCode;
@@ -145,6 +153,18 @@ public class MainActivity extends AppCompatActivity {
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
         currentUserName  = getIntent().getStringExtra("USER_NAME");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
+        currentUserEmail = AccessPolicy.email();
+        currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        getIntent().putExtra("USER_EMAIL", currentUserEmail);
+        getIntent().putExtra("USER_ROLE", currentUserRole);
+
+        if (savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_ADMIN_CREDENTIAL_PENDING)) {
+            adminDeviceCredentialPending = true;
+            menuActionState = MenuActionState.AUTHENTICATING_ADMIN;
+        }
 
         checkFirstLoginAndShowDialog();
 
@@ -169,19 +189,23 @@ public class MainActivity extends AppCompatActivity {
         cardMonHoc.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
-            startActivity(intent);
+            openMenuActivity(intent);
         });
 
         btnMonHoc.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
-            startActivity(intent);
+            openMenuActivity(intent);
         });
 
         // Mock Checkin
+        cardMockCheckin.setVisibility("SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))
+                ? View.VISIBLE : View.GONE);
         cardMockCheckin.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
             Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
-            startActivity(intent);
+            intent.putExtra("USER_EMAIL", currentUserEmail);
+            openMenuActivity(intent);
         });
 
         // Quản lý Admin (chỉ Super Admin)
@@ -200,12 +224,15 @@ public class MainActivity extends AppCompatActivity {
         //}
 
         // ---- SINH VIÊN: mở StudentListActivity, không cần subject_id ----
+        cardSinhVien.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
+                ? View.VISIBLE : View.GONE);
         cardSinhVien.setOnClickListener(v -> {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
             // subject_id = null → StudentListActivity sẽ load tất cả sinh viên
-            startActivity(intent);
+            openMenuActivity(intent);
         });
 
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
@@ -268,7 +295,7 @@ public class MainActivity extends AppCompatActivity {
                         Intent intent = new Intent(MainActivity.this, ProfileActivity.class);
                         intent.putExtra("USER_EMAIL", currentUserEmail);
                         intent.putExtra("IS_FIRST_LOGIN", true);
-                        startActivity(intent);
+                        openMenuActivity(intent);
                     })
                     .setNegativeButton("✕", (dialog, which) -> dialog.dismiss())
                     .setIcon(android.R.drawable.ic_dialog_alert)
@@ -312,9 +339,68 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (dbHelper == null || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
+        String previousRole = currentUserRole;
+        currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        getIntent().putExtra("USER_EMAIL", currentUserEmail);
+        getIntent().putExtra("USER_ROLE", currentUserRole);
+        if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
+        if (cardMockCheckin != null) cardMockCheckin.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
+                        ? View.VISIBLE : View.GONE);
+        if (cardSinhVien != null) cardSinhVien.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
+                        ? View.VISIBLE : View.GONE);
+        if (cardQuanLyAdmin != null) cardQuanLyAdmin.setVisibility(
+                AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
+                        ? View.VISIBLE : View.GONE);
+        // A credential result can launch Admin before this onResume runs. Only
+        // unlock after actually leaving for a destination and coming back.
+        if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
+            menuActionState = MenuActionState.IDLE;
+            navigationDepartureObserved = false;
+        }
         /*if (mResultCode == GemResult.IDDK_UVC_DEVICE_ACCESS_DENIED) {
             startCaptureActivity(mAction, mRequestCode);
         }*/
+    }
+
+    @Override
+    protected void onPause() {
+        if (menuActionState == MenuActionState.NAVIGATING) {
+            navigationDepartureObserved = true;
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
+        super.onSaveInstanceState(outState);
+    }
+
+    private boolean canStartMenuAction() {
+        return menuActionState == MenuActionState.IDLE && !isFinishing() && !isDestroyed();
+    }
+
+    private void openMenuActivity(Intent intent) {
+        if (!canStartMenuAction()) return;
+        menuActionState = MenuActionState.NAVIGATING;
+        startMenuActivity(intent);
+    }
+
+    private void startMenuActivity(Intent intent) {
+        navigationDepartureObserved = false;
+        try {
+            startActivity(intent);
+        } catch (RuntimeException e) {
+            menuActionState = MenuActionState.IDLE;
+            throw e;
+        }
     }
 
     private void loadConfigs() {
@@ -380,8 +466,14 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_ADMIN_DEVICE_CREDENTIAL) {
+            if (!adminDeviceCredentialPending
+                    || menuActionState != MenuActionState.AUTHENTICATING_ADMIN) return;
+            adminDeviceCredentialPending = false;
             if (resultCode == RESULT_OK) openAdminManagement();
-            else Toast.makeText(this, "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
+            else {
+                menuActionState = MenuActionState.IDLE;
+                Toast.makeText(this, "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
+            }
             return;
         }
         if (data != null) {
@@ -580,22 +672,18 @@ public class MainActivity extends AppCompatActivity {
         }
         switch (requestCode) {
             case PERMISSIONS_REQUEST_CAMERA:
-                if (!(grantResults.length > 0 &&
-                        grantResults[0] == PackageManager.PERMISSION_GRANTED)) {
-                    checkCameraPermission();
-                }
+                // A denial must not start another permission Activity. A new
+                // user action can request the permission again when needed.
                 break;
             case PERMISSIONS_READ_PHONE_STATE:
                 checkStorage(this);
                 break;
             case PERMISSIONS_REQUEST_WRITE_EXTERNAL_STORAGE:
-                if (grantResults.length > 0 &&
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && grantResults.length > 0 &&
                         grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     initFolder();
-                    checkNetWork(this);
-                } else {
-                    checkStoragePermission();
                 }
+                checkNetWork(this);
                 break;
         }
     }
@@ -635,24 +723,27 @@ public class MainActivity extends AppCompatActivity {
         if (id == R.id.action_profile) {
             Intent intent = new Intent(this, ProfileActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
-            startActivity(intent);
+            openMenuActivity(intent);
             return true;
         } else if (id == R.id.action_backup_restore) {
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return true;
             Intent intent = new Intent(this, BackupRestoreActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
-            startActivity(intent);
+            openMenuActivity(intent);
             return true;
         } else if (id == R.id.action_settings) {
 //            SettingDialog dialog = new SettingDialog(this);
  //           dialog.show();
             return true;
         } else if (id == R.id.action_logout) {
+            if (!canStartMenuAction()) return true;
+            AccessPolicy.signOut();
             Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
             SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
             preferences.edit().clear().apply();
             Intent intent = new Intent(this, LoginActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
+            openMenuActivity(intent);
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -682,6 +773,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static void checkStorage(final Context context) {
+        // The manifest declares legacy storage only through API 28. Requesting
+        // it on newer Android versions is denied and used to restart this loop.
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) {
+            checkNetWork(context);
+            return;
+        }
         if (ContextCompat.checkSelfPermission(context,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             if (ActivityCompat.shouldShowRequestPermissionRationale((Activity) context,
@@ -726,54 +823,82 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void authenticateDeviceLockForAdminManagement() {
-        if (!"SUPER_ADMIN".equals(currentUserRole)
+        if (!canStartMenuAction() || !"SUPER_ADMIN".equals(currentUserRole)
                 || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) return;
-        // AndroidX cannot build a DEVICE_CREDENTIAL-only prompt below API 30.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-                != BiometricManager.BIOMETRIC_SUCCESS) {
-            KeyguardManager lock = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-            if (lock != null && lock.isDeviceSecure()) {
-                Intent challenge = lock.createConfirmDeviceCredentialIntent(
-                        "Xác thực để quản lý Admin", "Nhập mã khóa thiết bị");
-                if (challenge != null) {
-                    startActivityForResult(challenge, REQUEST_ADMIN_DEVICE_CREDENTIAL);
-                    return;
+        menuActionState = MenuActionState.AUTHENTICATING_ADMIN;
+        final int attempt = ++adminAuthGeneration;
+        try {
+            // AndroidX cannot build a DEVICE_CREDENTIAL-only prompt below API 30.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                    && BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                    != BiometricManager.BIOMETRIC_SUCCESS) {
+                KeyguardManager lock = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+                if (lock != null && lock.isDeviceSecure()) {
+                    Intent challenge = lock.createConfirmDeviceCredentialIntent(
+                            "Xác thực để quản lý Admin", "Nhập mã khóa thiết bị");
+                    if (challenge != null) {
+                        adminDeviceCredentialPending = true;
+                        startActivityForResult(challenge, REQUEST_ADMIN_DEVICE_CREDENTIAL);
+                        return;
+                    }
                 }
             }
+            BiometricAuthHelper.showBiometricPrompt(
+                    this,
+                    "Xác thực để quản lý Admin",
+                    "Sử dụng vân tay, khuôn mặt hoặc mã PIN thiết bị",
+                    currentUserEmail,
+                    dbHelper,
+                    new BiometricAuthHelper.AuthCallback() {
+                        @Override public void onAuthSuccess() {
+                            if (!isCurrentAdminAuthentication(attempt)) return;
+                            openAdminManagement();
+                        }
+                        @Override public void onAuthFailed() {
+                            if (!isCurrentAdminAuthentication(attempt)) return;
+                            menuActionState = MenuActionState.IDLE;
+                            Toast.makeText(MainActivity.this,
+                                    "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
+                        }
+                        @Override public void onAuthError(String errorMessage) {
+                            if (!isCurrentAdminAuthentication(attempt)) return;
+                            menuActionState = MenuActionState.IDLE;
+                            Toast.makeText(MainActivity.this,
+                                    errorMessage, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+            );
+        } catch (RuntimeException e) {
+            adminDeviceCredentialPending = false;
+            menuActionState = MenuActionState.IDLE;
+            throw e;
         }
-        BiometricAuthHelper.showBiometricPrompt(
-                this,
-                "Xác thực để quản lý Admin",
-                "Sử dụng vân tay, khuôn mặt hoặc mã PIN thiết bị",
-                currentUserEmail,
-                dbHelper,
-                new BiometricAuthHelper.AuthCallback() {
-                    @Override public void onAuthSuccess() {
-                        openAdminManagement();
-                    }
-                    @Override public void onAuthFailed() {
-                        Toast.makeText(MainActivity.this,
-                                "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
-                    }
-                    @Override public void onAuthError(String errorMessage) {
-                        Toast.makeText(MainActivity.this,
-                                errorMessage, Toast.LENGTH_SHORT).show();
-                    }
-                }
-        );
+    }
+
+    private boolean isCurrentAdminAuthentication(int attempt) {
+        return menuActionState == MenuActionState.AUTHENTICATING_ADMIN
+                && adminAuthGeneration == attempt && !isFinishing() && !isDestroyed();
     }
 
     private void openAdminManagement() {
+        if (menuActionState != MenuActionState.AUTHENTICATING_ADMIN
+                || isFinishing() || isDestroyed()) return;
         if (!"SUPER_ADMIN".equals(currentUserRole)
-                || !"SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))) return;
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) {
+            menuActionState = MenuActionState.IDLE;
+            return;
+        }
         Intent intent = new Intent(this, AdminListActivity.class);
         intent.putExtra("USER_EMAIL", currentUserEmail);
-        startActivity(intent);
+        menuActionState = MenuActionState.NAVIGATING;
+        startMenuActivity(intent);
     }
 
     @Override
     protected void onDestroy() {
+        menuActionState = MenuActionState.IDLE;
+        adminDeviceCredentialPending = false;
+        adminAuthGeneration++;
         if (wl != null && wl.isHeld()) wl.release();
         super.onDestroy();
     }

@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class AdminListActivity extends AppCompatActivity {
 
@@ -55,6 +56,17 @@ public class AdminListActivity extends AppCompatActivity {
 
         // Lay email cua Super Admin dang dang nhap
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) {
+            finish();
+            return;
+        }
+        currentUserEmail = AccessPolicy.email();
+        if (!ImportPermissions.canImportTeachers(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Chỉ Super Admin được quản lý giáo viên", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         listViewAdmins = findViewById(R.id.listViewAdmins);
         textViewEmpty = findViewById(R.id.textViewEmpty);
@@ -102,6 +114,7 @@ public class AdminListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         // Load lai danh sach khi quay ve
         loadAdminList();
     }
@@ -173,6 +186,11 @@ public class AdminListActivity extends AppCompatActivity {
      * Tùy chọn: phone, admin_code
      */
     private void importAdminsFromCsv(Uri uri) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+        if (!ImportPermissions.canImportTeachers(dbHelper, currentUserEmail)) {
+            Toast.makeText(this, "Bạn không có quyền import giáo viên", Toast.LENGTH_LONG).show();
+            return;
+        }
         try (InputStream inputStream = getContentResolver().openInputStream(uri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
@@ -188,9 +206,12 @@ public class AdminListActivity extends AppCompatActivity {
             int lineNumber = 0;
             List<String> errors = new ArrayList<>();
 
-            // Skip header
-            reader.readLine();
+            String header = reader.readLine();
             lineNumber++;
+            if (!isTeacherCsvHeader(header)) {
+                Toast.makeText(this, "File CSV không đúng mẫu giáo viên", Toast.LENGTH_LONG).show();
+                return;
+            }
 
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
@@ -255,6 +276,18 @@ public class AdminListActivity extends AppCompatActivity {
         }
     }
 
+    static boolean isTeacherCsvHeader(String header) {
+        if (header == null) return false;
+        if (header.startsWith("\uFEFF")) header = header.substring(1);
+        String[] columns = header.split(",", -1);
+        if (columns.length < 3 || columns.length > 5) return false;
+        String[] expected = {"email", "full_name", "password", "phone", "admin_code"};
+        for (int i = 0; i < columns.length; i++) {
+            if (!expected[i].equals(columns[i].trim().toLowerCase(Locale.ROOT))) return false;
+        }
+        return true;
+    }
+
     /**
      * Hiển thị báo cáo kết quả import Admin CSV
      */
@@ -295,6 +328,8 @@ public class AdminListActivity extends AppCompatActivity {
             new BiometricAuthHelper.AuthCallback() {
                 @Override
                 public void onAuthSuccess() {
+                    if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+                    if (!"ADMIN".equals(dbHelper.getRoleByAdminId(admin.id))) return;
                     // Xác thực thành công -> xóa Admin
                     boolean success = dbHelper.deleteAdmin(admin.id);
                     if (success) {
@@ -429,7 +464,7 @@ public class AdminListActivity extends AppCompatActivity {
      * Lay chu cai viet tat tu ho ten (vi du: "Nguyen Van A" -> "NA")
      */
     private String getInitials(String fullName) {
-        if (TextUtils.isEmpty(fullName)) return "?";
+        if (TextUtils.isEmpty(fullName) || fullName.trim().isEmpty()) return "?";
         String[] parts = fullName.trim().split("\\s+");
         if (parts.length == 1) {
             return parts[0].substring(0, 1).toUpperCase();
