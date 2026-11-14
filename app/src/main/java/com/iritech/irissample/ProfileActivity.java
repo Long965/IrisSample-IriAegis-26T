@@ -300,7 +300,10 @@ public class ProfileActivity extends AppCompatActivity {
 
         buttonEnrollIris.setOnClickListener(v -> enrollIrisForCurrentUser());
 
-        buttonSave.setOnClickListener(v -> showBiometricAuthentication());
+        buttonSave.setOnClickListener(v -> {
+            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) attemptSave();
+            else showBiometricAuthentication();
+        });
     }
 
     // ==================== MỞ FACE CAPTURE (CAMERA) ====================
@@ -458,7 +461,8 @@ public class ProfileActivity extends AppCompatActivity {
         isEditMode = true;
         buttonEdit.setVisibility(View.GONE);
         layoutActionButtons.setVisibility(View.VISIBLE);
-        layoutPasswordSection.setVisibility(View.VISIBLE);
+        layoutPasswordSection.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                ? View.GONE : View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
         editTextEmail.setEnabled(true);
         editTextFullName.setEnabled(true);
@@ -546,6 +550,7 @@ public class ProfileActivity extends AppCompatActivity {
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 FacePhotoFiles.deleteTemp(stagedPhoto);
                 postFaceUi(() -> {
                     photoPath = finalPhoto;

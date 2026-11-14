@@ -15,11 +15,18 @@ final class AccessPolicy {
     enum Decision { DENY, OWN_ONLY, ALLOW }
 
     private static String signedInEmail;
+    private static String signedInRole;
+    private static String signedInAdminId;
 
     private AccessPolicy() { }
 
-    static void signIn(String email) { signedInEmail = email; }
-    static void signOut() { signedInEmail = null; }
+    static void signIn(String email) { signIn(email, null, null); }
+    static void signIn(String email, String role, String adminId) {
+        signedInEmail = email;
+        signedInRole = role;
+        signedInAdminId = adminId;
+    }
+    static void signOut() { signedInEmail = signedInRole = signedInAdminId = null; }
     static String email() { return signedInEmail; }
 
     static Decision decide(String role, Action action, boolean owned) {
@@ -47,17 +54,17 @@ final class AccessPolicy {
     static boolean can(DatabaseHelper db, Action action, String subjectId) {
         String email = signedInEmail;
         if (email == null || db == null) return false;
-        Decision decision = decide(db.getAdminRole(email), action, false);
+        Decision decision = decide(signedInRole != null ? signedInRole : db.getAdminRole(email), action, false);
         if (decision == Decision.ALLOW) return true;
         if (decision != Decision.OWN_ONLY || subjectId == null || subjectId.isEmpty()) return false;
-        String adminId = db.getAdminIdByEmail(email);
+        String adminId = signedInAdminId != null ? signedInAdminId : db.getAdminIdByEmail(email);
         return adminId != null && db.isSubjectOwnedByAdmin(subjectId, adminId);
     }
 
     static boolean canEditStudent(DatabaseHelper db, String subjectId, String studentId) {
         if (studentId == null || studentId.trim().isEmpty()
                 || !can(db, Action.STUDENT_EDIT, subjectId)) return false;
-        if ("SUPER_ADMIN".equals(db.getAdminRole(signedInEmail))) return true;
+        if ("SUPER_ADMIN".equals(signedInRole != null ? signedInRole : db.getAdminRole(signedInEmail))) return true;
         try (Cursor student = db.getReadableDatabase().rawQuery(
                 "SELECT 1 FROM students WHERE student_id = ?", new String[]{studentId})) {
             if (!student.moveToFirst()) return true;

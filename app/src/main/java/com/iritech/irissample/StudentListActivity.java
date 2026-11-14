@@ -455,6 +455,7 @@ public class StudentListActivity extends AppCompatActivity {
                 DatabaseHelper.COL_CHECKIN_TIME + ", " + DatabaseHelper.COL_CHECKIN_DATE +
                 ") VALUES (?, ?, ?, ?)";
         db.execSQL(query, new Object[]{studentId, currentSubjectId, currentTime, currentDate});
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         String studentName = "";
         Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
@@ -684,6 +685,7 @@ public class StudentListActivity extends AppCompatActivity {
                                 selectedStudentId = null;
                             }
                             reloadStudents(currentSubjectId);
+                            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                         } else {
                             Toast.makeText(StudentListActivity.this, "Xóa thất bại", Toast.LENGTH_SHORT).show();
                         }
@@ -704,6 +706,7 @@ public class StudentListActivity extends AppCompatActivity {
                                 selectedStudentId = null;
                             }
                             reloadStudents(currentSubjectId);
+                            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                         } else {
                             Toast.makeText(StudentListActivity.this, "Xóa thất bại", Toast.LENGTH_SHORT).show();
                         }
@@ -719,6 +722,20 @@ public class StudentListActivity extends AppCompatActivity {
      * để tránh file mồ côi gây ra lỗi phát hiện gian lận khi đăng ký khuôn mặt mới.
      * Không gọi khi chỉ hủy ghi danh khỏi 1 môn học, vì sinh viên còn có thể ở môn khác.
      */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        reloadStudents(currentSubjectId);
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
+                this, () -> reloadStudents(currentSubjectId));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
+    }
+
     private void deleteStudentPhotoFile(String studentId) {
         File dir = new File(getExternalFilesDir(null), "students");
         if (!dir.exists()) return;

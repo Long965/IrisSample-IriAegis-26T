@@ -19,8 +19,6 @@ from app.auth import (
     extract_bearer_token,
     verify_password,
 )
-from app.repositories.student_repository import StudentRepository
-from app.repositories.subject_repository import SubjectRepository
 from app.repositories.sync_repository import SyncRepository, TABLE_NAME_ALIASES
 from app.tasks import process_csv_import, resolve_csv_import_type
 
@@ -226,41 +224,52 @@ def auth_me():
 @api_bp.route("/students", methods=["GET"])
 @require_sync_access
 def list_students():
-    limit = request.args.get("limit", 100, type=int)
-    offset = request.args.get("offset", 0, type=int)
+    limit = max(1, min(request.args.get("limit", 100, type=int), 500))
+    offset = max(0, request.args.get("offset", 0, type=int))
     if g.current_admin.role == "SUPER_ADMIN":
-        students = StudentRepository.get_all(limit=max(1, min(limit, 500)), offset=max(0, offset))
+        query = Student.query.filter_by(deleted_at=None)
     else:
-        students = (SyncRepository.scoped_query(Student, g.current_admin.admin_id)
-                    .filter(Student.deleted_at.is_(None))
-                    .offset(max(0, offset)).limit(max(1, min(limit, 500))).all())
-    return jsonify({"count": len(students), "students": [s.to_dict() for s in students]}), 200
+        query = SyncRepository.scoped_query(Student, g.current_admin.admin_id).filter(Student.deleted_at.is_(None))
+    total = query.count()
+    items = [student.to_dict() for student in query.offset(offset).limit(limit).all()]
+    return jsonify({"items": items, "total": total, "limit": limit, "offset": offset,
+                    "count": len(items), "students": items}), 200
 
 
 @api_bp.route("/subjects", methods=["GET"])
 @require_sync_access
 def list_subjects():
     instructor_id = request.args.get("instructor_id")
+    limit = max(1, min(request.args.get("limit", 100, type=int), 500))
+    offset = max(0, request.args.get("offset", 0, type=int))
     if g.current_admin.role != "SUPER_ADMIN":
         if instructor_id and instructor_id != g.current_admin.admin_id:
             return error_response("FORBIDDEN", "Chỉ được xem môn mình phụ trách.", 403)
-        subjects = Subject.query.filter_by(instructor_id=g.current_admin.admin_id, deleted_at=None).all()
+        query = Subject.query.filter_by(instructor_id=g.current_admin.admin_id, deleted_at=None)
     elif instructor_id:
-        subjects = SubjectRepository.get_by_instructor(instructor_id)
+        query = Subject.query.filter_by(instructor_id=instructor_id, deleted_at=None)
     else:
-        subjects = Subject.query.filter_by(deleted_at=None).all()
-    return jsonify({"count": len(subjects), "subjects": [s.to_dict() for s in subjects]}), 200
+        query = Subject.query.filter_by(deleted_at=None)
+    total = query.count()
+    items = [subject.to_dict() for subject in query.offset(offset).limit(limit).all()]
+    return jsonify({"items": items, "total": total, "limit": limit, "offset": offset,
+                    "count": len(items), "subjects": items}), 200
 
 
 @api_bp.route("/admins", methods=["GET"])
 @require_sync_access
 def list_admins():
+    limit = max(1, min(request.args.get("limit", 100, type=int), 500))
+    offset = max(0, request.args.get("offset", 0, type=int))
     query = SyncRepository.scoped_query(
         Admin,
         None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id,
     )
-    admins = query.filter(Admin.deleted_at.is_(None)).all()
-    return jsonify({"count": len(admins), "admins": [a.to_dict(include_password=False) for a in admins]}), 200
+    query = query.filter(Admin.deleted_at.is_(None))
+    total = query.count()
+    items = [admin.to_dict(include_password=False) for admin in query.offset(offset).limit(limit).all()]
+    return jsonify({"items": items, "total": total, "limit": limit, "offset": offset,
+                    "count": len(items), "admins": items}), 200
 
 
 @api_bp.route("/import/csv", methods=["POST"])
