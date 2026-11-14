@@ -394,6 +394,11 @@ public class StudentManagementActivity extends AppCompatActivity {
             return;
         }
 
+        if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, studentId)) {
+            FaceReferenceGuard.showMissingReferenceDialog(this);
+            return;
+        }
+
         // Bước 2.5: Kiểm tra khung giờ điểm danh dựa trên ca học của môn
         // (Bắt đầu -> +15p: đúng giờ | +15p -> Kết thúc: chờ cuối buổi |
         //  Kết thúc -> +15p: muộn | ngoài các khung trên: ngoài giờ, tính vắng)
@@ -466,6 +471,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         Intent intent = new Intent(this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
         intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, existingPhoto);
+        intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_CHECKIN);
+        intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
         intent.putExtra("subject_id", subjectId);
         startActivityForResult(intent, REQUEST_FACE_CAPTURE);
     }
@@ -492,13 +499,12 @@ public class StudentManagementActivity extends AppCompatActivity {
             String photoPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
             boolean matched  = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
-            if (!matched) {
+            if (!matched || photoPath != null) {
                 Toast.makeText(this, "❌ Khuôn mặt không khớp, điểm danh thất bại",
                         Toast.LENGTH_LONG).show();
                 return;
             }
 
-            FaceRegistrationSaver.saveStudent(this, pendingStudentId, data, () -> {
             SQLiteDatabase wdb = dbHelper.getWritableDatabase();
             // Ghi điểm danh
             java.util.Calendar cal = java.util.Calendar.getInstance(
@@ -529,7 +535,6 @@ public class StudentManagementActivity extends AppCompatActivity {
                             "Ngày: "      + date)
                     .setPositiveButton("OK", null)
                     .show();
-            });
         }
     }
 
