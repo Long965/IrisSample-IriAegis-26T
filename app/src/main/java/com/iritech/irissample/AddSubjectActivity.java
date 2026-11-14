@@ -179,21 +179,40 @@ public class AddSubjectActivity extends AppCompatActivity {
         String name = edtSubjectName.getText().toString().trim();
         String timeSlot = edtTimeSlot.getText().toString().trim();
 
-        // Validation
+        // 1. Validation mã môn học (subject_id)
         if (TextUtils.isEmpty(id)) {
+            edtSubjectId.setError("Vui lòng nhập mã môn học");
             Toast.makeText(this, "Vui lòng nhập mã môn học", Toast.LENGTH_SHORT).show();
             edtSubjectId.requestFocus();
             return;
         }
 
+        if (!SubjectValidator.isValidSubjectId(id)) {
+            edtSubjectId.setError("Mã môn học không hợp lệ (chỉ gồm 2-20 ký tự chữ cái không dấu, chữ số, '-' hoặc '_')");
+            Toast.makeText(this, "Mã môn học không hợp lệ (chỉ gồm 2-20 ký tự chữ cái không dấu, chữ số, '-' hoặc '_')", Toast.LENGTH_LONG).show();
+            edtSubjectId.requestFocus();
+            return;
+        }
+
+        // 2. Validation tên môn học (subject_name)
         if (TextUtils.isEmpty(name)) {
+            edtSubjectName.setError("Vui lòng nhập tên môn học");
             Toast.makeText(this, "Vui lòng nhập tên môn học", Toast.LENGTH_SHORT).show();
             edtSubjectName.requestFocus();
             return;
         }
 
-        if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
-            edtTimeSlot.setError("Nhập theo mẫu Thứ 2 - 7:00 đến 9:00; giờ kết thúc phải sau giờ bắt đầu");
+        if (!SubjectValidator.isValidSubjectName(name)) {
+            edtSubjectName.setError("Tên môn học phải chứa ít nhất một ký tự chữ cái hoặc chữ số hợp lệ");
+            Toast.makeText(this, "Tên môn học phải chứa ít nhất một ký tự chữ cái hoặc chữ số hợp lệ", Toast.LENGTH_LONG).show();
+            edtSubjectName.requestFocus();
+            return;
+        }
+
+        // 3. Validation khung giờ học (time_slot)
+        if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
+            edtTimeSlot.setError("Khung giờ học không hợp lệ (phải chứa thông tin chữ hoặc số)");
+            Toast.makeText(this, "Khung giờ học không hợp lệ (phải chứa thông tin chữ hoặc số)", Toast.LENGTH_LONG).show();
             edtTimeSlot.requestFocus();
             return;
         }

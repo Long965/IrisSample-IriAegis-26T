@@ -1,7 +1,0 @@
-variant,cycle,pss_after_warmup_mb,pss_after_100_mb,native_pss_after_100_mb,pss_after_close_mb,native_pss_after_close_mb,pss_cycle_5_mb,pss_cycle_20_mb
-baseline,1,72.96,73.54,15.49,56.16,3.04,62.80,63.00
-baseline,2,73.03,73.62,15.54,56.23,3.09,62.98,63.10
-baseline,3,73.24,73.83,15.64,56.42,3.17,63.19,63.30
-after-nolc,1,72.75,72.75,14.85,55.92,2.96,62.76,62.71
-after-nolc,2,72.79,72.79,14.88,55.96,2.99,62.57,62.75
-after-nolc,3,72.81,72.81,14.85,55.97,2.95,62.59,62.80
