@@ -13,6 +13,32 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "attendance.db";
     private static final int DATABASE_VERSION = com.iritech.irissample.database.StudentSchema.VERSION;
 
+    // ===================== ĐỒNG BỘ (v21) =====================
+    // Theo quy ước sqlite_trigger_contract.md giữa Android Database và Android Sync.
+    private static final String TABLE_SYNC_OUTBOX = "sync_outbox"; // hàng đợi thay đổi chờ gửi lên server
+    private static final String TABLE_SYNC_STATE = "sync_state";   // cờ chặn trigger (is_suppressed)
+    private static final String TABLE_SYNC_META = "sync_meta";     // last_seq, device_id
+
+    /** 6 bảng dữ liệu được đồng bộ với server. */
+    // Viết thẳng tên bảng (không dùng TABLE_*) vì các hằng TABLE_* được khai báo phía dưới (tránh lỗi illegal forward reference).
+    private static final String[] SYNC_TABLES = {
+            "admin", "subjects", "students",
+            "enrollments", "checkin_history", "email_recipients"
+    };
+
+    /** Biểu thức SQLite sinh UUID v4 ngẫu nhiên. */
+    private static final String UUID_SQL =
+            "lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||" +
+                    "substr(lower(hex(randomblob(2))),2)||'-'||substr('89ab',abs(random())%4+1,1)||" +
+                    "substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6)))";
+
+    /** Thời điểm hiện tại, tính bằng mili giây. */
+    private static final String NOW_SQL = "(strftime('%s','now')*1000 + CAST(substr(strftime('%f','now'),4,3) AS INTEGER))";
+
+    /** Điều kiện bật trigger: chỉ chạy khi cờ chặn đang tắt (tức không phải đang ghi dữ liệu kéo từ server về). */
+    private static final String SYNC_ON =
+            "(SELECT is_suppressed FROM sync_state WHERE id=1)=0";
+
     // Bảng ADMIN
     public static final String TABLE_ADMIN = "admin";
     public static final String COL_ADMIN_ID = "admin_id";
@@ -111,7 +137,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String CREATE_ADMIN_TABLE = "CREATE TABLE " + TABLE_ADMIN + " (" +
                 COL_ADMIN_ID + " TEXT PRIMARY KEY, " +
                 COL_ADMIN_EMAIL + " TEXT UNIQUE NOT NULL, " +
-                COL_ADMIN_PASSWORD + " TEXT NOT NULL, " +
+                COL_ADMIN_PASSWORD + " TEXT, " +
                 COL_ADMIN_FULL_NAME + " TEXT NOT NULL, " +
                 COL_ADMIN_DOB + " TEXT, " +
                 COL_ADMIN_PHONE + " TEXT, " +
@@ -187,6 +213,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(CREATE_ENROLLMENTS_TABLE);
         db.execSQL(CREATE_CHECKIN_HISTORY_TABLE);
         db.execSQL(CREATE_EMAIL_RECIPIENTS_TABLE);
+        applySyncSchema(db);
     }
 
     @Override
@@ -199,17 +226,355 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion != 20 || newVersion != 21) {
-            // Never silently erase an unsupported old database. Add a tested migration first.
+        if (oldVersion < 20 || newVersion != 24) {
             throw new android.database.sqlite.SQLiteException(
                     "Unsupported database migration " + oldVersion + " -> " + newVersion);
         }
-        for (String sql : com.iritech.irissample.database.StudentSchema.MIGRATE_20_21) {
-            db.execSQL(sql);
+        if (oldVersion == 20) {
+            for (String sql : com.iritech.irissample.database.StudentSchema.MIGRATE_20_21) db.execSQL(sql);
         }
+        if (!hasColumn(db, TABLE_STUDENTS, "embedding")) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding BLOB");
+        }
+        db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
+        db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
+        applySyncSchema(db);
+        migrateAdminPasswordNullable(db);
+        for (String table : SYNC_TABLES) {
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_insert");
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_update");
+            db.execSQL("DROP TRIGGER IF EXISTS trg_" + table + "_delete");
+        }
+        applySyncSchema(db);
+        // Room shares attendance.db. Its schema identity must match the schema
+        // produced by StudentEntity and FaceEmbeddingEntity after this upgrade.
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'27fd7b5128ae64eb622151e2bdbdebb9')");
         try (Cursor violations = db.rawQuery("PRAGMA foreign_key_check", null)) {
             if (violations.moveToFirst()) {
                 throw new android.database.sqlite.SQLiteException("Foreign key violation during CV1 migration");
+            }
+        }
+    }
+
+    private boolean hasColumn(SQLiteDatabase db, String table, String column) {
+        Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null);
+        try {
+            while (c.moveToNext()) {
+                if (column.equalsIgnoreCase(c.getString(c.getColumnIndexOrThrow("name")))) return true;
+            }
+            return false;
+        } finally {
+            c.close();
+        }
+    }
+
+    /**
+     * Phục vụ đồng bộ. Dùng chung cho cài mới (onCreate)
+     * và nâng cấp từ v20 (onUpgrade). Chỉ thêm, không xóa dữ liệu cũ.
+     */
+    private void applySyncSchema(SQLiteDatabase db) {
+        // Cờ chặn trigger (tránh vòng lặp khi ghi dữ liệu kéo từ server về)
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_SYNC_STATE + "(" +
+                "id INTEGER PRIMARY KEY, is_suppressed INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("INSERT OR IGNORE INTO " + TABLE_SYNC_STATE + "(id,is_suppressed) VALUES (1,0)");
+
+        // Thông tin đồng bộ khác: last_seq (đã lấy dữ liệu từ server đến đâu), device_id
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_SYNC_META + "(meta_key TEXT PRIMARY KEY, meta_value TEXT)");
+        db.execSQL("INSERT OR IGNORE INTO " + TABLE_SYNC_META + "(meta_key,meta_value) VALUES " +
+                "('last_seq','0'),('device_id',lower(hex(randomblob(16))))");
+
+        // Hàng đợi thay đổi chờ gửi lên server
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_SYNC_OUTBOX + "(" +
+                "change_id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "uuid TEXT NOT NULL, " +
+                "table_name TEXT NOT NULL, " +
+                "operation TEXT NOT NULL, " +
+                "payload TEXT, " +
+                "updated_at INTEGER NOT NULL, " +
+                "status TEXT NOT NULL DEFAULT 'PENDING', " +
+                "retry_count INTEGER NOT NULL DEFAULT 0, " +
+                "last_error TEXT)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_outbox_pending ON " + TABLE_SYNC_OUTBOX +
+                " (status, change_id ASC)");
+
+        for (String t : SYNC_TABLES) {
+            if (!hasColumn(db, t, "uuid")) {
+                db.execSQL("ALTER TABLE " + t + " ADD COLUMN uuid TEXT");
+            }
+            if (!hasColumn(db, t, "updated_at")) {
+                db.execSQL("ALTER TABLE " + t + " ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0");
+            }
+
+            // Điền uuid cho dữ liệu cũ TRƯỚC khi tạo trigger (để không sinh outbox)
+            db.execSQL("UPDATE " + t + " SET uuid=" + UUID_SQL + ", updated_at=" + NOW_SQL +
+                    " WHERE uuid IS NULL");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_" + t + "_uuid ON " + t + "(uuid)");
+
+            // INSERT: code cũ của app không truyền uuid, nên trigger tự gán uuid rồi mới ghi outbox
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_insert AFTER INSERT ON " + t +
+                    " WHEN " + SYNC_ON + " BEGIN " +
+                    "UPDATE " + t + " SET uuid=COALESCE(uuid," + UUID_SQL + "), updated_at=" + NOW_SQL +
+                    " WHERE rowid=NEW.rowid; " +
+                    "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
+                    "SELECT uuid,'" + t + "','INSERT',updated_at FROM " + t + " WHERE rowid=NEW.rowid; END");
+
+            // UPDATE: cập nhật updated_at của dòng và ghi outbox (điều kiện chống lặp vô hạn)
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_update AFTER UPDATE ON " + t +
+                    " WHEN " + SYNC_ON + " AND NEW.updated_at IS OLD.updated_at AND NEW.uuid IS OLD.uuid BEGIN " +
+                    "UPDATE " + t + " SET updated_at=MAX(" + NOW_SQL + ",OLD.updated_at+1) WHERE rowid=NEW.rowid; " +
+                    "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
+                    "SELECT uuid,'" + t + "','UPDATE',updated_at FROM " + t + " WHERE rowid=NEW.rowid; END");
+
+            // DELETE: ghi lại OLD.uuid để server biết dòng nào đã xóa
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_delete AFTER DELETE ON " + t +
+                    " WHEN " + SYNC_ON + " BEGIN " +
+                    "INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
+                    "VALUES(OLD.uuid,'" + t + "','DELETE',MAX(" + NOW_SQL + ",OLD.updated_at+1)); END");
+        }
+    }
+
+    /**
+     * Bọc quanh mọi thao tác ghi dữ liệu kéo TỪ SERVER về.
+     * Cờ chặn được bật bên trong transaction nên nếu app crash giữa chừng thì tự rollback.
+     */
+
+    public void applyRemote(Runnable work) {
+        SQLiteDatabase db = getWritableDatabase();
+
+        db.beginTransaction();
+        try {
+            db.execSQL(
+                    "UPDATE sync_state " +
+                            "SET is_suppressed = 1 WHERE id = 1"
+            );
+
+            work.run();
+
+            db.execSQL(
+                    "UPDATE sync_state " +
+                            "SET is_suppressed = 0 WHERE id = 1"
+            );
+
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+
+    /**
+     * Đưa toàn bộ dữ liệu hiện có vào outbox (trạng thái PENDING).
+     * Gọi khi chuyển Standalone -> Server lần đầu, hoặc sau khi restore backup.
+     */
+    public void enqueueAllForSync() {
+        SQLiteDatabase db = getWritableDatabase();
+        for (String t : SYNC_TABLES) {
+            db.execSQL("INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
+                    "SELECT uuid,'" + t + "','INSERT',COALESCE(updated_at," + NOW_SQL + ") FROM " + t +
+                    " WHERE uuid IS NOT NULL AND uuid NOT IN (SELECT uuid FROM " + TABLE_SYNC_OUTBOX +
+                    " WHERE table_name='" + t + "' AND status='PENDING')");
+        }
+    }
+
+    /** Đọc last_seq (đã lấy dữ liệu từ server đến đâu). */
+    public long getLastSeq() {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT meta_value FROM " + TABLE_SYNC_META + " WHERE meta_key='last_seq'", null);
+        try {
+            return c.moveToFirst() ? Long.parseLong(c.getString(0)) : 0L;
+        } finally {
+            c.close();
+        }
+    }
+
+    /** Ghi last_seq sau khi kéo dữ liệu thành công. */
+    public void setLastSeq(long seq) {
+        getWritableDatabase().execSQL("INSERT OR REPLACE INTO " + TABLE_SYNC_META +
+                "(meta_key,meta_value) VALUES('last_seq', ?)", new Object[]{String.valueOf(seq)});
+    }
+
+    /**
+     * Gọi sau khi restore backup: đặt lại con trỏ kéo về 0 và đưa toàn bộ dữ liệu
+     * vào outbox để đẩy lại lên server (gửi lặp vẫn an toàn vì server nhận theo uuid).
+     */
+    public void resetSyncAfterRestore() {
+        setLastSeq(0);
+        enqueueAllForSync();
+    }
+
+    /** Drop the cache and cursor belonging to the previous PostgreSQL server. */
+    public void clearServerCache() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE sync_state SET is_suppressed=1 WHERE id=1");
+            for (String table : new String[]{
+                    TABLE_EMAIL_RECIPIENTS, TABLE_CHECKIN_HISTORY, TABLE_ENROLLMENTS,
+                    TABLE_STUDENTS, TABLE_SUBJECTS, TABLE_ADMIN}) {
+                db.delete(table, null, null);
+            }
+            db.delete(TABLE_SYNC_OUTBOX, null, null);
+            db.execSQL("INSERT OR REPLACE INTO sync_meta(meta_key,meta_value) " +
+                    "VALUES('last_seq','0')");
+            db.execSQL("UPDATE sync_state SET is_suppressed=0 WHERE id=1");
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private void migrateAdminPasswordNullable(SQLiteDatabase db) {
+
+        // 1. Kiểm tra password đã cho phép NULL chưa
+        if (!hasColumn(db, "admin", "password")) {
+            throw new IllegalStateException("Missing admin.password");
+        }
+
+        try (Cursor cursor = db.rawQuery("PRAGMA table_info(admin)", null)) {
+            while (cursor.moveToNext()) {
+                String column = cursor.getString(
+                        cursor.getColumnIndexOrThrow("name")
+                );
+
+                if ("password".equalsIgnoreCase(column)) {
+                    int notNull = cursor.getInt(
+                            cursor.getColumnIndexOrThrow("notnull")
+                    );
+
+                    if (notNull == 0) {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+
+        // 2. Không được bật foreign_keys trong transaction này.
+        // onConfigure() phải tắt FK trước khi SQLiteOpenHelper
+        // bắt đầu transaction nâng cấp.
+
+        // 3. Xóa các trigger admin cũ
+        db.execSQL("DROP TRIGGER IF EXISTS trg_admin_insert");
+        db.execSQL("DROP TRIGGER IF EXISTS trg_admin_update");
+        db.execSQL("DROP TRIGGER IF EXISTS trg_admin_delete");
+
+        // 4. Tạo bảng admin_v22 với password nullable
+        db.execSQL(
+                "CREATE TABLE admin_v22 (" +
+                        "admin_id TEXT PRIMARY KEY, " +
+                        "email TEXT UNIQUE NOT NULL, " +
+                        "password TEXT, " +
+                        "full_name TEXT NOT NULL, " +
+                        "date_of_birth TEXT, " +
+                        "phone TEXT, " +
+                        "gender TEXT, " +
+                        "photo_path TEXT, " +
+                        "description TEXT, " +
+                        "role TEXT NOT NULL DEFAULT 'ADMIN', " +
+                        "admin_code TEXT, " +
+                        "reset_token TEXT, " +
+                        "expire_at INTEGER, " +
+                        "is_first_login INTEGER DEFAULT 1, " +
+                        "has_iris INTEGER DEFAULT 0, " +
+                        "uuid TEXT, " +
+                        "updated_at INTEGER NOT NULL DEFAULT 0" +
+                        ")"
+        );
+
+        // 5. Sao chép toàn bộ dữ liệu admin cũ
+        db.execSQL(
+                "INSERT INTO admin_v22 (" +
+                        "admin_id,email,password,full_name,date_of_birth," +
+                        "phone,gender,photo_path,description,role,admin_code," +
+                        "reset_token,expire_at,is_first_login,has_iris,uuid,updated_at" +
+                        ") SELECT " +
+                        "admin_id,email,password,full_name,date_of_birth," +
+                        "phone,gender,photo_path,description,role,admin_code," +
+                        "reset_token,expire_at,is_first_login,has_iris,uuid,updated_at " +
+                        "FROM admin"
+        );
+
+        // 6. Xóa bảng cũ, đổi tên bảng mới
+        db.execSQL("DROP TABLE admin");
+        db.execSQL("ALTER TABLE admin_v22 RENAME TO admin");
+
+        // 7. Tạo lại unique index
+        db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_uuid ON admin(uuid)"
+        );
+
+        // 8. Tạo lại trigger đồng bộ admin
+        createAdminSyncTriggers(db);
+
+        // 9. Kiểm tra khóa ngoại
+        verifyForeignKeys(db);
+    }
+
+
+
+
+    private void createAdminSyncTriggers(SQLiteDatabase db) {
+
+        String t = "admin";
+
+        db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS trg_admin_insert " +
+                        "AFTER INSERT ON admin " +
+                        "WHEN " + SYNC_ON + " BEGIN " +
+                        "UPDATE admin SET uuid=COALESCE(uuid," + UUID_SQL + "), " +
+                        "updated_at=" + NOW_SQL + " WHERE rowid=NEW.rowid; " +
+                        "INSERT INTO sync_outbox(uuid,table_name,operation,updated_at) " +
+                        "SELECT uuid,'admin','INSERT'," + NOW_SQL +
+                        " FROM admin WHERE rowid=NEW.rowid; END"
+        );
+
+        db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS trg_admin_update " +
+                        "AFTER UPDATE ON admin " +
+                        "WHEN " + SYNC_ON +
+                        " AND NEW.updated_at IS OLD.updated_at " +
+                        "AND NEW.uuid IS OLD.uuid " +
+                        "BEGIN " +
+                        "UPDATE admin SET updated_at = " + NOW_SQL +
+                        " WHERE rowid = NEW.rowid; " +
+                        "INSERT INTO sync_outbox " +
+                        "(uuid, table_name, operation, updated_at) " +
+                        "VALUES (NEW.uuid, 'admin', 'UPDATE', " + NOW_SQL + "); " +
+                        "END"
+        );
+
+        db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS trg_admin_delete " +
+                        "AFTER DELETE ON admin " +
+                        "WHEN " + SYNC_ON + " BEGIN " +
+                        "INSERT INTO sync_outbox(uuid,table_name,operation,updated_at) " +
+                        "VALUES(OLD.uuid,'admin','DELETE'," + NOW_SQL + "); END"
+        );
+    }
+
+    @Override
+    public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+
+        // Tắt FK trước transaction nâng cấp v21 -> v22.
+        // Các database đã ở v22 vẫn bật FK bình thường.
+        db.setForeignKeyConstraintsEnabled(db.getVersion() >= 22);
+    }
+
+
+    private void verifyForeignKeys(SQLiteDatabase db) {
+        try (Cursor cursor = db.rawQuery(
+                "PRAGMA foreign_key_check", null)) {
+
+            if (cursor.moveToFirst()) {
+                String table = cursor.getString(0);
+                long rowId = cursor.getLong(1);
+
+                throw new IllegalStateException(
+                        "Foreign key violation: table="
+                                + table + ", rowid=" + rowId
+                );
             }
         }
     }
@@ -333,6 +698,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
             return false; // không lưu tài khoản với email sai định dạng
         }
+        if (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$")) return false;
+        if (adminCode != null && !adminCode.isEmpty()
+                && isAdminCodeExists(adminCode)) return false;
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         String hashedPassword = hashPassword(password);
@@ -353,6 +721,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         long result = db.insert(TABLE_ADMIN, null, values);
         return result != -1;
+    }
+
+    public boolean isAdminCodeExists(String adminCode) {
+        if (adminCode == null || adminCode.isEmpty()) return false;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_CODE + " = ? LIMIT 1",
+                new String[]{adminCode})) {
+            return cursor.moveToFirst();
+        }
     }
 
     public boolean deleteAdmin(String adminId) {

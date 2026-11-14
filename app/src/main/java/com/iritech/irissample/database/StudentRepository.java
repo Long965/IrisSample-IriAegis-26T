@@ -24,6 +24,8 @@ public final class StudentRepository {
                 dao.insert(input);
             } else {
                 StudentEntity saved = edit ? input : old;
+                saved.uuid = old.uuid;
+                saved.updatedAt = old.updatedAt;
                 if (newPhoto) {
                     saved.photoPath = input.photoPath;
                     saved.embedding = input.embedding;

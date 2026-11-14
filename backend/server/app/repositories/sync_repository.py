@@ -12,6 +12,7 @@ from app.models import (
     EmailRecipient,
 )
 from app.repositories.base_repository import BaseRepository
+from app.csv_validation import valid_contact, valid_time_slot
 
 # Thứ tự bảng từ cha -> con để đảm bảo khóa ngoại khi đồng bộ
 SYNC_TABLES = [
@@ -496,6 +497,13 @@ class SyncRepository(BaseRepository):
             full_name = item.get("full_name") or getattr(obj, "full_name", None)
             if not admin_id or not email or not full_name:
                 raise ValueError("Bảng 'admin' yêu cầu bắt buộc: admin_id, email, full_name.")
+            if not valid_contact({"email": str(email), "phone": item.get("phone", getattr(obj, "phone", "")) or ""}):
+                raise ValueError("Email hoặc số điện thoại giảng viên không hợp lệ.")
+            admin_code = item.get("admin_code", getattr(obj, "admin_code", None))
+            if admin_code:
+                duplicate = Admin.query.filter_by(admin_code=admin_code).first()
+                if duplicate is not None and duplicate.admin_id != str(admin_id):
+                    raise ValueError("Mã giảng viên đã tồn tại.")
             obj.admin_id = str(admin_id)
             obj.email = str(email)
             obj.full_name = str(full_name)
@@ -525,6 +533,8 @@ class SyncRepository(BaseRepository):
             subject_name = item.get("subject_name") or getattr(obj, "subject_name", None)
             if not subject_id or not subject_name:
                 raise ValueError("Bảng 'subjects' yêu cầu bắt buộc: subject_id, subject_name.")
+            if not valid_time_slot(item.get("time_slot", getattr(obj, "time_slot", None))):
+                raise ValueError("Khung giờ môn học không hợp lệ.")
             obj.subject_id = str(subject_id)
             obj.subject_name = str(subject_name)
             for field in (
@@ -543,6 +553,9 @@ class SyncRepository(BaseRepository):
             student_id = item.get("student_id") or getattr(obj, "student_id", None)
             if not student_id:
                 raise ValueError("Bảng 'students' yêu cầu bắt buộc: student_id.")
+            if not valid_contact({"email": item.get("email", getattr(obj, "email", "")) or "",
+                                  "phone": item.get("phone", getattr(obj, "phone", "")) or ""}):
+                raise ValueError("Email hoặc số điện thoại sinh viên không hợp lệ.")
             obj.student_id = str(student_id)
             for field in (
                 "full_name",

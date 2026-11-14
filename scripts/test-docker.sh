@@ -4,25 +4,17 @@ set -euo pipefail
 # Run from the Bash terminal of an Android SDK container. Gradle must not write
 # its build/cache files through the Windows/OneDrive bind mount.
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-variant="${1:-server}"
+variant="${1:-app}"
 if [[ $# -gt 0 ]]; then shift; fi
 case "$variant" in
-    server) project_root="$repo_root/android" ;;
-    local) project_root="$repo_root" ;;
-    *) echo 'Usage: bash scripts/test-docker.sh [server|local] [Gradle tasks...]' >&2; exit 2 ;;
+    app|server|local) project_root="$repo_root" ;;
+    *) echo 'Usage: bash scripts/test-docker.sh [app] [Gradle tasks...]' >&2; exit 2 ;;
 esac
 
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$sdk_root" || ! -d "$sdk_root" ]]; then
     echo 'Android SDK not found. Run inside the Android SDK container.' >&2
     exit 1
-fi
-if [[ "$variant" == server ]]; then
-    if [[ ! -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java ]]; then
-        echo 'Server Mode requires JDK 17. Install openjdk-17-jdk-headless in the container.' >&2
-        exit 1
-    fi
-    export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 fi
 export GRADLE_USER_HOME="${IRISSAMPLE_DOCKER_GRADLE_HOME:-/root/.gradle}"
 

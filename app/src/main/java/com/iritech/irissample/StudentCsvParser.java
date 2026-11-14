@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Reads the header used by sample_students_import.csv; only id and name are required. */
 final class StudentCsvParser {
@@ -27,6 +29,7 @@ final class StudentCsvParser {
         }
 
         Result result = new Result();
+        Set<String> seenIds = new HashSet<>();
         String line;
         // shortcut: quoted newlines are not supported, use a streaming CSV reader if sample schema needs them.
         while ((line = reader.readLine()) != null) {
@@ -37,9 +40,16 @@ final class StudentCsvParser {
                 String id = value(row, index, "student_id");
                 String name = value(row, index, "full_name");
                 if (id.isEmpty() || name.isEmpty()) throw new IllegalArgumentException("Thiếu mã hoặc tên");
+                String email = value(row, index, "email");
+                String phone = value(row, index, "phone");
+                if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
+                    throw new IllegalArgumentException("Email không hợp lệ");
+                if (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
+                    throw new IllegalArgumentException("Số điện thoại không hợp lệ");
+                if (!seenIds.add(id)) throw new IllegalArgumentException("Trùng mã sinh viên");
                 String photo = value(row, index, "photo_path");
-                result.students.add(new StudentEntity(id, name, value(row, index, "email"),
-                        value(row, index, "phone"), photo.isEmpty() || "NULL".equalsIgnoreCase(photo) ? null : photo,
+                result.students.add(new StudentEntity(id, name, email,
+                        phone, photo.isEmpty() || "NULL".equalsIgnoreCase(photo) ? null : photo,
                         value(row, index, "checkin_password"), null));
             } catch (IllegalArgumentException invalidRow) {
                 result.skipped++;

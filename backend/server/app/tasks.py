@@ -4,6 +4,7 @@ from app import create_app, db
 from app.models import Admin, Subject, Student, Enrollment
 from app.repositories.base_repository import BaseRepository
 from app.auth import hash_password_sha256
+from app.csv_validation import required_csv_columns, valid_contact, valid_time_slot
 
 
 def resolve_csv_import_type(csv_content: str, import_type: str = None) -> str:
@@ -15,8 +16,10 @@ def resolve_csv_import_type(csv_content: str, import_type: str = None) -> str:
     headers = {h.strip().lower() for h in (reader.fieldnames or []) if h}
     if "subject_name" in headers:
         return "subjects"
-    if "admin_id" in headers or ("email" in headers and "role" in headers
-                                    and "student_id" not in headers):
+    if "admin_id" in headers or "admin_code" in headers or (
+        "email" in headers and ("role" in headers or "password" in headers)
+        and "student_id" not in headers
+    ):
         return "admin"
     return "students"
 
@@ -43,6 +46,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
             raise ValueError("File CSV thiếu dòng tiêu đề (header).")
 
         resolved_type = resolve_csv_import_type(csv_content, import_type)
+        required_csv_columns(resolved_type, reader.fieldnames)
 
         total_rows = 0
         imported = 0
@@ -50,6 +54,10 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
         skipped = 0
         errors = []
         now = BaseRepository.get_current_time()
+        seen_student_ids = set()
+        seen_admin_ids = set()
+        seen_admin_emails = set()
+        seen_admin_codes = set()
 
         for idx, raw_row in enumerate(reader, start=2):
             row = {
@@ -70,14 +78,17 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                         errors.append(f"Dòng {idx}: Thiếu student_id hoặc full_name.")
                         continue
 
-                    student = Student.query.filter_by(student_id=student_id).first()
-                    is_new = student is None
-                    if is_new:
-                        student = Student(
-                            student_id=student_id,
-                            uuid=row.get("uuid") or BaseRepository.generate_uuid(),
-                        )
-                        db.session.add(student)
+                    if not valid_contact(row) or student_id in seen_student_ids or Student.query.filter_by(student_id=student_id).first():
+                        skipped += 1
+                        errors.append(f"Dòng {idx}: Email, số điện thoại hoặc mã sinh viên không hợp lệ/trùng.")
+                        continue
+                    seen_student_ids.add(student_id)
+
+                    student = Student(
+                        student_id=student_id,
+                        uuid=row.get("uuid") or BaseRepository.generate_uuid(),
+                    )
+                    db.session.add(student)
 
                     student.full_name = full_name
                     if row.get("email"):
@@ -114,10 +125,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                             enrollment.deleted_at = None
                             enrollment.updated_at = now
 
-                    if is_new:
-                        imported += 1
-                    else:
-                        updated += 1
+                    imported += 1
 
                 elif resolved_type in ("subject", "subjects"):
                     subject_id = row.get("subject_id") or row.get("subject_code", "")
@@ -125,6 +133,10 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                     if not subject_id or not subject_name:
                         skipped += 1
                         errors.append(f"Dòng {idx}: Thiếu subject_id hoặc subject_name.")
+                        continue
+                    if not valid_time_slot(row.get("time_slot")):
+                        skipped += 1
+                        errors.append(f"Dòng {idx}: Khung giờ môn học không hợp lệ.")
                         continue
 
                     subject = Subject.query.filter_by(subject_id=subject_id).first()
@@ -165,24 +177,27 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                         errors.append(f"Dòng {idx}: Thiếu admin_id, email hoặc full_name.")
                         continue
 
-                    admin = Admin.query.filter(
-                        (Admin.admin_id == admin_id) | (Admin.email == email)
-                    ).first()
-                    is_new = admin is None
-                    if is_new:
-                        admin = Admin(
-                            admin_id=admin_id,
-                            email=email,
-                            password=hash_password_sha256(row.get("password") or "123456"),
-                            full_name=full_name,
-                            uuid=row.get("uuid") or BaseRepository.generate_uuid(),
-                        )
-                        db.session.add(admin)
-                    else:
-                        admin.email = email
-                        admin.full_name = full_name
-                        if row.get("password"):
-                            admin.password = hash_password_sha256(row["password"])
+                    admin_code = row.get("admin_code", "")
+                    duplicate_code = admin_code and Admin.query.filter_by(admin_code=admin_code).first()
+                    if (not valid_contact(row) or admin_id in seen_admin_ids or email in seen_admin_emails
+                            or (admin_code and admin_code in seen_admin_codes) or duplicate_code
+                            or Admin.query.filter((Admin.admin_id == admin_id) | (Admin.email == email)).first()):
+                        skipped += 1
+                        errors.append(f"Dòng {idx}: Email, số điện thoại hoặc mã giảng viên không hợp lệ/trùng.")
+                        continue
+                    seen_admin_ids.add(admin_id)
+                    seen_admin_emails.add(email)
+                    if admin_code:
+                        seen_admin_codes.add(admin_code)
+
+                    admin = Admin(
+                        admin_id=admin_id,
+                        email=email,
+                        password=hash_password_sha256(row.get("password") or "123456"),
+                        full_name=full_name,
+                        uuid=row.get("uuid") or BaseRepository.generate_uuid(),
+                    )
+                    db.session.add(admin)
 
                     for field in (
                         "date_of_birth",
@@ -198,10 +213,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
 
                     admin.updated_at = now
                     admin.deleted_at = None
-                    if is_new:
-                        imported += 1
-                    else:
-                        updated += 1
+                    imported += 1
                 else:
                     raise ValueError(f"Loại import '{resolved_type}' không được hỗ trợ.")
 
