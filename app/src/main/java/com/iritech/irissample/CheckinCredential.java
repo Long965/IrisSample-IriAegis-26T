@@ -42,7 +42,12 @@ public final class CheckinCredential {
     static byte[] derive(String password, byte[] salt, int iterations) {
         byte[] key = password.getBytes(StandardCharsets.UTF_8);
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
+            Mac mac;
+            try {
+                mac = Mac.getInstance("HmacSHA256", "SunJCE");
+            } catch (Throwable ignored) {
+                mac = Mac.getInstance("HmacSHA256");
+            }
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             byte[] input = Arrays.copyOf(salt, salt.length + 4);
             input[input.length - 1] = 1;
