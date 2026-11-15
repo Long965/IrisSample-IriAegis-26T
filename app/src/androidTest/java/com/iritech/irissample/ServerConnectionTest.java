@@ -1,4 +1,4 @@
-﻿package com.iritech.irissample;
+package com.iritech.irissample;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -44,18 +44,17 @@ public class ServerConnectionTest {
             try (DatabaseHelper helper = new DatabaseHelper(context)) {
                 helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('BACKUP_TEST','Before backup')");
             }
-            try (BackupRestoreHelper backups = new BackupRestoreHelper(context)) {
-                backup = backups.backupDatabase("instrumentation-only-password");
-                assertNotNull("Backup must work without WRITE_EXTERNAL_STORAGE", backup);
-                assertTrue(backup.isFile());
-                assertTrue(backup.getCanonicalPath().startsWith(context.root.getCanonicalPath() + File.separator));
-                try (DatabaseHelper helper = new DatabaseHelper(context)) {
-                    helper.getWritableDatabase().execSQL("DELETE FROM students WHERE student_id='BACKUP_TEST'");
-                }
-                assertTrue(backups.restoreDatabase(backup, "instrumentation-only-password"));
-                try (DatabaseHelper helper = new DatabaseHelper(context)) {
-                    assertEquals("Before backup", studentName(helper, "BACKUP_TEST"));
-                }
+            BackupRestoreHelper backups = new BackupRestoreHelper(context);
+            backup = backups.backupDatabase("instrumentation-only-password");
+            assertNotNull("Backup must work without WRITE_EXTERNAL_STORAGE", backup);
+            assertTrue(backup.isFile());
+            assertTrue(backup.getCanonicalPath().startsWith(context.root.getCanonicalPath() + File.separator));
+            try (DatabaseHelper helper = new DatabaseHelper(context)) {
+                helper.getWritableDatabase().execSQL("DELETE FROM students WHERE student_id='BACKUP_TEST'");
+            }
+            assertTrue(backups.restoreDatabase(backup, "instrumentation-only-password"));
+            try (DatabaseHelper helper = new DatabaseHelper(context)) {
+                assertEquals("Before backup", studentName(helper, "BACKUP_TEST"));
             }
         } finally {
             if (backup != null) backup.delete();

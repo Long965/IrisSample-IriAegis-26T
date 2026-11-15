@@ -139,6 +139,8 @@ public class BackupRestoreHelper {
         } catch (Exception e) {
             Log.e(TAG, "Backup failed", e);
             return null;
+        } finally {
+            new File(context.getCacheDir(), "temp_backup.zip").delete();
         }
     }
     
@@ -238,6 +240,9 @@ public class BackupRestoreHelper {
         } catch (Exception e) {
             Log.e(TAG, "Restore failed", e);
             return false;
+        } finally {
+            new File(context.getCacheDir(), "temp_restore.dat").delete();
+            new File(context.getCacheDir(), "restore_attendance.db").delete();
         }
     }
     

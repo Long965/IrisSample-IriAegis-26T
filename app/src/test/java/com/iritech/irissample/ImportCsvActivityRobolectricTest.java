@@ -73,9 +73,13 @@ public class ImportCsvActivityRobolectricTest {
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(1, rows.getCount());
             assertTrue(rows.moveToFirst());
-            assertEquals("Nguyễn, An", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_FULL_NAME)));
+            assertEquals("Nguyễn An", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_FULL_NAME)));
+            assertEquals("QA_S1", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_STUDENT_ID)));
+            assertEquals("0912345678", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE)));
             assertEquals("a@example.invalid", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_EMAIL)));
         }
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
     }
 
@@ -94,5 +98,35 @@ public class ImportCsvActivityRobolectricTest {
     @Test public void missingIdentityCannotOpenStudentImport() {
         ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class).setup().get();
         assertTrue(activity.isFinishing());
+    }
+    @Test public void managementEntryPointKeepsValidRowsAndReportsPhysicalErrors() throws Exception {
+        StudentManagementActivity activity = Robolectric.buildActivity(StudentManagementActivity.class,
+                new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).get();
+        // Exercise the real import entry point without inflating the pre-existing incompatible Material FAB.
+        Field db = StudentManagementActivity.class.getDeclaredField("dbHelper"); db.setAccessible(true);
+        db.set(activity, DatabaseHelper.getInstance(activity));
+        Field email = StudentManagementActivity.class.getDeclaredField("currentUserEmail"); email.setAccessible(true);
+        email.set(activity, SUPER_EMAIL);
+        java.lang.reflect.Method method = StudentManagementActivity.class.getDeclaredMethod("importFromCsv", Uri.class);
+        method.setAccessible(true);
+        method.invoke(activity, csv("student_id,full_name,phone,email\n"
+                + "SV300,\"Nguyễn, Văn An\",0912345678,an@gmail.com\n"
+                + "BAD,Invalid,abc123xyz,test@\n"
+                + "SV301,\"Lê \"\"Minh\"\", Khoa\",0912345679,khoa@gmail.com\n"));
+        Field field = StudentManagementActivity.class.getDeclaredField("studentWorker"); field.setAccessible(true);
+        ((ExecutorService) field.get(activity)).submit(() -> {}).get(30, TimeUnit.SECONDS);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
+            assertEquals(2, rows.getCount());
+            java.util.Map<String, String[]> actual = new java.util.HashMap<>();
+            while (rows.moveToNext()) actual.put(rows.getString(rows.getColumnIndexOrThrow("student_id")),
+                    new String[]{rows.getString(rows.getColumnIndexOrThrow("full_name")),
+                            rows.getString(rows.getColumnIndexOrThrow("phone")), rows.getString(rows.getColumnIndexOrThrow("email"))});
+            assertArrayEquals(new String[]{"Nguyễn Văn An", "0912345678", "an@gmail.com"}, actual.get("SV300"));
+            assertArrayEquals(new String[]{"Lê \"Minh\" Khoa", "0912345679", "khoa@gmail.com"}, actual.get("SV301"));
+        }
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        String message = Shadows.shadowOf(dialog).getMessage().toString();
+        assertTrue(message.contains("Dòng 3:")); assertTrue(message.contains("Thêm mới: 2"));
     }
 }

@@ -92,7 +92,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mã sinh viên"
+                    android:id="@+id/lblStudentId" android:labelFor="@id/edtStudentId" android:text="@string/student_id_label"
                     android:textSize="13sp"
                     android:textColor="@color/colorTextSecondary"
                     android:layout_marginBottom="4dp" />
@@ -114,7 +114,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Họ và tên"
+                    android:id="@+id/lblStudentName" android:labelFor="@id/edtStudentName" android:text="@string/student_name_label"
                     android:textSize="13sp"
                     android:textColor="@color/colorTextSecondary"
                     android:layout_marginBottom="4dp" />
@@ -180,7 +180,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mật khẩu điểm danh"
+                    android:id="@+id/lblStudentPassword" android:labelFor="@id/edtCheckinPassword" android:text="@string/student_password_label"
                     android:textSize="13sp"
                     android:textColor="@color/colorTextSecondary"
                     android:layout_marginBottom="4dp" />
@@ -196,7 +196,7 @@
                     android:textColor="@color/colorTextPrimary"
                     android:hint="Nhập mật khẩu điểm danh"
                     android:textColorHint="@color/colorTextHint"
-                    android:inputType="numberPassword"
+                    android:inputType="numberPassword" android:saveEnabled="false"
                     android:layout_marginBottom="24dp" />
 
                 <Button

@@ -66,22 +66,15 @@ public class ImportCsvActivity extends AppCompatActivity {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
                 StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
                 FaceRepository repo = FaceRepository.getInstance(this);
-                int count = 0, existing = 0, failed = parsed.skipped;
-                for (StudentEntity student : parsed.students) {
-                    try {
-                        boolean isNew = repo.students().getById(student.studentId) == null;
-                        if (!isNew) { existing++; continue; }
-                        repo.saveStudent(student, subjectId, false, false);
-                        count++;
-                    } catch (RuntimeException saveError) { failed++; }
-                }
-                final int imported = count, alreadyPresent = existing, skipped = failed;
+                StudentImport.Result outcome = StudentImport.save(parsed, repo, subjectId, this::canImportStudents);
+                if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     btnChooseCsv.setEnabled(true);
-                    Toast.makeText(this, "Thêm mới: " + imported + ", đã tồn tại: " + alreadyPresent
-                            + ", dòng lỗi: " + skipped, Toast.LENGTH_LONG).show();
-                    if (imported + alreadyPresent > 0) { setResult(RESULT_OK); finish(); }
+                    new android.app.AlertDialog.Builder(this).setTitle("Kết quả Import CSV")
+                            .setMessage(outcome.summary()).setPositiveButton("OK", (dialog, which) -> {
+                                if (outcome.added + outcome.existing > 0) { setResult(RESULT_OK); finish(); }
+                            }).show();
                 });
             }
         } catch (Exception e) {

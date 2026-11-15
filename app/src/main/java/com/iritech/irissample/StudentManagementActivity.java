@@ -62,14 +62,15 @@ public class StudentManagementActivity extends AppCompatActivity {
     private StudentMgmtAdapter adapter;
 
     static class StudentItem {
-        String studentId, fullName, email, phone, checkinPassword, photoPath;
+        String studentId, fullName, email, phone, photoPath;
+        boolean hasPassword;
 
-        StudentItem(String id, String name, String email, String phone, String pwd, String photoPath) {
+        StudentItem(String id, String name, String email, String phone, boolean hasPassword, String photoPath) {
             this.studentId = id;
             this.fullName = name;
             this.email = email;
             this.phone = phone;
-            this.checkinPassword = pwd;
+            this.hasPassword = hasPassword;
             this.photoPath = photoPath;
         }
     }
@@ -151,12 +152,12 @@ public class StudentManagementActivity extends AppCompatActivity {
                 String name  = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_FULL_NAME));
                 String email = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_EMAIL));
                 String phone = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE));
-                String pwd   = "";
+                boolean hasPassword = false;
                 int pwdIdx   = cursor.getColumnIndex(DatabaseHelper.COL_CHECKIN_PASSWORD);
-                if (pwdIdx != -1) pwd = cursor.getString(pwdIdx);
+                if (pwdIdx != -1) hasPassword = !cursor.isNull(pwdIdx) && !cursor.getString(pwdIdx).isEmpty();
                 int photoIdx = cursor.getColumnIndex(DatabaseHelper.COL_PHOTO_PATH);
                 String photoPath = (photoIdx != -1) ? cursor.getString(photoIdx) : null;
-                allStudents.add(new StudentItem(id, name, email, phone, pwd, photoPath));
+                allStudents.add(new StudentItem(id, name, email, phone, hasPassword, photoPath));
             } while (cursor.moveToNext());
         }
         if (cursor != null) cursor.close();
@@ -203,6 +204,12 @@ public class StudentManagementActivity extends AppCompatActivity {
         EditText edtPhone = makeEditText("Số điện thoại");
         EditText edtPwd   = makeEditText("Mật khẩu điểm danh (VD: 1234)");
 
+        edtId.setHint(StudentFormValidation.label(this, R.string.student_id_label, true));
+        edtName.setHint(StudentFormValidation.label(this, R.string.student_name_label, true));
+        edtPwd.setHint(isEdit ? getString(R.string.student_password_keep) : StudentFormValidation.label(this, R.string.student_password_label, true));
+        edtPwd.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        edtPwd.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) edtPwd.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         layout.addView(edtId);
         layout.addView(edtName);
         layout.addView(edtEmail);
@@ -216,25 +223,25 @@ public class StudentManagementActivity extends AppCompatActivity {
             edtName.setText(student.fullName);
             edtEmail.setText(student.email);
             edtPhone.setText(student.phone);
-            edtPwd.setText(student.checkinPassword);
+            edtPwd.setText("");
         }
 
-        builder.setPositiveButton(isEdit ? "Cập nhật" : "Thêm", (dialog, which) -> {
+        builder.setPositiveButton(isEdit ? "Cập nhật" : "Thêm", null);
+        builder.setNegativeButton("Hủy", null);
+        AlertDialog editDialog = builder.create();
+        editDialog.setOnShowListener(shown -> editDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String id    = edtId.getText().toString().trim();
-            String name  = edtName.getText().toString().trim();
             String email = edtEmail.getText().toString().trim();
             String phone = edtPhone.getText().toString().trim();
             String pwd   = edtPwd.getText().toString().trim();
 
-            if (id.isEmpty() || name.isEmpty()) {
-                Toast.makeText(this, "Vui lòng nhập Mã và Họ tên", Toast.LENGTH_SHORT).show();
-                return;
-            }
+            if (!StudentFormValidation.check(edtId, edtName, edtEmail, edtPhone, edtPwd, isEdit)) return;
+            String name = edtName.getText().toString();
             if (isEdit) updateStudent(id, name, email, phone, pwd);
             else insertStudent(id, name, email, phone, pwd);
-        });
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
+            editDialog.dismiss();
+        }));
+        editDialog.show();
     }
 
     private EditText makeEditText(String hint) {
@@ -260,9 +267,10 @@ public class StudentManagementActivity extends AppCompatActivity {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
         studentWorker.execute(() -> {
             try {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
                 FaceRepository repo = FaceRepository.getInstance(this);
                 StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
-                if (edit) repo.saveStudent(input, null, true, false);
+                if (edit) repo.saveStudentWithPassword(input, null, true, false);
                 else if (!repo.insertStudentWithoutFace(input)) throw new IllegalArgumentException("Mã sinh viên đã tồn tại");
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
@@ -339,6 +347,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         EditText edtStudentId = makeEditText("Mã sinh viên (VD: SV001)");
         EditText edtPassword  = makeEditText("Mật khẩu điểm danh");
         edtPassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        edtPassword.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) edtPassword.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
 
         layout.addView(tvInfo);
         layout.addView(edtStudentId);
@@ -364,7 +374,17 @@ public class StudentManagementActivity extends AppCompatActivity {
                                 String studentId, String password) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
         // Bước 1: Xác thực mật khẩu
-        String studentName = dbHelper.verifyCheckinPassword(studentId, password);
+        if (checkinBusy) return;
+        checkinBusy = true;
+        CheckinAuthentication.verify(this, dbHelper, studentId, password, studentName -> {
+            checkinBusy = false;
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
+            completePasswordCheckin(subjectId, subjectName, studentId, studentName);
+        });
+    }
+
+    private boolean checkinBusy;
+    private void completePasswordCheckin(String subjectId, String subjectName, String studentId, String studentName) {
         if (studentName == null) {
             new AlertDialog.Builder(this)
                     .setTitle("❌ Sai thông tin")
@@ -565,21 +585,14 @@ public class StudentManagementActivity extends AppCompatActivity {
             if (is == null) throw new IllegalArgumentException("Không thể mở file CSV");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
                 StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
-                int success = 0, skip = parsed.skipped;
-                for (StudentEntity input : parsed.students) {
-                    try {
-                        if (FaceRepository.getInstance(this).insertStudentWithoutFace(input)) success++; else skip++;
-                    } catch (RuntimeException saveError) { skip++; }
-                }
-
-                final int imported = success, skipped = skip;
-                if (success > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                StudentImport.Result outcome = StudentImport.save(parsed, FaceRepository.getInstance(this), null,
+                        () -> ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null));
+                if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     new AlertDialog.Builder(this)
                             .setTitle("Kết quả Import CSV")
-                            .setMessage("✅ Thêm thành công: " + imported + " sinh viên\n" +
-                                    "⏭ Bỏ qua (đã tồn tại/lỗi): " + skipped)
+                            .setMessage(outcome.summary())
                             .setPositiveButton("OK", (d, w) -> loadStudents())
                             .show();
                 });

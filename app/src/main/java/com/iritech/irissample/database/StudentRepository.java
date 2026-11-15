@@ -16,10 +16,32 @@ public final class StudentRepository {
 
     /** Called under FaceRepository's registration lock, after duplicate validation. */
     @WorkerThread public void save(StudentEntity input, String subjectId, boolean edit, boolean newPhoto) {
+        saveInternal(input, subjectId, edit, newPhoto, false);
+    }
+
+    /** Untrusted form/CSV input: hash-shaped strings are also new passwords. */
+    @WorkerThread public void saveWithPassword(StudentEntity input, String subjectId, boolean edit, boolean newPhoto) {
+        saveInternal(input, subjectId, edit, newPhoto, true);
+    }
+
+    private void saveInternal(StudentEntity input, String subjectId, boolean edit, boolean newPhoto, boolean rawPassword) {
+        input.fullName = com.iritech.irissample.StudentNameNormalizer.normalize(input.fullName);
+        com.iritech.irissample.StudentValidation.requireValid(input.studentId, input.fullName, input.email, input.phone);
+        input.email = com.iritech.irissample.StudentValidation.trim(input.email);
+        input.phone = com.iritech.irissample.StudentValidation.trim(input.phone);
+        String supplied = input.checkinPassword;
+        StudentEntity previous = database.studentDao().getById(input.studentId);
+        boolean keep = previous != null && (supplied == null || supplied.isEmpty()
+                || (!rawPassword && java.util.Objects.equals(supplied, previous.checkinPassword)));
+        if (!rawPassword && !keep && com.iritech.irissample.CheckinCredential.encoded(supplied))
+            throw new IllegalStateException("Credential đã thay đổi; hãy tải lại sinh viên");
+        String replacement = keep ? null : (supplied == null || supplied.isEmpty() ? ""
+                : com.iritech.irissample.CheckinCredential.hash(supplied));
         database.runInTransaction(() -> {
             StudentDao dao = database.studentDao();
             StudentEntity old = dao.getById(input.studentId);
             if (edit && old == null) throw new IllegalStateException("Sinh viên không còn tồn tại");
+            input.checkinPassword = keep && old != null ? old.checkinPassword : replacement;
             if (old == null) {
                 dao.insert(input);
             } else {

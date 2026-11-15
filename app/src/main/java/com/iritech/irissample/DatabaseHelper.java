@@ -1080,19 +1080,26 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return findAdminId(adminId) != null;
     }
 
+    @androidx.annotation.WorkerThread
     public String verifyCheckinPassword(String studentId, String password) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT " + COL_FULL_NAME + " FROM " + TABLE_STUDENTS + " WHERE " + COL_STUDENT_ID + " = ? AND " + COL_CHECKIN_PASSWORD + " = ?", new String[]{studentId, password});
-        String name = null;
-        if (cursor != null && cursor.moveToFirst()) {
-            name = cursor.getString(0);
-            cursor.close();
-        } else if (cursor != null) {
-            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+            throw new IllegalStateException("Password verification requires a worker thread");
+        SQLiteDatabase db = getWritableDatabase();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            String stored, name;
+            try (Cursor cursor = db.rawQuery("SELECT full_name, checkin_password FROM students WHERE student_id=?", new String[]{studentId})) {
+                if (!cursor.moveToFirst()) return null;
+                name = cursor.getString(0);
+                stored = cursor.getString(1);
+            }
+            if (!CheckinCredential.verify(password, stored)) return null;
+            if (CheckinCredential.encoded(stored)) return name;
+            ContentValues values = new ContentValues();
+            values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(password));
+            if (db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", new String[]{studentId, stored}) == 1) return name;
         }
-        return name;
+        return null;
     }
-
     public Cursor getAllStudents() {
         SQLiteDatabase db = this.getReadableDatabase();
         return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " ORDER BY " + COL_FULL_NAME, null);
