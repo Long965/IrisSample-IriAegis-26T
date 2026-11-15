@@ -227,14 +227,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
 
         if (password.length() < 6) {
-            tilPassword.setError("Password phải có ít nhất 6 ký tự");
+            tilPassword.setError("Mật khẩu phải có ít nhất 6 ký tự");
             editTextPassword.requestFocus();
             return;
         }
 
         // Kiem tra password khop nhau
         if (!password.equals(confirmPassword)) {
-            tilConfirmPassword.setError("Password xác nhận không khớp");
+            tilConfirmPassword.setError("Mật khẩu xác nhận không khớp");
             editTextConfirmPassword.requestFocus();
             return;
         }

@@ -9,7 +9,6 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-
 import androidx.annotation.NonNull;
 
 public class BestImageDialog extends Dialog {
@@ -17,6 +16,12 @@ public class BestImageDialog extends Dialog {
     private ImageView mRightBestImage;
     private ImageView mUnknownBestImage;
     private TextView mTvResultMessage;
+
+    private Bitmap mLeftBitmap;
+    private Bitmap mRightBitmap;
+    private Bitmap mUnknownBitmap;
+    private String mMessage;
+
     public BestImageDialog(@NonNull Context context) {
         super(context);
     }
@@ -29,37 +34,66 @@ public class BestImageDialog extends Dialog {
         mRightBestImage = findViewById(R.id.right_best_img);
         mUnknownBestImage = findViewById(R.id.unknown_best_img);
         Button mOKButton = findViewById(R.id.bt_ok);
-        mOKButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dismiss();
-            }
-        });
+        if (mOKButton != null) {
+            mOKButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dismiss();
+                }
+            });
+        }
         mTvResultMessage = findViewById(R.id.tv_result_msg);
+
+        applyPendingImages();
+        applyPendingMessage();
     }
 
     public void setBestImages(Bitmap left, Bitmap right, Bitmap unknown) {
-        if (left != null) {
-            mLeftBestImage.setImageBitmap(left);
-        } else {
-            mLeftBestImage.setVisibility(View.GONE);
+        mLeftBitmap = left;
+        mRightBitmap = right;
+        mUnknownBitmap = unknown;
+        if (mLeftBestImage != null) {
+            applyPendingImages();
         }
-        if (right != null) {
-            mRightBestImage.setImageBitmap(right);
-        } else {
-            mRightBestImage.setVisibility(View.GONE);
-        }
+    }
 
-        if (unknown != null) {
-            mUnknownBestImage.setImageBitmap(unknown);
-        } else {
-            mUnknownBestImage.setVisibility(View.GONE);
+    private void applyPendingImages() {
+        if (mLeftBestImage != null) {
+            if (mLeftBitmap != null) {
+                mLeftBestImage.setVisibility(View.VISIBLE);
+                mLeftBestImage.setImageBitmap(mLeftBitmap);
+            } else {
+                mLeftBestImage.setVisibility(View.GONE);
+            }
+        }
+        if (mRightBestImage != null) {
+            if (mRightBitmap != null) {
+                mRightBestImage.setVisibility(View.VISIBLE);
+                mRightBestImage.setImageBitmap(mRightBitmap);
+            } else {
+                mRightBestImage.setVisibility(View.GONE);
+            }
+        }
+        if (mUnknownBestImage != null) {
+            if (mUnknownBitmap != null) {
+                mUnknownBestImage.setVisibility(View.VISIBLE);
+                mUnknownBestImage.setImageBitmap(mUnknownBitmap);
+            } else {
+                mUnknownBestImage.setVisibility(View.GONE);
+            }
         }
     }
 
     public void setMessage(String msg) {
-        if (msg != null) {
-            mTvResultMessage.setText(msg);
+        mMessage = msg;
+        if (mTvResultMessage != null) {
+            applyPendingMessage();
+        }
+    }
+
+    private void applyPendingMessage() {
+        if (mTvResultMessage != null && mMessage != null) {
+            mTvResultMessage.setText(mMessage);
         }
     }
 }

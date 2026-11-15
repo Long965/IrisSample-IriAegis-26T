@@ -301,20 +301,20 @@ public class StudentListActivity extends AppCompatActivity {
                 + " GROUP BY st." + DatabaseHelper.COL_STUDENT_ID
                 + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME;
 
-        Cursor cursor = db.rawQuery(query, null);
-        if (cursor.moveToFirst()) {
-            do {
-                String studentId = cursor.getString(0);
-                String fullName  = cursor.getString(1);
-                studentIds.add(studentId);
-                studentList.add(fullName);
-                studentPhotos.add(cursor.getString(2));
+        try (Cursor cursor = db.rawQuery(query, null)) {
+            if (cursor.moveToFirst()) {
+                do {
+                    String studentId = cursor.getString(0);
+                    String fullName  = cursor.getString(1);
+                    studentIds.add(studentId);
+                    studentList.add(fullName);
+                    studentPhotos.add(cursor.getString(2));
 
-                String subjects = cursor.getString(3);
-                studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
-            } while (cursor.moveToNext());
+                    String subjects = cursor.getString(3);
+                    studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
+                } while (cursor.moveToNext());
+            }
         }
-        cursor.close();
 
         applyFilters();
     }
@@ -332,16 +332,16 @@ public class StudentListActivity extends AppCompatActivity {
                 " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
                 " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
 
-        Cursor cursor = db.rawQuery(query, new String[]{subjectId});
-        if (cursor.moveToFirst()) {
-            do {
-                studentIds.add(cursor.getString(0));
-                studentList.add(cursor.getString(1));
-                studentSubs.add("");
-                studentPhotos.add(cursor.getString(2));
-            } while (cursor.moveToNext());
+        try (Cursor cursor = db.rawQuery(query, new String[]{subjectId})) {
+            if (cursor.moveToFirst()) {
+                do {
+                    studentIds.add(cursor.getString(0));
+                    studentList.add(cursor.getString(1));
+                    studentSubs.add("");
+                    studentPhotos.add(cursor.getString(2));
+                } while (cursor.moveToNext());
+            }
         }
-        cursor.close();
 
         filteredStudentList.clear();
         filteredStudentIds.clear();
@@ -462,10 +462,10 @@ public class StudentListActivity extends AppCompatActivity {
                 " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " +
                 DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
                 DatabaseHelper.COL_CHECKIN_DATE + " = ?";
-        Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, today});
         boolean hasCheckedIn = false;
-        if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
-        cursor.close();
+        try (Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, today})) {
+            if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
+        }
         return hasCheckedIn;
     }
 
@@ -504,10 +504,10 @@ public class StudentListActivity extends AppCompatActivity {
         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         String studentName = "";
-        Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-        if (cursor.moveToFirst()) studentName = cursor.getString(0);
-        cursor.close();
+        try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
+                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
+            if (cursor.moveToFirst()) studentName = cursor.getString(0);
+        }
 
         BestImageDialog dialog = new BestImageDialog(this);
         dialog.setTitle("Thông báo!");
@@ -593,14 +593,13 @@ public class StudentListActivity extends AppCompatActivity {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String existingPhotoPath = null;
 
-        Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
+        try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-
-        if (cursor.moveToFirst()) {
-            existingPhotoPath = cursor.getString(0);
+                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
+            if (cursor.moveToFirst()) {
+                existingPhotoPath = cursor.getString(0);
+            }
         }
-        cursor.close();
 
         Intent intent = new Intent(StudentListActivity.this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
@@ -640,12 +639,12 @@ public class StudentListActivity extends AppCompatActivity {
 
     private boolean isStudentInSubject(String studentId, String subjectId) {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_ENROLLMENTS +
-                        " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{studentId, subjectId});
         boolean exists = false;
-        if (cursor.moveToFirst()) exists = cursor.getInt(0) > 0;
-        cursor.close();
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_ENROLLMENTS +
+                        " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                new String[]{studentId, subjectId})) {
+            if (cursor.moveToFirst()) exists = cursor.getInt(0) > 0;
+        }
         return exists;
     }
 
