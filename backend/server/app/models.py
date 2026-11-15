@@ -15,14 +15,6 @@ def _format_dt(dt):
     return str(dt)
 
 
-def _format_embedding(emb):
-    if emb is None:
-        return None
-    if hasattr(emb, "tolist"):
-        return [float(x) for x in emb.tolist()]
-    return [float(x) for x in emb]
-
-
 class SyncMetadataMixin:
     uuid = db.Column(
         db.String(255),
@@ -87,7 +79,6 @@ class Admin(db.Model, SyncMetadataMixin):
             "expire_at": self.expire_at,
             "is_first_login": self.is_first_login,
             "has_iris": self.has_iris,
-            "face_embedding": _format_embedding(self.face_embedding),
             "uuid": self.uuid,
             "updated_at": _format_dt(self.updated_at),
             "deleted_at": _format_dt(self.deleted_at),
@@ -153,20 +144,22 @@ class Student(db.Model, SyncMetadataMixin):
     checkin_password = db.Column(db.String(255), nullable=True)
     face_embedding = db.Column(Vector(192), nullable=True)
 
-    def to_dict(self):
-        return {
+    def to_dict(self, include_checkin_password=False):
+        data = {
             "student_id": self.student_id,
             "full_name": self.full_name,
             "email": self.email,
             "phone": self.phone,
             "photo_path": self.photo_path,
-            "checkin_password": self.checkin_password,
-            "face_embedding": _format_embedding(self.face_embedding),
             "uuid": self.uuid,
             "updated_at": _format_dt(self.updated_at),
             "deleted_at": _format_dt(self.deleted_at),
             "seq": self.seq,
         }
+        if include_checkin_password and self.checkin_password \
+                and self.checkin_password.startswith("pbkdf2_sha256$"):
+            data["checkin_password"] = self.checkin_password
+        return data
 
 
 class Enrollment(db.Model, SyncMetadataMixin):

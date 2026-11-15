@@ -17,6 +17,7 @@ import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 public class IrisApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        AccessPolicy.restoreSession(this);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
                     .detectLeakedSqlLiteObjects()

@@ -21,26 +21,40 @@ def _b64url_decode(segment: str) -> bytes:
 
 
 def _get_secret() -> bytes:
-    secret = (
-        current_app.config.get("SECRET_KEY")
-        or os.getenv("SECRET_KEY")
-        or "hkdn-default-secret-key-2026"
-    )
+    secret = current_app.config.get("SECRET_KEY")
+    if not secret:
+        raise RuntimeError("SECRET_KEY must be set")
     return secret.encode("utf-8")
 
 
-def hash_password_sha256(password: str) -> str:
-    """Băm mật khẩu bằng SHA-256 (tương thích 100% với DatabaseHelper.java trên Android)."""
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    rounds = 210_000
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
+    return f"pbkdf2_sha256${rounds}${base64.b64encode(salt).decode()}${base64.b64encode(digest).decode()}"
 
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:
     if not plain_password or not stored_hash:
         return False
-    # Android gửi mật khẩu gốc qua API; chuỗi hash không được dùng làm mật khẩu.
-    return hmac.compare_digest(
-        hash_password_sha256(plain_password).lower(), stored_hash.lower()
-    )
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        try:
+            _, rounds_text, salt_text, hash_text = stored_hash.split("$")
+            rounds = int(rounds_text)
+            if not 100_000 <= rounds <= 1_000_000:
+                return False
+            salt = base64.b64decode(salt_text, validate=True)
+            expected = base64.b64decode(hash_text, validate=True)
+            if len(salt) != 16 or len(expected) != 32:
+                return False
+            actual = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, rounds)
+            return hmac.compare_digest(actual, expected)
+        except (ValueError, TypeError):
+            return False
+    if len(stored_hash) == 64:
+        return hmac.compare_digest(hashlib.sha256(plain_password.encode("utf-8")).hexdigest(),
+                                   stored_hash.lower())
+    return False
 
 
 def create_jwt_token(admin_id: str, email: str, role: str, token_type: str = "access", expires_in: int = None) -> str:

@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import android.content.Intent;
 import android.content.ContentValues;
+import android.content.Context;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -63,12 +64,67 @@ public class AccessPolicyRobolectricTest {
                 .setup().get().isFinishing());
     }
 
-    @Test public void superAdminMayReadAnyCourseButCannotSendEmail() {
+    @Test public void onlySuperAdminMaySendEmail() {
         AccessPolicy.signIn(SUPER);
         assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_VIEW, "OWN"));
         assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_VIEW, "OTHER"));
         assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.EMAIL_SEND, "OWN"));
+        AccessPolicy.signIn(TEACHER);
         assertFalse(AccessPolicy.can(db, AccessPolicy.Action.EMAIL_SEND, "OWN"));
+    }
+
+    @Test public void sessionSurvivesProcessStateLossAndLogoutClearsIt() {
+        Context context = RuntimeEnvironment.getApplication();
+        AccessPolicy.signIn(SUPER);
+        AccessPolicy.saveSession(context);
+        AccessPolicy.signOut();
+        AccessPolicy.restoreSession(context);
+        assertEquals(SUPER, AccessPolicy.email());
+        context.getSharedPreferences("login_session", Context.MODE_PRIVATE).edit()
+                .putLong("signed_in_at", 1L).commit();
+        AccessPolicy.restoreSession(context);
+        assertNull(AccessPolicy.email());
+        AccessPolicy.signIn(SUPER);
+        AccessPolicy.saveSession(context);
+        AccessPolicy.clearSession(context);
+        AccessPolicy.restoreSession(context);
+        assertNull(AccessPolicy.email());
+    }
+
+    @Test public void roleChangeTakesEffectWithoutSigningInAgain() {
+        AccessPolicy.signIn(SUPER, "SUPER_ADMIN", db.getAdminIdByEmail(SUPER));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+
+        ContentValues account = new ContentValues();
+        account.put(DatabaseHelper.COL_ADMIN_ROLE, "ADMIN");
+        assertEquals(1, db.getWritableDatabase().update(DatabaseHelper.TABLE_ADMIN,
+                account, DatabaseHelper.COL_ADMIN_EMAIL + " = ?", new String[]{SUPER}));
+
+        assertFalse(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.SUBJECT_CREATE, null));
+        assertFalse(AccessPolicy.can(db, AccessPolicy.Action.SUBJECT_VIEW, "OWN"));
+    }
+
+    @Test public void globalStudentListCannotWriteAttendanceWithoutSubject() throws Exception {
+        ContentValues student = new ContentValues();
+        student.put(DatabaseHelper.COL_STUDENT_ID, "S1");
+        student.put(DatabaseHelper.COL_FULL_NAME, "Student");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
+        AccessPolicy.signIn(SUPER);
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("USER_EMAIL", SUPER)).setup().get();
+
+        java.lang.reflect.Method markAttendance = StudentListActivity.class
+                .getDeclaredMethod("markAttendance", String.class);
+        markAttendance.setAccessible(true);
+        markAttendance.invoke(activity, "S1");
+
+        try (android.database.Cursor rows = db.getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY, null)) {
+            assertTrue(rows.moveToFirst());
+            assertEquals(0, rows.getInt(0));
+        }
     }
 
     @Test public void forgedIntentEmailCannotOpenAnotherProfile() {

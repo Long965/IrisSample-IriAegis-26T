@@ -68,6 +68,25 @@ public class ImportCsvActivity extends AppCompatActivity {
                 FaceRepository repo = FaceRepository.getInstance(this);
                 StudentImport.Result outcome = StudentImport.save(parsed, repo, subjectId, this::canImportStudents);
                 if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                int count = 0, existing = 0, failed = parsed.skipped;
+                for (StudentEntity student : parsed.students) {
+                    try {
+                        boolean isNew = repo.students().getById(student.studentId) == null;
+                        if (!isNew) {
+                            new com.iritech.irissample.database.StudentRepository(
+                                    com.iritech.irissample.database.face.FaceDatabase.getInstance(this))
+                                    .enrollExisting(student.studentId, subjectId);
+                            existing++;
+                            continue;
+                        }
+                        repo.saveStudent(student, subjectId, false, false);
+                        count++;
+                    } catch (RuntimeException saveError) { failed++; }
+                }
+                if (count + existing > 0) {
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                }
+                final int imported = count, alreadyPresent = existing, skipped = failed;
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     btnChooseCsv.setEnabled(true);

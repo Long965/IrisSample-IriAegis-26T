@@ -14,7 +14,7 @@ from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 
 def ensure_test_database():
     pg_user = os.getenv("POSTGRES_USER", "postgres")
-    pg_pass = os.getenv("POSTGRES_PASSWORD", "kiet2201")
+    pg_pass = os.environ["POSTGRES_PASSWORD"]
     pg_host = os.getenv("POSTGRES_HOST", "postgres")
     pg_port = os.getenv("POSTGRES_PORT", "5432")
     test_db = "attendance_test"

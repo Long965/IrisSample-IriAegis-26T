@@ -78,8 +78,9 @@ public class SyncWorkerTest {
     }
 
     @Test
-    public void testDecide_InternalError_ShouldFailImmediately() {
+    public void testDecide_InternalError_ShouldRetryWithLimit() {
         SyncResult result = SyncResult.error(SyncResult.ErrorType.INTERNAL_ERROR, "NullPointerException during DB access");
-        assertEquals(SyncWorker.Outcome.FAILURE, SyncWorker.decideOutcome(result, 0));
+        assertEquals(SyncWorker.Outcome.RETRY, SyncWorker.decideOutcome(result, 0));
+        assertEquals(SyncWorker.Outcome.FAILURE, SyncWorker.decideOutcome(result, 5));
     }
 }
