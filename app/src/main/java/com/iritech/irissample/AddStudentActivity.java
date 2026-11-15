@@ -209,14 +209,32 @@ public class AddStudentActivity extends AppCompatActivity {
         String id = edtStudentId.getText().toString().trim(), name = edtStudentName.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
         String password = edtCheckinPassword.getText().toString().trim();
-        if (id.isEmpty() || name.isEmpty() || (!isEditMode && password.isEmpty())) {
-            toast("Vui lòng nhập mã sinh viên, họ tên và mật khẩu điểm danh"); return;
+        boolean vId = FormValidator.required(edtStudentId, "Vui lòng nhập mã sinh viên");
+        boolean vName = FormValidator.required(edtStudentName, "Vui lòng nhập họ và tên");
+        boolean vPass = isEditMode || FormValidator.required(edtCheckinPassword, "Vui lòng nhập mật khẩu điểm danh");
+
+        if (!vId || !vName || !vPass) {
+            if (!vId) {
+                edtStudentId.requestFocus();
+            } else if (!vName) {
+                edtStudentName.requestFocus();
+            } else {
+                edtCheckinPassword.requestFocus();
+            }
+            return;
         }
+
         if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            toast("Email không hợp lệ"); return;
+            edtStudentEmail.setBackgroundResource(R.drawable.edit_text_error);
+            edtStudentEmail.setError("Email không hợp lệ");
+            edtStudentEmail.requestFocus();
+            return;
         }
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
-            toast("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)"); return;
+            edtStudentPhone.setBackgroundResource(R.drawable.edit_text_error);
+            edtStudentPhone.setError("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)");
+            edtStudentPhone.requestFocus();
+            return;
         }
         String staged = selectedPhotoPath;
         float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();

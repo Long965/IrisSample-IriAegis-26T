@@ -504,37 +504,68 @@ public class ProfileActivity extends AppCompatActivity {
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
 
+        boolean vName = FormValidator.required(editTextFullName, "Vui lòng nhập họ và tên");
+        if (!vName) {
+            editTextFullName.requestFocus();
+            return;
+        }
+
         if (isFirstLogin && "ADMIN".equals(currentUserRole) && password.isEmpty()) {
-            showError("Vui lòng đổi mật khẩu trong lần đăng nhập đầu tiên");
+            editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
+            editTextPassword.setError("Vui lòng đổi mật khẩu trong lần đăng nhập đầu tiên");
+            editTextPassword.requestFocus();
             return;
         }
 
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
-            showError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
+            editTextPhone.setBackgroundResource(R.drawable.edit_text_error);
+            editTextPhone.setError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
+            editTextPhone.requestFocus();
             return;
         }
 
         if (!email.equals(currentUserEmail)) {
             if (TextUtils.isEmpty(email) || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                showError("Email không hợp lệ");
+                editTextEmail.setBackgroundResource(R.drawable.edit_text_error);
+                editTextEmail.setError("Email không hợp lệ");
+                editTextEmail.requestFocus();
                 return;
             }
             if (dbHelper.isEmailExists(email)) {
-                showError("Email này đã được sử dụng");
+                editTextEmail.setBackgroundResource(R.drawable.edit_text_error);
+                editTextEmail.setError("Email này đã được sử dụng");
+                editTextEmail.requestFocus();
                 return;
             }
         }
 
         if (!TextUtils.isEmpty(password) || !TextUtils.isEmpty(confirmPassword)) {
-            if (password.length() < 6) { showError("Password phải có ít nhất 6 ký tự"); return; }
-            if (!password.equals(confirmPassword)) { showError("Password và xác nhận không khớp"); return; }
+            boolean vPass = FormValidator.required(editTextPassword, "Vui lòng nhập mật khẩu");
+            boolean vConfirm = FormValidator.required(editTextConfirmPassword, "Vui lòng xác nhận mật khẩu");
+            if (!vPass || !vConfirm) {
+                if (!vPass) editTextPassword.requestFocus();
+                else editTextConfirmPassword.requestFocus();
+                return;
+            }
+            if (password.length() < 6) {
+                editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextPassword.setError("Password phải có ít nhất 6 ký tự");
+                editTextPassword.requestFocus();
+                return;
+            }
+            if (!password.equals(confirmPassword)) {
+                editTextConfirmPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextConfirmPassword.setError("Password và xác nhận không khớp");
+                editTextConfirmPassword.requestFocus();
+                return;
+            }
             if (validationHelper.isSameAsOldPassword(currentUserEmail, password)) {
-                showError("Mật khẩu mới không được giống với mật khẩu cũ");
+                editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextPassword.setError("Mật khẩu mới không được giống với mật khẩu cũ");
+                editTextPassword.requestFocus();
                 return;
             }
         }
-
-        if (TextUtils.isEmpty(fullName)) { showError("Vui lòng nhập họ và tên"); return; }
 
         if (faceBusy) return;
         final String stagedPhoto = photoPath;

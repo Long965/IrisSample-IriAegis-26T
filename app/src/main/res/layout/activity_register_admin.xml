@@ -87,6 +87,7 @@
                         android:layout_marginBottom="16dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilEmail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Email *"
@@ -102,6 +103,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Mật khẩu (tối thiểu 6 ký tự) *"
@@ -118,12 +120,13 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilConfirmPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Xác nhận mật khẩu *"
                         style="@style/InputLayoutStyle"
                         app:passwordToggleEnabled="true"
-                        android:layout_marginBottom="4dp">
+                        android:layout_marginBottom="10dp">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/editTextConfirmPassword"
@@ -132,15 +135,6 @@
                             android:inputType="textPassword"
                             android:textSize="15sp" />
                     </com.google.android.material.textfield.TextInputLayout>
-
-                    <CheckBox
-                        android:id="@+id/checkBoxShowPassword"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Hiển thị mật khẩu"
-                        android:textSize="13sp"
-                        android:textColor="@color/colorTextSecondary"
-                        android:buttonTint="@color/colorPrimary" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -167,6 +161,7 @@
                         android:layout_marginBottom="16dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilFullName"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Họ và tên *"

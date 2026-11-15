@@ -446,32 +446,28 @@ public class AddSubjectActivity extends AppCompatActivity {
         String id = edtSubjectId.getText().toString().trim();
         String name = edtSubjectName.getText().toString().trim();
 
-        // 1. Validation mã môn học (subject_id)
-        if (TextUtils.isEmpty(id)) {
-            edtSubjectId.setError("Vui lòng nhập mã môn học");
-            Toast.makeText(this, "Vui lòng nhập mã môn học", Toast.LENGTH_SHORT).show();
-            edtSubjectId.requestFocus();
+        // 1 & 2. Validation mã môn học và tên môn học (kiểm tra tất cả ô cùng lúc)
+        boolean validId = FormValidator.required(edtSubjectId, "Vui lòng nhập mã môn học");
+        boolean validName = FormValidator.required(edtSubjectName, "Vui lòng nhập tên môn học");
+        if (!validId || !validName) {
+            if (!validId) {
+                edtSubjectId.requestFocus();
+            } else {
+                edtSubjectName.requestFocus();
+            }
             return;
         }
 
         if (!SubjectValidator.isValidSubjectId(id)) {
+            edtSubjectId.setBackgroundResource(R.drawable.edit_text_error);
             edtSubjectId.setError("Mã môn học không hợp lệ (chỉ gồm 2-20 ký tự chữ cái không dấu, chữ số, '-' hoặc '_')");
-            Toast.makeText(this, "Mã môn học không hợp lệ (chỉ gồm 2-20 ký tự chữ cái không dấu, chữ số, '-' hoặc '_')", Toast.LENGTH_LONG).show();
             edtSubjectId.requestFocus();
             return;
         }
 
-        // 2. Validation tên môn học (subject_name)
-        if (TextUtils.isEmpty(name)) {
-            edtSubjectName.setError("Vui lòng nhập tên môn học");
-            Toast.makeText(this, "Vui lòng nhập tên môn học", Toast.LENGTH_SHORT).show();
-            edtSubjectName.requestFocus();
-            return;
-        }
-
         if (!SubjectValidator.isValidSubjectName(name)) {
+            edtSubjectName.setBackgroundResource(R.drawable.edit_text_error);
             edtSubjectName.setError("Tên môn học phải chứa ít nhất một ký tự chữ cái hoặc chữ số hợp lệ");
-            Toast.makeText(this, "Tên môn học phải chứa ít nhất một ký tự chữ cái hoặc chữ số hợp lệ", Toast.LENGTH_LONG).show();
             edtSubjectName.requestFocus();
             return;
         }
