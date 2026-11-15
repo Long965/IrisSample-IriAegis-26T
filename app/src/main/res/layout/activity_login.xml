@@ -54,7 +54,7 @@
                     android:layout_height="wrap_content"
                     android:text="Hệ thống điểm danh thông minh"
                     android:textSize="14sp"
-                    android:textColor="#D0FFFFFF"
+                    android:textColor="#E6FFFFFF"
                     android:layout_marginTop="4dp" />
             </LinearLayout>
 

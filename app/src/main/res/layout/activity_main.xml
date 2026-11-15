@@ -52,7 +52,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Xin chào!"
-                    android:textColor="#D0FFFFFF"
+                    android:textColor="#E6FFFFFF"
                     android:textSize="15sp" />
 
                 <TextView
@@ -68,7 +68,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Xác thực bằng mống mắt Iris"
-                    android:textColor="#B0FFFFFF"
+                    android:textColor="#E6FFFFFF"
                     android:textSize="13sp"
                     android:layout_marginTop="4dp" />
                 <!-- THÊM MỚI -->
@@ -77,7 +77,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Phiên bản"
-                    android:textColor="#80FFFFFF"
+                    android:textColor="#E6FFFFFF"
                     android:textSize="11sp"
                     android:layout_marginTop="6dp" />
             </LinearLayout>
