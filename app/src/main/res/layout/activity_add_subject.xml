@@ -79,7 +79,8 @@
                 <EditText
                     android:id="@+id/edtSubjectId"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -101,7 +102,8 @@
                 <EditText
                     android:id="@+id/edtSubjectName"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -459,7 +461,8 @@
                 <Button
                     android:id="@+id/btnSaveSubject"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Lưu môn học"
                     android:textSize="16sp"
                     android:textAllCaps="false"

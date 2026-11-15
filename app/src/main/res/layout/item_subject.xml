@@ -127,7 +127,8 @@
             <Button
                 android:id="@+id/btnViewStudents"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
                 android:layout_weight="1"
                 android:text="Xem SV"
                 android:textSize="12sp"
@@ -139,7 +140,8 @@
             <Button
                 android:id="@+id/btnImportStudents"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
                 android:layout_weight="1"
                 android:text="Nhập SV"
                 android:textSize="12sp"

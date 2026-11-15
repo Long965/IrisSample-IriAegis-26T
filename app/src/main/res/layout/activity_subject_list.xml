@@ -59,7 +59,8 @@
             <EditText
                 android:id="@+id/editSearchSubject"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/bg_search_bar"
                 android:paddingStart="20dp"
                 android:paddingEnd="20dp"
