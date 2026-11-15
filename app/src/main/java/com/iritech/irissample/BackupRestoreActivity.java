@@ -26,6 +26,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import java.io.File;
+import java.util.List;
 
 /**
  * Activity quản lý Backup và Restore Database
@@ -337,23 +338,41 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Hiển thị danh sách các file backup
      */
     private void showBackupsList() {
-        // TODO: Implement list view for all backups
-        File latestBackup = backupHelper.findLatestBackup();
+        List<File> allBackups = backupHelper.getAllBackups();
         
-        if (latestBackup == null) {
+        if (allBackups == null || allBackups.isEmpty()) {
             Toast.makeText(this, "Không có file backup nào", Toast.LENGTH_SHORT).show();
             return;
         }
         
-        BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(latestBackup);
+        String[] items = new String[allBackups.size()];
+        for (int i = 0; i < allBackups.size(); i++) {
+            BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(allBackups.get(i));
+            if (info != null) {
+                items[i] = info.fileName + "\n(" + info.getFormattedSize() + " - " + info.getFormattedDate() + ")";
+            } else {
+                items[i] = allBackups.get(i).getName();
+            }
+        }
         
         new AlertDialog.Builder(this)
-            .setTitle("File Backup gần nhất")
-            .setMessage("Tên: " + info.fileName + "\n" +
-                       "Đường dẫn: " + info.filePath + "\n" +
-                       "Kích thước: " + info.getFormattedSize() + "\n" +
-                       "Thời gian: " + info.getFormattedDate())
-            .setPositiveButton("OK", null)
+            .setTitle("Danh sách bản sao lưu (" + allBackups.size() + ")")
+            .setItems(items, (dialog, which) -> {
+                File selected = allBackups.get(which);
+                BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(selected);
+                if (info != null) {
+                    new AlertDialog.Builder(this)
+                        .setTitle("Chi tiết bản sao lưu")
+                        .setMessage("Tên: " + info.fileName + "\n\n"
+                                  + "Đường dẫn: " + info.filePath + "\n\n"
+                                  + "Kích thước: " + info.getFormattedSize() + "\n\n"
+                                  + "Thời gian: " + info.getFormattedDate())
+                        .setPositiveButton("Phục hồi từ bản này", (d, w) -> showRestoreDialog(selected))
+                        .setNegativeButton("Đóng", null)
+                        .show();
+                }
+            })
+            .setNegativeButton("Đóng", null)
             .show();
     }
     

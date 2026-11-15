@@ -168,12 +168,12 @@ public class StudentManagementActivity extends AppCompatActivity {
 
     private void filterStudents(String query) {
         filteredStudents.clear();
-        String q = query.toLowerCase().trim();
+        String q = query.trim();
         for (StudentItem s : allStudents) {
             if (q.isEmpty()
-                    || s.studentId.toLowerCase().contains(q)
-                    || s.fullName.toLowerCase().contains(q)
-                    || (s.email != null && s.email.toLowerCase().contains(q))) {
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(s.studentId, q)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(s.fullName, q)
+                    || (s.email != null && VietnameseStringUtils.containsIgnoreCaseAndAccents(s.email, q))) {
                 filteredStudents.add(s);
             }
         }

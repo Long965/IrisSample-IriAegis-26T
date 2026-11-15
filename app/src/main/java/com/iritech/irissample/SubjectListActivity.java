@@ -209,13 +209,13 @@ public class SubjectListActivity extends AppCompatActivity {
 
     private void filterSubjects() {
         subjectList.clear();
-        String searchText = editSearchSubject.getText().toString().toLowerCase().trim();
+        String searchText = editSearchSubject.getText().toString().trim();
 
         for (SubjectWithSchedules subject : allSubjectList) {
             boolean matchSearch = searchText.isEmpty()
-                    || subject.getSubjectName().toLowerCase().contains(searchText)
-                    || subject.getSubjectId().toLowerCase().contains(searchText)
-                    || (subject.getInstructorName() != null && subject.getInstructorName().toLowerCase().contains(searchText));
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectName(), searchText)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectId(), searchText)
+                    || (subject.getInstructorName() != null && VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getInstructorName(), searchText));
 
             if (matchSearch) {
                 subjectList.add(subject);

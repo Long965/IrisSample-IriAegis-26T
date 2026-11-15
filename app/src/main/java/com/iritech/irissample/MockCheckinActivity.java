@@ -186,6 +186,10 @@ public class MockCheckinActivity extends AppCompatActivity {
         studentAdapter = new ArrayAdapter<>(this, 
                 android.R.layout.simple_list_item_1, new ArrayList<String>());
         listViewStudents.setAdapter(studentAdapter);
+        View emptyView = findViewById(R.id.layoutEmptyState);
+        if (emptyView != null) {
+            listViewStudents.setEmptyView(emptyView);
+        }
         
         // Click để checkin từng sinh viên với dialog nhập thời gian
         listViewStudents.setOnItemClickListener((parent, view, position, id) -> {
