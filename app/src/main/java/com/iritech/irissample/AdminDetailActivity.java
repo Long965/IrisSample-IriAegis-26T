@@ -481,13 +481,13 @@ public class AdminDetailActivity extends AppCompatActivity {
             }
             if (password.length() < 6) {
                 editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
-                editTextPassword.setError("Password phải có ít nhất 6 ký tự");
+                editTextPassword.setError("Mật khẩu phải có ít nhất 6 ký tự");
                 editTextPassword.requestFocus();
                 return;
             }
             if (!password.equals(confirmPassword)) {
                 editTextConfirmPassword.setBackgroundResource(R.drawable.edit_text_error);
-                editTextConfirmPassword.setError("Password và xác nhận không khớp");
+                editTextConfirmPassword.setError("Mật khẩu xác nhận không khớp");
                 editTextConfirmPassword.requestFocus();
                 return;
             }
