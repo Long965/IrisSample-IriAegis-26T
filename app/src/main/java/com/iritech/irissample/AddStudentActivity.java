@@ -70,7 +70,13 @@ public class AddStudentActivity extends AppCompatActivity {
         faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build());
         worker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
+        edtCheckinPassword.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) edtCheckinPassword.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        ((android.widget.TextView) findViewById(R.id.lblStudentId)).setText(StudentFormValidation.label(this, R.string.student_id_label, true));
+        ((android.widget.TextView) findViewById(R.id.lblStudentName)).setText(StudentFormValidation.label(this, R.string.student_name_label, true));
+        ((android.widget.TextView) findViewById(R.id.lblStudentPassword)).setText(StudentFormValidation.label(this, R.string.student_password_label, !isEditMode));
         if (isEditMode) {
+            edtCheckinPassword.setHint(R.string.student_password_keep);
             edtStudentId.setEnabled(false);
             btnSaveStudent.setText("Cập nhật thông tin");
             if (state == null) loadStudent();
@@ -113,7 +119,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     edtStudentName.setText(student.fullName);
                     edtStudentEmail.setText(student.email);
                     edtStudentPhone.setText(student.phone);
-                    edtCheckinPassword.setText(student.checkinPassword);
+                    edtCheckinPassword.setText("");
                     selectedPhotoPath = student.photoPath;
                     showPhoto();
                     setBusy(false);
@@ -206,12 +212,12 @@ public class AddStudentActivity extends AppCompatActivity {
         if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId,
                 edtStudentId.getText().toString().trim())) return;
         if (busy) return;
-        String id = edtStudentId.getText().toString().trim(), name = edtStudentName.getText().toString().trim();
+        String id = edtStudentId.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
         String password = edtCheckinPassword.getText().toString().trim();
-        if (id.isEmpty() || name.isEmpty() || (!isEditMode && password.isEmpty())) {
-            toast("Vui lòng nhập mã sinh viên, họ tên và mật khẩu điểm danh"); return;
-        }
+        if (!StudentFormValidation.check(edtStudentId, edtStudentName, edtStudentEmail,
+                edtStudentPhone, edtCheckinPassword, isEditMode)) return;
+        String name = edtStudentName.getText().toString();
         String staged = selectedPhotoPath;
         float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();
         boolean photoChanged = newPhoto;
@@ -229,7 +235,7 @@ public class AddStudentActivity extends AppCompatActivity {
                 }
                 StudentEntity student = new StudentEntity(id, name, email, phone,
                         photoChanged ? committedPhoto : staged, password, vector);
-                DuplicateCheckResult duplicate = repo.saveStudent(student, subjectId, isEditMode, photoChanged);
+                DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 saved = true;

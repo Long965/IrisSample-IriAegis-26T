@@ -633,17 +633,29 @@ public class StudentListActivity extends AppCompatActivity {
         }*/
     }
 
+    private boolean checkinBusy;
     private void showPasswordDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Nhập mật khẩu");
 
         final EditText input = new EditText(this);
         input.setHint("Nhập mật khẩu điểm danh");
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         builder.setView(input);
 
         builder.setPositiveButton("Xác nhận", (dialog, which) -> {
             String password = input.getText().toString().trim();
-            String studentName = dbHelper.verifyCheckinPassword(selectedStudentId, password);
+            if (checkinBusy) return;
+            final String requestedId = selectedStudentId, requestedSubject = currentSubjectId;
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, requestedSubject)) return;
+            checkinBusy = true;
+            CheckinAuthentication.verify(this, dbHelper, requestedId, password, studentName -> {
+                checkinBusy = false;
+                if (!java.util.Objects.equals(requestedId, selectedStudentId)
+                        || !java.util.Objects.equals(requestedSubject, currentSubjectId)
+                        || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, requestedSubject)) return;
 
             if (studentName == null) {
                 Toast.makeText(StudentListActivity.this, "Sai mật khẩu điểm danh", Toast.LENGTH_SHORT).show();
@@ -652,7 +664,8 @@ public class StudentListActivity extends AppCompatActivity {
 
             // Khung giờ điểm danh đã được kiểm tra ngay khi bấm nút "Điểm danh"
             // (xem onClickListener của btnIdentify trong onCreate).
-            startFaceCaptureFlow(selectedStudentId);
+            startFaceCaptureFlow(requestedId);
+            });
         });
 
         builder.setNegativeButton("Hủy", null);

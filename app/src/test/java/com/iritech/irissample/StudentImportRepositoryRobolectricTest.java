@@ -34,8 +34,8 @@ public class StudentImportRepositoryRobolectricTest {
         try {
             worker.submit(() -> {
                 FaceRepository repo = FaceRepository.getInstance(RuntimeEnvironment.getApplication());
-                StudentEntity first = new StudentEntity("QA_S1", "Tên ban đầu", "a@example.invalid", "123", null, "", null);
-                StudentEntity duplicate = new StudentEntity("QA_S1", "Tên mới", "b@example.invalid", "456", null, "", null);
+                StudentEntity first = new StudentEntity("QA_S1", "Tên ban đầu", "a@example.invalid", "0912345678", null, "", null);
+                StudentEntity duplicate = new StudentEntity("QA_S1", "Tên mới", "b@example.invalid", "0912345679", null, "", null);
                 assertTrue(repo.insertStudentWithoutFace(first));
                 assertFalse(repo.insertStudentWithoutFace(duplicate));
                 repo.saveStudent(duplicate, null, false, false);

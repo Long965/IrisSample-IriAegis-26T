@@ -15,6 +15,10 @@ final class StudentCsvParser {
     static final class Result {
         final List<StudentEntity> students = new ArrayList<>();
         int skipped;
+        final List<String> errors = new ArrayList<>();
+        final List<Integer> lineNumbers = new ArrayList<>();
+        void error(int line, String reason) { skipped++; errors.add("Dòng " + line + ": " + reason); }
+
     }
 
     static Result parse(BufferedReader reader) throws IOException {
@@ -31,28 +35,28 @@ final class StudentCsvParser {
         Result result = new Result();
         Set<String> seenIds = new HashSet<>();
         String line;
+        int lineNumber = 1;
         // shortcut: quoted newlines are not supported, use a streaming CSV reader if sample schema needs them.
         while ((line = reader.readLine()) != null) {
+            lineNumber++;
             if (line.trim().isEmpty()) continue;
             try {
                 List<String> row = fields(line);
                 if (row.size() != columns.size()) throw new IllegalArgumentException("Sai số cột");
                 String id = value(row, index, "student_id");
-                String name = value(row, index, "full_name");
+                String name = StudentNameNormalizer.normalize(value(row, index, "full_name"));
                 if (id.isEmpty() || name.isEmpty()) throw new IllegalArgumentException("Thiếu mã hoặc tên");
                 String email = value(row, index, "email");
                 String phone = value(row, index, "phone");
-                if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
-                    throw new IllegalArgumentException("Email không hợp lệ");
-                if (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
-                    throw new IllegalArgumentException("Số điện thoại không hợp lệ");
+                StudentValidation.requireValid(id, name, email, phone);
                 if (!seenIds.add(id)) throw new IllegalArgumentException("Trùng mã sinh viên");
                 String photo = value(row, index, "photo_path");
                 result.students.add(new StudentEntity(id, name, email,
                         phone, photo.isEmpty() || "NULL".equalsIgnoreCase(photo) ? null : photo,
                         value(row, index, "checkin_password"), null));
+                result.lineNumbers.add(lineNumber);
             } catch (IllegalArgumentException invalidRow) {
-                result.skipped++;
+                result.error(lineNumber, invalidRow.getMessage());
             }
         }
         return result;
@@ -74,7 +78,7 @@ final class StudentCsvParser {
                 if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') { field.append('"'); i++; }
                 else if (c == '"') { quoted = false; closed = true; }
                 else field.append(c);
-            } else if (c == '"' && field.length() == 0 && !closed) quoted = true;
+            } else if (c == '"' && field.toString().trim().isEmpty() && !closed) { field.setLength(0); quoted = true; }
             else if (c == '"') throw new IllegalArgumentException("CSV sai định dạng");
             else if (c == ',') { result.add(field.toString()); field.setLength(0); closed = false; }
             else if (closed && !Character.isWhitespace(c)) throw new IllegalArgumentException("CSV sai định dạng");
