@@ -14,7 +14,8 @@
         android:usesCleartextTraffic="true">
 
         <activity android:name=".ServerSettingsActivity" android:exported="false"
-            android:label="Cấu hình máy chủ" />
+            android:label="Cấu hình máy chủ"
+            android:windowSoftInputMode="adjustResize" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

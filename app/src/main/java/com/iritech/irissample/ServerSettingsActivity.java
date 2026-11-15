@@ -19,7 +19,7 @@ import java.net.URL;
 import android.widget.RadioButton;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
-import android.widget.Switch;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.work.WorkManager;
 import androidx.lifecycle.LiveData;
 import androidx.work.WorkInfo;
@@ -39,7 +39,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
         prefs = new AndroidSyncPrefs(this);
 
-        Switch switchAutoSync = findViewById(R.id.switchAutoSync);
+        SwitchCompat switchAutoSync = findViewById(R.id.switchAutoSync);
 
         TextView txtAutoSyncStatus =
                 findViewById(R.id.txtAutoSyncStatus);

@@ -29,6 +29,7 @@
     <color name="colorSuccess">#43A047</color>
     <color name="colorSuccessLight">#E8F5E9</color>
     <color name="colorError">#E53935</color>
+    <color name="colorDanger">#E53935</color>
     <color name="colorErrorLight">#FFEBEE</color>
     <color name="colorWarning">#FB8C00</color>
     <color name="colorWarningLight">#FFF3E0</color>
