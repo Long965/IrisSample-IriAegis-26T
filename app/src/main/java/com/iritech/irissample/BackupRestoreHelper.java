@@ -141,6 +141,7 @@ public class BackupRestoreHelper {
             Log.e(TAG, "Backup failed", e);
             return null;
         } finally {
+            new File(context.getCacheDir(), "temp_backup.zip").delete();
             if (tempZip != null && tempZip.exists()) {
                 tempZip.delete();
             }
@@ -272,6 +273,8 @@ public class BackupRestoreHelper {
             Log.e(TAG, "Restore failed", e);
             return false;
         } finally {
+            new File(context.getCacheDir(), "temp_restore.dat").delete();
+            new File(context.getCacheDir(), "restore_attendance.db").delete();
             for (File staged : stagedAvatars.keySet()) staged.delete();
             File tempFile = new File(context.getCacheDir(), "temp_restore.dat");
             if (tempFile.exists()) tempFile.delete();
