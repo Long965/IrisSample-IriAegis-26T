@@ -17,12 +17,13 @@ import java.util.TimeZone;
 public class AttendanceTimeUtils {
 
     public static boolean isValidTimeSlot(String slot) {
-        if (slot == null || !slot.matches("(?i)^Thứ [2-7]\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
+        if (slot == null || !slot.trim().matches("(?i)^(?:thứ\\s*[2-7]|chủ nhật)\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
             return false;
-        String[] times = slot.substring(slot.indexOf('-') + 1).trim().split("\\s+đến\\s+");
+        String[] times = slot.substring(slot.indexOf('-') + 1).trim().split("(?i)\\s+đến\\s+");
         int start = validMinuteOfDay(times[0]);
         int end = validMinuteOfDay(times[1]);
-        return start >= 0 && end >= 0 && (end > start || (start >= 18 * 60 && end <= 6 * 60));
+        return start >= 0 && end >= 0
+                && (end > start || (start >= 18 * 60 && end <= 6 * 60));
     }
 
     private static int validMinuteOfDay(String time) {
@@ -30,6 +31,35 @@ public class AttendanceTimeUtils {
         int hour = Integer.parseInt(parts[0]);
         int minute = Integer.parseInt(parts[1]);
         return hour < 24 && minute < 60 ? hour * 60 + minute : -1;
+    }
+
+    /**
+     * Lấy giá trị Calendar.DAY_OF_WEEK từ chuỗi time_slot (ví dụ: "Thứ 2 - ...", "Chủ nhật - ...").
+     * Trả về Calendar.SUNDAY (1) đến Calendar.SATURDAY (7), hoặc -1 nếu không hợp lệ.
+     */
+    public static int parseDayOfWeek(String timeSlot) {
+        if (!isValidTimeSlot(timeSlot)) return -1;
+        String dayPart = timeSlot.substring(0, timeSlot.indexOf('-')).trim().toLowerCase(Locale.ROOT);
+        if (dayPart.contains("chủ nhật") || dayPart.contains("chu nhat")) {
+            return Calendar.SUNDAY;
+        }
+        for (int d = 2; d <= 7; d++) {
+            if (dayPart.contains("thứ " + d) || dayPart.contains("thứ" + d)
+                    || dayPart.contains("thu " + d) || dayPart.contains("thu" + d)) {
+                return d;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Kiểm tra xem hôm nay có phải là ngày diễn ra ca học theo time_slot hay không (theo múi giờ VN).
+     */
+    public static boolean isScheduledToday(String timeSlot) {
+        int scheduledDay = parseDayOfWeek(timeSlot);
+        if (scheduledDay == -1) return true;
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        return cal.get(Calendar.DAY_OF_WEEK) == scheduledDay;
     }
 
     public static final String STATUS_ON_TIME_WINDOW = "ON_TIME_WINDOW";
@@ -53,22 +83,16 @@ public class AttendanceTimeUtils {
 
     /**
      * Parse "Thứ 2 - 7:00 đến 9:00" -> khung giờ điểm danh.
-     * Không parse được -> fallback mặc định 08:00 - 09:00.
+     * Invalid slots are rejected so attendance never silently uses the wrong window.
      */
     public static TimeWindow parseTimeSlot(String timeSlotStr) {
-        String startTime = "08:00:00";
-        String endTime = "09:00:00";
-
-        if (timeSlotStr != null && timeSlotStr.contains("-") && timeSlotStr.contains("đến")) {
-            try {
-                String timePart = timeSlotStr.split("-")[1].trim(); // "7:00 đến 9:00"
-                String[] parts = timePart.split("đến");
-                startTime = toHms(parts[0].trim());
-                endTime = toHms(parts[1].trim());
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+        if (!isValidTimeSlot(timeSlotStr)) {
+            throw new IllegalArgumentException("Khung giờ học không hợp lệ");
         }
+        String[] parts = timeSlotStr.substring(timeSlotStr.indexOf('-') + 1)
+                .trim().split("(?i)\\s+đến\\s+");
+        String startTime = toHms(parts[0].trim());
+        String endTime = toHms(parts[1].trim());
 
         String onTimeLimit = addMinutes(startTime, 15);
         String lateLimit = addMinutes(endTime, 15);

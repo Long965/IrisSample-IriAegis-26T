@@ -63,7 +63,7 @@ final class StudentCsvParser {
         return column == null ? "" : row.get(column).trim();
     }
 
-    private static List<String> fields(String line) {
+    static List<String> fields(String line) {
         List<String> result = new ArrayList<>();
         StringBuilder field = new StringBuilder();
         boolean quoted = false;

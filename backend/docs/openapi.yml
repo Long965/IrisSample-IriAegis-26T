@@ -126,6 +126,7 @@ components:
           default: 0
         face_embedding:
           type: array
+          writeOnly: true
           nullable: true
           items:
             type: number
@@ -236,10 +237,12 @@ components:
           nullable: true
         checkin_password:
           type: string
+          writeOnly: true
           nullable: true
           example: "1234"
         face_embedding:
           type: array
+          writeOnly: true
           nullable: true
           items:
             type: number
@@ -484,6 +487,83 @@ paths:
           content:
             application/json:
               schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+  /auth/password-reset/request:
+    post:
+      tags: [Authentication]
+      summary: Gửi mã đặt lại mật khẩu qua email
+      description: Yêu cầu cấu hình BREVO_SMTP_LOGIN, BREVO_SMTP_KEY và BREVO_SENDER_EMAIL trên server. Phản hồi không tiết lộ email có tồn tại hay không.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '200': {description: Yêu cầu đã được xử lý}
+        '503': {description: Máy chủ chưa cấu hình SMTP hoặc không gửi được email}
+
+  /auth/password-reset/verify:
+    post:
+      tags: [Authentication]
+      summary: Kiểm tra mã đặt lại mật khẩu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: {type: string, format: email}
+                code: {type: string}
+      responses:
+        '200': {description: Mã hợp lệ}
+        '400': {description: Mã sai hoặc đã hết hạn}
+
+  /auth/password-reset/confirm:
+    post:
+      tags: [Authentication]
+      summary: Đặt mật khẩu mới bằng mã email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, password]
+              properties:
+                email: {type: string, format: email}
+                code: {type: string}
+                password: {type: string, format: password, minLength: 6}
+      responses:
+        '200': {description: Mật khẩu đã đổi và mã bị vô hiệu hóa}
+        '400': {description: Mã sai hoặc đã hết hạn}
+
+  /email/report:
+    post:
+      tags: [Email]
+      summary: Send attendance report email (SUPER_ADMIN only)
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipients, subject, html, csv_base64]
+              properties:
+                recipients: {type: array, minItems: 1, maxItems: 20, items: {type: string, format: email}}
+                subject: {type: string, maxLength: 200}
+                html: {type: string, maxLength: 100000}
+                csv_base64: {type: string, description: Base64 encoded CSV up to 2 MB}
+      responses:
+        '200': {description: SMTP accepted the message}
+        '403': {description: SUPER_ADMIN required}
+        '503': {description: SMTP not configured or delivery failed}
 
   /auth/refresh:
     post:
@@ -942,10 +1022,12 @@ paths:
         Android uses `GET /sync/pull?after_seq=<cursor>&limit=100&format=flat`.
         With `format=flat`, `changes` is an array of `{change_id, uuid, table_name, operation, payload, updated_at, seq}`
         and `new_seq` equals `next_seq`. Without this flag, `changes` is grouped by table as shown below.
+        Student sync payloads include only a salted PBKDF2 hash in `checkin_password` for offline verification; ordinary student list responses omit it.
         - Trả về tất cả các bản ghi có `seq > after_seq` trên cả 6 bảng, sắp xếp theo `seq` tăng dần.
         - Giới hạn mặc định mỗi lần là `limit = 100` (tối đa `500` bản ghi/lần).
         - Nếu còn dữ liệu phía sau, `has_more` sẽ là `true`; Client tiếp tục gọi `/sync/pull?after_seq=<next_seq>` cho đến khi `has_more = false`.
         - **Lưu ý:** Kết quả trả về **bao gồm cả các bản ghi đã xóa mềm** (`deleted_at != null`) để Client đồng bộ trạng thái xóa.
+        - Ghi danh còn hiệu lực có thêm `payload.student` (hoặc trường `student` trong dạng nhóm) để Client tạo sinh viên trước khi lưu ghi danh.
       parameters:
         - name: format
           in: query
@@ -1002,8 +1084,6 @@ paths:
                       email: "sv001@student.edu.vn"
                       phone: "0901112222"
                       photo_path: null
-                      checkin_password: "1111"
-                      face_embedding: null
                       uuid: "22222222-3333-4444-8555-666666666601"
                       updated_at: "2026-11-09T11:00:00Z"
                       deleted_at: null
@@ -1013,8 +1093,6 @@ paths:
                       email: null
                       phone: null
                       photo_path: null
-                      checkin_password: null
-                      face_embedding: null
                       uuid: "22222222-3333-4444-8555-666666666603"
                       updated_at: "2026-11-09T11:10:00Z"
                       deleted_at: "2026-11-09T11:10:00Z"

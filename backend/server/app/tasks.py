@@ -3,7 +3,7 @@ import io
 from app import create_app, db
 from app.models import Admin, Subject, Student, Enrollment
 from app.repositories.base_repository import BaseRepository
-from app.auth import hash_password_sha256
+from app.auth import hash_password
 from app.csv_validation import required_csv_columns, valid_contact, valid_time_slot
 
 
@@ -96,7 +96,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                     if row.get("phone"):
                         student.phone = row["phone"]
                     if row.get("checkin_password"):
-                        student.checkin_password = row["checkin_password"]
+                        student.checkin_password = hash_password(row["checkin_password"])
                     if "photo_path" in row:
                         photo = row["photo_path"]
                         student.photo_path = None if (not photo or photo.upper() == "NULL") else photo
@@ -169,6 +169,9 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                         updated += 1
 
                 elif resolved_type in ("admin", "admins", "lecturer", "lecturers"):
+                    if not row.get("password"):
+                        errors.append(f"Dòng {idx}: Thiếu mật khẩu admin.")
+                        continue
                     email = row.get("email", "")
                     full_name = row.get("full_name", "")
                     admin_id = row.get("admin_id") or (f"ADM_{email.split('@')[0]}" if email else "")
@@ -193,7 +196,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                     admin = Admin(
                         admin_id=admin_id,
                         email=email,
-                        password=hash_password_sha256(row.get("password") or "123456"),
+                        password=hash_password(row["password"]),
                         full_name=full_name,
                         uuid=row.get("uuid") or BaseRepository.generate_uuid(),
                     )

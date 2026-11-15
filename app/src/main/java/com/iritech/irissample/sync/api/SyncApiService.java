@@ -26,4 +26,16 @@ public interface SyncApiService {
 
     @GET("api/v1/sync/status")
     Call<JsonObject> getSyncStatus();
+
+    @POST("api/v1/auth/password-reset/request")
+    Call<JsonObject> requestPasswordReset(@Body JsonObject request);
+
+    @POST("api/v1/auth/password-reset/verify")
+    Call<JsonObject> verifyPasswordReset(@Body JsonObject request);
+
+    @POST("api/v1/auth/password-reset/confirm")
+    Call<JsonObject> confirmPasswordReset(@Body JsonObject request);
+
+    @POST("api/v1/email/report")
+    Call<JsonObject> sendReportEmail(@Body JsonObject request);
 }

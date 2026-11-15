@@ -325,10 +325,13 @@ public class SyncManager {
             // BƯỚC 3: HOÀN TẤT THÀNH CÔNG
             // -------------------------------------------------------------------------
             prefs.setLastSyncTime(System.currentTimeMillis());
-            SyncResult successResult = SyncResult.success(totalPushed, totalPulled, totalFailed);
+            int remaining = repository.getFailedCount() + repository.getPendingCount();
+            SyncResult successResult = remaining > 0
+                    ? SyncResult.partial(totalPushed, totalPulled, remaining)
+                    : SyncResult.success(totalPushed, totalPulled, totalFailed);
 
             logger.d(TAG, "Đồng bộ hoàn tất thành công! Pushed: " + totalPushed + ", Pulled: " + totalPulled + ", Failed: " + totalFailed);
-            notifyStatus(SyncStatus.SUCCESS);
+            notifyStatus(successResult.getStatus());
             notifyFinished(successResult);
             return successResult;
 

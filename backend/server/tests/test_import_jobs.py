@@ -48,6 +48,18 @@ def test_job_reaches_terminal_state(api, v1, maybe_auth):
     assert status == "finished", f"Job kết thúc với trạng thái: {status}"
 
 
+def test_other_admin_cannot_read_import_job(api, v1, maybe_auth):
+    uploaded = _upload(api, v1, VALID_CSV, maybe_auth)
+    assert uploaded.status_code == 202
+    lecturer = api.post(f"{v1}/auth/login", json={"email": "lecturer@hkdn.edu.vn",
+                                                 "password": "lecturer123"}, timeout=10)
+    if lecturer.status_code != 200:
+        pytest.skip("Seeded lecturer account is unavailable")
+    headers = {"Authorization": f"Bearer {lecturer.json()['access_token']}"}
+    response = api.get(f"{v1}/jobs/{uploaded.json()['job_id']}", headers=headers, timeout=10)
+    assert response.status_code == 404
+
+
 def test_unknown_job_returns_404_in_standard_error_format(api, v1, maybe_auth):
     r = api.get(f"{v1}/jobs/does-not-exist-123", headers=maybe_auth, timeout=5)
     assert r.status_code == 404

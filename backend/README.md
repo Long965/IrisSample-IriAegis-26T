@@ -45,6 +45,12 @@ Hệ thống quản lý đồng bộ 6 bảng cốt lõi (`docs/schema.md`) vớ
 
 ### 2. Cấu hình biến môi trường
 Tạo file `.env` tại thư mục gốc dựa trên file mẫu `.env.example` và cấu hình các thông số kết nối Database, Redis.
+Để dùng chức năng quên mật khẩu trong Server Mode, đặt thêm `BREVO_SMTP_LOGIN`,
+`BREVO_SMTP_KEY` và `BREVO_SENDER_EMAIL` trong `backend/.env`, sau đó chạy
+`docker compose up -d --force-recreate api`. Mã đặt lại được server gửi qua email
+và hết hạn sau 2 phút; nếu thiếu SMTP, API trả 503 thay vì báo đặt lại thành công.
+Email báo cáo điểm danh ở bản phát hành cũng dùng cấu hình SMTP này qua API
+`POST /api/v1/email/report`; ứng dụng Android không chứa SMTP key.
 
 ### 3. Build và khởi chạy Docker Containers
 Chạy lệnh sau tại thư mục gốc của dự án để build và khởi chạy toàn bộ hệ thống (Postgres, Redis, Flask API, RQ Worker):

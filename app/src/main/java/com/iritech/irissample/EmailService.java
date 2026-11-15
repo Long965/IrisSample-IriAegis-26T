@@ -2,6 +2,15 @@ package com.iritech.irissample;
 
 import android.os.AsyncTask;
 import android.util.Log;
+import android.content.Context;
+import android.util.Base64;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.iritech.irissample.sync.api.SyncApiFactory;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import retrofit2.Response;
 
 import java.util.Properties;
 import javax.mail.Authenticator; 
@@ -25,6 +34,44 @@ import java.io.File;
 // Config được đọc từ local.properties thông qua BuildConfig
 
 public class EmailService {
+
+    public static void sendAttendanceReportEmail(Context context, String[] recipients,
+                                                  String subject, String htmlBody, File csvFile,
+                                                  EmailCallback callback) {
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        if (!prefs.isServerMode() || prefs.getAuthToken() == null) {
+            if (callback != null) callback.onError("Cần đăng nhập Server để gửi email báo cáo");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                if (csvFile == null || !csvFile.isFile() || csvFile.length() > 2_000_000)
+                    throw new IllegalArgumentException("File CSV không hợp lệ hoặc vượt quá 2 MB");
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                try (FileInputStream input = new FileInputStream(csvFile)) {
+                    byte[] chunk = new byte[8192];
+                    int read;
+                    while ((read = input.read(chunk)) != -1) bytes.write(chunk, 0, read);
+                }
+                JsonObject body = new JsonObject();
+                JsonArray addresses = new JsonArray();
+                for (String address : recipients) addresses.add(address);
+                body.add("recipients", addresses);
+                body.addProperty("subject", subject);
+                body.addProperty("html", htmlBody);
+                body.addProperty("csv_base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                SyncApiFactory.initialize(context);
+                Response<JsonObject> response = SyncApiFactory.createService(prefs)
+                        .sendReportEmail(body).execute();
+                if (!response.isSuccessful() || response.body() == null
+                        || !response.body().has("sent") || !response.body().get("sent").getAsBoolean())
+                    throw new IllegalStateException("Máy chủ chưa xác nhận gửi email (HTTP " + response.code() + ")");
+                if (callback != null) callback.onSuccess();
+            } catch (Exception e) {
+                if (callback != null) callback.onError(e.getMessage());
+            }
+        }, "report-email").start();
+    }
     
     private static final String TAG = "EmailService";
     
@@ -132,58 +179,25 @@ public class EmailService {
      * @param token Reset token (UUID)
      */
     public static void sendPasswordResetEmail(String recipientEmail, String token) throws Exception {
-        // Tạo web redirect link (Vercel) - sẽ tự động redirect đến app
-        String resetLink = "https://reset-password-vert.vercel.app/?email=" + 
-                          java.net.URLEncoder.encode(recipientEmail, "UTF-8") + 
-                          "&token=" + token;
-        
-        String subject = "Đặt lại mật khẩu - " + SENDER_NAME;
-        String body = "<html><body style='font-family: Arial, sans-serif;'>" +
-                "<p>Xin chào,</p>" +
-                "<p>Bạn đã yêu cầu đặt lại mật khẩu cho tài khoản <strong>" + recipientEmail + "</strong>.</p>" +
-                "<div style='background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 15px 0;'>" +
-                "<p style='margin: 0; font-size: 14px; color: #856404;'><strong>LƯU Ý:</strong> Link này chỉ có hiệu lực trong <strong>2 phút (120 giây)</strong>.</p>" +
-                "</div>" +
-                "<p>Nhấn vào nút dưới đây để đặt lại mật khẩu:</p>" +
-                "<p style='margin-top: 20px;'>" +
-                "<a href='" + resetLink + "' style='display: inline-block; padding: 12px 24px; background-color: #ff5722; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;'>" +
-                "Đặt lại mật khẩu</a>" +
-                "</p>" +
-                "<div style='background-color: #f5f5f5; padding: 12px; margin: 15px 0; border-radius: 5px;'>" +
-                "<p style='margin: 0; font-size: 13px; color: #555;'><strong>Nếu nút không hoạt động:</strong></p>" +
-                "<ol style='margin: 8px 0 0 0; padding-left: 20px; font-size: 13px; color: #555;'>" +
-                "<li>Sao chép link sau và dán vào trình duyệt trên thiết bị di động:</li>" +
-                "</ol>" +
-                "<p style='margin: 8px 0 0 0; padding: 8px; background-color: #fff; border: 1px solid #ddd; border-radius: 3px; word-break: break-all; font-size: 12px; font-family: monospace;'>" +
-                resetLink + "</p>" +
-                "</div>" +
-                "<div style='background-color: #f8d7da; border-left: 4px solid #dc3545; padding: 12px; margin: 15px 0;'>" +
-                "<p style='margin: 0; font-size: 13px; color: #721c24;'><strong>Cảnh báo bảo mật:</strong></p>" +
-                "<ul style='margin: 8px 0 0 0; padding-left: 20px; font-size: 13px; color: #721c24;'>" +
-                "<li>Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này</li>" +
-                "<li>Không chia sẻ link này với bất kỳ ai</li>" +
-                "<li>Link sẽ tự động hết hiệu lực sau 2 phút</li>" +
-                "</ul>" +
-                "</div>" +
-                "<p style='margin-top: 30px;'>Trân trọng,<br/>" + SENDER_NAME + "</p>" +
-                "</body></html>";
-        
-        // Gửi email đồng bộ (ForgotPasswordActivity đã chạy trong thread riêng)
+        String subject = "Mã đặt lại mật khẩu - " + SENDER_NAME;
+        String body = "<html><body><p>Mã đặt lại mật khẩu cho " + recipientEmail + ":</p>"
+                + "<p style='font-size:24px;font-weight:bold'>" + token + "</p>"
+                + "<p>Mở ứng dụng, nhập mã này ở màn hình Quên mật khẩu. Mã hết hạn sau 2 phút.</p>"
+                + "<p>Nếu không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p></body></html>";
         sendEmailSync(recipientEmail, subject, body);
     }
-    
-    /**
-     * Gửi email đồng bộ (blocking) - Dùng cho password reset
-     * @throws Exception nếu gửi email thất bại
-     */
+
+    /** Send the password reset code through SMTP. */
     private static void sendEmailSync(String recipientEmail, String subject, String body) throws Exception {
         if (!smtpAvailable()) throw new IllegalStateException("Gửi email chưa được cấu hình cho bản này");
         // Cấu hình properties cho Brevo SMTP
         Properties props = new Properties();
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.starttls.enable", "true"); // TLS
-        // ---- BẠN HÃY THÊM DÒNG NÀY VÀO ĐÂY ----
         props.put("mail.smtp.starttls.required", "true");
+        props.put("mail.smtp.connectiontimeout", "10000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
         props.put("mail.smtp.host", SMTP_HOST);
         props.put("mail.smtp.port", SMTP_PORT);
         props.put("mail.smtp.ssl.trust", SMTP_HOST);
@@ -289,8 +303,10 @@ public class EmailService {
                     Properties props = new Properties();
                     props.put("mail.smtp.auth", "true");
                     props.put("mail.smtp.starttls.enable", "true");
-                    // ---- BẠN HÃY THÊM DÒNG NÀY VÀO ĐÂY ----
                     props.put("mail.smtp.starttls.required", "true");
+                    props.put("mail.smtp.connectiontimeout", "10000");
+                    props.put("mail.smtp.timeout", "10000");
+                    props.put("mail.smtp.writetimeout", "10000");
                     props.put("mail.smtp.host", SMTP_HOST);
                     props.put("mail.smtp.port", SMTP_PORT);
                     props.put("mail.smtp.ssl.trust", SMTP_HOST);
@@ -390,8 +406,10 @@ public class EmailService {
                     Properties props = new Properties();
                     props.put("mail.smtp.auth", "true");
                     props.put("mail.smtp.starttls.enable", "true"); // TLS
-                    // ---- BẠN HÃY THÊM DÒNG NÀY VÀO ĐÂY ----
                     props.put("mail.smtp.starttls.required", "true");
+                    props.put("mail.smtp.connectiontimeout", "10000");
+                    props.put("mail.smtp.timeout", "10000");
+                    props.put("mail.smtp.writetimeout", "10000");
                     props.put("mail.smtp.host", SMTP_HOST);
                     props.put("mail.smtp.port", SMTP_PORT);
                     props.put("mail.smtp.ssl.trust", SMTP_HOST);

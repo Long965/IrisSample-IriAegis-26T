@@ -65,10 +65,9 @@ public class SubjectValidationTest {
     // ==================== TEST CASE TC-03-037: KHUNG GIỜ HỌC (TIME_SLOT) ====================
     @Test
     public void testValidTimeSlot() {
-        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2 - Ca 1 (07:00-09:00)"));
-        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 3 - Ca 2"));
-        assertTrue(SubjectValidator.isValidTimeSlot("Mon 08:00 - 10:00"));
-        assertTrue(SubjectValidator.isValidTimeSlot("Ca 1"));
+        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2 - 07:00 đến 09:00"));
+        assertTrue(SubjectValidator.isValidTimeSlot("Chủ nhật - 18:00 đến 20:00"));
+        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2 - 23:50 đến 00:30"));
         assertTrue(SubjectValidator.isValidTimeSlot("")); // Rỗng là hợp lệ (tùy chọn)
         assertTrue(SubjectValidator.isValidTimeSlot(null)); // Null là hợp lệ (tùy chọn)
     }
@@ -78,5 +77,7 @@ public class SubjectValidationTest {
         // TC-03-037: Khung giờ chỉ gồm ký tự đặc biệt / rác
         assertFalse(SubjectValidator.isValidTimeSlot("@#$%^&*"));
         assertFalse(SubjectValidator.isValidTimeSlot("!!!!!"));
+        assertFalse(SubjectValidator.isValidTimeSlot("Thứ 3 - Ca 2"));
+        assertFalse(SubjectValidator.isValidTimeSlot("Thứ 2 - 25:00 đến 09:00"));
     }
 }

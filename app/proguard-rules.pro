@@ -1,21 +1,77 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ==============================================================================
+# ProGuard / R8 Rules - IrisSample Android Team 2
+# ==============================================================================
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# ------------------------------------------------------------------------------
+# 1. General & Attributes
+# ------------------------------------------------------------------------------
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepattributes SourceFile,LineNumberTable
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# ------------------------------------------------------------------------------
+# 2. Gson & Model Serialization
+# ------------------------------------------------------------------------------
+# Keep Gson annotations and serialized fields
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+    @com.google.gson.annotations.Expose <fields>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep all Sync & Auth DTO models used in API JSON serialization
+-keep class com.iritech.irissample.sync.model.** { *; }
+-keep class com.iritech.irissample.auth.** { *; }
+-keep class com.google.gson.** { *; }
+
+# ------------------------------------------------------------------------------
+# 3. Retrofit 2 & OkHttp 3
+# ------------------------------------------------------------------------------
+-dontwarn retrofit2.**
+-keep class retrofit2.** { *; }
+-keepclasseswithmembers class * {
+    @retrofit2.http.* <methods>;
+}
+-keep interface com.iritech.irissample.sync.api.SyncApiService { *; }
+-keep interface com.iritech.irissample.auth.AuthApi { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class okhttp3.** { *; }
+
+# ------------------------------------------------------------------------------
+# 4. Room Database
+# ------------------------------------------------------------------------------
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+-keep class com.iritech.irissample.database.face.** { *; }
+-dontwarn androidx.room.paging.**
+
+# ------------------------------------------------------------------------------
+# 5. JNI & Native Methods (Iris SDK)
+# ------------------------------------------------------------------------------
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-keep class com.iritech.** { *; }
+-keep class com.id2mp.** { *; }
+
+# ------------------------------------------------------------------------------
+# 6. TensorFlow Lite & Google ML Kit
+# ------------------------------------------------------------------------------
+-keep class org.tensorflow.lite.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+
+# ------------------------------------------------------------------------------
+# 7. AndroidX WorkManager
+# ------------------------------------------------------------------------------
+-keep class androidx.work.** { *; }
+-keep class com.iritech.irissample.sync.worker.SyncWorker { *; }
+
+# ------------------------------------------------------------------------------
+# 8. JavaMail / Brevo SMTP
+# ------------------------------------------------------------------------------
+-dontwarn java.awt.**
+-dontwarn javax.activation.**
+-dontwarn javax.mail.**
+-keep class javax.mail.** { *; }
+-keep class javax.activation.** { *; }

@@ -1,4 +1,3 @@
-import hashlib
 from datetime import timedelta
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError, DataError
@@ -13,6 +12,7 @@ from app.models import (
 )
 from app.repositories.base_repository import BaseRepository
 from app.csv_validation import valid_contact, valid_time_slot
+from app.auth import hash_password
 
 # Thứ tự bảng từ cha -> con để đảm bảo khóa ngoại khi đồng bộ
 SYNC_TABLES = [
@@ -43,11 +43,13 @@ TABLE_PRIORITY = {name: idx for idx, (name, _) in enumerate(SYNC_TABLES)}
 
 def _hash_password_if_needed(raw_password: str) -> str:
     if not raw_password:
-        return hashlib.sha256(b"123456").hexdigest()
+        raise ValueError("Mật khẩu admin không được để trống.")
+    if raw_password.startswith("pbkdf2_sha256$"):
+        return raw_password
     # Nếu đã là chuỗi SHA-256 hex (64 ký tự hex) thì giữ nguyên
     if len(raw_password) == 64 and all(c in "0123456789abcdefABCDEF" for c in raw_password):
         return raw_password.lower()
-    return hashlib.sha256(raw_password.encode("utf-8")).hexdigest()
+    return hash_password(raw_password)
 
 
 def _validate_embedding(emb):
@@ -69,7 +71,8 @@ class SyncRepository(BaseRepository):
             return query
 
         assigned_subjects = sa.select(Subject.subject_id).where(
-            Subject.instructor_id == admin_id
+            Subject.instructor_id == admin_id,
+            Subject.deleted_at.is_(None),
         )
         if model_class is Admin:
             return query.filter(Admin.admin_id == admin_id)
@@ -77,7 +80,8 @@ class SyncRepository(BaseRepository):
             return query.filter(Subject.instructor_id == admin_id)
         if model_class is Student:
             enrolled_students = sa.select(Enrollment.student_id).where(
-                Enrollment.subject_id.in_(assigned_subjects)
+                Enrollment.subject_id.in_(assigned_subjects),
+                Enrollment.deleted_at.is_(None),
             )
             return query.filter(Student.student_id.in_(enrolled_students))
         return query.filter(model_class.subject_id.in_(assigned_subjects))
@@ -139,6 +143,14 @@ class SyncRepository(BaseRepository):
         next_seq = selected[-1][0] if selected else after_seq
         latest_seq = SyncRepository.get_latest_seq(admin_id)
 
+        def sync_payload(table_name, row):
+            data = row.to_dict(include_checkin_password=True) if table_name == "students" else row.to_dict()
+            if table_name == "enrollments" and row.deleted_at is None:
+                student = Student.query.filter_by(student_id=row.student_id, deleted_at=None).first()
+                if student is not None:
+                    data["student"] = student.to_dict(include_checkin_password=True)
+            return data
+
         if flat_changes:
             change_list = []
             for seq_val, table_name, row in selected:
@@ -149,7 +161,7 @@ class SyncRepository(BaseRepository):
                         "uuid": row.uuid,
                         "table_name": table_name,
                         "operation": op,
-                        "payload": row.to_dict(),
+                        "payload": sync_payload(table_name, row),
                         "updated_at": BaseRepository.to_epoch_ms(row.updated_at),
                         "seq": seq_val,
                     }
@@ -166,7 +178,7 @@ class SyncRepository(BaseRepository):
 
         changes = {table_name: [] for table_name, _ in SYNC_TABLES}
         for _, table_name, row in selected:
-            changes[table_name].append(row.to_dict())
+            changes[table_name].append(sync_payload(table_name, row))
 
         return {
             "after_seq": after_seq,
@@ -510,7 +522,7 @@ class SyncRepository(BaseRepository):
             if "password" in item and item["password"]:
                 obj.password = _hash_password_if_needed(str(item["password"]))
             elif is_new and not getattr(obj, "password", None):
-                obj.password = _hash_password_if_needed("123456")
+                raise ValueError("Admin mới cần mật khẩu; không dùng mật khẩu mặc định.")
             for field in (
                 "date_of_birth",
                 "phone",
@@ -562,11 +574,13 @@ class SyncRepository(BaseRepository):
                 "email",
                 "phone",
                 "photo_path",
-                "checkin_password",
                 "face_embedding",
             ):
                 if field in item:
                     setattr(obj, field, item[field])
+            if item.get("checkin_password"):
+                value = item["checkin_password"]
+                obj.checkin_password = value if value.startswith("pbkdf2_sha256$") else hash_password(value)
 
         elif table_name == "enrollments":
             student_id = item.get("student_id") or getattr(obj, "student_id", None)

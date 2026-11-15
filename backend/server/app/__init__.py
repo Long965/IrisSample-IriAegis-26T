@@ -54,17 +54,17 @@ SWAGGER_UI_HTML = """<!DOCTYPE html>
 def create_app():
     app = Flask(__name__)
 
-    database_url = os.getenv(
-        "DATABASE_URL",
-        "postgresql+psycopg2://postgres:kiet2201@127.0.0.1:5432/attendance_server",
-    )
+    database_url = os.environ["DATABASE_URL"]
+    secret_key = os.environ["SECRET_KEY"]
+    if not database_url or not secret_key:
+        raise RuntimeError("DATABASE_URL and SECRET_KEY must be set")
 
     if database_url.startswith("postgresql://"):
         database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
     app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "hkdn-default-secret-key-2026")
+    app.config["SECRET_KEY"] = secret_key
 
     db.init_app(app)
 
