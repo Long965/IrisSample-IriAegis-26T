@@ -38,4 +38,7 @@ public interface SyncApiService {
 
     @POST("api/v1/email/report")
     Call<JsonObject> sendReportEmail(@Body JsonObject request);
+
+    @POST("api/v1/email/account-notification")
+    Call<JsonObject> sendAccountNotification(@Body JsonObject request);
 }

@@ -294,8 +294,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
 
             if (isCreatingSuperAdmin) {
-                // Super Admin tự đăng ký - gửi email chào mừng
-                EmailService.sendRegistrationSuccessEmail(email, fullName, "Super Admin");
+                // Đăng ký trước khi đăng nhập không có token để gửi email qua server.
 
                 // Sau khi tao Super Admin -> quay ve LoginActivity
                 Intent intent = new Intent(RegisterAdminActivity.this, LoginActivity.class);
@@ -303,7 +302,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 startActivity(intent);
             } else {
                 // Super Admin tạo Admin thường - gửi email với mã số đã nhập
-                EmailService.sendAccountCreatedEmail(email, fullName, adminCode);
+                EmailService.sendAccountNotification(this, "account_created",
+                        email, fullName, "Mã Admin: " + adminCode);
             }
             finish();
         } else {

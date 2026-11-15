@@ -206,6 +206,13 @@ public class ForgotPasswordActivity extends AppCompatActivity {
             return;
         }
 
+        if (!EmailService.canSendLocalResetEmail()) {
+            progressBar.setVisibility(View.GONE);
+            buttonSendResetLink.setEnabled(true);
+            showError("Gửi mã qua email cần chế độ Server. Bạn có thể đặt lại mật khẩu bằng mống mắt đã đăng ký.");
+            return;
+        }
+
         // Tạo reset token trong database
         String token = resetHelper.createPasswordResetToken(email);
 

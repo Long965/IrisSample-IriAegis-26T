@@ -168,7 +168,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnTabExport = findViewById(R.id.btnTabExport);
         btnTabEmail = findViewById(R.id.btnTabEmail);
-        btnTabEmail.setVisibility(View.GONE);
+        btnTabEmail.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND,
+                currentSubjectId) ? View.VISIBLE : View.GONE);
         btnTabItemView = findViewById(R.id.btnTabItemView);
 
         layoutExportTab = findViewById(R.id.layoutExportTab);
@@ -189,7 +190,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         textEmptyEmailList = findViewById(R.id.textEmptyEmailList);
         recyclerEmailList = findViewById(R.id.recyclerEmailList);
         btnSendEmail = findViewById(R.id.btnSendEmail);
-        btnSendEmail.setVisibility(View.GONE);
+        btnSendEmail.setVisibility(btnTabEmail.getVisibility());
 
         viewModeTabLayout = findViewById(R.id.viewModeTabLayout);
         btnSelectDateRange = findViewById(R.id.btnSelectDateRange);
@@ -398,7 +399,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 return;
             }
             if (hasEmailRecipient(email)) {
-                Toast.makeText(this, "Email đã có trong danh sách", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Email này đã có trong danh sách người nhận",
+                        Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -435,6 +437,14 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         btnSendEmail.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
                 Toast.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
+                    new com.iritech.irissample.sync.data.AndroidSyncPrefs(this);
+            if (!syncPrefs.isServerMode() || syncPrefs.getAuthToken() == null
+                    || syncPrefs.getAuthToken().trim().isEmpty()) {
+                Toast.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
+                        Toast.LENGTH_LONG).show();
                 return;
             }
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
@@ -1378,7 +1388,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private boolean hasEmailRecipient(String email) {
         for (EmailRecipient recipient : emailRecipientList) {
-            if (email.equalsIgnoreCase(recipient.getEmailAddress())) return true;
+            String existing = recipient.getEmailAddress();
+            if (existing != null && email.trim().equalsIgnoreCase(existing.trim())) return true;
         }
         return false;
     }
@@ -1390,6 +1401,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
             String line;
             int count = 0;
+            int duplicates = 0;
             while ((line = reader.readLine()) != null) {
                 if (!line.trim().isEmpty()) {
                     String[] tokens = StudentCsvParser.fields(line).toArray(new String[0]);
@@ -1398,9 +1410,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         if ("email".equalsIgnoreCase(email) || "email_address".equalsIgnoreCase(email))
                             continue;
                         String name = tokens.length >= 2 ? tokens[1].trim() : "Người nhận";
-                        if (Patterns.EMAIL_ADDRESS.matcher(email).matches()
-                                && !hasEmailRecipient(email)) {
-
+                        if (Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                            if (hasEmailRecipient(email)) {
+                                duplicates++;
+                                continue;
+                            }
                             EmailRecipient recipient = new EmailRecipient();
                             recipient.setEmailAddress(email);
                             recipient.setRecipientName(name);
@@ -1415,7 +1429,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             emailAdapter.notifyDataSetChanged();
             checkEmailListEmptyState();
             updateSelectedCount(emailAdapter.getSelectedCount());
-            Toast.makeText(this, "Đã nhập thành công " + count + " email từ CSV!", Toast.LENGTH_SHORT).show();
+            String message = "Đã nhập " + count + " email từ CSV";
+            if (duplicates > 0) message += "; bỏ qua " + duplicates + " email trùng";
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             e.printStackTrace();
             Toast.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
