@@ -6,9 +6,10 @@ Cơ chế đồng bộ:
 - seq dùng chung 1 sequence toàn cục (global_sync_seq) + trigger tự động tăng khi INSERT và UPDATE
 """
 import uuid
-import psycopg2
-import psycopg2.errors as pgerr
 import pytest
+
+psycopg2 = pytest.importorskip("psycopg2")
+import psycopg2.errors as pgerr
 
 pytestmark = pytest.mark.db
 

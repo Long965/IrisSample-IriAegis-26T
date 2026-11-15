@@ -35,6 +35,16 @@ def test_login_with_wrong_credentials_returns_401(api, v1):
     assert "error" in r.json()
 
 
+@pytest.mark.parametrize("credentials", [
+    {"email": 123, "password": "password"},
+    {"email": "admin@hkdn.edu.vn", "password": ["password"]},
+])
+def test_login_rejects_non_string_credentials(api, v1, credentials):
+    r = api.post(f"{v1}/auth/login", json=credentials, timeout=5)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
 def test_login_and_refresh_flow(api, v1):
     r_login = api.post(
         f"{v1}/auth/login",

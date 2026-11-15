@@ -17,6 +17,7 @@ public class AndroidSyncPrefs implements ISyncPrefs {
     private static final String KEY_INITIAL_IMPORT_DONE = "key_initial_import_done";
     private static final String KEY_SERVER_ACCOUNT_ID = "key_server_account_id";
     private static final String KEY_SCOPE_SIGNATURE = "key_scope_signature";
+    private static final String KEY_SCOPE_INVALID = "key_scope_invalid";
 
     private static final String KEY_AUTO_SYNC = "key_auto_sync";
 
@@ -108,6 +109,14 @@ public class AndroidSyncPrefs implements ISyncPrefs {
 
     public void setScopeSignature(String signature) {
         prefs.edit().putString(KEY_SCOPE_SIGNATURE, signature).apply();
+    }
+
+    public boolean isScopeInvalid() {
+        return prefs.getBoolean(KEY_SCOPE_INVALID, false);
+    }
+
+    public void setScopeInvalid(boolean invalid) {
+        prefs.edit().putBoolean(KEY_SCOPE_INVALID, invalid).apply();
     }
 
     @Override

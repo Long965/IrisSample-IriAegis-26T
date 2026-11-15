@@ -5,6 +5,10 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.iritech.irissample.DatabaseHelper;
+import com.iritech.irissample.sync.model.SyncChange;
+import com.google.gson.JsonObject;
+import java.util.Collections;
+import java.util.Arrays;
 
 import org.junit.After;
 import org.junit.Before;
@@ -31,14 +35,15 @@ public class DatabaseOutboxTriggerRobolectricTest {
     @Before
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
+        DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
-        dbHelper = new DatabaseHelper(context);
+        dbHelper = DatabaseHelper.getInstance(context);
         db = dbHelper.getWritableDatabase();
     }
 
     @After
     public void tearDown() {
-        if (dbHelper != null) dbHelper.close();
+        DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
     }
 
@@ -47,6 +52,133 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertTrue(c.moveToFirst());
             return c.getLong(0);
         }
+    }
+
+    @Test
+    public void adminPasswordIsSentOnlyWhenCreatedOrChanged() {
+        db.execSQL("INSERT INTO admin(admin_id,email,password,full_name,role,uuid) "
+                + "VALUES('ADM_TEST','admin@example.com','initial-secret','Admin','ADMIN','admin-uuid')");
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            SyncChange created = repo.getPendingChanges(10).get(0);
+            assertTrue(created.getPayload().get("password").getAsString().startsWith("pbkdf2_sha256$"));
+            repo.markSynced(Collections.singletonList(created.getChangeId()));
+            db.execSQL("UPDATE admin SET full_name='New name' WHERE admin_id='ADM_TEST'");
+            SyncChange profile = repo.getPendingChanges(10).get(0);
+            assertFalse(profile.getPayload().has("password"));
+            repo.markSynced(Collections.singletonList(profile.getChangeId()));
+            db.execSQL("UPDATE admin SET password='new-secret' WHERE admin_id='ADM_TEST'");
+            SyncChange changed = repo.getPendingChanges(10).get(0);
+            assertTrue(changed.getPayload().get("password").getAsString().startsWith("pbkdf2_sha256$"));
+        }
+    }
+
+    @Test
+    public void legacySha256AdminHashIsNotHashedAgainDuringSync() {
+        String legacy = "a".repeat(64);
+        db.execSQL("INSERT INTO admin(admin_id,email,password,full_name,role,uuid) "
+                + "VALUES('ADM_LEGACY','legacy@example.com',?,'Legacy','ADMIN','legacy-uuid')",
+                new Object[]{legacy});
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            assertEquals(legacy, repo.getPendingChanges(10).get(0).getPayload()
+                    .get("password").getAsString());
+        }
+    }
+
+    @Test
+    public void checkinPasswordSyncTransfersOnlyHashAndCanVerifyOnAnotherDevice() {
+        db.execSQL("INSERT INTO students(student_id, full_name, checkin_password, uuid) "
+                + "VALUES('SYNC_STUDENT', 'Student', 'secret123', 'sync-student-uuid')");
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            SyncChange outgoing = repo.getPendingChanges(10).get(0);
+            String hash = outgoing.getPayload().get("checkin_password").getAsString();
+            assertTrue(hash.startsWith("pbkdf2_sha256$"));
+            assertNotEquals("secret123", hash);
+
+            db.execSQL("DELETE FROM students WHERE student_id='SYNC_STUDENT'");
+            db.execSQL("DELETE FROM sync_outbox");
+            SyncChange incoming = new SyncChange(
+                    "server-change", "sync-student-uuid", "students", "INSERT",
+                    outgoing.getPayload(), 1L);
+            incoming.setSeq(1L);
+            repo.applyPulledChanges(Collections.singletonList(incoming), 1L);
+            assertEquals("Student", dbHelper.verifyCheckinPassword("SYNC_STUDENT", "secret123"));
+        }
+    }
+
+    @Test
+    public void failedOutboxRowRetriesAfterBackoffAndPullSkipsOnlyConflictingRow() {
+        db.execSQL("INSERT INTO students(student_id, full_name, uuid) VALUES('LOCAL', 'Local', 'local-uuid')");
+        String changeId;
+        try (Cursor c = db.rawQuery("SELECT change_id FROM sync_outbox WHERE uuid='local-uuid' LIMIT 1", null)) {
+            assertTrue(c.moveToFirst());
+            changeId = c.getString(0);
+        }
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.markFailed(Collections.singletonList(changeId), "Server rejected");
+            assertEquals(1, repo.getFailedCount());
+            assertEquals(0, repo.getPendingChanges(10).size());
+            db.execSQL("UPDATE sync_outbox SET next_retry_at=0 WHERE change_id=?", new Object[]{changeId});
+            assertEquals(1, repo.getPendingChanges(10).size());
+            repo.markFailed(Collections.singletonList(changeId), "Server rejected again");
+
+            JsonObject conflict = new JsonObject();
+            conflict.addProperty("student_id", "LOCAL");
+            conflict.addProperty("full_name", "Server value");
+            SyncChange first = new SyncChange("remote-1", "local-uuid", "students", "UPDATE", conflict, 1L);
+            first.setSeq(1L);
+            JsonObject safe = new JsonObject();
+            safe.addProperty("student_id", "OTHER");
+            safe.addProperty("full_name", "Other student");
+            SyncChange second = new SyncChange("remote-2", "other-uuid", "students", "INSERT", safe, 2L);
+            second.setSeq(2L);
+            repo.applyPulledChanges(Arrays.asList(first, second), 2L);
+            assertEquals(2L, repo.getLastSeq());
+            assertEquals(1, count("SELECT COUNT(*) FROM sync_deferred WHERE seq=1"));
+            repo.retryFailedChanges();
+            repo.markSynced(Collections.singletonList(changeId));
+            repo.applyPulledChanges(Collections.emptyList(), 2L);
+            assertEquals(0, count("SELECT COUNT(*) FROM sync_deferred"));
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='LOCAL' AND full_name='Server value'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='OTHER'"));
+    }
+
+    @Test
+    public void dateKeysSortAcrossMonthBoundary() {
+        assertTrue(DatabaseHelper.dateKey("15/01/2026").compareTo(DatabaseHelper.dateKey("01/02/2026")) < 0);
+        try (Cursor c = db.rawQuery("SELECT " + DatabaseHelper.sqlDateKey("d")
+                + " FROM (SELECT '15/01/2026' d UNION ALL SELECT '01/02/2026') ORDER BY 1", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("20260115", c.getString(0));
+            assertTrue(c.moveToNext());
+            assertEquals("20260201", c.getString(0));
+        }
+    }
+
+    @Test
+    public void enrollmentPullCreatesMissingStudentBeforeEnrollment() {
+        db.execSQL("INSERT INTO subjects(subject_id, subject_name) VALUES('LATE', 'Late course')");
+        db.execSQL("DELETE FROM sync_outbox");
+
+        JsonObject student = new JsonObject();
+        student.addProperty("student_id", "OLD_STUDENT");
+        student.addProperty("full_name", "Existing on server");
+        student.addProperty("uuid", "student-uuid");
+        JsonObject enrollment = new JsonObject();
+        enrollment.addProperty("student_id", "OLD_STUDENT");
+        enrollment.addProperty("subject_id", "LATE");
+        enrollment.add("student", student);
+        SyncChange change = new SyncChange("enrollment-uuid", "enrollment-uuid",
+                "enrollments", "INSERT", enrollment, 1000L);
+        change.setSeq(10L);
+
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(change), 10L);
+            assertEquals(10L, repo.getLastSeq());
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='OLD_STUDENT'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE student_id='OLD_STUDENT' AND subject_id='LATE'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
     }
 
     @Test

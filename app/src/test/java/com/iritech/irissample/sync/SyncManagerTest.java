@@ -176,7 +176,8 @@ public class SyncManagerTest {
 
         SyncResult result = syncManager.sync();
 
-        assertTrue(result.isSuccess());
+        assertFalse(result.isSuccess());
+        assertEquals(SyncResult.ErrorType.VALIDATION_ERROR, result.getErrorType());
         assertEquals(2, result.getPushedCount());
         assertEquals(2, result.getFailedCount());
         assertEquals(0, fakeRepo.getPendingCount());
@@ -265,7 +266,8 @@ public class SyncManagerTest {
 
         // Lần sync tiếp theo: Hàng đợi không còn bị nghẽn nữa! Bản ghi tốt được gửi đi thành công!
         SyncResult res6 = poisonManager.sync();
-        assertTrue(res6.isSuccess());
+        assertFalse(res6.isSuccess());
+        assertEquals(SyncResult.ErrorType.VALIDATION_ERROR, res6.getErrorType());
         assertEquals(1, res6.getPushedCount());
         assertEquals(0, fakeRepo.getPendingCount());
     }

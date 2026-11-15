@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -47,7 +48,7 @@ public class EncryptionHelper {
     // Cấu hình PBKDF2 (Password-Based Key Derivation Function)
     private static final String PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final int PBKDF2_ITERATIONS = 100000; // 100,000 iterations (khuyến nghị hiện tại)
-    
+
     /**
      * Mã hóa file sử dụng password
      * 
@@ -59,6 +60,7 @@ public class EncryptionHelper {
     public static boolean encryptFile(File inputFile, File outputFile, String password) {
         FileInputStream fis = null;
         FileOutputStream fos = null;
+        boolean completed = false;
         
         try {
             // 1. Tạo Salt ngẫu nhiên (16 bytes)
@@ -75,19 +77,19 @@ public class EncryptionHelper {
             GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
             cipher.init(Cipher.ENCRYPT_MODE, key, gcmSpec);
             
-            // 5. Đọc file input
+            // 5. Stream encrypted bytes to avoid loading the entire backup in RAM.
             fis = new FileInputStream(inputFile);
-            byte[] inputBytes = new byte[(int) inputFile.length()];
-            fis.read(inputBytes);
-            
-            // 6. Mã hóa dữ liệu
-            byte[] encryptedBytes = cipher.doFinal(inputBytes);
-            
-            // 7. Ghi file output: [Salt][IV][Encrypted Data]
             fos = new FileOutputStream(outputFile);
-            fos.write(salt); // Ghi salt trước
-            fos.write(iv);   // Ghi IV sau
-            fos.write(encryptedBytes); // Ghi dữ liệu đã mã hóa
+            fos.write(salt);
+            fos.write(iv);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = fis.read(buffer)) != -1) {
+                byte[] part = cipher.update(buffer, 0, read);
+                if (part != null) fos.write(part);
+            }
+            fos.write(cipher.doFinal());
+            completed = true;
             
             Log.d(TAG, "File encrypted successfully: " + outputFile.getAbsolutePath());
             return true;
@@ -98,6 +100,7 @@ public class EncryptionHelper {
         } finally {
             closeQuietly(fis);
             closeQuietly(fos);
+            if (!completed) outputFile.delete();
         }
     }
     
@@ -112,6 +115,7 @@ public class EncryptionHelper {
     public static boolean decryptFile(File inputFile, File outputFile, String password) {
         FileInputStream fis = null;
         FileOutputStream fos = null;
+        boolean completed = false;
         
         try {
             // 1. Đọc file input
@@ -119,23 +123,16 @@ public class EncryptionHelper {
             
             // 2. Đọc Salt (16 bytes đầu)
             byte[] salt = new byte[SALT_LENGTH];
-            if (fis.read(salt) != SALT_LENGTH) {
-                Log.e(TAG, "Invalid file format: cannot read salt");
-                return false;
-            }
+            readFully(fis, salt);
             
             // 3. Đọc IV (12 bytes tiếp theo)
             byte[] iv = new byte[GCM_IV_LENGTH];
-            if (fis.read(iv) != GCM_IV_LENGTH) {
-                Log.e(TAG, "Invalid file format: cannot read IV");
-                return false;
-            }
+            readFully(fis, iv);
             
-            // 4. Đọc phần dữ liệu đã mã hóa (phần còn lại)
-            int encryptedLength = (int) inputFile.length() - SALT_LENGTH - GCM_IV_LENGTH;
-            byte[] encryptedBytes = new byte[encryptedLength];
-            if (fis.read(encryptedBytes) != encryptedLength) {
-                Log.e(TAG, "Invalid file format: cannot read encrypted data");
+            // 4. Kiểm tra độ dài ciphertext và tag.
+            long encryptedLength = inputFile.length() - SALT_LENGTH - GCM_IV_LENGTH;
+            if (encryptedLength <= 0) {
+                Log.e(TAG, "Invalid file format: file too short");
                 return false;
             }
             
@@ -147,13 +144,15 @@ public class EncryptionHelper {
             GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
             cipher.init(Cipher.DECRYPT_MODE, key, gcmSpec);
             
-            // 7. Giải mã dữ liệu
-            // Nếu password sai hoặc dữ liệu bị sửa đổi, dòng này sẽ throw Exception
-            byte[] decryptedBytes = cipher.doFinal(encryptedBytes);
-            
-            // 8. Ghi file output
             fos = new FileOutputStream(outputFile);
-            fos.write(decryptedBytes);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = fis.read(buffer)) != -1) {
+                byte[] part = cipher.update(buffer, 0, read);
+                if (part != null) fos.write(part);
+            }
+            fos.write(cipher.doFinal());
+            completed = true;
             
             Log.d(TAG, "File decrypted successfully: " + outputFile.getAbsolutePath());
             return true;
@@ -168,6 +167,7 @@ public class EncryptionHelper {
         } finally {
             closeQuietly(fis);
             closeQuietly(fos);
+            if (!completed) outputFile.delete();
         }
     }
     
@@ -204,6 +204,19 @@ public class EncryptionHelper {
         return bytes;
     }
     
+    private static void readFully(InputStream in, byte[] buffer) throws IOException {
+        int offset = 0;
+        int remaining = buffer.length;
+        while (remaining > 0) {
+            int read = in.read(buffer, offset, remaining);
+            if (read < 0) {
+                throw new java.io.EOFException("Premature EOF while reading stream, expected " + buffer.length + " bytes but got " + offset);
+            }
+            offset += read;
+            remaining -= read;
+        }
+    }
+
     /**
      * Đóng stream một cách an toàn (không throw exception)
      */

@@ -44,6 +44,12 @@ public class SyncResult implements Serializable {
         return new SyncResult(SyncStatus.SUCCESS, pushedCount, pulledCount, failedCount, ErrorType.NONE, msg);
     }
 
+    public static SyncResult partial(int pushedCount, int pulledCount, int failedCount) {
+        return new SyncResult(SyncStatus.ERROR, pushedCount, pulledCount, failedCount,
+                ErrorType.VALIDATION_ERROR,
+                "Đồng bộ chưa hoàn tất: " + failedCount + " bản ghi cần kiểm tra hoặc thử lại.");
+    }
+
     public static SyncResult error(ErrorType errorType, String message) {
         return new SyncResult(SyncStatus.ERROR, 0, 0, 0, errorType, message);
     }

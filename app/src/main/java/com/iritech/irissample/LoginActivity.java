@@ -173,6 +173,7 @@ protected void onCreate(Bundle savedInstanceState) {
             pendingName  = fullName;
 
             String adminId = dbHelper.getAdminIdByEmail(email);
+            pendingAdminId = adminId;
             // A saved vector remains usable even when the display photo was removed.
             boolean hasValidPhoto = !android.text.TextUtils.isEmpty(photo)
                     && new File(photo).exists();
@@ -302,8 +303,8 @@ protected void onCreate(Bundle savedInstanceState) {
      * Chuyển sang MainActivity với thông tin đã xác thực.
      */
     private void goToMain() {
-        AccessPolicy.signIn(pendingEmail, pendingRole, pendingAdminId != null
-                ? pendingAdminId : dbHelper.getAdminIdByEmail(pendingEmail));
+        AccessPolicy.signIn(pendingEmail, pendingRole, pendingAdminId);
+        AccessPolicy.saveSession(this);
         Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);
@@ -371,6 +372,7 @@ protected void onCreate(Bundle savedInstanceState) {
                                 if (hasValidPhoto) {
                                     // CÓ dữ liệu khuôn mặt -> Mở FaceCaptureActivity để quét xác thực khuôn mặt
                                     String adminId = dbHelper.getAdminIdByEmail(email);
+                                    pendingAdminId = adminId;
                                     Intent faceIntent = new Intent(LoginActivity.this, FaceCaptureActivity.class);
                                     faceIntent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID,     adminId);
                                     faceIntent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, photo);
@@ -770,8 +772,19 @@ protected void onCreate(Bundle savedInstanceState) {
                     if (hasUnsentChanges && (differentAccount || legacyCache)) {
                         buttonLogin.setEnabled(true);
                         buttonLogin.setText("Đăng nhập");
-                        textViewError.setText("Còn dữ liệu chưa gửi của tài khoản cũ. Hãy đồng bộ trước khi đổi tài khoản.");
-                        textViewError.setVisibility(View.VISIBLE);
+                        new androidx.appcompat.app.AlertDialog.Builder(LoginActivity.this)
+                                .setTitle("Dữ liệu tài khoản cũ chưa đồng bộ")
+                                .setMessage("Các thay đổi chưa gửi sẽ bị xóa khỏi thiết bị nếu đổi tài khoản. Hãy đăng nhập lại tài khoản cũ để đồng bộ, hoặc xác nhận xóa dữ liệu chưa gửi.")
+                                .setNegativeButton("Giữ dữ liệu", null)
+                                .setPositiveButton("Xóa và đổi tài khoản", (dialog, which) -> {
+                                    dbHelper.clearServerCache();
+                                    prefs.setLastSeq(0);
+                                    prefs.setLastSyncTime(0);
+                                    prefs.setScopeSignature(null);
+                                    prefs.setScopeInvalid(false);
+                                    attemptServerLogin(email, password);
+                                })
+                                .show();
                         return;
                     }
                     if (!hasUnsentChanges) {
@@ -779,9 +792,13 @@ protected void onCreate(Bundle savedInstanceState) {
                         prefs.setLastSeq(0);
                         prefs.setLastSyncTime(0);
                         prefs.setScopeSignature(null);
+                        prefs.setScopeInvalid(false);
                     }
                 }
-                if (previousAccountId == null || differentAccount) prefs.setScopeSignature(null);
+                if (previousAccountId == null || differentAccount) {
+                    prefs.setScopeSignature(null);
+                    prefs.setScopeInvalid(false);
+                }
                 prefs.setServerAccountId(response.admin.adminId);
 
                 // Lưu JWT
@@ -826,6 +843,7 @@ protected void onCreate(Bundle savedInstanceState) {
                         account.put(DatabaseHelper.COL_ADMIN_EMAIL, pendingEmail);
                         account.put(DatabaseHelper.COL_ADMIN_FULL_NAME, pendingName);
                         account.put(DatabaseHelper.COL_ADMIN_ROLE, pendingRole);
+                        account.put(DatabaseHelper.COL_ADMIN_PASSWORD, PasswordHash.create(password));
                         if (meResponse.admin.uuid != null) account.put("uuid", meResponse.admin.uuid);
                         dbHelper.applyRemote(() -> {
                             android.database.sqlite.SQLiteDatabase db = dbHelper.getWritableDatabase();

@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.iritech.irissample.DatabaseHelper;
+import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.sync.model.SyncChange;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -39,14 +40,15 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             ));
 
     public SQLiteSyncRepository(Context context) {
-        this.dbHelper = new DatabaseHelper(
+        this.dbHelper = DatabaseHelper.getInstance(
                 context.getApplicationContext()
         );
     }
 
     @Override
     public void close() {
-        dbHelper.close();
+        // DatabaseHelper là singleton dùng chung toàn ứng dụng, không đóng kết nối ở đây
+        // để tránh gây IllegalStateException cho các Activity và luồng nền khác.
     }
 
     @Override
@@ -69,13 +71,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             return changes;
         }
 
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        db.execSQL("UPDATE sync_outbox SET status='PENDING' " +
+                        "WHERE status='FAILED' AND retry_count < " + MAX_RETRIES + " AND next_retry_at <= ?",
+                new Object[]{System.currentTimeMillis()});
 
         String sql =
                 "SELECT change_id, uuid, table_name, operation, " +
-                        "payload, updated_at " +
+                        "payload, updated_at, password_changed " +
                         "FROM sync_outbox " +
-                        "WHERE status = 'PENDING' " +
+                        "WHERE status = 'PENDING' AND next_retry_at <= " + System.currentTimeMillis() + " " +
                         "ORDER BY change_id ASC";
 
         try (Cursor cursor = db.rawQuery(
@@ -90,6 +95,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 String operation = cursor.getString(3);
                 String payloadText = cursor.getString(4);
                 long updatedAt = cursor.getLong(5);
+                boolean passwordChanged = cursor.getInt(6) != 0;
 
                 JsonObject payload = null;
 
@@ -109,7 +115,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         missingPayloadIds.add(changeId);
                         continue;
                     }
-                    payload = sanitizePushPayload(tableName, payload);
+                    payload = sanitizePushPayload(tableName, payload,
+                            "INSERT".equalsIgnoreCase(operation) || passwordChanged);
                 }
 
                 SyncChange change = new SyncChange(
@@ -143,9 +150,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         return countByStatus("FAILED");
     }
 
+    public boolean hasDueFailedChanges() {
+        try (Cursor cursor = dbHelper.getReadableDatabase().rawQuery(
+                "SELECT 1 FROM sync_outbox WHERE status='FAILED' AND retry_count < " + MAX_RETRIES + " AND next_retry_at <= ? LIMIT 1",
+                new String[]{String.valueOf(System.currentTimeMillis())})) {
+            return cursor.moveToFirst();
+        }
+    }
+
     public void retryFailedChanges() {
         dbHelper.getWritableDatabase().execSQL(
-                "UPDATE sync_outbox SET status='PENDING', retry_count=0, last_error=NULL " +
+                "UPDATE sync_outbox SET status='PENDING', retry_count=0, next_retry_at=0, last_error=NULL " +
                         "WHERE status='FAILED'");
     }
 
@@ -205,16 +220,11 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         try {
             for (String changeId : changeIds) {
-                ContentValues values = new ContentValues();
-                values.put("status", "FAILED");
-                values.put("last_error", errorMessage);
-
-                db.update(
-                        "sync_outbox",
-                        values,
-                        "change_id = ? AND status = 'PENDING'",
-                        new String[]{changeId}
-                );
+                db.execSQL("UPDATE sync_outbox SET status='FAILED', " +
+                                "retry_count=MIN(retry_count + 1, 16), last_error=?, " +
+                                "next_retry_at=? + MIN(3600000, 60000 * (1 << MIN(retry_count, 6))) " +
+                                "WHERE change_id=? AND status='PENDING'",
+                        new Object[]{errorMessage, System.currentTimeMillis(), changeId});
             }
 
             db.setTransactionSuccessful();
@@ -237,14 +247,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             for (String changeId : changeIds) {
                 db.execSQL(
                         "UPDATE sync_outbox " +
-                                "SET retry_count = retry_count + 1, " +
+                                "SET retry_count = MIN(retry_count + 1, 16), " +
                                 "last_error = ?, " +
+                                "next_retry_at = ? + MIN(3600000, 60000 * (1 << MIN(retry_count, 6))), " +
                                 "status = CASE " +
                                 "WHEN retry_count + 1 >= ? THEN 'FAILED' " +
                                 "ELSE 'PENDING' END " +
                                 "WHERE change_id = ? AND status = 'PENDING'",
                         new Object[]{
                                 errorMessage,
+                                System.currentTimeMillis(),
                                 MAX_RETRIES,
                                 changeId
                         }
@@ -339,6 +351,23 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
             }
 
+            // Apply server changes held while the same row had a local outbox entry.
+            try (Cursor deferred = db.rawQuery(
+                    "SELECT seq, change_json FROM sync_deferred ORDER BY seq", null)) {
+                while (deferred.moveToNext()) {
+                    SyncChange saved = new com.google.gson.Gson().fromJson(
+                            deferred.getString(1), SyncChange.class);
+                    if (saved == null || !saved.isValidChange()) {
+                        throw new IllegalStateException("Invalid deferred server change");
+                    }
+                    if (hasLocalPendingChange(db, saved)) continue;
+                    if (saved.isDelete()) deleteRemoteChange(db, saved);
+                    else upsertRemoteChange(db, saved);
+                    db.delete("sync_deferred", "seq=?",
+                            new String[]{String.valueOf(deferred.getLong(0))});
+                }
+            }
+
             // Áp dụng các thay đổi theo thứ tự server trả về
             for (SyncChange change : changes) {
                 String table = change.getTableName();
@@ -350,10 +379,12 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 }
 
                 if (hasLocalPendingChange(db, change)) {
-                    throw new IllegalStateException(
-                            "Local changes must be resolved before Pull: "
-                                    + table + "/" + change.getUuid()
-                    );
+                    ContentValues deferred = new ContentValues();
+                    deferred.put("seq", change.getSeq());
+                    deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                    db.insertWithOnConflict("sync_deferred", null, deferred,
+                            SQLiteDatabase.CONFLICT_REPLACE);
+                    continue;
                 }
 
                 if (change.isDelete()) {
@@ -530,6 +561,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             );
         }
 
+        if ("enrollments".equals(table)
+                && !parentExists(db, "students", "student_id", payload)
+                && payload.has("student") && payload.get("student").isJsonObject()) {
+            JsonObject student = payload.getAsJsonObject("student");
+            if (student.has("uuid") && !student.get("uuid").isJsonNull()) {
+                upsertRemoteChange(db, new SyncChange(student.get("uuid").getAsString(),
+                        student.get("uuid").getAsString(), "students", "INSERT",
+                        student, change.getUpdatedAt()));
+            }
+        }
+
         // The server returns the latest state of each row. A parent that was
         // deleted after its children may appear only as a tombstone in this
         // pull page. SQLite cannot retain those orphan child rows.
@@ -590,6 +632,11 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
             // Không nhận mật khẩu hoặc token từ dữ liệu sync
             if (isRestrictedColumn(key)) {
+                if ("students".equals(table) && "checkin_password".equals(key)
+                        && !payload.get(key).isJsonNull()) {
+                    String hash = payload.get(key).getAsString();
+                    if (hash.startsWith("pbkdf2_sha256$")) values.put(key, hash);
+                }
                 continue;
             }
 
@@ -742,7 +789,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
     private JsonObject sanitizePushPayload(
             String tableName,
-            JsonObject payload
+            JsonObject payload,
+            boolean includePassword
     ) {
         if (payload == null) {
             throw new IllegalArgumentException(
@@ -752,9 +800,25 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         JsonObject sanitized = payload.deepCopy();
 
-        sanitized.remove("password");
+        if (includePassword && "admin".equals(tableName) && sanitized.has("password")
+                && !sanitized.get("password").isJsonNull()) {
+            String value = sanitized.get("password").getAsString();
+            if (!value.isEmpty() && !PasswordHash.isHash(value)) {
+                sanitized.addProperty("password", PasswordHash.create(value));
+            }
+        } else {
+            sanitized.remove("password");
+        }
         sanitized.remove("reset_token");
-        sanitized.remove("checkin_password");
+        if ("students".equals(tableName) && sanitized.has("checkin_password")
+                && !sanitized.get("checkin_password").isJsonNull()) {
+            String value = sanitized.get("checkin_password").getAsString();
+            if (!value.isEmpty() && !PasswordHash.isHash(value)) {
+                sanitized.addProperty("checkin_password", PasswordHash.create(value));
+            }
+        } else {
+            sanitized.remove("checkin_password");
+        }
         sanitized.remove("face_embedding");
         sanitized.remove("embedding");
 

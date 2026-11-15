@@ -73,6 +73,7 @@ public class BackupRestoreHelper {
      * @return File backup đã tạo, hoặc null nếu thất bại
      */
     public File backupDatabase(String password) {
+        File tempZip = null;
         try {
             FaceMatchHelper model = new FaceMatchHelper(context);
             try {
@@ -109,7 +110,7 @@ public class BackupRestoreHelper {
             File backupFile = new File(backupFolder, backupFileName);
             
             // 6. Tạo temp ZIP chứa DB + avatar images
-            File tempZip = new File(context.getCacheDir(), "temp_backup.zip");
+            tempZip = new File(context.getCacheDir(), "temp_backup.zip");
             try (SQLiteDatabase snapshot = SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
                 snapshot.beginTransaction();
                 try { createBackupZip(dbFile, avatarFiles, tempZip); }
@@ -141,6 +142,9 @@ public class BackupRestoreHelper {
             return null;
         } finally {
             new File(context.getCacheDir(), "temp_backup.zip").delete();
+            if (tempZip != null && tempZip.exists()) {
+                tempZip.delete();
+            }
         }
     }
     
@@ -153,6 +157,7 @@ public class BackupRestoreHelper {
      * @return true nếu restore thành công, false nếu thất bại (sai password)
      */
     public boolean restoreDatabase(File backupFile, String password) {
+        Map<File, File> stagedAvatars = new LinkedHashMap<>();
         try {
             File oldStaging = new File(context.getCacheDir(), "restore_attendance.db");
             if (oldStaging.exists() && !oldStaging.delete()) throw new IOException("Cannot reset restore staging");
@@ -187,7 +192,7 @@ public class BackupRestoreHelper {
             // 6. Kiểm tra format: ZIP (DB + avatars) hay raw DB (backup cũ)
             if (isZipFile(tempFile)) {
                 Log.d(TAG, "Detected ZIP format backup (DB + avatars)");
-                restoreFromZip(tempFile, new File(context.getCacheDir(), "restore_attendance.db"));
+                restoreFromZip(tempFile, new File(context.getCacheDir(), "restore_attendance.db"), stagedAvatars);
             } else {
                 Log.d(TAG, "Detected legacy format backup (DB only)");
                 copyFile(tempFile, new File(context.getCacheDir(), "restore_attendance.db"));
@@ -207,25 +212,52 @@ public class BackupRestoreHelper {
             File replacement = new File(dbFile.getParentFile(), "attendance.db.restoring");
             copyFile(stagedDb, replacement);
             File previous = new File(dbFile.getParentFile(), "attendance.db.before_restore");
+            FaceDatabase.closeInstance();
             if (previous.exists() && !previous.delete()) throw new IOException("Cannot prepare restore rollback");
             if (dbFile.exists() && !dbFile.renameTo(previous)) throw new IOException("Cannot release original database");
             if (!replacement.renameTo(dbFile)) {
                 previous.renameTo(dbFile);
                 throw new IOException("Cannot commit restored database");
             }
+            Map<File, File> avatarOriginals = new LinkedHashMap<>();
             try {
                 FaceDatabase verified = FaceDatabase.getInstance(context);
                 verified.studentDao().getAll();
                 verified.faceEmbeddingDao().getCount();
                 FaceDatabase.closeInstance();
+                for (Map.Entry<File, File> avatar : stagedAvatars.entrySet()) {
+                    File target = avatar.getValue();
+                    File parent = target.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs())
+                        throw new IOException("Cannot prepare avatar directory");
+                    File original = null;
+                    if (target.exists()) {
+                        original = File.createTempFile("old_avatar_", ".tmp", context.getCacheDir());
+                        copyFile(target, original);
+                    }
+                    avatarOriginals.put(target, original);
+                    copyFile(avatar.getKey(), target);
+                }
+                File avatarDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                if (avatarDir != null) updatePhotoPathsAfterRestore(dbFile, avatarDir);
                 try (DatabaseHelper restoredHelper = new DatabaseHelper(context)) {
                     restoredHelper.resetSyncAfterRestore();
                 }
             } catch (Exception invalid) {
                 FaceDatabase.closeInstance();
+                for (Map.Entry<File, File> avatar : avatarOriginals.entrySet()) {
+                    if (avatar.getValue() == null) avatar.getKey().delete();
+                    else {
+                        try { copyFile(avatar.getValue(), avatar.getKey()); }
+                        catch (IOException rollbackError) { Log.e(TAG, "Avatar rollback failed", rollbackError); }
+                    }
+                }
                 dbFile.delete();
                 previous.renameTo(dbFile);
                 throw invalid;
+            } finally {
+                for (File original : avatarOriginals.values())
+                    if (original != null) original.delete();
             }
             stagedDb.delete();
             previous.delete();
@@ -243,6 +275,11 @@ public class BackupRestoreHelper {
         } finally {
             new File(context.getCacheDir(), "temp_restore.dat").delete();
             new File(context.getCacheDir(), "restore_attendance.db").delete();
+            for (File staged : stagedAvatars.keySet()) staged.delete();
+            File tempFile = new File(context.getCacheDir(), "temp_restore.dat");
+            if (tempFile.exists()) tempFile.delete();
+            File stagedDb = new File(context.getCacheDir(), "restore_attendance.db");
+            if (stagedDb.exists()) stagedDb.delete();
         }
     }
     
@@ -449,60 +486,60 @@ public class BackupRestoreHelper {
     /**
      * Restore từ file ZIP chứa DB + avatars
      */
-    private void restoreFromZip(File zipFile, File dbFile) throws IOException {
+    private void restoreFromZip(File zipFile, File dbFile,
+                                Map<File, File> stagedAvatars) throws IOException {
         boolean restoredDatabase = false;
-        ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
-        ZipEntry entry;
-        
         File avatarDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
         if (avatarDir != null && !avatarDir.exists()) {
             avatarDir.mkdirs();
         }
         
-        try {
-        while ((entry = zis.getNextEntry()) != null) {
-            String entryName = entry.getName();
-            
-            // Bảo mật: chống path traversal attack
-            if (entryName.contains("..")) {
-                Log.w(TAG, "Skipping suspicious ZIP entry: " + entryName);
-                zis.closeEntry();
-                continue;
-            }
-            
-            if (entryName.equals(DATABASE_NAME)) {
-                if (restoredDatabase) throw new IOException("Duplicate database ZIP entry");
-                restoredDatabase = true;
-                // Restore database
-                if (dbFile.exists()) {
-                    dbFile.delete();
-                }
-                writeStreamToFile(zis, dbFile);
-                Log.d(TAG, "Restored database file");
+        try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String entryName = entry.getName();
                 
-            } else if (entryName.startsWith(ZIP_AVATAR_FOLDER + "/") && !entry.isDirectory()) {
-                // Restore avatar image
-                String relative = entryName.substring((ZIP_AVATAR_FOLDER + "/").length());
-                String[] parts = relative.split("/");
-                File targetDir = avatarDir;
-                String fileName = relative;
-                if (parts.length == 2 && (parts[0].equals("admins") || parts[0].equals("students"))) {
-                    targetDir = FacePhotoFiles.directory(context, parts[0]);
-                    fileName = parts[1];
+                // Bảo mật: chống path traversal attack
+                if (entryName.contains("..")) {
+                    Log.w(TAG, "Skipping suspicious ZIP entry: " + entryName);
+                    zis.closeEntry();
+                    continue;
                 }
-                if (!fileName.isEmpty() && !fileName.contains("/") && !fileName.contains("\\") && targetDir != null) {
-                    writeStreamToFile(zis, new File(targetDir, fileName));
+
+                if (entryName.equals(DATABASE_NAME)) {
+                    if (restoredDatabase) throw new IOException("Duplicate database ZIP entry");
+                    restoredDatabase = true;
+                    // Restore database
+                    if (dbFile.exists()) {
+                        dbFile.delete();
+                    }
+                    writeStreamToFile(zis, dbFile);
+                    Log.d(TAG, "Restored database file");
+
+                } else if (entryName.startsWith(ZIP_AVATAR_FOLDER + "/") && !entry.isDirectory()) {
+                    // Restore avatar image
+                    String relative = entryName.substring((ZIP_AVATAR_FOLDER + "/").length());
+                    String[] parts = relative.split("/");
+                    File targetDir = avatarDir;
+                    String fileName = relative;
+                    if (parts.length == 2 && (parts[0].equals("admins") || parts[0].equals("students"))) {
+                        targetDir = FacePhotoFiles.directory(context, parts[0]);
+                        fileName = parts[1];
+                    }
+                    if (!fileName.isEmpty() && !fileName.contains("/") && !fileName.contains("\\") && targetDir != null) {
+                        File target = new File(targetDir, fileName);
+                        if (stagedAvatars.containsValue(target))
+                            throw new IOException("Duplicate avatar ZIP entry");
+                        File staged = File.createTempFile("restore_avatar_", ".tmp", context.getCacheDir());
+                        stagedAvatars.put(staged, target);
+                        writeStreamToFile(zis, staged);
+                    }
                 }
+                zis.closeEntry();
             }
-            zis.closeEntry();
         }
-        } finally { zis.close(); }
         if (!restoredDatabase) throw new IOException("Backup ZIP is missing attendance.db");
         
-        // Cập nhật photo_path trong DB cho đúng đường dẫn thiết bị hiện tại
-        if (avatarDir != null) {
-            updatePhotoPathsAfterRestore(dbFile, avatarDir);
-        }
     }
     
     /**

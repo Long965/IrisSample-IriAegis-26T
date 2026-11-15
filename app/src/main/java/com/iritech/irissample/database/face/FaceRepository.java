@@ -223,14 +223,8 @@ public final class FaceRepository {
     }
 
     private static String hashPassword(String password) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(password.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte value : hash) hex.append(String.format(java.util.Locale.US, "%02x", value & 0xff));
-            return hex.toString();
-        } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        return com.iritech.irissample.PasswordHash.create(password);
     }
-
     @WorkerThread public void deleteFaceEmbedding(String id, String type) {
         validateType(type);
         registrationLock.lock();

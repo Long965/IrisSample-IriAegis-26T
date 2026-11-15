@@ -46,7 +46,7 @@ public class MockCheckinActivity extends AppCompatActivity {
     
     private String selectedSubjectId;
 
-    private SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+    private SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
     private SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
     // Class để lưu thông tin môn học

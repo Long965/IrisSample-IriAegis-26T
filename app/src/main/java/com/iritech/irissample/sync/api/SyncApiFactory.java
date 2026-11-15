@@ -62,6 +62,9 @@ public class SyncApiFactory {
                     "Địa chỉ máy chủ không hợp lệ: " + rawUrl
             );
         }
+        if (!com.iritech.irissample.BuildConfig.DEBUG && !parsed.isHttps()) {
+            throw new IllegalArgumentException("Bản phát hành yêu cầu máy chủ HTTPS");
+        }
 
         return url;
     }
