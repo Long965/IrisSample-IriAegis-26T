@@ -422,9 +422,12 @@ public class StudentListActivity extends AppCompatActivity {
             }
         }
 
-        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
-        listViewStudents.setAdapter(adapter);
-        if(adapter != null) adapter.notifyDataSetChanged();
+        if (adapter == null) {
+            adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
+            listViewStudents.setAdapter(adapter);
+        } else {
+            adapter.updateData(filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos);
+        }
     }
 
     private boolean hasStudentCheckedInToday(String studentId, String today) {
