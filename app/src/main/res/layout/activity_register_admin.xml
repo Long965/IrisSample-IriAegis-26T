@@ -26,7 +26,8 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_myplaces"
-                app:tint="@android:color/white" />
+                app:tint="@android:color/white"
+                android:contentDescription="@null" />
 
             <TextView
                 android:id="@+id/textViewTitle"
@@ -180,10 +181,11 @@
                         android:id="@+id/editTextAdminCode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:hint="Mã số giảng viên (VD: GV202612345) *"
                         android:inputType="text"
                         android:textSize="15sp"
-                        android:padding="14dp"
+                        android:padding="12dp"
                         android:background="@drawable/edit_text_background"
                         android:layout_marginBottom="10dp"
                         android:visibility="gone" />
@@ -288,7 +290,8 @@
                             android:layout_height="24dp"
                             android:src="@android:drawable/ic_menu_view"
                             app:tint="@color/colorIris"
-                            android:layout_marginEnd="12dp" />
+                            android:layout_marginEnd="12dp"
+                            android:contentDescription="@null" />
 
                         <TextView
                             android:id="@+id/textViewIrisStatus"
@@ -337,7 +340,8 @@
                 android:id="@+id/buttonRegister"
                 style="@style/ButtonPrimary"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="Đăng ký"
                 android:layout_marginBottom="10dp" />
 

@@ -126,7 +126,8 @@
         android:src="@android:drawable/ic_input_add"
         app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"
-        app:elevation="6dp" />
+        app:elevation="6dp"
+        android:contentDescription="Thêm môn học" />
 
     <!-- Nút nhập CSV -->
     <ImageButton

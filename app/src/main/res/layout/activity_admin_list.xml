@@ -36,13 +36,13 @@
 
             <ImageButton
                 android:id="@+id/buttonImportAdminCsv"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:src="@drawable/ic_upload_white"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
-                android:padding="6dp"
-                android:contentDescription="Import Admin CSV" />
+                android:padding="12dp"
+                android:contentDescription="Nhập quản trị viên từ CSV" />
         </LinearLayout>
 
         <TextView

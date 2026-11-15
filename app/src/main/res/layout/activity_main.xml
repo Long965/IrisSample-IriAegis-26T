@@ -134,7 +134,8 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_agenda"
-                                app:tint="@color/colorPrimaryDark" />
+                                app:tint="@color/colorPrimaryDark"
+                                android:contentDescription="@null" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -165,7 +166,8 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            app:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint"
+                            android:contentDescription="@null" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
@@ -204,7 +206,8 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_manage"
-                                app:tint="@color/colorWarning" />
+                                app:tint="@color/colorWarning"
+                                android:contentDescription="@null" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -235,7 +238,8 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            app:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint"
+                            android:contentDescription="@null" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
@@ -274,7 +278,8 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_myplaces"
-                                app:tint="#4CAF50"/>
+                                app:tint="#4CAF50"
+                                android:contentDescription="@null" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -305,7 +310,8 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            app:tint="@color/colorTextHint"/>
+                            app:tint="@color/colorTextHint"
+                            android:contentDescription="@null" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
@@ -343,7 +349,8 @@
                                 android:layout_height="24dp"
                                 android:layout_gravity="center"
                                 android:src="@android:drawable/ic_menu_send"
-                                app:tint="@color/colorSuccess" />
+                                app:tint="@color/colorSuccess"
+                                android:contentDescription="@null" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -395,7 +402,8 @@
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:src="@android:drawable/ic_media_play"
-                            app:tint="@color/colorTextHint" />
+                            app:tint="@color/colorTextHint"
+                            android:contentDescription="@null" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
