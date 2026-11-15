@@ -128,6 +128,8 @@ public class StudentManagementActivity extends AppCompatActivity {
                     @Override public void onDelete(StudentItem s) { confirmDelete(s); }
                 });
         recyclerStudents.setLayoutManager(new LinearLayoutManager(this));
+        recyclerStudents.setHasFixedSize(true);
+        recyclerStudents.setItemViewCacheSize(20);
         recyclerStudents.setAdapter(adapter);
     }
 
