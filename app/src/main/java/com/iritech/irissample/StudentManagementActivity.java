@@ -16,6 +16,7 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -189,26 +190,25 @@ public class StudentManagementActivity extends AppCompatActivity {
     private void showAddEditDialog(@Nullable StudentItem student) {
         boolean isEdit = (student != null);
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(isEdit ? "Sửa thông tin sinh viên" : "Thêm sinh viên mới");
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_edit_student, null);
+        EditText edtId = dialogView.findViewById(R.id.dialogEdtStudentId);
+        EditText edtName = dialogView.findViewById(R.id.dialogEdtStudentName);
+        EditText edtEmail = dialogView.findViewById(R.id.dialogEdtStudentEmail);
+        EditText edtPhone = dialogView.findViewById(R.id.dialogEdtStudentPhone);
+        EditText edtPwd = dialogView.findViewById(R.id.dialogEdtStudentPassword);
+        CheckBox chkShowPwd = dialogView.findViewById(R.id.chkShowStudentPassword);
+        TextView tvLabelPassword = dialogView.findViewById(R.id.tvLabelPassword);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int)(16 * getResources().getDisplayMetrics().density);
-        layout.setPadding(pad, pad, pad, 0);
-
-        EditText edtId    = makeEditText("Mã sinh viên (VD: SV001)");
-        EditText edtName  = makeEditText("Họ và tên *");
-        EditText edtEmail = makeEditText("Email");
-        EditText edtPhone = makeEditText("Số điện thoại");
-        EditText edtPwd   = makeEditText("Mật khẩu điểm danh (VD: 1234)");
-
-        layout.addView(edtId);
-        layout.addView(edtName);
-        layout.addView(edtEmail);
-        layout.addView(edtPhone);
-        layout.addView(edtPwd);
-        builder.setView(layout);
+        chkShowPwd.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+            } else {
+                edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            }
+            if (edtPwd.getText() != null) {
+                edtPwd.setSelection(edtPwd.getText().length());
+            }
+        });
 
         if (isEdit) {
             edtId.setText(student.studentId);
@@ -216,25 +216,58 @@ public class StudentManagementActivity extends AppCompatActivity {
             edtName.setText(student.fullName);
             edtEmail.setText(student.email);
             edtPhone.setText(student.phone);
+            tvLabelPassword.setText("Mật khẩu điểm danh (tùy chọn)");
             edtPwd.setHint("Để trống nếu giữ mật khẩu điểm danh cũ");
         }
 
-        builder.setPositiveButton(isEdit ? "Cập nhật" : "Thêm", (dialog, which) -> {
-            String id    = edtId.getText().toString().trim();
-            String name  = edtName.getText().toString().trim();
-            String email = edtEmail.getText().toString().trim();
-            String phone = edtPhone.getText().toString().trim();
-            String pwd   = edtPwd.getText().toString().trim();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(isEdit ? "Sửa thông tin sinh viên" : "Thêm sinh viên mới")
+                .setView(dialogView)
+                .setPositiveButton(isEdit ? "Cập nhật" : "Thêm", null)
+                .setNegativeButton("Hủy", null)
+                .create();
 
-            if (id.isEmpty() || name.isEmpty()) {
-                Toast.makeText(this, "Vui lòng nhập Mã và Họ tên", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (isEdit) updateStudent(id, name, email, phone, pwd);
-            else insertStudent(id, name, email, phone, pwd);
+        dialog.setOnShowListener(d -> {
+            Button btnPositive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            btnPositive.setOnClickListener(v -> {
+                String id    = edtId.getText().toString().trim();
+                String name  = edtName.getText().toString().trim();
+                String email = edtEmail.getText().toString().trim();
+                String phone = edtPhone.getText().toString().trim();
+                String pwd   = edtPwd.getText().toString().trim();
+
+                boolean vId = FormValidator.required(edtId, "Vui lòng nhập mã sinh viên");
+                boolean vName = FormValidator.required(edtName, "Vui lòng nhập họ và tên");
+                boolean vPwd = isEdit || FormValidator.required(edtPwd, "Vui lòng nhập mật khẩu điểm danh");
+
+                if (!vId || !vName || !vPwd) {
+                    if (!vId) edtId.requestFocus();
+                    else if (!vName) edtName.requestFocus();
+                    else edtPwd.requestFocus();
+                    return;
+                }
+
+                if (!email.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    edtEmail.setBackgroundResource(R.drawable.edit_text_error);
+                    edtEmail.setError("Email không hợp lệ");
+                    edtEmail.requestFocus();
+                    return;
+                }
+
+                if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+                    edtPhone.setBackgroundResource(R.drawable.edit_text_error);
+                    edtPhone.setError("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)");
+                    edtPhone.requestFocus();
+                    return;
+                }
+
+                dialog.dismiss();
+                if (isEdit) updateStudent(id, name, email, phone, pwd);
+                else insertStudent(id, name, email, phone, pwd);
+            });
         });
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
+
+        dialog.show();
     }
 
     private EditText makeEditText(String hint) {

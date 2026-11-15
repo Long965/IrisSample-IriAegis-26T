@@ -55,9 +55,9 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
                 (s.email != null && !s.email.isEmpty() ? s.email : "") +
                         (s.phone != null && !s.phone.isEmpty() ? "  |  " + s.phone : "")
         );
-        // Hiện có mật khẩu không
+        // Hiện có mật khẩu không (che mật khẩu)
         boolean hasPwd = s.checkinPassword != null && !s.checkinPassword.isEmpty();
-        holder.tvPassword.setText(hasPwd ? "🔑 Có mật khẩu điểm danh" : "⚠ Chưa có mật khẩu");
+        holder.tvPassword.setText(hasPwd ? "MK: ••••" : "Chưa có mật khẩu");
         holder.tvPassword.setTextColor(hasPwd ? 0xFF4CAF50 : 0xFFFF9800);
 
         // ================= LOGIC HIỂN THỊ ẢNH AVATAR SINH VIÊN TỔNG THỂ =================
