@@ -104,9 +104,13 @@ public class StudentListActivity extends AppCompatActivity {
     };
 
     @Override
-    protected void onCreate(Bundle Bundle) {
-        super.onCreate(Bundle);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_list);
+
+        if (savedInstanceState != null) {
+            selectedStudentId = savedInstanceState.getString("selectedStudentId");
+        }
 
         //LicenseInfo licenseInfo = LicenseInfo.getInstance();
         //if (!licenseInfo.isInitialized()) licenseInfo.initialize(this);
@@ -525,6 +529,12 @@ public class StudentListActivity extends AppCompatActivity {
     // ==================== ACTIVITY RESULT ====================
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("selectedStudentId", selectedStudentId);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         //if (data != null) mResultCode = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
@@ -540,9 +550,15 @@ public class StudentListActivity extends AppCompatActivity {
                 boolean isFaceMatched = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
                 if (isFaceMatched) {
-                    final String capturedStudentId = selectedStudentId;
-                    FaceRegistrationSaver.saveStudent(this, capturedStudentId, data,
-                            () -> markAttendance(capturedStudentId));
+                    String capturedStudentId = data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID);
+                    if (capturedStudentId == null || capturedStudentId.isEmpty()) {
+                        capturedStudentId = selectedStudentId;
+                    }
+                    if (capturedStudentId != null && !capturedStudentId.isEmpty()) {
+                        final String finalStudentId = capturedStudentId;
+                        FaceRegistrationSaver.saveStudent(this, finalStudentId, data,
+                                () -> markAttendance(finalStudentId));
+                    }
                 } else {
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
                 }

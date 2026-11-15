@@ -52,6 +52,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     // ── Extras truyền vào ──────────────────────────────────────────────────────
     public static final String EXTRA_STUDENT_ID     = "student_id";
+    public static final String EXTRA_ENTITY_ID      = "entity_id";
     public static final String EXTRA_EXISTING_PHOTO = "existing_photo";
     public static final String EXTRA_MODE           = "mode";
 
@@ -277,6 +278,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                         "Quá thời gian quét! Tự động thoát...", Toast.LENGTH_LONG).show();
 
                 Intent result = new Intent();
+                result.putExtra(EXTRA_ENTITY_ID, entityId);
+                result.putExtra(EXTRA_STUDENT_ID, entityId);
                 result.putExtra(RESULT_FACE_MATCHED, false);
                 setResult(RESULT_OK, result);
                 finish();
@@ -529,6 +532,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 if (stopped) return;
                 tvStatus.setText("Xác thực thành công!");
                 Intent result = new Intent();
+                result.putExtra(EXTRA_ENTITY_ID, entityId);
+                result.putExtra(EXTRA_STUDENT_ID, entityId);
                 result.putExtra(RESULT_FACE_MATCHED, true);
                 setResult(RESULT_OK, result);
                 finish();
@@ -743,6 +748,8 @@ public class FaceCaptureActivity extends AppCompatActivity
         runOnUiThread(() -> {
             if (stopped || isFinishing()) { FacePhotoFiles.deleteTemp(path); return; }
             Intent result = new Intent();
+            result.putExtra(EXTRA_ENTITY_ID, entityId);
+            result.putExtra(EXTRA_STUDENT_ID, entityId);
             result.putExtra(RESULT_PHOTO_PATH, path);
             result.putExtra(RESULT_FACE_MATCHED, true);
             result.putExtra(RESULT_FACE_EMBEDDING, embedding);

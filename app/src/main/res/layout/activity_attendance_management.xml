@@ -228,7 +228,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Địa chỉ email"
+                                android:text="Địa chỉ email (bắt buộc)"
                                 android:textSize="13sp"
                                 android:textColor="@color/colorTextSecondary"
                                 android:layout_marginBottom="4dp" />
@@ -251,7 +251,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Tên người nhận"
+                                android:text="Tên người nhận (không bắt buộc)"
                                 android:textSize="13sp"
                                 android:textColor="@color/colorTextSecondary"
                                 android:layout_marginBottom="4dp" />
@@ -266,7 +266,7 @@
                                 android:paddingEnd="16dp"
                                 android:textSize="14sp"
                                 android:textColor="@color/colorTextPrimary"
-                                android:hint="Nhập tên người nhận (không bắt buộc)"
+                                android:hint="Nhập tên người nhận"
                                 android:textColorHint="@color/colorTextHint"
                                 android:inputType="textPersonName"
                                 android:layout_marginBottom="16dp" />

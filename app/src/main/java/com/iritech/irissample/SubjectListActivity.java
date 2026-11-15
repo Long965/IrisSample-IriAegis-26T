@@ -230,16 +230,17 @@ public class SubjectListActivity extends AppCompatActivity {
      * Hiển thị menu context (Sửa/Xóa)
      */
     private void showSubjectMenu(SubjectWithSchedules subject, View anchor) {
+        // Kiểm tra quyền: Admin chỉ sửa/xóa môn của mình
+        if (!isSuperAdmin) {
+            boolean isOwned = dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId);
+            if (!isOwned) {
+                Toast.makeText(this, "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
-
-        // Ẩn/hiện menu item tùy role
-        if (!isSuperAdmin) {
-            // Admin chỉ sửa/xóa môn của mình
-            boolean isOwned = dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId);
-            popup.getMenu().findItem(R.id.action_edit_subject).setVisible(isOwned);
-            popup.getMenu().findItem(R.id.action_delete_subject).setVisible(isOwned);
-        }
 
         popup.setOnMenuItemClickListener(item -> {
             int itemId = item.getItemId();
