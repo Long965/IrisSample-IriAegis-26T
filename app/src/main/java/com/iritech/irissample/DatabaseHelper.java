@@ -1108,27 +1108,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 name = cursor.getString(0);
                 stored = cursor.getString(1);
             }
-            if (!CheckinCredential.verify(password, stored)) return null;
+            boolean legacyHash = PasswordHash.isHash(stored);
+            if (!(legacyHash ? PasswordHash.verify(password, stored)
+                    : CheckinCredential.verify(password, stored))) return null;
             if (CheckinCredential.encoded(stored)) return name;
             ContentValues values = new ContentValues();
             values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(password));
             if (db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", new String[]{studentId, stored}) == 1) return name;
-        String name;
-        String stored;
-        try (Cursor cursor = getReadableDatabase().rawQuery(
-                "SELECT " + COL_FULL_NAME + ", " + COL_CHECKIN_PASSWORD +
-                        " FROM " + TABLE_STUDENTS + " WHERE " + COL_STUDENT_ID + " = ?",
-                new String[]{studentId})) {
-            if (!cursor.moveToFirst()) return null;
-            name = cursor.getString(0);
-            stored = cursor.getString(1);
-        }
-        if (!PasswordHash.verify(password, stored)) return null;
-        if (stored != null && !stored.startsWith("pbkdf2_sha256$")) {
-            ContentValues values = new ContentValues();
-            values.put(COL_CHECKIN_PASSWORD, PasswordHash.create(password));
-            getWritableDatabase().update(TABLE_STUDENTS, values,
-                    COL_STUDENT_ID + " = ?", new String[]{studentId});
         }
         return null;
     }

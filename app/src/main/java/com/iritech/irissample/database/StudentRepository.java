@@ -4,7 +4,6 @@ import android.content.ContentValues;
 import android.database.sqlite.SQLiteDatabase;
 import androidx.annotation.WorkerThread;
 import com.iritech.irissample.database.face.FaceDatabase;
-import com.iritech.irissample.PasswordHash;
 
 /** Student data and embedding live in the SAME row in attendance.db. */
 public final class StudentRepository {
@@ -57,11 +56,6 @@ public final class StudentRepository {
             StudentEntity old = dao.getById(input.studentId);
             if (edit && old == null) throw new IllegalStateException("Sinh viên không còn tồn tại");
             input.checkinPassword = keep && old != null ? old.checkinPassword : replacement;
-            if (input.checkinPassword == null || input.checkinPassword.isEmpty()) {
-                input.checkinPassword = old == null ? null : old.checkinPassword;
-            } else if (!PasswordHash.isHash(input.checkinPassword)) {
-                input.checkinPassword = PasswordHash.create(input.checkinPassword);
-            }
             if (old == null) {
                 dao.insert(input);
             } else {

@@ -96,6 +96,7 @@ public class AttendanceReferenceRobolectricTest {
         ContentValues subject = new ContentValues();
         subject.put(DatabaseHelper.COL_SUBJECT_ID, SUBJECT_ID);
         subject.put(DatabaseHelper.COL_SUBJECT_NAME, "QA Reference Subject");
+        subject.put(DatabaseHelper.COL_TIME_SLOT, "Thứ 2 - 7:00 đến 9:00");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_SUBJECTS, null, subject);
     }
 
