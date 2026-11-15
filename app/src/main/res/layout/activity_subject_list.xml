@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:text="Quản lý các môn học trong hệ thống"
                 android:textSize="14sp"
-                android:textColor="#B3FFFFFF" />
+                android:textColor="#E6FFFFFF" />
         </LinearLayout>
 
         <!-- Thanh tìm kiếm -->

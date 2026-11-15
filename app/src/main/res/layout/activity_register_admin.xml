@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:text="Tạo tài khoản Super Admin đầu tiên"
                 android:textSize="14sp"
-                android:textColor="#D0FFFFFF"
+                android:textColor="#E6FFFFFF"
                 android:layout_marginTop="4dp" />
 
             <Button

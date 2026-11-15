@@ -2,7 +2,7 @@
 <resources>
     <!-- Primary Colors - Teal Mint (#66CFCF) -->
     <color name="colorPrimary">#66CFCF</color>
-    <color name="colorPrimaryDark">#3BA8A8</color>
+    <color name="colorPrimaryDark">#1F7F7F</color>
     <color name="colorPrimaryLight">#A8E6E6</color>
     <color name="colorAccent">#FF8A65</color>
 
@@ -20,7 +20,7 @@
     <!-- Text Colors -->
     <color name="colorTextPrimary">#263238</color>
     <color name="colorTextSecondary">#607D8B</color>
-    <color name="colorTextHint">#90A4AE</color>
+    <color name="colorTextHint">#78909C</color>
     <color name="colorTextOnPrimary">#FFFFFF</color>
     <color name="colorTextOnAccent">#FFFFFF</color>
     <color name="colorTextDark">#1B2631</color>
@@ -45,13 +45,13 @@
     <color name="colorInputStrokeFocused">#66CFCF</color>
 
     <!-- Gradient Colors -->
-    <color name="gradientStart">#66CFCF</color>
-    <color name="gradientMiddle">#56BDB8</color>
-    <color name="gradientEnd">#3BA8A8</color>
+    <color name="gradientStart">#2D9E9E</color>
+    <color name="gradientMiddle">#268E8E</color>
+    <color name="gradientEnd">#1F7F7F</color>
 
     <!-- Header Gradient (darker for text contrast) -->
-    <color name="headerGradientStart">#4DB6B6</color>
-    <color name="headerGradientEnd">#2D9E9E</color>
+    <color name="headerGradientStart">#2D9E9E</color>
+    <color name="headerGradientEnd">#1F7F7F</color>
 
     <!-- Card Accent Colors -->
     <color name="cardAccentBlue">#E0F7FA</color>
