@@ -201,6 +201,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         EditText edtPwd = dialogView.findViewById(R.id.dialogEdtStudentPassword);
         CheckBox chkShowPwd = dialogView.findViewById(R.id.chkShowStudentPassword);
         TextView tvLabelPassword = dialogView.findViewById(R.id.tvLabelPassword);
+        edtPwd.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) edtPwd.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
 
         chkShowPwd.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
@@ -234,7 +236,6 @@ public class StudentManagementActivity extends AppCompatActivity {
             Button btnPositive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             btnPositive.setOnClickListener(v -> {
                 String id    = edtId.getText().toString().trim();
-                String name  = edtName.getText().toString().trim();
                 String email = edtEmail.getText().toString().trim();
                 String phone = edtPhone.getText().toString().trim();
                 String pwd   = edtPwd.getText().toString().trim();
@@ -251,6 +252,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                 }
 
                 if (!StudentFormValidation.check(edtId, edtName, edtEmail, edtPhone, edtPwd, isEdit)) return;
+                String name = edtName.getText().toString();
 
                 if (!email.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
                     edtEmail.setBackgroundResource(R.drawable.edit_text_error);
