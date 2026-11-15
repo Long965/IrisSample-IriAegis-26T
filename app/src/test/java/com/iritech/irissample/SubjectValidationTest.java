@@ -68,6 +68,8 @@ public class SubjectValidationTest {
         assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2 - 07:00 đến 09:00"));
         assertTrue(SubjectValidator.isValidTimeSlot("Chủ nhật - 18:00 đến 20:00"));
         assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2 - 23:50 đến 00:30"));
+        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2, Thứ 4 - 7:30 đến 9:00"));
+        assertTrue(SubjectValidator.isValidTimeSlot("Thứ 2, Thứ 6 - 7:00 đến 9:15"));
         assertTrue(SubjectValidator.isValidTimeSlot("")); // Rỗng là hợp lệ (tùy chọn)
         assertTrue(SubjectValidator.isValidTimeSlot(null)); // Null là hợp lệ (tùy chọn)
     }

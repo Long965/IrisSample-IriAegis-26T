@@ -1,4 +1,4 @@
-﻿package com.iritech.irissample;
+package com.iritech.irissample;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -44,7 +44,8 @@ public class ServerConnectionTest {
             try (DatabaseHelper helper = new DatabaseHelper(context)) {
                 helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('BACKUP_TEST','Before backup')");
             }
-            try (BackupRestoreHelper backups = new BackupRestoreHelper(context)) {
+            BackupRestoreHelper backups = new BackupRestoreHelper(context);
+            try {
                 backup = backups.backupDatabase("instrumentation-only-password");
                 assertNotNull("Backup must work without WRITE_EXTERNAL_STORAGE", backup);
                 assertTrue(backup.isFile());

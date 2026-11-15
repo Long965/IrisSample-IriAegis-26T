@@ -4,7 +4,7 @@ import re
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 PHONE = re.compile(r"^0\d{9}$")
 TIME_SLOT = re.compile(
-    r"^(?:thứ\s*[2-7]|chủ nhật)\s*-\s*(\d{1,2}):(\d{2})\s+đến\s+(\d{1,2}):(\d{2})$",
+    r"^(?:(?:thứ\s*[2-7]|chủ nhật)(?:\s*,\s*(?:thứ\s*[2-7]|chủ nhật))*)\s*-\s*(\d{1,2}):(\d{2})\s+đến\s+(\d{1,2}):(\d{2})$",
     re.IGNORECASE,
 )
 
