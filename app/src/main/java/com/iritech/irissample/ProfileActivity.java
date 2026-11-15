@@ -290,6 +290,12 @@ public class ProfileActivity extends AppCompatActivity {
                     : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
             editTextPassword.setInputType(type);
             editTextConfirmPassword.setInputType(type);
+            if (editTextPassword.getText() != null) {
+                editTextPassword.setSelection(editTextPassword.getText().length());
+            }
+            if (editTextConfirmPassword.getText() != null) {
+                editTextConfirmPassword.setSelection(editTextConfirmPassword.getText().length());
+            }
         });
 
         // ── Nút Camera → FaceCaptureActivity (MODE_REGISTER, folder admins) ──
