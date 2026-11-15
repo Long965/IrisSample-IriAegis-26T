@@ -44,8 +44,17 @@ final class StudentCsvParser {
                 String phone = value(row, index, "phone");
                 if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
                     throw new IllegalArgumentException("Email không hợp lệ");
-                if (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
-                    throw new IllegalArgumentException("Số điện thoại không hợp lệ");
+                if (!phone.isEmpty()) {
+                    phone = phone.replaceAll("[\\s\\-\\.]", "");
+                    if (phone.startsWith("+84")) {
+                        phone = "0" + phone.substring(3);
+                    } else if (phone.startsWith("84") && phone.length() == 11) {
+                        phone = "0" + phone.substring(2);
+                    }
+                    if (!phone.matches("^0\\d{9}$")) {
+                        throw new IllegalArgumentException("Số điện thoại không hợp lệ");
+                    }
+                }
                 if (!seenIds.add(id)) throw new IllegalArgumentException("Trùng mã sinh viên");
                 String photo = value(row, index, "photo_path");
                 result.students.add(new StudentEntity(id, name, email,

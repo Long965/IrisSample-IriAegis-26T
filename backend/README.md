@@ -72,4 +72,6 @@ docker compose exec api python seed_admin.py
 2. Từ thư mục `backend`, chạy `docker compose up -d --force-recreate api` để nạp lại biến môi trường.
 3. Trong ứng dụng, chọn chế độ máy chủ và đăng nhập bằng tài khoản **Super Admin**. Vào **Môn học → Xem SV → Xuất dữ liệu → Gửi email**. Xuất CSV, thêm người nhận rồi bấm **Gửi báo cáo qua Email**.
 
-Ở chế độ Local, danh sách người nhận vẫn có thể được kiểm tra nhưng nút gửi sẽ yêu cầu đăng nhập máy chủ. Nếu SMTP chưa cấu hình hoặc gửi thất bại, ứng dụng sẽ báo lỗi; API không trả kết quả thành công giả.
+Ở chế độ Local, Super Admin có thể xuất CSV và bấm **Gửi báo cáo qua Email** để mở ứng dụng email trên thiết bị với người nhận, tiêu đề và file đính kèm đã điền sẵn. Người dùng phải xác nhận nút **Gửi** trong ứng dụng email; IrisSample không thể xác nhận email đã được chuyển đi. Chế độ này không cần tài khoản máy chủ hoặc SMTP trên backend.
+
+Ở chế độ máy chủ, báo cáo được gửi tự động qua API. Nếu SMTP chưa cấu hình hoặc gửi thất bại, ứng dụng sẽ báo lỗi; API không trả kết quả thành công giả.
