@@ -547,6 +547,7 @@ paths:
     post:
       tags: [Email]
       summary: Send attendance report email (SUPER_ADMIN only)
+      description: Duplicate recipient addresses are sent once, ignoring letter case.
       security: [{BearerAuth: []}]
       requestBody:
         required: true
@@ -563,6 +564,30 @@ paths:
       responses:
         '200': {description: SMTP accepted the message}
         '403': {description: SUPER_ADMIN required}
+        '503': {description: SMTP not configured or delivery failed}
+
+  /email/account-notification:
+    post:
+      tags: [Email]
+      summary: Send a templated account notification
+      description: SUPER_ADMIN can notify account creation, update and deletion. Any signed-in admin can notify their own profile update; the server chooses that recipient from the access token.
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, name]
+              properties:
+                event: {type: string, enum: [account_created, account_updated, account_deleted, profile_updated]}
+                recipient: {type: string, format: email, description: Ignored for profile_updated}
+                name: {type: string, maxLength: 200}
+                details: {type: string, maxLength: 1000}
+      responses:
+        '200': {description: SMTP accepted the message}
+        '403': {description: Insufficient role}
+        '422': {description: Invalid notification data}
         '503': {description: SMTP not configured or delivery failed}
 
   /auth/refresh:

@@ -124,6 +124,14 @@ def send_report_email():
         return error_response("VALIDATION_ERROR", "File CSV không hợp lệ.", 422)
     if len(csv_bytes) > 2_000_000:
         return error_response("VALIDATION_ERROR", "File CSV vượt quá 2 MB.", 422)
+    unique_recipients = []
+    seen_recipients = set()
+    for address in recipients:
+        key = address.casefold()
+        if key not in seen_recipients:
+            seen_recipients.add(key)
+            unique_recipients.append(address)
+    recipients = unique_recipients
     login, key, sender = config
     message = EmailMessage()
     message["From"] = sender
@@ -138,6 +146,49 @@ def send_report_email():
             smtp.send_message(message)
     except (OSError, smtplib.SMTPException):
         return error_response("EMAIL_SEND_FAILED", "Không gửi được email báo cáo.", 503)
+    return jsonify({"sent": True}), 200
+
+
+def send_account_notification():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Dữ liệu email không hợp lệ.", 400)
+    event = data.get("event")
+    recipient = data.get("recipient")
+    name = data.get("name")
+    details = data.get("details", "")
+    subjects = {
+        "account_created": "Tài khoản Admin đã được tạo",
+        "account_updated": "Thông tin tài khoản đã được cập nhật",
+        "account_deleted": "Tài khoản Admin đã bị xóa",
+        "profile_updated": "Thông tin tài khoản đã được cập nhật",
+    }
+    if event == "profile_updated":
+        recipient = g.current_admin.email
+    if (not isinstance(event, str) or event not in subjects
+            or not isinstance(recipient, str)
+            or EMAIL.fullmatch(recipient) is None
+            or not isinstance(name, str) or not 1 <= len(name.strip()) <= 200
+            or not isinstance(details, str) or len(details) > 1000):
+        return error_response("VALIDATION_ERROR", "Nội dung thông báo không hợp lệ.", 422)
+    if event != "profile_updated" and g.current_admin.role != "SUPER_ADMIN":
+        return error_response("FORBIDDEN", "Chỉ Super Admin được thông báo thay đổi tài khoản.", 403)
+    config = _reset_smtp_config()
+    if config is None:
+        return error_response("EMAIL_NOT_CONFIGURED", "Máy chủ chưa cấu hình gửi email.", 503)
+    login, key, sender = config
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = recipient
+    message["Subject"] = subjects[event] + " - Iris Sample"
+    message.set_content(f"Xin chào {name.strip()},\n\n{subjects[event]}.\n{details}\n\nIris Sample")
+    try:
+        with smtplib.SMTP("smtp-relay.brevo.com", 587, timeout=15) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(login, key)
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException):
+        return error_response("EMAIL_SEND_FAILED", "Không gửi được email thông báo.", 503)
     return jsonify({"sent": True}), 200
 
 
@@ -190,6 +241,8 @@ def require_sync_access(view):
 
 
 api_bp.add_url_rule("/email/report", view_func=require_sync_access(send_report_email), methods=["POST"])
+api_bp.add_url_rule("/email/account-notification",
+                    view_func=require_sync_access(send_account_notification), methods=["POST"])
 
 
 @api_bp.route("/health", methods=["GET"])

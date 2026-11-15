@@ -14,7 +14,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.iritech.irissample.R;
 import com.iritech.irissample.model.EmailRecipient;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Adapter cho RecyclerView hiển thị danh sách email recipients
@@ -93,26 +95,24 @@ public class EmailRecipientAdapter extends RecyclerView.Adapter<EmailRecipientAd
      * Đếm số email đã được select
      */
     public int getSelectedCount() {
-        int count = 0;
-        for (EmailRecipient recipient : recipients) {
-            if (recipient.isSelected()) {
-                count++;
-            }
-        }
-        return count;
+        return getSelectedEmails().length;
     }
 
     /**
      * Lấy danh sách email đã được select
      */
     public String[] getSelectedEmails() {
-        java.util.ArrayList<String> selected = new java.util.ArrayList<>();
+        LinkedHashMap<String, String> selected = new LinkedHashMap<>();
         for (EmailRecipient recipient : recipients) {
-            if (recipient.isSelected()) {
-                selected.add(recipient.getEmailAddress());
+            if (recipient.isSelected() && recipient.getEmailAddress() != null) {
+                String email = recipient.getEmailAddress().trim();
+                if (!email.isEmpty()) {
+                    String key = email.toLowerCase(Locale.ROOT);
+                    if (!selected.containsKey(key)) selected.put(key, email);
+                }
             }
         }
-        return selected.toArray(new String[0]);
+        return selected.values().toArray(new String[0]);
     }
 
     /**

@@ -1,13 +1,13 @@
 package com.iritech.irissample;
 
-import org.junit.Assume;
 import org.junit.Test;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
 public class EmailServiceUnavailableTest {
     @Test public void missingSmtpConfigFailsResetAndReportsDelivery() {
-        Assume.assumeTrue(BuildConfig.BREVO_SMTP_KEY.isEmpty());
+        assertTrue(BuildConfig.BREVO_SMTP_KEY.isEmpty());
+        assertFalse(EmailService.canSendLocalResetEmail());
 
         IllegalStateException resetError = assertThrows(IllegalStateException.class,
                 () -> EmailService.sendPasswordResetEmail("qa@example.invalid", "test-token"));

@@ -282,7 +282,8 @@ public class AdminListActivity extends AppCompatActivity {
                 if (result) {
                     successCount++;
                     // Gửi email thông báo tài khoản
-                    runOnUiThread(() -> EmailService.sendAccountCreatedEmail(email, fullName, adminCode));
+                    EmailService.sendAccountNotification(this, "account_created",
+                            email, fullName, adminCode.isEmpty() ? "" : "Mã Admin: " + adminCode);
                 } else {
                     errors.add("Dòng " + lineNumber + ": Email '" + email + "' đã tồn tại \u2013 bỏ qua");
                     errorCount++;
@@ -372,7 +373,8 @@ public class AdminListActivity extends AppCompatActivity {
                                 "Đã xóa Admin: " + admin.fullName, Toast.LENGTH_SHORT).show();
 
                         // Gửi email thông báo
-                        EmailService.sendAccountDeletedEmail(admin.email, admin.fullName);
+                        EmailService.sendAccountNotification(AdminListActivity.this,
+                                "account_deleted", admin.email, admin.fullName, "");
 
                         loadAdminList();
                     } else {
