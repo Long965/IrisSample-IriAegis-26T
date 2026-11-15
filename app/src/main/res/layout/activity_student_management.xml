@@ -43,9 +43,10 @@
             android:id="@+id/btnImportCsv"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="12dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:layout_marginBottom="4dp"
-            android:text="📥  Nhập CSV"
+            android:text="Nhập CSV"
             android:backgroundTint="#78909C"
             android:textColor="@android:color/white"/>
 
@@ -54,9 +55,10 @@
             android:id="@+id/btnCheckinByPassword"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="12dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:layout_marginBottom="8dp"
-            android:text="🔑  Điểm danh bằng mật khẩu"
+            android:text="Điểm danh bằng mật khẩu"
             android:backgroundTint="#26A69A"
             android:textColor="@android:color/white"/>
 
