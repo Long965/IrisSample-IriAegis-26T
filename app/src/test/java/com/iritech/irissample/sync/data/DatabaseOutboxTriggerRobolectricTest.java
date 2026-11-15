@@ -85,7 +85,7 @@ public class DatabaseOutboxTriggerRobolectricTest {
     }
 
     @Test
-    public void checkinPasswordSyncTransfersOnlyHashAndCanVerifyOnAnotherDevice() {
+    public void checkinPasswordSyncTransfersOnlyHashAndCanVerifyOnAnotherDevice() throws Exception {
         db.execSQL("INSERT INTO students(student_id, full_name, checkin_password, uuid) "
                 + "VALUES('SYNC_STUDENT', 'Student', 'secret123', 'sync-student-uuid')");
         try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
@@ -101,7 +101,39 @@ public class DatabaseOutboxTriggerRobolectricTest {
                     outgoing.getPayload(), 1L);
             incoming.setSeq(1L);
             repo.applyPulledChanges(Collections.singletonList(incoming), 1L);
-            assertEquals("Student", dbHelper.verifyCheckinPassword("SYNC_STUDENT", "secret123"));
+            java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                assertEquals("Student", worker.submit(() ->
+                        dbHelper.verifyCheckinPassword("SYNC_STUDENT", "secret123"))
+                        .get(60, java.util.concurrent.TimeUnit.SECONDS));
+            } finally {
+                worker.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    public void checkinCredentialHashSurvivesSyncWithoutBeingHashedAgain() throws Exception {
+        String hash = com.iritech.irissample.CheckinCredential.hash("secret123");
+        db.execSQL("INSERT INTO students(student_id, full_name, checkin_password, uuid) "
+                + "VALUES('SYNC_STUDENT', 'Student', ?, 'sync-student-uuid')", new Object[]{hash});
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            SyncChange outgoing = repo.getPendingChanges(10).get(0);
+            assertEquals(hash, outgoing.getPayload().get("checkin_password").getAsString());
+            db.execSQL("DELETE FROM students WHERE student_id='SYNC_STUDENT'");
+            db.execSQL("DELETE FROM sync_outbox");
+            SyncChange incoming = new SyncChange("server-change", "sync-student-uuid", "students",
+                    "INSERT", outgoing.getPayload(), 1L);
+            incoming.setSeq(1L);
+            repo.applyPulledChanges(Collections.singletonList(incoming), 1L);
+            java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                assertEquals("Student", worker.submit(() ->
+                        dbHelper.verifyCheckinPassword("SYNC_STUDENT", "secret123"))
+                        .get(60, java.util.concurrent.TimeUnit.SECONDS));
+            } finally {
+                worker.shutdownNow();
+            }
         }
     }
 

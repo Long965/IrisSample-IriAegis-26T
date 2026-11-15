@@ -635,7 +635,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 if ("students".equals(table) && "checkin_password".equals(key)
                         && !payload.get(key).isJsonNull()) {
                     String hash = payload.get(key).getAsString();
-                    if (hash.startsWith("pbkdf2_sha256$")) values.put(key, hash);
+                    if (hash.startsWith("pbkdf2_sha256$") || hash.startsWith("$checkin$")) {
+                        values.put(key, hash);
+                    }
                 }
                 continue;
             }
@@ -813,7 +815,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if ("students".equals(tableName) && sanitized.has("checkin_password")
                 && !sanitized.get("checkin_password").isJsonNull()) {
             String value = sanitized.get("checkin_password").getAsString();
-            if (!value.isEmpty() && !PasswordHash.isHash(value)) {
+            if (!value.isEmpty() && !PasswordHash.isHash(value)
+                    && !com.iritech.irissample.CheckinCredential.encoded(value)) {
                 sanitized.addProperty("checkin_password", PasswordHash.create(value));
             }
         } else {
