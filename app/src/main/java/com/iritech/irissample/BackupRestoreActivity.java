@@ -164,7 +164,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint("Mật khẩu Super Admin");
-        builder.setView(input);
+        input.setBackgroundResource(R.drawable.edit_text_background);
+        builder.setView(PasswordUi.withShowToggle(this, input));
         
         builder.setPositiveButton("Backup", (dialog, which) -> {
             String password = input.getText().toString().trim();
@@ -263,7 +264,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint("Mật khẩu");
-        builder.setView(input);
+        input.setBackgroundResource(R.drawable.edit_text_background);
+        builder.setView(PasswordUi.withShowToggle(this, input));
         
         builder.setPositiveButton("Restore", (dialog, which) -> {
             String password = input.getText().toString().trim();

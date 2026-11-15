@@ -597,11 +597,12 @@ protected void onCreate(Bundle savedInstanceState) {
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint("Mật khẩu");
+        input.setBackgroundResource(R.drawable.edit_text_background);
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Nhập mật khẩu")
                 .setMessage("Nhập mật khẩu Super Admin đã dùng để mã hóa file backup:")
-                .setView(input)
+                .setView(PasswordUi.withShowToggle(this, input))
                 .setPositiveButton("OK", (d, w) -> {
                     String pwd = input.getText().toString().trim();
                     if (pwd.isEmpty()) {

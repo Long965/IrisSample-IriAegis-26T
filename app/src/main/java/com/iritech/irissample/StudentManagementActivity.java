@@ -346,7 +346,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
         layout.addView(tvInfo);
         layout.addView(edtStudentId);
-        layout.addView(edtPassword);
+        layout.addView(PasswordUi.withShowToggle(this, edtPassword));
 
         new AlertDialog.Builder(this)
                 .setTitle("Điểm danh bằng mật khẩu")
