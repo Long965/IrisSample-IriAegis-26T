@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.iritech.irissample.R;
@@ -70,11 +71,11 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         // Hiển thị giảng viên hoặc trạng thái chưa phân công
         if (subject.isAssigned() && subject.getInstructorName() != null) {
             holder.txtCreatedBy.setText(subject.getInstructorName());
-            holder.txtCreatedBy.setTextColor(0xFF388E3C); // Green
+            holder.txtCreatedBy.setTextColor(ContextCompat.getColor(context, R.color.colorSuccess));
             holder.imgInstructorIcon.setImageResource(R.drawable.ic_person);
         } else {
             holder.txtCreatedBy.setText("Chưa phân công giảng viên");
-            holder.txtCreatedBy.setTextColor(0xFFE65100); // Orange
+            holder.txtCreatedBy.setTextColor(ContextCompat.getColor(context, R.color.colorWarning));
             holder.imgInstructorIcon.setImageResource(R.drawable.ic_warning);
         }
 

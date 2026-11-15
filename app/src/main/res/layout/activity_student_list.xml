@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:text="Quản lý thông tin sinh viên"
             android:textSize="14sp"
-            android:textColor="#B3FFFFFF"
+            android:textColor="#E6FFFFFF"
             android:layout_marginTop="4dp" />
     </LinearLayout>
 
@@ -56,7 +56,8 @@
             <EditText
                 android:id="@+id/edtSearch"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/edit_text_background"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -81,18 +82,59 @@
     </androidx.cardview.widget.CardView>
 
     <!-- Danh sách -->
-    <ListView
-        android:id="@+id/listViewStudents"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:divider="@color/colorDivider"
-        android:dividerHeight="1dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="8dp"
-        android:clipToPadding="false"
-        android:scrollbars="vertical" />
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/listViewStudents"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@color/colorDivider"
+            android:dividerHeight="1dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="8dp"
+            android:clipToPadding="false"
+            android:scrollbars="vertical" />
+
+        <LinearLayout
+            android:id="@+id/layoutEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="@null"
+                android:src="@android:drawable/ic_menu_search"
+                app:tint="@color/colorTextHint" />
+
+            <TextView
+                android:id="@+id/tvEmptyMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Chưa có sinh viên nào"
+                android:textColor="@color/colorTextSecondary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvEmptySubMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Bấm 'Thêm mới' hoặc 'Nhập CSV' để thêm sinh viên"
+                android:textColor="@color/colorTextHint"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Thanh nút chức năng -->
     <androidx.cardview.widget.CardView
@@ -116,14 +158,15 @@
                 <Button
                     android:id="@+id/btnAddStudent"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Thêm mới"
                     android:textSize="13sp"
                     android:textAllCaps="false"
                     android:textColor="@android:color/white"
                     android:background="@drawable/button_primary"
-                    android:drawableStart="@drawable/ic_add_white"
+                    app:drawableStartCompat="@drawable/ic_add_white"
                     android:drawablePadding="4dp"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -132,14 +175,15 @@
                 <Button
                     android:id="@+id/btnImportCsv"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Nhập CSV"
                     android:textSize="13sp"
                     android:textAllCaps="false"
                     android:textColor="@color/colorPrimaryDark"
                     android:background="@drawable/button_secondary"
-                    android:drawableStart="@drawable/ic_csv_import"
+                    app:drawableStartCompat="@drawable/ic_csv_import"
                     android:drawablePadding="4dp"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -147,6 +191,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/layoutAttendanceActions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
@@ -155,14 +200,15 @@
                 <Button
                     android:id="@+id/btnIdentify"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Điểm danh"
                     android:textSize="13sp"
                     android:textAllCaps="false"
                     android:textColor="@android:color/white"
                     android:background="@drawable/button_iris"
-                    android:drawableStart="@drawable/ic_checkin_white"
+                    app:drawableStartCompat="@drawable/ic_checkin_white"
                     android:drawablePadding="4dp"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
@@ -171,14 +217,15 @@
                 <Button
                     android:id="@+id/btnExport"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Xuất dữ liệu"
                     android:textSize="13sp"
                     android:textAllCaps="false"
                     android:textColor="@color/colorPrimaryDark"
                     android:background="@drawable/button_secondary"
-                    android:drawableStart="@drawable/ic_export"
+                    app:drawableStartCompat="@drawable/ic_export"
                     android:drawablePadding="4dp"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"

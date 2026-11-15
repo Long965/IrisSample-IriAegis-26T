@@ -21,6 +21,8 @@ import retrofit2.Response;
 public class ResetPasswordActivity extends AppCompatActivity {
 
     private TextView textViewEmail;
+    private com.google.android.material.textfield.TextInputLayout tilNewPassword;
+    private com.google.android.material.textfield.TextInputLayout tilConfirmPassword;
     private EditText editTextNewPassword;
     private EditText editTextConfirmPassword;
     private Button buttonResetPassword;
@@ -55,8 +57,12 @@ public class ResetPasswordActivity extends AppCompatActivity {
 
     private void initializeViews() {
         textViewEmail = findViewById(R.id.textViewEmail);
+        tilNewPassword = findViewById(R.id.tilNewPassword);
+        tilConfirmPassword = findViewById(R.id.tilConfirmPassword);
         editTextNewPassword = findViewById(R.id.editTextNewPassword);
         editTextConfirmPassword = findViewById(R.id.editTextConfirmPassword);
+        FormValidator.setupTil(tilNewPassword, editTextNewPassword);
+        FormValidator.setupTil(tilConfirmPassword, editTextConfirmPassword);
         buttonResetPassword = findViewById(R.id.buttonResetPassword);
         textViewError = findViewById(R.id.textViewError);
     }
@@ -153,26 +159,35 @@ public class ResetPasswordActivity extends AppCompatActivity {
         String newPassword = editTextNewPassword.getText().toString().trim();
         String confirmPassword = editTextConfirmPassword.getText().toString().trim();
 
-        // Validate
-        if (TextUtils.isEmpty(newPassword)) {
-            showError("Vui lòng nhập mật khẩu mới");
+        // Validate (kiem tra tat ca o cung luc)
+        boolean vPass = FormValidator.required(tilNewPassword, editTextNewPassword, "Vui lòng nhập mật khẩu mới");
+        boolean vConfirm = FormValidator.required(tilConfirmPassword, editTextConfirmPassword, "Vui lòng xác nhận mật khẩu");
+        if (!vPass || !vConfirm) {
+            if (!vPass) {
+                editTextNewPassword.requestFocus();
+            } else {
+                editTextConfirmPassword.requestFocus();
+            }
             return;
         }
 
         if (newPassword.length() < 6) {
-            showError("Mật khẩu phải có ít nhất 6 ký tự");
+            tilNewPassword.setError("Mật khẩu phải có ít nhất 6 ký tự");
+            editTextNewPassword.requestFocus();
             return;
         }
 
         if (!newPassword.equals(confirmPassword)) {
-            showError("Mật khẩu xác nhận không khớp");
+            tilConfirmPassword.setError("Mật khẩu xác nhận không khớp");
+            editTextConfirmPassword.requestFocus();
             return;
         }
 
         // Kiểm tra password mới không được trùng với password cũ
         if (!new AndroidSyncPrefs(this).isServerMode()
                 && validationHelper.isSameAsOldPassword(email, newPassword)) {
-            showError("Mật khẩu mới không được giống với mật khẩu cũ");
+            tilNewPassword.setError("Mật khẩu mới không được giống với mật khẩu cũ");
+            editTextNewPassword.requestFocus();
             return;
         }
 

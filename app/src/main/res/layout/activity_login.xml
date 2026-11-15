@@ -36,7 +36,8 @@
                     android:src="@drawable/ic_app_logo"
                     android:background="@drawable/avatar_circle_bg"
                     android:padding="14dp"
-                    android:elevation="4dp" />
+                    android:elevation="4dp"
+                    android:contentDescription="Logo ứng dụng" />
 
                 <TextView
                     android:id="@+id/textViewAppName"
@@ -54,7 +55,7 @@
                     android:layout_height="wrap_content"
                     android:text="Hệ thống điểm danh thông minh"
                     android:textSize="14sp"
-                    android:textColor="#D0FFFFFF"
+                    android:textColor="#E6FFFFFF"
                     android:layout_marginTop="4dp" />
             </LinearLayout>
 
@@ -95,6 +96,7 @@
                         android:layout_marginBottom="24dp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilEmail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Email"
@@ -110,6 +112,7 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Mật khẩu"
@@ -143,7 +146,8 @@
                         android:id="@+id/buttonLogin"
                         style="@style/ButtonPrimary"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="20dp"
                         android:text="Đăng nhập" />
 
@@ -180,7 +184,8 @@
                     <Button
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="Đăng nhập bằng mống mắt"
                         android:textSize="15sp"
                         android:textColor="@android:color/white"

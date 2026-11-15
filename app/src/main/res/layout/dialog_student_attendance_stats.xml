@@ -26,7 +26,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#E0E0E0"
+        android:background="@color/colorDivider"
         android:layout_marginBottom="16dp" />
 
     <!-- Đúng giờ -->
@@ -51,7 +51,7 @@
             android:text="0 buổi"
             android:textSize="15sp"
             android:textStyle="bold"
-            android:textColor="#00796B" />
+            android:textColor="@color/colorSuccess" />
     </LinearLayout>
 
     <!-- Đi muộn -->
@@ -76,7 +76,7 @@
             android:text="0 buổi"
             android:textSize="15sp"
             android:textStyle="bold"
-            android:textColor="#FB8C00" />
+            android:textColor="@color/colorWarning" />
     </LinearLayout>
 
     <!-- Vắng mặt -->
@@ -101,13 +101,13 @@
             android:text="0 buổi"
             android:textSize="15sp"
             android:textStyle="bold"
-            android:textColor="#D32F2F" />
+            android:textColor="@color/colorDanger" />
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#E0E0E0"
+        android:background="@color/colorDivider"
         android:layout_marginBottom="12dp" />
 
     <TextView

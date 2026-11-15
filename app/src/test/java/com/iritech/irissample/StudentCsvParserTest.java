@@ -116,4 +116,16 @@ public class StudentCsvParserTest {
         assertTrue(result.errors.get(1).startsWith("Dòng 3:"));
         assertTrue(result.errors.get(2).startsWith("Dòng 5:"));
     }
+
+    @Test public void normalizesFormattedPhoneNumbers() throws Exception {
+        StudentCsvParser.Result result = parse("student_id,full_name,phone\n"
+                + "S1,One,+84987654321\n"
+                + "S2,Two,0987 654 321\n"
+                + "S3,Three,0987-654-321\n");
+        assertEquals(3, result.students.size());
+        assertEquals("0987654321", result.students.get(0).phone);
+        assertEquals("0987654321", result.students.get(1).phone);
+        assertEquals("0987654321", result.students.get(2).phone);
+    }
+    }
 }

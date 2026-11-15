@@ -56,6 +56,7 @@ public class ServerConnectionTest {
             try (DatabaseHelper helper = new DatabaseHelper(context)) {
                 assertEquals("Before backup", studentName(helper, "BACKUP_TEST"));
             }
+            }
         } finally {
             if (backup != null) backup.delete();
             context.deleteDatabase("attendance.db");

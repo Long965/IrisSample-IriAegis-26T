@@ -275,9 +275,7 @@ public class AdminDetailActivity extends AppCompatActivity {
 
     private void loadAvatarImage(String fullName) {
         if (!TextUtils.isEmpty(photoPath) && new File(photoPath).exists()) {
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = 2;
-            Bitmap bmp = BitmapFactory.decodeFile(photoPath, opts);
+            Bitmap bmp = ImageCache.loadBitmapSafe(photoPath, 176, 176);
             if (bmp != null) { imageViewAvatar.setImageBitmap(bmp); return; }
         }
         imageViewAvatar.setImageBitmap(InitialsAvatarHelper.generateAvatar(fullName, 176));
@@ -309,6 +307,12 @@ public class AdminDetailActivity extends AppCompatActivity {
                     : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
             editTextPassword.setInputType(type);
             editTextConfirmPassword.setInputType(type);
+            if (editTextPassword.getText() != null) {
+                editTextPassword.setSelection(editTextPassword.getText().length());
+            }
+            if (editTextConfirmPassword.getText() != null) {
+                editTextConfirmPassword.setSelection(editTextConfirmPassword.getText().length());
+            }
         });
 
         buttonSave.setOnClickListener(v -> showBiometricAuthentication());
@@ -465,7 +469,8 @@ public class AdminDetailActivity extends AppCompatActivity {
             if (success) {
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 Toast.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
-                EmailService.sendAccountDeletedEmail(targetAdminEmail, adminFullName);
+                EmailService.sendAccountNotification(this, "account_deleted",
+                        targetAdminEmail, adminFullName, "");
                 finish();
             } else {
                 Toast.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
@@ -505,19 +510,42 @@ public class AdminDetailActivity extends AppCompatActivity {
         String fullName        = editTextFullName.getText().toString().trim();
         String dob             = editTextDob.getText().toString().trim();
         String phone           = editTextPhone.getText().toString().trim();
+        boolean vName = FormValidator.required(editTextFullName, "Vui lòng nhập họ và tên");
+        if (!vName) {
+            editTextFullName.requestFocus();
+            return;
+        }
+
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            editTextPhone.setBackgroundResource(R.drawable.edit_text_error);
             editTextPhone.setError("Số điện thoại phải có 10 chữ số và bắt đầu bằng 0");
+            editTextPhone.requestFocus();
             return;
         }
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
 
         if (!TextUtils.isEmpty(password) || !TextUtils.isEmpty(confirmPassword)) {
-            if (password.length() < 6)            { showError("Password phải có ít nhất 6 ký tự"); return; }
-            if (!password.equals(confirmPassword)) { showError("Password và xác nhận không khớp");  return; }
+            boolean vPass = FormValidator.required(editTextPassword, "Vui lòng nhập mật khẩu");
+            boolean vConfirm = FormValidator.required(editTextConfirmPassword, "Vui lòng xác nhận mật khẩu");
+            if (!vPass || !vConfirm) {
+                if (!vPass) editTextPassword.requestFocus();
+                else editTextConfirmPassword.requestFocus();
+                return;
+            }
+            if (password.length() < 6) {
+                editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextPassword.setError("Mật khẩu phải có ít nhất 6 ký tự");
+                editTextPassword.requestFocus();
+                return;
+            }
+            if (!password.equals(confirmPassword)) {
+                editTextConfirmPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextConfirmPassword.setError("Mật khẩu xác nhận không khớp");
+                editTextConfirmPassword.requestFocus();
+                return;
+            }
         }
-
-        if (TextUtils.isEmpty(fullName)) { showError("Vui lòng nhập họ và tên"); return; }
 
         if (faceBusy) return;
         final String stagedPhoto = photoPath;
@@ -555,7 +583,8 @@ public class AdminDetailActivity extends AppCompatActivity {
             if (!description.equals(oldDescription))   changes.append("- Mô tả đã cập nhật\n");
 
             if (changes.length() > 0) {
-                EmailService.sendAccountUpdatedEmail(targetAdminEmail, fullName, changes.toString());
+                EmailService.sendAccountNotification(this, "account_updated",
+                        targetAdminEmail, fullName, changes.toString());
             }
 
             loadAdminData();

@@ -110,6 +110,8 @@ public class SubjectListActivity extends AppCompatActivity {
         subjectList = new ArrayList<>();
         adapter = new SubjectWithSchedulesAdapter(this, subjectList);
         recyclerSubjects.setLayoutManager(new LinearLayoutManager(this));
+        recyclerSubjects.setHasFixedSize(true);
+        recyclerSubjects.setItemViewCacheSize(20);
         recyclerSubjects.setAdapter(adapter);
 
         // Listener cho các hành động
@@ -207,13 +209,13 @@ public class SubjectListActivity extends AppCompatActivity {
 
     private void filterSubjects() {
         subjectList.clear();
-        String searchText = editSearchSubject.getText().toString().toLowerCase().trim();
+        String searchText = editSearchSubject.getText().toString().trim();
 
         for (SubjectWithSchedules subject : allSubjectList) {
             boolean matchSearch = searchText.isEmpty()
-                    || subject.getSubjectName().toLowerCase().contains(searchText)
-                    || subject.getSubjectId().toLowerCase().contains(searchText)
-                    || (subject.getInstructorName() != null && subject.getInstructorName().toLowerCase().contains(searchText));
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectName(), searchText)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectId(), searchText)
+                    || (subject.getInstructorName() != null && VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getInstructorName(), searchText));
 
             if (matchSearch) {
                 subjectList.add(subject);
@@ -228,16 +230,17 @@ public class SubjectListActivity extends AppCompatActivity {
      * Hiển thị menu context (Sửa/Xóa)
      */
     private void showSubjectMenu(SubjectWithSchedules subject, View anchor) {
+        // Kiểm tra quyền: Admin chỉ sửa/xóa môn của mình
+        if (!isSuperAdmin) {
+            boolean isOwned = dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId);
+            if (!isOwned) {
+                Toast.makeText(this, "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
-
-        // Ẩn/hiện menu item tùy role
-        if (!isSuperAdmin) {
-            // Admin chỉ sửa/xóa môn của mình
-            boolean isOwned = dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId);
-            popup.getMenu().findItem(R.id.action_edit_subject).setVisible(isOwned);
-            popup.getMenu().findItem(R.id.action_delete_subject).setVisible(isOwned);
-        }
 
         popup.setOnMenuItemClickListener(item -> {
             int itemId = item.getItemId();
@@ -430,98 +433,97 @@ public class SubjectListActivity extends AppCompatActivity {
                                    List<String> errors, List<String> warnings,
                                    Map<String, Integer> headerIndexMap) {
         try {
-            if (index >= allLines.size()) {
-                // Done! Show report
-                showImportReport(stats[0], stats[1], stats[2], warnings, errors);
-                loadSubjects();
-                if (stats[0] > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                return;
-            }
-
-            String line = allLines.get(index);
-            int lineNumber = index + 2; // header is line 1
-            line = line.trim();
-            if (line.isEmpty()) {
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-
-            List<String> tokens = StudentCsvParser.fields(line);
-            Integer valSubjId = headerIndexMap.get("subject_id");
-            Integer valSubjName = headerIndexMap.get("subject_name");
-            int idxSubjectId = valSubjId != null ? valSubjId : 0;
-            int idxSubjectName = valSubjName != null ? valSubjName : 1;
-            Integer idxTimeSlot = headerIndexMap.get("time_slot");
-            Integer idxInstructorId = headerIndexMap.get("instructor_id");
-
-            String subjectId = idxSubjectId < tokens.size() ? tokens.get(idxSubjectId).trim() : "";
-            String subjectName = idxSubjectName < tokens.size() ? tokens.get(idxSubjectName).trim() : "";
-            String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.size()) ? tokens.get(idxTimeSlot).trim() : "";
-            String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.size()) ? tokens.get(idxInstructorId).trim() : "";
-
-            if (!SubjectValidator.isValidSubjectId(subjectId)) {
-                errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-            if (!SubjectValidator.isValidSubjectName(subjectName)) {
-                errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-            if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
-                errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-
-            // Check instructor mismatch for non-superadmin
-            if (!isSuperAdmin && !rawInstructorId.isEmpty() && !rawInstructorId.equals(currentAdminId)) {
-                // Prompt dialog for user choice (Assign to self vs Assign to specified vs Skip)
-                new AlertDialog.Builder(this)
-                    .setTitle("Xác nhận giảng viên phụ trách môn học")
-                    .setMessage("Dòng " + lineNumber + ": Môn học '" + subjectId + " - " + subjectName + "' trong file CSV được chỉ định cho giảng viên khác ('" + rawInstructorId + "'). Bạn muốn gán môn học này cho ai?")
-                    .setPositiveButton("Gán cho tôi (" + currentUserEmail + ")", (dialog, which) -> {
-                        insertSubjectAndContinue(allLines, index, stats, errors, warnings, headerIndexMap, subjectId, subjectName, timeSlot, currentAdminId);
-                    })
-                    .setNegativeButton("Bỏ qua dòng này", (dialog, which) -> {
-                        errors.add("Dòng " + lineNumber + ": Đã bỏ qua theo lựa chọn của người dùng");
-                        stats[2]++;
-                        processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                    })
-                    .setCancelable(false)
-                    .show();
-                return;
-            }
-
-            // Normal flow (Super Admin or matching instructor)
-            String instructorId = currentAdminId;
-            if (!rawInstructorId.isEmpty()) {
-                String foundAdminId = dbHelper.findAdminId(rawInstructorId);
-                if (foundAdminId != null) {
-                    instructorId = foundAdminId;
-                } else {
-                    warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại → Chưa phân công");
-                    stats[1]++;
-                    instructorId = null;
+            while (index < allLines.size()) {
+                String line = allLines.get(index);
+                int lineNumber = index + 2; // header is line 1
+                line = line.trim();
+                if (line.isEmpty()) {
+                    index++;
+                    continue;
                 }
+
+                List<String> tokens = StudentCsvParser.fields(line);
+                Integer valSubjId = headerIndexMap.get("subject_id");
+                Integer valSubjName = headerIndexMap.get("subject_name");
+                int idxSubjectId = valSubjId != null ? valSubjId : 0;
+                int idxSubjectName = valSubjName != null ? valSubjName : 1;
+                Integer idxTimeSlot = headerIndexMap.get("time_slot");
+                Integer idxInstructorId = headerIndexMap.get("instructor_id");
+
+                String subjectId = idxSubjectId < tokens.size() ? tokens.get(idxSubjectId).trim() : "";
+                String subjectName = idxSubjectName < tokens.size() ? tokens.get(idxSubjectName).trim() : "";
+                String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.size()) ? tokens.get(idxTimeSlot).trim() : "";
+                String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.size()) ? tokens.get(idxInstructorId).trim() : "";
+
+                if (!SubjectValidator.isValidSubjectId(subjectId)) {
+                    errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+                if (!SubjectValidator.isValidSubjectName(subjectName)) {
+                    errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+                if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
+                    errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+
+                // Check instructor mismatch for non-superadmin
+                if (!isSuperAdmin && !rawInstructorId.isEmpty() && !rawInstructorId.equals(currentAdminId)) {
+                    final int nextIndex = index;
+                    new AlertDialog.Builder(this)
+                        .setTitle("Xác nhận giảng viên phụ trách môn học")
+                        .setMessage("Dòng " + lineNumber + ": Môn học '" + subjectId + " - " + subjectName + "' trong file CSV được chỉ định cho giảng viên khác ('" + rawInstructorId + "'). Bạn muốn gán môn học này cho ai?")
+                        .setPositiveButton("Gán cho tôi (" + currentUserEmail + ")", (dialog, which) -> {
+                            insertSubjectAndContinue(allLines, nextIndex, stats, errors, warnings, headerIndexMap, subjectId, subjectName, timeSlot, currentAdminId);
+                        })
+                        .setNegativeButton("Bỏ qua dòng này", (dialog, which) -> {
+                            errors.add("Dòng " + lineNumber + ": Đã bỏ qua theo lựa chọn của người dùng");
+                            stats[2]++;
+                            processNextCsvRow(allLines, nextIndex + 1, stats, errors, warnings, headerIndexMap);
+                        })
+                        .setCancelable(false)
+                        .show();
+                    return;
+                }
+
+                // Normal flow (Super Admin or matching instructor)
+                String instructorId = currentAdminId;
+                if (!rawInstructorId.isEmpty()) {
+                    String foundAdminId = dbHelper.findAdminId(rawInstructorId);
+                    if (foundAdminId != null) {
+                        instructorId = foundAdminId;
+                    } else {
+                        warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại → Chưa phân công");
+                        stats[1]++;
+                        instructorId = null;
+                    }
+                }
+
+                long result = dbHelper.createSubject(subjectId, subjectName,
+                        timeSlot.isEmpty() ? null : timeSlot,
+                        currentAdminId, instructorId);
+
+                if (result != -1) {
+                    stats[0]++;
+                } else {
+                    errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
+                    stats[2]++;
+                }
+
+                index++;
             }
 
-            long result = dbHelper.createSubject(subjectId, subjectName,
-                    timeSlot.isEmpty() ? null : timeSlot,
-                    currentAdminId, instructorId);
-
-            if (result != -1) {
-                stats[0]++;
-            } else {
-                errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
-                stats[2]++;
-            }
-
-            processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
+            // Done! Show report
+            showImportReport(stats[0], stats[1], stats[2], warnings, errors);
+            loadSubjects();
+            if (stats[0] > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -622,30 +624,30 @@ public class SubjectListActivity extends AppCompatActivity {
      */
     private void showSubjectDetailDialog(SubjectWithSchedules subject) {
         StringBuilder info = new StringBuilder();
-        info.append("Ma mon hoc: ").append(subject.getSubjectId()).append("\n\n");
-        info.append("Ten mon hoc: ").append(subject.getSubjectName()).append("\n\n");
+        info.append("Mã môn học: ").append(subject.getSubjectId()).append("\n\n");
+        info.append("Tên môn học: ").append(subject.getSubjectName()).append("\n\n");
 
         String timeSlot = subject.getTimeSlot();
         if (timeSlot != null && !timeSlot.isEmpty()) {
-            info.append("Khung gio hoc: ").append(timeSlot).append("\n\n");
+            info.append("Khung giờ học: ").append(timeSlot).append("\n\n");
         }
 
         if (subject.isAssigned() && subject.getInstructorName() != null) {
-            info.append("Giang vien: ").append(subject.getInstructorName()).append("\n\n");
+            info.append("Giảng viên: ").append(subject.getInstructorName()).append("\n\n");
         } else {
-            info.append("Giang vien: Chua phan cong\n\n");
+            info.append("Giảng viên: Chưa phân công\n\n");
         }
 
-        info.append("Trang thai: ").append(subject.isAssigned() ? "Da phan cong" : "Chua phan cong").append("\n\n");
+        info.append("Trạng thái: ").append(subject.isAssigned() ? "Đã phân công" : "Chưa phân công").append("\n\n");
 
         if (subject.getCreatedAt() != null && !subject.getCreatedAt().isEmpty()) {
-            info.append("Ngay tao: ").append(subject.getCreatedAt());
+            info.append("Ngày tạo: ").append(subject.getCreatedAt());
         }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(subject.getSubjectName())
             .setMessage(info.toString().trim())
-            .setPositiveButton("Dong", null)
+            .setPositiveButton("Đóng", null)
             .create();
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();

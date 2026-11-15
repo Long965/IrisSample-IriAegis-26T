@@ -29,17 +29,45 @@ import javax.activation.FileDataSource;
 import java.io.File;
 
 
-// Service gửi email thông qua Brevo SMTP
-// Sử dụng JavaMail API để gửi email bất đồng bộ
-// Config được đọc từ local.properties thông qua BuildConfig
+// Account and report emails are sent through the authenticated backend API.
+// SMTP credentials live on the backend; Android BuildConfig fields are empty.
 
 public class EmailService {
+
+    public static void sendAccountNotification(Context context, String event,
+                                               String recipient, String name, String details) {
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        if (!prefs.isServerMode() || prefs.getAuthToken() == null) {
+            Log.w(TAG, "Account email requires an authenticated server session");
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                JsonObject body = new JsonObject();
+                body.addProperty("event", event);
+                body.addProperty("recipient", recipient);
+                body.addProperty("name", name);
+                body.addProperty("details", details == null ? "" : details);
+                SyncApiFactory.initialize(appContext);
+                Response<JsonObject> response = SyncApiFactory.createService(prefs)
+                        .sendAccountNotification(body).execute();
+                if (!response.isSuccessful() || response.body() == null
+                        || !response.body().has("sent") || !response.body().get("sent").getAsBoolean()) {
+                    Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ")");
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Account email was not sent", error);
+            }
+        }, "account-email").start();
+    }
 
     public static void sendAttendanceReportEmail(Context context, String[] recipients,
                                                   String subject, String htmlBody, File csvFile,
                                                   EmailCallback callback) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
-        if (!prefs.isServerMode() || prefs.getAuthToken() == null) {
+        if (!prefs.isServerMode() || prefs.getAuthToken() == null
+                || prefs.getAuthToken().trim().isEmpty()) {
             if (callback != null) callback.onError("Cần đăng nhập Server để gửi email báo cáo");
             return;
         }
@@ -63,6 +91,8 @@ public class EmailService {
                 SyncApiFactory.initialize(context);
                 Response<JsonObject> response = SyncApiFactory.createService(prefs)
                         .sendReportEmail(body).execute();
+                if (response.code() == 503)
+                    throw new IllegalStateException("Máy chủ chưa cấu hình SMTP hoặc không gửi được email");
                 if (!response.isSuccessful() || response.body() == null
                         || !response.body().has("sent") || !response.body().get("sent").getAsBoolean())
                     throw new IllegalStateException("Máy chủ chưa xác nhận gửi email (HTTP " + response.code() + ")");
@@ -79,10 +109,10 @@ public class EmailService {
     private static final String SMTP_HOST = "smtp-relay.brevo.com";
     private static final String SMTP_PORT = "587"; // TLS port
     
-    // Brevo authentication - Login từ Brevo SMTP settings
+    // Legacy local SMTP path is disabled because credentials must not be in an APK.
     private static final String SMTP_USERNAME = BuildConfig.BREVO_SMTP_LOGIN;
     
-    // Đọc từ BuildConfig (được inject từ local.properties)
+    // These fields are intentionally empty in every Android build variant.
     private static final String SMTP_KEY = BuildConfig.BREVO_SMTP_KEY;
     private static final String SENDER_EMAIL = BuildConfig.BREVO_SENDER_EMAIL;
     private static final String SENDER_NAME = BuildConfig.BREVO_SENDER_NAME;
@@ -90,6 +120,10 @@ public class EmailService {
     private static boolean smtpAvailable() {
         return BuildConfig.DEBUG && !SMTP_USERNAME.isEmpty() && !SMTP_KEY.isEmpty()
                 && !SENDER_EMAIL.isEmpty();
+    }
+
+    public static boolean canSendLocalResetEmail() {
+        return smtpAvailable();
     }
     
     // Landing page redirect URL - GitHub Pages

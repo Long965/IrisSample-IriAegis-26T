@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:text="Quản lý các môn học trong hệ thống"
                 android:textSize="14sp"
-                android:textColor="#B3FFFFFF" />
+                android:textColor="#E6FFFFFF" />
         </LinearLayout>
 
         <!-- Thanh tìm kiếm -->
@@ -59,7 +59,8 @@
             <EditText
                 android:id="@+id/editSearchSubject"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/bg_search_bar"
                 android:paddingStart="20dp"
                 android:paddingEnd="20dp"
@@ -125,7 +126,8 @@
         android:src="@android:drawable/ic_input_add"
         app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"
-        app:elevation="6dp" />
+        app:elevation="6dp"
+        android:contentDescription="Thêm môn học" />
 
     <!-- Nút nhập CSV -->
     <ImageButton

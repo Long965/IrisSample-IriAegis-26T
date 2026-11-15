@@ -48,6 +48,14 @@ final class StudentCsvParser {
                 if (id.isEmpty() || name.isEmpty()) throw new IllegalArgumentException("Thiếu mã hoặc tên");
                 String email = value(row, index, "email");
                 String phone = value(row, index, "phone");
+                if (!phone.isEmpty()) {
+                    phone = phone.replaceAll("[\\s\\-\\.]", "");
+                    if (phone.startsWith("+84")) {
+                        phone = "0" + phone.substring(3);
+                    } else if (phone.startsWith("84") && phone.length() == 11) {
+                        phone = "0" + phone.substring(2);
+                    }
+                }
                 StudentValidation.requireValid(id, name, email, phone);
                 if (!seenIds.add(id)) throw new IllegalArgumentException("Trùng mã sinh viên");
                 String photo = value(row, index, "photo_path");

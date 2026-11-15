@@ -51,6 +51,11 @@ Tạo file `.env` tại thư mục gốc dựa trên file mẫu `.env.example` v
 và hết hạn sau 2 phút; nếu thiếu SMTP, API trả 503 thay vì báo đặt lại thành công.
 Email báo cáo điểm danh ở bản phát hành cũng dùng cấu hình SMTP này qua API
 `POST /api/v1/email/report`; ứng dụng Android không chứa SMTP key.
+Trong chế độ Local, ứng dụng không gửi được email đặt lại mật khẩu; hãy dùng
+chức năng đặt lại bằng mống mắt đã đăng ký. Email thông báo tạo/cập nhật/xóa
+tài khoản trong Server Mode được gửi qua API `POST /api/v1/email/account-notification`
+với token đăng nhập. Đăng ký Super Admin trước khi đăng nhập không gửi email
+chào mừng vì chưa có token; tài khoản vẫn được tạo bình thường.
 
 ### 3. Build và khởi chạy Docker Containers
 Chạy lệnh sau tại thư mục gốc của dự án để build và khởi chạy toàn bộ hệ thống (Postgres, Redis, Flask API, RQ Worker):
@@ -60,3 +65,13 @@ docker compose up --build -d
 docker compose exec api flask --app "app:create_app()" db upgrade
 docker compose exec api python seed_admin.py
 ```
+
+### Gửi báo cáo điểm danh qua email
+
+1. Tạo hoặc cập nhật `backend/.env` từ `backend/.env.example`. Điền `BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY` và `BREVO_SENDER_EMAIL` bằng thông tin SMTP thật của máy chủ. Giữ file `.env` ngoài Git; không thêm khóa SMTP vào Android hoặc `local.properties`.
+2. Từ thư mục `backend`, chạy `docker compose up -d --force-recreate api` để nạp lại biến môi trường.
+3. Trong ứng dụng, chọn chế độ máy chủ và đăng nhập bằng tài khoản **Super Admin**. Vào **Môn học → Xem SV → Xuất dữ liệu → Gửi email**. Xuất CSV, thêm người nhận rồi bấm **Gửi báo cáo qua Email**.
+
+Ở chế độ Local, Super Admin có thể xuất CSV và bấm **Gửi báo cáo qua Email** để mở ứng dụng email trên thiết bị với người nhận, tiêu đề và file đính kèm đã điền sẵn. Người dùng phải xác nhận nút **Gửi** trong ứng dụng email; IrisSample không thể xác nhận email đã được chuyển đi. Chế độ này không cần tài khoản máy chủ hoặc SMTP trên backend.
+
+Ở chế độ máy chủ, báo cáo được gửi tự động qua API. Nếu SMTP chưa cấu hình hoặc gửi thất bại, ứng dụng sẽ báo lỗi; API không trả kết quả thành công giả.
