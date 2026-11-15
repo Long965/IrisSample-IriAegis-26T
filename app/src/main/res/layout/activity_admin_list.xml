@@ -100,7 +100,8 @@
             <Button
                 android:id="@+id/buttonAddAdmin"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="Thêm quản trị viên"
                 android:textSize="16sp"
                 android:textAllCaps="false"

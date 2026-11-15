@@ -645,7 +645,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         final EditText input = new EditText(this);
         input.setHint("Nhập mật khẩu điểm danh");
-        builder.setView(input);
+        builder.setView(PasswordUi.withShowToggle(this, input));
 
         builder.setPositiveButton("Xác nhận", null);
         builder.setNegativeButton("Hủy", null);

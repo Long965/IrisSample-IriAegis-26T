@@ -117,7 +117,8 @@
                 <Button
                     android:id="@+id/btnBackup"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Tạo bản sao lưu"
                     android:textSize="15sp"
                     android:textAllCaps="false"
@@ -128,7 +129,8 @@
                 <Button
                     android:id="@+id/btnRestore"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Phục hồi dữ liệu"
                     android:textSize="15sp"
                     android:textAllCaps="false"
@@ -139,7 +141,8 @@
                 <Button
                     android:id="@+id/btnViewBackups"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Xem danh sách bản sao lưu"
                     android:textSize="15sp"
                     android:textAllCaps="false"
@@ -150,7 +153,8 @@
                 <Button
                     android:id="@+id/btnDeleteBackups"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Xoá các bản sao lưu"
                     android:textSize="15sp"
                     android:textAllCaps="false"

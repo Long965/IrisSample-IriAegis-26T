@@ -12,6 +12,7 @@ import android.widget.ListView;
 import android.widget.Toast;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.text.InputType;
@@ -267,11 +268,22 @@ public class MockCheckinActivity extends AppCompatActivity {
         
         // Tạo EditText nhập thời gian
         final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
         input.setHint("HH:mm (ví dụ: 08:30)");
         input.setText(timeFormat.format(new Date()));
+        input.setBackgroundResource(R.drawable.edit_text_background);
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        input.setTextSize(15);
         input.setSelection(input.getText().length());
-        builder.setView(input);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int horiz = (int) (20 * getResources().getDisplayMetrics().density);
+        int top = (int) (8 * getResources().getDisplayMetrics().density);
+        container.setPadding(horiz, top, horiz, 0);
+        container.addView(input);
+        builder.setView(container);
         
         // Thêm các suggestions nhanh
         builder.setMessage("Chọn nhanh hoặc nhập thời gian:\n\n" +

@@ -274,7 +274,7 @@ public class MainActivity extends AppCompatActivity {
                         intent.putExtra("IS_FIRST_LOGIN", true);
                         openMenuActivity(intent);
                     })
-                    .setNegativeButton("✕", (dialog, which) -> dialog.dismiss())
+                    .setNegativeButton("Để sau", (dialog, which) -> dialog.dismiss())
                     .setIcon(android.R.drawable.ic_dialog_alert)
                     .show();
         }
