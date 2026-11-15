@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.SwitchCompat;
@@ -112,6 +113,10 @@ public class StudentListActivity extends AppCompatActivity {
 
         listViewStudents       = findViewById(R.id.listViewStudents);
         listViewStudents.setScrollingCacheEnabled(false);
+        View emptyView = findViewById(R.id.layoutEmptyState);
+        if (emptyView != null) {
+            listViewStudents.setEmptyView(emptyView);
+        }
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
         dbHelper               = DatabaseHelper.getInstance(this);
@@ -128,6 +133,11 @@ public class StudentListActivity extends AppCompatActivity {
 
         if (currentSubjectId == null || currentSubjectId.isEmpty()) {
             isAllStudentsMode = true;
+        }
+
+        View layoutAttendanceActions = findViewById(R.id.layoutAttendanceActions);
+        if (layoutAttendanceActions != null) {
+            layoutAttendanceActions.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
         }
 
         if (isAllStudentsMode) {
@@ -402,8 +412,8 @@ public class StudentListActivity extends AppCompatActivity {
             String studentSub  = studentSubs.get(i);
 
             boolean matchesSearch = searchText.isEmpty()
-                    || studentName.toLowerCase().contains(searchText.toLowerCase())
-                    || studentId.toLowerCase().contains(searchText.toLowerCase());
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(studentName, searchText)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(studentId, searchText);
 
             if (!matchesSearch) continue;
 
@@ -419,6 +429,18 @@ public class StudentListActivity extends AppCompatActivity {
                 filteredStudentIds.add(studentId);
                 filteredStudentSubs.add(studentSub);
                     filteredStudentPhotos.add(i < studentPhotos.size() ? studentPhotos.get(i) : null);
+            }
+        }
+
+        TextView tvEmptyMessage = findViewById(R.id.tvEmptyMessage);
+        TextView tvEmptySubMessage = findViewById(R.id.tvEmptySubMessage);
+        if (tvEmptyMessage != null) {
+            if (!searchText.trim().isEmpty() || switchFilterAttendance.isChecked()) {
+                tvEmptyMessage.setText("Không tìm thấy sinh viên nào phù hợp");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
+            } else {
+                tvEmptyMessage.setText("Chưa có sinh viên nào");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Bấm 'Thêm mới' hoặc 'Nhập CSV' để thêm sinh viên");
             }
         }
 

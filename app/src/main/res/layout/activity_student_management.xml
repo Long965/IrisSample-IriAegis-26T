@@ -88,14 +88,14 @@
                 android:layout_height="wrap_content"
                 android:text="Chưa có sinh viên nào"
                 android:textSize="16sp"
-                android:textColor="#9E9E9E"/>
+                android:textColor="@color/colorTextSecondary"/>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Nhấn + để thêm sinh viên mới"
                 android:textSize="13sp"
-                android:textColor="#BDBDBD"
+                android:textColor="@color/colorTextHint"
                 android:layout_marginTop="8dp"/>
         </LinearLayout>
     </LinearLayout>
@@ -108,7 +108,7 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="16dp"
         android:src="@android:drawable/ic_input_add"
-        app:backgroundTint="#26A69A"
+        app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"/>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
