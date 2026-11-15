@@ -48,8 +48,6 @@ public final class SubjectValidator {
      */
     public static boolean isValidTimeSlot(String timeSlot) {
         if (timeSlot == null || timeSlot.trim().isEmpty()) return true;
-        String trimmed = timeSlot.trim();
-        if (trimmed.length() > 100) return false;
-        return trimmed.matches(CONTAINS_ALPHANUMERIC_REGEX);
+        return AttendanceTimeUtils.isValidTimeSlot(timeSlot.trim());
     }
 }

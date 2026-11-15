@@ -70,10 +70,19 @@ public class ImportCsvActivity extends AppCompatActivity {
                 for (StudentEntity student : parsed.students) {
                     try {
                         boolean isNew = repo.students().getById(student.studentId) == null;
-                        if (!isNew) { existing++; continue; }
+                        if (!isNew) {
+                            new com.iritech.irissample.database.StudentRepository(
+                                    com.iritech.irissample.database.face.FaceDatabase.getInstance(this))
+                                    .enrollExisting(student.studentId, subjectId);
+                            existing++;
+                            continue;
+                        }
                         repo.saveStudent(student, subjectId, false, false);
                         count++;
                     } catch (RuntimeException saveError) { failed++; }
+                }
+                if (count + existing > 0) {
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 }
                 final int imported = count, alreadyPresent = existing, skipped = failed;
                 runOnUiThread(() -> {

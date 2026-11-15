@@ -1,6 +1,7 @@
 package com.iritech.irissample;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.widget.Toast;
@@ -15,23 +16,45 @@ final class AccessPolicy {
     enum Decision { DENY, OWN_ONLY, ALLOW }
 
     private static String signedInEmail;
-    private static String signedInRole;
-    private static String signedInAdminId;
+    private static final long SESSION_TTL_MS = 12L * 60 * 60 * 1000;
 
     private AccessPolicy() { }
 
-    static void signIn(String email) { signIn(email, null, null); }
-    static void signIn(String email, String role, String adminId) {
-        signedInEmail = email;
-        signedInRole = role;
-        signedInAdminId = adminId;
-    }
-    static void signOut() { signedInEmail = signedInRole = signedInAdminId = null; }
+    static void signIn(String email) { signedInEmail = email; }
+    static void signIn(String email, String role, String adminId) { signIn(email); }
+    static void signOut() { signedInEmail = null; }
     static String email() { return signedInEmail; }
+
+    static void saveSession(Context context) {
+        if (signedInEmail == null) return;
+        context.getSharedPreferences("login_session", Context.MODE_PRIVATE).edit()
+                .putString("email", signedInEmail)
+                .putLong("signed_in_at", System.currentTimeMillis()).apply();
+    }
+
+    static void restoreSession(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(
+                "login_session", Context.MODE_PRIVATE);
+        String email = prefs.getString("email", null);
+        long signedInAt = prefs.getLong("signed_in_at", 0);
+        long age = System.currentTimeMillis() - signedInAt;
+        if (email != null && signedInAt > 0 && age >= 0 && age < SESSION_TTL_MS) {
+            signedInEmail = email;
+        } else {
+            signedInEmail = null;
+            prefs.edit().clear().apply();
+        }
+    }
+
+    static void clearSession(Context context) {
+        signOut();
+        context.getSharedPreferences("login_session", Context.MODE_PRIVATE).edit().clear().apply();
+    }
 
     static Decision decide(String role, Action action, boolean owned) {
         if (action == null || !"SUPER_ADMIN".equals(role) && !"ADMIN".equals(role)) return Decision.DENY;
-        if (action == Action.EMAIL_SEND) return Decision.DENY;
+        if (action == Action.EMAIL_SEND) return "SUPER_ADMIN".equals(role)
+                ? Decision.ALLOW : Decision.DENY;
         if ("SUPER_ADMIN".equals(role)) return Decision.ALLOW;
         switch (action) {
             case PROFILE:
@@ -54,17 +77,17 @@ final class AccessPolicy {
     static boolean can(DatabaseHelper db, Action action, String subjectId) {
         String email = signedInEmail;
         if (email == null || db == null) return false;
-        Decision decision = decide(signedInRole != null ? signedInRole : db.getAdminRole(email), action, false);
+        Decision decision = decide(db.getAdminRole(email), action, false);
         if (decision == Decision.ALLOW) return true;
         if (decision != Decision.OWN_ONLY || subjectId == null || subjectId.isEmpty()) return false;
-        String adminId = signedInAdminId != null ? signedInAdminId : db.getAdminIdByEmail(email);
+        String adminId = db.getAdminIdByEmail(email);
         return adminId != null && db.isSubjectOwnedByAdmin(subjectId, adminId);
     }
 
     static boolean canEditStudent(DatabaseHelper db, String subjectId, String studentId) {
         if (studentId == null || studentId.trim().isEmpty()
                 || !can(db, Action.STUDENT_EDIT, subjectId)) return false;
-        if ("SUPER_ADMIN".equals(signedInRole != null ? signedInRole : db.getAdminRole(signedInEmail))) return true;
+        if ("SUPER_ADMIN".equals(db.getAdminRole(signedInEmail))) return true;
         try (Cursor student = db.getReadableDatabase().rawQuery(
                 "SELECT 1 FROM students WHERE student_id = ?", new String[]{studentId})) {
             if (!student.moveToFirst()) return true;

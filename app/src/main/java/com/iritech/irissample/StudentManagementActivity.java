@@ -216,7 +216,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             edtName.setText(student.fullName);
             edtEmail.setText(student.email);
             edtPhone.setText(student.phone);
-            edtPwd.setText(student.checkinPassword);
+            edtPwd.setHint("Để trống nếu giữ mật khẩu điểm danh cũ");
         }
 
         builder.setPositiveButton(isEdit ? "Cập nhật" : "Thêm", (dialog, which) -> {
@@ -249,6 +249,10 @@ public class StudentManagementActivity extends AppCompatActivity {
     }
 
     private void insertStudent(String id, String name, String email, String phone, String pwd) {
+        if (pwd == null || pwd.trim().isEmpty()) {
+            Toast.makeText(this, "Vui lòng nhập mật khẩu điểm danh", Toast.LENGTH_LONG).show();
+            return;
+        }
         saveStudentMetadata(id, name, email, phone, pwd, false);
     }
 
@@ -412,12 +416,19 @@ public class StudentManagementActivity extends AppCompatActivity {
             timeSlotCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
+        if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
+            Toast.makeText(this, "Khung giờ học không hợp lệ; hãy sửa môn học trước khi điểm danh", Toast.LENGTH_LONG).show();
+            return;
+        }
         AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
         String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
         String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
-        if (AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
+        boolean isToday = AttendanceTimeUtils.isScheduledToday(timeSlot);
+        if (!isToday || AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
                 || AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
-            Toast.makeText(this, "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
+            Toast.makeText(this, !isToday
+                    ? "Cảnh báo: hôm nay không phải ngày học của môn này; vẫn có thể tiếp tục."
+                    : "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
                     Toast.LENGTH_LONG).show();
         }
 

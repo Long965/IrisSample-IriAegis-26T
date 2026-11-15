@@ -504,6 +504,11 @@ public class ProfileActivity extends AppCompatActivity {
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
 
+        if (isFirstLogin && "ADMIN".equals(currentUserRole) && password.isEmpty()) {
+            showError("Vui lòng đổi mật khẩu trong lần đăng nhập đầu tiên");
+            return;
+        }
+
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
             showError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
             return;

@@ -33,8 +33,11 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class AdminListActivity extends AppCompatActivity {
+    private final ExecutorService csvWorker = Executors.newSingleThreadExecutor();
 
     private static final int REQUEST_CODE_IMPORT_ADMIN_CSV = 3001;
 
@@ -191,6 +194,10 @@ public class AdminListActivity extends AppCompatActivity {
             Toast.makeText(this, "Bạn không có quyền import giáo viên", Toast.LENGTH_LONG).show();
             return;
         }
+        csvWorker.execute(() -> processAdminCsv(uri));
+    }
+
+    private void processAdminCsv(Uri uri) {
         try (InputStream inputStream = getContentResolver().openInputStream(uri);
              BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
 
@@ -209,7 +216,7 @@ public class AdminListActivity extends AppCompatActivity {
             String header = reader.readLine();
             lineNumber++;
             if (!isTeacherCsvHeader(header)) {
-                Toast.makeText(this, "File CSV không đúng mẫu giáo viên", Toast.LENGTH_LONG).show();
+                runOnUiThread(() -> Toast.makeText(this, "File CSV không đúng mẫu giáo viên", Toast.LENGTH_LONG).show());
                 return;
             }
 
@@ -218,7 +225,15 @@ public class AdminListActivity extends AppCompatActivity {
                 line = line.trim();
                 if (line.isEmpty()) continue;
 
-                String[] tokens = line.split(",", -1);
+                List<String> parsed;
+                try {
+                    parsed = StudentCsvParser.fields(line);
+                } catch (IllegalArgumentException invalidCsv) {
+                    errors.add("Dòng " + lineNumber + ": CSV sai định dạng");
+                    errorCount++;
+                    continue;
+                }
+                String[] tokens = parsed.toArray(new String[0]);
 
                 // Parse các cột
                 String email = tokens.length > 0 ? tokens[0].trim() : "";
@@ -246,7 +261,7 @@ public class AdminListActivity extends AppCompatActivity {
 
                 if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
                         || (!phone.isEmpty() && !phone.matches("^0\\d{9}$"))
-                        || !adminCode.matches("^GV\\d{9}$")
+                        || (!adminCode.isEmpty() && !adminCode.matches("^GV\\d{9}$"))
                         || dbHelper.isAdminCodeExists(adminCode)
                         || dbHelper.isEmailExists(email)) {
                     errors.add("Dòng " + lineNumber + ": Email, số điện thoại hoặc mã giảng viên không hợp lệ/trùng");
@@ -267,7 +282,7 @@ public class AdminListActivity extends AppCompatActivity {
                 if (result) {
                     successCount++;
                     // Gửi email thông báo tài khoản
-                    EmailService.sendAccountCreatedEmail(email, fullName, adminCode);
+                    runOnUiThread(() -> EmailService.sendAccountCreatedEmail(email, fullName, adminCode));
                 } else {
                     errors.add("Dòng " + lineNumber + ": Email '" + email + "' đã tồn tại \u2013 bỏ qua");
                     errorCount++;
@@ -277,13 +292,23 @@ public class AdminListActivity extends AppCompatActivity {
             reader.close();
 
             // Hiển thị báo cáo
-            showAdminImportReport(successCount, errorCount, errors);
-            loadAdminList();
+            final int added = successCount, rejected = errorCount;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                showAdminImportReport(added, rejected, errors);
+                if (added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                loadAdminList();
+            });
 
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            runOnUiThread(() -> Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show());
         }
+    }
+
+    @Override protected void onDestroy() {
+        csvWorker.shutdown();
+        super.onDestroy();
     }
 
     static boolean isTeacherCsvHeader(String header) {
@@ -422,7 +447,9 @@ public class AdminListActivity extends AppCompatActivity {
             if (!TextUtils.isEmpty(admin.photoPath)) {
                 File photoFile = new File(admin.photoPath);
                 if (photoFile.exists()) {
-                    Bitmap bitmap = BitmapFactory.decodeFile(admin.photoPath);
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = 4;
+                    Bitmap bitmap = BitmapFactory.decodeFile(admin.photoPath, opts);
                     if (bitmap != null) {
                         imageViewPhoto.setImageBitmap(bitmap);
                         cardViewPhoto.setVisibility(View.VISIBLE);

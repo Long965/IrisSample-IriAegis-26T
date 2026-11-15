@@ -221,6 +221,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         super.onOpen(db);
         if (!db.isReadOnly()) {
             db.execSQL("PRAGMA foreign_keys = ON;");
+            db.execSQL("CREATE TABLE IF NOT EXISTS sync_deferred (seq INTEGER PRIMARY KEY, change_json TEXT NOT NULL)");
+            if (hasColumn(db, TABLE_SYNC_OUTBOX, "status")
+                    && !hasColumn(db, TABLE_SYNC_OUTBOX, "next_retry_at")) {
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN next_retry_at INTEGER NOT NULL DEFAULT 0");
+            }
+            boolean adminOutboxUpgraded = false;
+            if (hasColumn(db, TABLE_SYNC_OUTBOX, "status")
+                    && !hasColumn(db, TABLE_SYNC_OUTBOX, "password_changed")) {
+                db.execSQL("ALTER TABLE sync_outbox ADD COLUMN password_changed INTEGER NOT NULL DEFAULT 0");
+                adminOutboxUpgraded = true;
+            }
+            if (adminOutboxUpgraded) {
+                db.execSQL("DROP TRIGGER IF EXISTS trg_admin_insert");
+                db.execSQL("DROP TRIGGER IF EXISTS trg_admin_update");
+                createAdminSyncTriggers(db);
+            }
         }
     }
 
@@ -294,10 +310,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "updated_at INTEGER NOT NULL, " +
                 "status TEXT NOT NULL DEFAULT 'PENDING', " +
                 "retry_count INTEGER NOT NULL DEFAULT 0, " +
+                "next_retry_at INTEGER NOT NULL DEFAULT 0, " +
                 "last_error TEXT)");
+        if (!hasColumn(db, TABLE_SYNC_OUTBOX, "password_changed")) {
+            db.execSQL("ALTER TABLE sync_outbox ADD COLUMN password_changed INTEGER NOT NULL DEFAULT 0");
+        }
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_outbox_pending ON " + TABLE_SYNC_OUTBOX +
                 " (status, change_id ASC)");
 
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_deferred (seq INTEGER PRIMARY KEY, change_json TEXT NOT NULL)");
         for (String t : SYNC_TABLES) {
             if (!hasColumn(db, t, "uuid")) {
                 db.execSQL("ALTER TABLE " + t + " ADD COLUMN uuid TEXT");
@@ -310,6 +331,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("UPDATE " + t + " SET uuid=" + UUID_SQL + ", updated_at=" + NOW_SQL +
                     " WHERE uuid IS NULL");
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_" + t + "_uuid ON " + t + "(uuid)");
+
+            if ("admin".equals(t)) {
+                db.execSQL("DROP TRIGGER IF EXISTS trg_admin_insert");
+                db.execSQL("DROP TRIGGER IF EXISTS trg_admin_update");
+                createAdminSyncTriggers(db);
+                continue;
+            }
 
             // INSERT: code cũ của app không truyền uuid, nên trigger tự gán uuid rồi mới ghi outbox
             db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_" + t + "_insert AFTER INSERT ON " + t +
@@ -400,6 +428,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      */
     public void resetSyncAfterRestore() {
         setLastSeq(0);
+        getWritableDatabase().delete("sync_deferred", null, null);
         enqueueAllForSync();
     }
 
@@ -415,6 +444,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.delete(table, null, null);
             }
             db.delete(TABLE_SYNC_OUTBOX, null, null);
+            db.delete("sync_deferred", null, null);
             db.execSQL("INSERT OR REPLACE INTO sync_meta(meta_key,meta_value) " +
                     "VALUES('last_seq','0')");
             db.execSQL("UPDATE sync_state SET is_suppressed=0 WHERE id=1");
@@ -524,8 +554,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "WHEN " + SYNC_ON + " BEGIN " +
                         "UPDATE admin SET uuid=COALESCE(uuid," + UUID_SQL + "), " +
                         "updated_at=" + NOW_SQL + " WHERE rowid=NEW.rowid; " +
-                        "INSERT INTO sync_outbox(uuid,table_name,operation,updated_at) " +
-                        "SELECT uuid,'admin','INSERT'," + NOW_SQL +
+                        "INSERT INTO sync_outbox(uuid,table_name,operation,updated_at,password_changed) " +
+                        "SELECT uuid,'admin','INSERT'," + NOW_SQL + ",1" +
                         " FROM admin WHERE rowid=NEW.rowid; END"
         );
 
@@ -539,8 +569,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                         "UPDATE admin SET updated_at = " + NOW_SQL +
                         " WHERE rowid = NEW.rowid; " +
                         "INSERT INTO sync_outbox " +
-                        "(uuid, table_name, operation, updated_at) " +
-                        "VALUES (NEW.uuid, 'admin', 'UPDATE', " + NOW_SQL + "); " +
+                        "(uuid, table_name, operation, updated_at, password_changed) " +
+                        "VALUES (NEW.uuid, 'admin', 'UPDATE', " + NOW_SQL +
+                        ", CASE WHEN NEW.password IS NOT OLD.password THEN 1 ELSE 0 END); " +
                         "END"
         );
 
@@ -580,22 +611,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     private String hashPassword(String password) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = digest.digest(password.getBytes());
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (NoSuchAlgorithmException e) {
-            e.printStackTrace();
-            return null;
-        }
+        return PasswordHash.create(password);
     }
-
     public boolean isSuperAdminExists() {
         SQLiteDatabase db = this.getReadableDatabase();
         String query = "SELECT COUNT(*) FROM " + TABLE_ADMIN +
@@ -632,36 +649,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public Cursor authenticateUser(String email, String password) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        String hashedPassword = hashPassword(password);
-        if (hashedPassword == null) return null;
-
-        String queryAdmin = "SELECT * FROM " + TABLE_ADMIN +
-                " WHERE " + COL_ADMIN_EMAIL + " = ? AND " + COL_ADMIN_PASSWORD + " = ?";
-        Cursor cursorAdmin = db.rawQuery(queryAdmin, new String[]{email, hashedPassword});
-        if (cursorAdmin.getCount() > 0) {
-            return cursorAdmin;
-        }
-        cursorAdmin.close();
-        return null;
+        if (!verifyAdminPassword(email, password)) return null;
+        return getReadableDatabase().rawQuery(
+                "SELECT * FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ?",
+                new String[]{email});
     }
 
     public boolean verifyAdminPassword(String email, String password) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        String hashedPassword = hashPassword(password);
-        if (hashedPassword == null) return false;
-
-        String queryPassword = "SELECT COUNT(*) FROM " + TABLE_ADMIN +
-                " WHERE " + COL_ADMIN_EMAIL + " = ? AND " + COL_ADMIN_PASSWORD + " = ?";
-        Cursor cursor = db.rawQuery(queryPassword, new String[]{email, hashedPassword});
-        boolean verified = false;
-        if (cursor.moveToFirst() && cursor.getInt(0) > 0) {
-            verified = true;
+        if (email == null || password == null) return false;
+        String stored;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT " + COL_ADMIN_PASSWORD + " FROM " + TABLE_ADMIN +
+                        " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email})) {
+            if (!cursor.moveToFirst()) return false;
+            stored = cursor.getString(0);
         }
-        cursor.close();
-        return verified;
+        if (!PasswordHash.isHash(stored) || !PasswordHash.verify(password, stored)) return false;
+        if (!stored.startsWith("pbkdf2_sha256$")) {
+            ContentValues values = new ContentValues();
+            values.put(COL_ADMIN_PASSWORD, hashPassword(password));
+            getWritableDatabase().update(TABLE_ADMIN, values,
+                    COL_ADMIN_EMAIL + " = ?", new String[]{email});
+        }
+        return true;
     }
-
     public boolean insertSuperAdmin(String email, String password,
                                     String fullName, String dob, String phone,
                                     String gender, String photoPath, String description) {
@@ -669,12 +680,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
             return false; // không lưu tài khoản với email sai định dạng
         }
+        if (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$")) return false;
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
         String hashedPassword = hashPassword(password);
         if (hashedPassword == null) return false;
 
-        String adminId = "SADM_" + System.currentTimeMillis();
+        String adminId = "SADM_" + System.currentTimeMillis() + "_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         values.put(COL_ADMIN_ID, adminId);
         values.put(COL_ADMIN_EMAIL, email);
         values.put(COL_ADMIN_PASSWORD, hashedPassword);
@@ -706,7 +718,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String hashedPassword = hashPassword(password);
         if (hashedPassword == null) return false;
 
-        String adminId = "ADM_" + System.currentTimeMillis();
+        String adminId = "ADM_" + System.currentTimeMillis() + "_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         values.put(COL_ADMIN_ID, adminId);
         values.put(COL_ADMIN_EMAIL, email);
         values.put(COL_ADMIN_PASSWORD, hashedPassword);
@@ -785,6 +797,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                                String fullName, String dob, String phone,
                                String gender, String photoPath, String description) {
         SQLiteDatabase db = this.getWritableDatabase();
+        if (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$")) return false;
         ContentValues values = new ContentValues();
 
         if (password != null && !password.isEmpty()) {
@@ -907,6 +920,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public String getAdminRole(String email) {
+        com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
+                new com.iritech.irissample.sync.data.AndroidSyncPrefs(context);
+        if (syncPrefs.isServerMode() && syncPrefs.isScopeInvalid()) return null;
         SQLiteDatabase db = this.getReadableDatabase();
         Cursor cursor = db.rawQuery("SELECT " + COL_ADMIN_ROLE + " FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email});
         String role = null;
@@ -1073,14 +1089,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public String verifyCheckinPassword(String studentId, String password) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT " + COL_FULL_NAME + " FROM " + TABLE_STUDENTS + " WHERE " + COL_STUDENT_ID + " = ? AND " + COL_CHECKIN_PASSWORD + " = ?", new String[]{studentId, password});
-        String name = null;
-        if (cursor != null && cursor.moveToFirst()) {
+        String name;
+        String stored;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT " + COL_FULL_NAME + ", " + COL_CHECKIN_PASSWORD +
+                        " FROM " + TABLE_STUDENTS + " WHERE " + COL_STUDENT_ID + " = ?",
+                new String[]{studentId})) {
+            if (!cursor.moveToFirst()) return null;
             name = cursor.getString(0);
-            cursor.close();
-        } else if (cursor != null) {
-            cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
+            stored = cursor.getString(1);
+        }
+        if (!PasswordHash.verify(password, stored)) return null;
+        if (stored != null && !stored.startsWith("pbkdf2_sha256$")) {
+            ContentValues values = new ContentValues();
+            values.put(COL_CHECKIN_PASSWORD, PasswordHash.create(password));
+            getWritableDatabase().update(TABLE_STUDENTS, values,
+                    COL_STUDENT_ID + " = ?", new String[]{studentId});
         }
         return name;
     }
@@ -1172,9 +1196,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         args.add(subjectId);
 
         if (startDate != null && endDate != null) {
-            sql.append(" AND h.").append(COL_CHECKIN_DATE).append(" BETWEEN ? AND ?");
-            args.add(startDate);
-            args.add(endDate);
+            sql.append(" AND ").append(sqlDateKey("h." + COL_CHECKIN_DATE)).append(" BETWEEN ? AND ?");
+            args.add(dateKey(startDate));
+            args.add(dateKey(endDate));
         }
 
         sql.append(" )").append(" ORDER BY s.").append(COL_FULL_NAME).append(" ASC");
@@ -1186,8 +1210,22 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String query = "SELECT " + COL_CHECKIN_DATE + ", " + COL_CHECKIN_TIME +
                 " FROM " + TABLE_CHECKIN_HISTORY +
                 " WHERE " + COL_SUBJECT_ID + " = ? AND " + COL_STUDENT_ID + " = ?" +
-                " ORDER BY " + COL_CHECKIN_DATE + " DESC";
+                " ORDER BY " + sqlDateKey(COL_CHECKIN_DATE) + " DESC";
         return db.rawQuery(query, new String[]{subjectId, studentId});
+    }
+
+    public static String dateKey(String date) {
+        if (date == null) return null;
+        if (date.matches("\\d{2}/\\d{2}/\\d{4}")) {
+            return date.substring(6) + date.substring(3, 5) + date.substring(0, 2);
+        }
+        return date.replace("-", "");
+    }
+
+    public static String sqlDateKey(String column) {
+        return "(CASE WHEN substr(" + column + ",3,1)='/' THEN " +
+                "substr(" + column + ",7,4)||substr(" + column + ",4,2)||substr(" + column + ",1,2) " +
+                "ELSE replace(" + column + ",'-','') END)";
     }
 
     public int getTotalSessionCount(String subjectId) {

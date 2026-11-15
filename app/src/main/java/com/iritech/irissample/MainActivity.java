@@ -24,7 +24,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 /*import com.iritech.android.widget.alertdialog.BestImageDialog;
@@ -251,28 +250,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void checkFirstLoginAndShowDialog() {
         if (dbHelper.isFirstLogin(currentUserEmail)) {
-            boolean hasAvatar = false;
-            Cursor cursor = dbHelper.getAdminByEmail(currentUserEmail);
-            if (cursor != null && cursor.moveToFirst()) {
-                int photoIndex = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_PHOTO);
-                if (photoIndex != -1) {
-                    String photoPath = cursor.getString(photoIndex);
-                    hasAvatar = photoPath != null && !photoPath.isEmpty();
-                }
-                cursor.close();
-            } else if (cursor != null) {
-                cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
-            }
-
-            // --- ĐOẠN THAY ĐỔI LOGIC Ở ĐÂY ---
-            // Nếu Admin (bất kể SUPER_ADMIN hay ADMIN thường) ĐÃ CÓ AVATAR rồi,
-            // thì tự động đánh dấu hoàn thành login lần đầu và thoát ra, không hiện Dialog nữa.
-            if (hasAvatar) {
-                dbHelper.markFirstLoginComplete(currentUserEmail);
-                return;
-            }
-            // ---------------------------------
-
             String title, message;
             if ("SUPER_ADMIN".equals(currentUserRole)) {
                 title   = "Chào mừng Super Admin!";
@@ -743,7 +720,7 @@ public class MainActivity extends AppCompatActivity {
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.cancelAllSync(getApplicationContext());
                 syncPrefs.clearAuthSession();
             }
-            AccessPolicy.signOut();
+            AccessPolicy.clearSession(this);
             Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
             SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
             preferences.edit().clear().apply();

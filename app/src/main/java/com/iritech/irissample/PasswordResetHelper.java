@@ -148,24 +148,8 @@ public class PasswordResetHelper {
      * @return Hashed password dạng hex string, hoặc null nếu lỗi
      */
     private String hashPassword(String password) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(password.getBytes());
-            
-            // Convert byte array to hex string
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hash) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (NoSuchAlgorithmException e) {
-            e.printStackTrace();
-            return null;
-        }
+        return PasswordHash.create(password);
     }
-    
     /**
      * THÊM MỚI: Tạo token đặc biệt cho iris reset (30 phút hiệu lực)
      * Token này được tạo sau khi verify mống mắt thành công

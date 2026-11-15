@@ -11,6 +11,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import com.google.gson.JsonObject;
+import com.iritech.irissample.sync.api.SyncApiFactory;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 public class ResetPasswordActivity extends AppCompatActivity {
 
@@ -56,6 +62,30 @@ public class ResetPasswordActivity extends AppCompatActivity {
     }
 
     private void handleDeepLink(Intent intent) {
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            if (!intent.getBooleanExtra("server_reset", false)
+                    || TextUtils.isEmpty(intent.getStringExtra("email"))
+                    || TextUtils.isEmpty(intent.getStringExtra("token"))) {
+                navigateToLogin();
+                return;
+            }
+            email = intent.getStringExtra("email");
+            token = intent.getStringExtra("token");
+            textViewEmail.setText("Đặt lại mật khẩu cho: " + email);
+            return;
+        }
+        if (intent.getComponent() != null && intent.getData() == null
+                && intent.hasExtra("email") && intent.hasExtra("token")) {
+            email = intent.getStringExtra("email");
+            token = intent.getStringExtra("token");
+            if (TextUtils.isEmpty(email) || TextUtils.isEmpty(token)
+                    || !resetHelper.isResetTokenValid(email, token)) {
+                navigateToLogin();
+                return;
+            }
+            textViewEmail.setText("Đặt lại mật khẩu cho: " + email);
+            return;
+        }
         // THÊM MỚI: Kiểm tra xem có phải từ Iris verification không
         boolean verifiedByIris = intent.getBooleanExtra("verified_by_iris", false);
         
@@ -64,7 +94,8 @@ public class ResetPasswordActivity extends AppCompatActivity {
             email = intent.getStringExtra("email");
             token = intent.getStringExtra("token");
             
-            if (TextUtils.isEmpty(email) || TextUtils.isEmpty(token)) {
+            if (TextUtils.isEmpty(email) || TextUtils.isEmpty(token)
+                    || !resetHelper.isResetTokenValid(email, token)) {
                 Toast.makeText(this, "Dữ liệu không hợp lệ", Toast.LENGTH_SHORT).show();
                 navigateToLogin();
                 return;
@@ -139,8 +170,43 @@ public class ResetPasswordActivity extends AppCompatActivity {
         }
 
         // Kiểm tra password mới không được trùng với password cũ
-        if (validationHelper.isSameAsOldPassword(email, newPassword)) {
+        if (!new AndroidSyncPrefs(this).isServerMode()
+                && validationHelper.isSameAsOldPassword(email, newPassword)) {
             showError("Mật khẩu mới không được giống với mật khẩu cũ");
+            return;
+        }
+
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            JsonObject body = new JsonObject();
+            body.addProperty("email", email);
+            body.addProperty("code", token);
+            body.addProperty("password", newPassword);
+            buttonResetPassword.setEnabled(false);
+            SyncApiFactory.initialize(this);
+            SyncApiFactory.createService(new AndroidSyncPrefs(this)).confirmPasswordReset(body)
+                    .enqueue(new Callback<JsonObject>() {
+                        @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                            if (isFinishing() || isDestroyed()) return;
+                            buttonResetPassword.setEnabled(true);
+                            if (!response.isSuccessful()) {
+                                showError("Mã không hợp lệ, đã hết hạn hoặc máy chủ không thể đặt lại mật khẩu.");
+                                return;
+                            }
+                            android.content.ContentValues localPassword = new android.content.ContentValues();
+                            localPassword.put(DatabaseHelper.COL_ADMIN_PASSWORD, PasswordHash.create(newPassword));
+                            dbHelper.applyRemote(() -> dbHelper.getWritableDatabase().update(
+                                    DatabaseHelper.TABLE_ADMIN, localPassword,
+                                    DatabaseHelper.COL_ADMIN_EMAIL + "=?", new String[]{email}));
+                            Toast.makeText(ResetPasswordActivity.this,
+                                    "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.", Toast.LENGTH_LONG).show();
+                            navigateToLogin();
+                        }
+                        @Override public void onFailure(Call<JsonObject> call, Throwable error) {
+                            if (isFinishing() || isDestroyed()) return;
+                            buttonResetPassword.setEnabled(true);
+                            showError("Không kết nối được máy chủ. Vui lòng thử lại.");
+                        }
+                    });
             return;
         }
 

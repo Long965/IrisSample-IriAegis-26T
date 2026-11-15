@@ -35,14 +35,14 @@ public class SyncWorker extends Worker {
             return Outcome.SUCCESS;
         }
 
-        if (result.isRetryable()) {
+        if (result.isRetryable() || result.getErrorType() == SyncResult.ErrorType.INTERNAL_ERROR) {
             if (runAttemptCount >= MAX_WORKER_RETRIES) {
                 return Outcome.FAILURE;
             }
             return Outcome.RETRY;
         }
 
-        // AUTH_ERROR, VALIDATION_ERROR, INTERNAL_ERROR
+        // AUTH_ERROR and VALIDATION_ERROR need user action.
         return Outcome.FAILURE;
     }
 
@@ -65,7 +65,7 @@ public class SyncWorker extends Worker {
         }
 
         // Thực thi chu trình Push -> Pull (Blocking trên luồng nền của WorkManager)
-        SyncResult result = syncManager.sync();
+        SyncResult result = SyncWorkScheduler.syncWithScope(getApplicationContext(), syncManager);
         Log.d(TAG, "SyncWorker kết quả: " + result);
 
         Outcome outcome = decideOutcome(result, getRunAttemptCount());

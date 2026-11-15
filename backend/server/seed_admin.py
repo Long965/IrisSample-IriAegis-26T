@@ -16,7 +16,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from app import create_app, db
 from app.models import Admin
-from app.auth import hash_password_sha256
+from app.auth import hash_password
 from app.repositories.base_repository import BaseRepository
 
 DEFAULT_ADMINS = [
@@ -58,7 +58,7 @@ def seed_default_admins():
                 admin_id=item["admin_id"],
                 uuid=item["uuid"],
                 email=item["email"],
-                password=hash_password_sha256(item["raw_password"]),
+                password=hash_password(item["raw_password"]),
                 full_name=item["full_name"],
                 phone=item["phone"],
                 gender=item["gender"],
@@ -71,7 +71,7 @@ def seed_default_admins():
             db.session.add(admin)
             print(f"[+] Đã tạo tài khoản: {item['email']} / Mật khẩu: {item['raw_password']} ({item['role']})")
         else:
-            admin.password = hash_password_sha256(item["raw_password"])
+            admin.password = hash_password(item["raw_password"])
             admin.full_name = item["full_name"]
             admin.role = item["role"]
             admin.deleted_at = None
