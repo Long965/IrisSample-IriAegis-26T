@@ -676,21 +676,16 @@ public class StudentListActivity extends AppCompatActivity {
                         || !java.util.Objects.equals(requestedSubject, currentSubjectId)
                         || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, requestedSubject)) return;
 
-            if (studentName == null) {
-                Toast.makeText(StudentListActivity.this, "Sai mật khẩu điểm danh", Toast.LENGTH_SHORT).show();
-                return;
-            }
+                if (studentName == null) {
+                    Toast.makeText(StudentListActivity.this, "Sai mật khẩu điểm danh", Toast.LENGTH_SHORT).show();
+                    return;
+                }
 
-            // Khung giờ điểm danh đã được kiểm tra ngay khi bấm nút "Điểm danh"
-            // (xem onClickListener của btnIdentify trong onCreate).
-            startFaceCaptureFlow(requestedId);
+                // Khung giờ điểm danh đã được kiểm tra ngay khi bấm nút "Điểm danh"
+                // (xem onClickListener của btnIdentify trong onCreate).
+                dialog.dismiss();
+                startFaceCaptureFlow(requestedId);
             });
-        });
-
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
-            dialog.dismiss();
-            startFaceCaptureFlow(selectedStudentId);
         }));
         dialog.show();
     }
