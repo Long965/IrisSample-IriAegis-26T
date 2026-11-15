@@ -451,19 +451,42 @@ public class AdminDetailActivity extends AppCompatActivity {
         String fullName        = editTextFullName.getText().toString().trim();
         String dob             = editTextDob.getText().toString().trim();
         String phone           = editTextPhone.getText().toString().trim();
+        boolean vName = FormValidator.required(editTextFullName, "Vui lòng nhập họ và tên");
+        if (!vName) {
+            editTextFullName.requestFocus();
+            return;
+        }
+
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            editTextPhone.setBackgroundResource(R.drawable.edit_text_error);
             editTextPhone.setError("Số điện thoại phải có 10 chữ số và bắt đầu bằng 0");
+            editTextPhone.requestFocus();
             return;
         }
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
 
         if (!TextUtils.isEmpty(password) || !TextUtils.isEmpty(confirmPassword)) {
-            if (password.length() < 6)            { showError("Password phải có ít nhất 6 ký tự"); return; }
-            if (!password.equals(confirmPassword)) { showError("Password và xác nhận không khớp");  return; }
+            boolean vPass = FormValidator.required(editTextPassword, "Vui lòng nhập mật khẩu");
+            boolean vConfirm = FormValidator.required(editTextConfirmPassword, "Vui lòng xác nhận mật khẩu");
+            if (!vPass || !vConfirm) {
+                if (!vPass) editTextPassword.requestFocus();
+                else editTextConfirmPassword.requestFocus();
+                return;
+            }
+            if (password.length() < 6) {
+                editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextPassword.setError("Password phải có ít nhất 6 ký tự");
+                editTextPassword.requestFocus();
+                return;
+            }
+            if (!password.equals(confirmPassword)) {
+                editTextConfirmPassword.setBackgroundResource(R.drawable.edit_text_error);
+                editTextConfirmPassword.setError("Password và xác nhận không khớp");
+                editTextConfirmPassword.requestFocus();
+                return;
+            }
         }
-
-        if (TextUtils.isEmpty(fullName)) { showError("Vui lòng nhập họ và tên"); return; }
 
         if (faceBusy) return;
         final String stagedPhoto = photoPath;

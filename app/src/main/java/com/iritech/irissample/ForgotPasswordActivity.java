@@ -33,6 +33,7 @@ import java.io.File;
 public class ForgotPasswordActivity extends AppCompatActivity {
 
     private EditText editTextEmail;
+    private com.google.android.material.textfield.TextInputLayout tilEmail;
     private EditText editTextResetCode;
     private Button buttonSendResetLink;
     private Button buttonVerifyResetCode;
@@ -77,6 +78,8 @@ public class ForgotPasswordActivity extends AppCompatActivity {
 
     private void initializeViews() {
         editTextEmail = findViewById(R.id.editTextEmail);
+        tilEmail = findViewById(R.id.tilEmail);
+        FormValidator.setupTil(tilEmail, editTextEmail);
         editTextResetCode = findViewById(R.id.editTextResetCode);
         buttonSendResetLink = findViewById(R.id.buttonSendResetLink);
         buttonVerifyResetCode = findViewById(R.id.buttonVerifyResetCode);
@@ -90,6 +93,13 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         buttonVerifyResetCode.setOnClickListener(v -> {
             String email = editTextEmail.getText().toString().trim();
             String code = editTextResetCode.getText().toString().trim();
+            boolean vEmail = FormValidator.required(tilEmail, editTextEmail, "Vui lòng nhập email");
+            boolean vCode = FormValidator.required(editTextResetCode, "Vui lòng nhập mã xác nhận");
+            if (!vEmail || !vCode) {
+                if (!vEmail) editTextEmail.requestFocus();
+                else editTextResetCode.requestFocus();
+                return;
+            }
             if (new AndroidSyncPrefs(this).isServerMode()) {
                 JsonObject body = new JsonObject();
                 body.addProperty("email", email);
@@ -148,13 +158,14 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         String email = editTextEmail.getText().toString().trim();
 
         // Validate email
-        if (TextUtils.isEmpty(email)) {
-            showError("Vui lòng nhập email");
+        if (!FormValidator.required(tilEmail, editTextEmail, "Vui lòng nhập email")) {
+            editTextEmail.requestFocus();
             return;
         }
 
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            showError("Email không hợp lệ");
+            tilEmail.setError("Email không hợp lệ");
+            editTextEmail.requestFocus();
             return;
         }
 

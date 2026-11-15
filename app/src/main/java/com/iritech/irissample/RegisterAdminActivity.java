@@ -49,7 +49,10 @@ public class RegisterAdminActivity extends AppCompatActivity {
     private Button buttonCancel;
     private TextView textViewTitle;
     private TextView textViewSubtitle;
-    private CheckBox checkBoxShowPassword;
+    private com.google.android.material.textfield.TextInputLayout tilEmail;
+    private com.google.android.material.textfield.TextInputLayout tilPassword;
+    private com.google.android.material.textfield.TextInputLayout tilConfirmPassword;
+    private com.google.android.material.textfield.TextInputLayout tilFullName;
     private Button buttonEnrollIris;
     private TextView textViewIrisStatus;
 
@@ -101,9 +104,17 @@ public class RegisterAdminActivity extends AppCompatActivity {
         buttonCancel = findViewById(R.id.buttonCancel);
         textViewTitle = findViewById(R.id.textViewTitle);
         textViewSubtitle = findViewById(R.id.textViewSubtitle);
-        checkBoxShowPassword = findViewById(R.id.checkBoxShowPassword);
+        tilEmail = findViewById(R.id.tilEmail);
+        tilPassword = findViewById(R.id.tilPassword);
+        tilConfirmPassword = findViewById(R.id.tilConfirmPassword);
+        tilFullName = findViewById(R.id.tilFullName);
         buttonEnrollIris = findViewById(R.id.buttonEnrollIris);
         textViewIrisStatus = findViewById(R.id.textViewIrisStatus);
+
+        FormValidator.setupTil(tilEmail, editTextEmail);
+        FormValidator.setupTil(tilPassword, editTextPassword);
+        FormValidator.setupTil(tilConfirmPassword, editTextConfirmPassword);
+        FormValidator.setupTil(tilFullName, editTextFullName);
 
         // Setup Spinner cho gioi tinh
         String[] genders = {"Nam", "Nữ", "Khác"};
@@ -143,25 +154,6 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         // Setup DatePickerDialog cho ngày sinh
         setupDatePicker();
-
-        // Xu ly checkbox hien thi password
-        checkBoxShowPassword.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                if (isChecked) {
-                    // Hien password
-                    editTextPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-                    editTextConfirmPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-                } else {
-                    // An password
-                    editTextPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                    editTextConfirmPassword.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-                }
-                // Dua con tro ve cuoi
-                editTextPassword.setSelection(editTextPassword.getText().length());
-                editTextConfirmPassword.setSelection(editTextConfirmPassword.getText().length());
-            }
-        });
 
         buttonRegister.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -205,54 +197,74 @@ public class RegisterAdminActivity extends AppCompatActivity {
         String gender = spinnerGender.getSelectedItem().toString();
         String description = editTextDescription.getText().toString().trim();
 
-        // Validate du lieu
-        if (email.isEmpty() || password.isEmpty() || fullName.isEmpty()) {
-            showError("Vui lòng điền đầy đủ các trường bắt buộc (*)");
+        // Validate du lieu (kiem tra tat ca o cung luc)
+        hideError();
+        boolean vEmail = FormValidator.required(tilEmail, editTextEmail, "Vui lòng nhập email");
+        boolean vPass = FormValidator.required(tilPassword, editTextPassword, "Vui lòng nhập mật khẩu");
+        boolean vConfirm = FormValidator.required(tilConfirmPassword, editTextConfirmPassword, "Vui lòng xác nhận mật khẩu");
+        boolean vName = FormValidator.required(tilFullName, editTextFullName, "Vui lòng nhập họ và tên");
+        boolean vCode = isCreatingSuperAdmin || FormValidator.required(editTextAdminCode, "Vui lòng nhập mã số giảng viên");
+
+        if (!vEmail || !vPass || !vConfirm || !vName || !vCode) {
+            if (!vEmail) {
+                editTextEmail.requestFocus();
+            } else if (!vPass) {
+                editTextPassword.requestFocus();
+            } else if (!vConfirm) {
+                editTextConfirmPassword.requestFocus();
+            } else if (!vName) {
+                editTextFullName.requestFocus();
+            } else {
+                editTextAdminCode.requestFocus();
+            }
             return;
         }
 
-        // Validate mã số giảng viên (chỉ khi tạo Admin thường)
-        if (!isCreatingSuperAdmin) {
-            if (adminCode.isEmpty()) {
-                showError("Vui lòng nhập mã số giảng viên");
-                return;
-            }
-            // Kiểm tra format: GV + 4 chữ số năm + 5 chữ số
-            if (!adminCode.matches("^GV\\d{9}$")) {
-                showError("Mã số giảng viên không đúng định dạng (VD: GV202612345)");
-                return;
-            }
-        }
-
         if (!isValidEmail(email)) {
-            showError("Địa chỉ email không hợp lệ. Vui lòng kiểm tra và nhập lại.");
+            tilEmail.setError("Địa chỉ email không hợp lệ. Vui lòng kiểm tra và nhập lại.");
+            editTextEmail.requestFocus();
             return;
         }
 
         if (password.length() < 6) {
-            showError("Password phải có ít nhất 6 ký tự");
-            return;
-        }
-
-        // Validate số điện thoại (phải đúng 10 số)
-        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
-            showError("Số điện thoại phải đúng 10 chữ số");
+            tilPassword.setError("Password phải có ít nhất 6 ký tự");
+            editTextPassword.requestFocus();
             return;
         }
 
         // Kiem tra password khop nhau
         if (!password.equals(confirmPassword)) {
-            showError("Password xác nhận không khớp");
+            tilConfirmPassword.setError("Password xác nhận không khớp");
+            editTextConfirmPassword.requestFocus();
+            return;
+        }
+
+        // Validate mã số giảng viên (chỉ khi tạo Admin thường)
+        if (!isCreatingSuperAdmin && !adminCode.matches("^GV\\d{9}$")) {
+            editTextAdminCode.setBackgroundResource(R.drawable.edit_text_error);
+            editTextAdminCode.setError("Mã số giảng viên không đúng định dạng (VD: GV202612345)");
+            editTextAdminCode.requestFocus();
+            return;
+        }
+
+        // Validate số điện thoại (phải đúng 10 số)
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            editTextPhone.setBackgroundResource(R.drawable.edit_text_error);
+            editTextPhone.setError("Số điện thoại phải đúng 10 chữ số");
+            editTextPhone.requestFocus();
             return;
         }
 
         // Kiem tra email da ton tai chua
         if (dbHelper.isEmailExists(email)) {
-            showError("Email đã tồn tại trong hệ thống");
+            tilEmail.setError("Email đã tồn tại trong hệ thống");
+            editTextEmail.requestFocus();
             return;
         }
         if (!isCreatingSuperAdmin && dbHelper.isAdminCodeExists(adminCode)) {
-            showError("Mã giảng viên đã tồn tại trong hệ thống");
+            editTextAdminCode.setBackgroundResource(R.drawable.edit_text_error);
+            editTextAdminCode.setError("Mã giảng viên đã tồn tại trong hệ thống");
+            editTextAdminCode.requestFocus();
             return;
         }
 
@@ -296,6 +308,13 @@ public class RegisterAdminActivity extends AppCompatActivity {
             finish();
         } else {
             showError("Lỗi khi lưu vào database");
+        }
+    }
+
+    private void hideError() {
+        if (textViewError != null) {
+            textViewError.setText("");
+            textViewError.setVisibility(View.GONE);
         }
     }
 

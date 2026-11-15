@@ -36,6 +36,8 @@ public class LoginActivity extends AppCompatActivity {
 
     private EditText  editTextEmail;
     private EditText  editTextPassword;
+    private com.google.android.material.textfield.TextInputLayout tilEmail;
+    private com.google.android.material.textfield.TextInputLayout tilPassword;
     private Button    buttonLogin;
     private Button    buttonServerSettings;
     private Button    buttonLoginWithIris;
@@ -123,6 +125,10 @@ protected void onCreate(Bundle savedInstanceState) {
         // ── Ánh xạ view ──────────────────────────────────────────────────────
         editTextEmail        = findViewById(R.id.editTextEmail);
         editTextPassword     = findViewById(R.id.editTextPassword);
+        tilEmail             = findViewById(R.id.tilEmail);
+        tilPassword          = findViewById(R.id.tilPassword);
+        FormValidator.setupTil(tilEmail, editTextEmail);
+        FormValidator.setupTil(tilPassword, editTextPassword);
         buttonLogin          = findViewById(R.id.buttonLogin);
         buttonServerSettings = findViewById(R.id.buttonServerSettings);
         buttonLoginWithIris  = findViewById(R.id.buttonLoginWithIris);
@@ -147,12 +153,23 @@ protected void onCreate(Bundle savedInstanceState) {
     // ==================== ĐĂNG NHẬP BẰNG EMAIL + PASSWORD ====================
 
     private void attemptLogin() {
-        String email    = editTextEmail.getText().toString().trim();
-        String password = editTextPassword.getText().toString().trim();
-
         // Xoá thông báo lỗi cũ để không bị hiển thị chồng với lỗi của lần thử này
         hideError();
         faceFailCount = 0;
+
+        boolean vEmail = FormValidator.required(tilEmail, editTextEmail, "Vui lòng nhập email");
+        boolean vPass = FormValidator.required(tilPassword, editTextPassword, "Vui lòng nhập mật khẩu");
+        if (!vEmail || !vPass) {
+            if (!vEmail) {
+                editTextEmail.requestFocus();
+            } else {
+                editTextPassword.requestFocus();
+            }
+            return;
+        }
+
+        String email    = editTextEmail.getText().toString().trim();
+        String password = editTextPassword.getText().toString().trim();
 
         if (new AndroidSyncPrefs(this).isServerMode()) {
             attemptServerLogin(email, password);
