@@ -27,6 +27,7 @@
         <activity
             android:name="com.iritech.irissample.LoginActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask">
             <!-- Launcher intent -->
             <intent-filter>
@@ -47,30 +48,42 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".RegisterAdminActivity" />
+        <activity android:name=".RegisterAdminActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminListActivity" />
-        <activity android:name=".AdminDetailActivity" />
-        <activity android:name=".ProfileActivity" />
+        <activity android:name=".AdminDetailActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ProfileActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SubjectListActivity" />
         <activity android:name=".StudentListActivity" />
-        <activity android:name=".AddSubjectActivity" />
-        <activity android:name=".ImportCsvActivity" />
-        <activity android:name=".AddStudentActivity" />
-        <activity android:name=".ForgotPasswordActivity" />
+        <activity android:name=".AddSubjectActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ImportCsvActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AddStudentActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ForgotPasswordActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MockCheckinActivity"
-            android:label="Mock Checkin - DEMO Mode" />
-        <activity android:name=".StudentManagementActivity" />
+            android:label="Mock Checkin - DEMO Mode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".StudentManagementActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FaceCaptureActivity" />
         <!-- AttendanceManagementActivity - Quản lý export CSV và gửi email báo cáo điểm danh -->
         <activity android:name=".AttendanceManagementActivity"
             android:label="Quản lý điểm danh"
+            android:windowSoftInputMode="adjustResize"
             android:parentActivityName=".StudentListActivity" />
         
         <!-- BackupRestoreActivity - Quản lý backup/restore database (chỉ Super Admin) -->
         <activity android:name=".BackupRestoreActivity"
             android:label="Backup &amp; Restore Database" />
         
-        <activity android:name=".ResetPasswordActivity" android:exported="false" />
+        <activity android:name=".ResetPasswordActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
 
         <activity android:name="com.iritech.irissample.MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
