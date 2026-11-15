@@ -166,6 +166,10 @@ public class StudentListActivity extends AppCompatActivity {
         Button btnIdentify = findViewById(R.id.btnIdentify);
         btnIdentify.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+            if (currentSubjectId == null || currentSubjectId.isEmpty()) {
+                Toast.makeText(this, "Vui lòng mở một môn học để điểm danh", Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (selectedStudentId == null) {
                 Toast.makeText(StudentListActivity.this, "Vui lòng chọn sinh viên", Toast.LENGTH_SHORT).show();
                 return;
@@ -175,6 +179,7 @@ public class StudentListActivity extends AppCompatActivity {
             if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()) {
                 Calendar nowCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
                 SimpleDateFormat todayFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+                todayFormat.setTimeZone(nowCal.getTimeZone());
                 String todayStr = todayFormat.format(nowCal.getTime());
 
                 if (hasStudentCheckedInToday(selectedStudentId, todayStr)) {
@@ -203,12 +208,19 @@ public class StudentListActivity extends AppCompatActivity {
                 }
                 }
 
+                if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
+                    Toast.makeText(this, "Khung giờ học không hợp lệ; hãy sửa môn học trước khi điểm danh", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
                 String nowHms = AttendanceTimeUtils.getCurrentTimeHms();
                 String windowStatus = AttendanceTimeUtils.evaluateCheckinWindow(nowHms, window);
-                if (AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
+                boolean isToday = AttendanceTimeUtils.isScheduledToday(timeSlot);
+                if (!isToday || AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
                         || AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
-                    Toast.makeText(this, "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
+                    Toast.makeText(this, !isToday
+                            ? "Cảnh báo: hôm nay không phải ngày học của môn này; vẫn có thể tiếp tục."
+                            : "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
                             Toast.LENGTH_LONG).show();
                 }
 
@@ -376,6 +388,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        dateFormat.setTimeZone(calendar.getTimeZone());
         String today = dateFormat.format(calendar.getTime());
         HashSet<String> attended = new HashSet<>();
         if (filterNotAttended) {
@@ -433,9 +446,12 @@ public class StudentListActivity extends AppCompatActivity {
 
     private void markAttendance(String studentId) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        if (currentSubjectId == null || currentSubjectId.isEmpty()) return;
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        timeFormat.setTimeZone(calendar.getTimeZone());
+        dateFormat.setTimeZone(calendar.getTimeZone());
         String currentTime = timeFormat.format(calendar.getTime());
         String currentDate = dateFormat.format(calendar.getTime());
 
@@ -641,7 +657,10 @@ public class StudentListActivity extends AppCompatActivity {
         input.setHint("Nhập mật khẩu điểm danh");
         builder.setView(input);
 
-        builder.setPositiveButton("Xác nhận", (dialog, which) -> {
+        builder.setPositiveButton("Xác nhận", null);
+        builder.setNegativeButton("Hủy", null);
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String password = input.getText().toString().trim();
             String studentName = dbHelper.verifyCheckinPassword(selectedStudentId, password);
 
@@ -652,11 +671,10 @@ public class StudentListActivity extends AppCompatActivity {
 
             // Khung giờ điểm danh đã được kiểm tra ngay khi bấm nút "Điểm danh"
             // (xem onClickListener của btnIdentify trong onCreate).
+            dialog.dismiss();
             startFaceCaptureFlow(selectedStudentId);
-        });
-
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
+        }));
+        dialog.show();
     }
 
     // ==================== XÓA / HỦY GHI DANH SINH VIÊN ====================

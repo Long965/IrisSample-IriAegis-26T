@@ -113,7 +113,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     edtStudentName.setText(student.fullName);
                     edtStudentEmail.setText(student.email);
                     edtStudentPhone.setText(student.phone);
-                    edtCheckinPassword.setText(student.checkinPassword);
+                    edtCheckinPassword.setHint("Để trống nếu giữ mật khẩu điểm danh cũ");
                     selectedPhotoPath = student.photoPath;
                     showPhoto();
                     setBusy(false);
@@ -212,6 +212,12 @@ public class AddStudentActivity extends AppCompatActivity {
         if (id.isEmpty() || name.isEmpty() || (!isEditMode && password.isEmpty())) {
             toast("Vui lòng nhập mã sinh viên, họ tên và mật khẩu điểm danh"); return;
         }
+        if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            toast("Email không hợp lệ"); return;
+        }
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            toast("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)"); return;
+        }
         String staged = selectedPhotoPath;
         float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();
         boolean photoChanged = newPhoto;
@@ -222,6 +228,9 @@ public class AddStudentActivity extends AppCompatActivity {
                 if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId, id))
                     throw new SecurityException("Không có quyền sửa sinh viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
+                if (!isEditMode && repo.students().getById(id) != null) {
+                    throw new IllegalArgumentException("Mã sinh viên đã tồn tại trong hệ thống");
+                }
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (photoChanged) {
                     if (!FaceSimilarityCalculator.isValidEmbedding(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");

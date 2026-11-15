@@ -30,11 +30,10 @@ public class AccessPolicyTest {
         }
     }
 
-    @Test public void superAdminCanManageAllExceptDisabledEmail() {
+    @Test public void superAdminCanManageAllIncludingEmail() {
         for (AccessPolicy.Action action : AccessPolicy.Action.values()) {
-            AccessPolicy.Decision expected = action == AccessPolicy.Action.EMAIL_SEND
-                    ? AccessPolicy.Decision.DENY : AccessPolicy.Decision.ALLOW;
-            assertEquals(action.name(), expected, AccessPolicy.decide("SUPER_ADMIN", action, false));
+            assertEquals(action.name(), AccessPolicy.Decision.ALLOW,
+                    AccessPolicy.decide("SUPER_ADMIN", action, false));
         }
     }
 }

@@ -41,5 +41,7 @@ def valid_time_slot(value):
     if not match:
         return False
     start_hour, start_minute, end_hour, end_minute = map(int, match.groups())
+    start = start_hour * 60 + start_minute
+    end = end_hour * 60 + end_minute
     return (start_hour < 24 and end_hour < 24 and start_minute < 60
-            and end_minute < 60 and (start_hour * 60 + start_minute < end_hour * 60 + end_minute))
+            and end_minute < 60 and (start < end or (start >= 18 * 60 and end <= 6 * 60)))

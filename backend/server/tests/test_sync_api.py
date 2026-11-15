@@ -1,8 +1,45 @@
 import uuid
 import time
+import base64
+import hashlib
 import pytest
+from sync_helpers import new_uuid
 
 pytestmark = pytest.mark.api
+
+
+def test_new_synced_admin_requires_explicit_password(sync_api, v1):
+    unique = uuid.uuid4().hex[:10]
+    change_id = new_uuid()
+    response = sync_api.post(f"{v1}/sync/push", json={"device_id": "test",
+        "changes": [{"change_id": change_id, "uuid": new_uuid(), "table_name": "admin",
+                     "operation": "INSERT", "updated_at": int(time.time() * 1000),
+                     "payload": {"admin_id": f"ADM_{unique}",
+                                 "email": f"{unique}@example.com", "full_name": "Test Admin",
+                                 "role": "ADMIN"}}]}, timeout=10)
+    assert response.status_code == 200
+    assert change_id in response.json()["failed_change_ids"]
+
+
+def test_synced_admin_password_hash_allows_server_login(sync_api, v1):
+    unique = uuid.uuid4().hex[:10]
+    email = f"{unique}@example.com"
+    password = "private-password-123"
+    salt = b"0123456789abcdef"
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100_000)
+    password_hash = ("pbkdf2_sha256$100000$" + base64.b64encode(salt).decode()
+                     + "$" + base64.b64encode(digest).decode())
+    change_id = new_uuid()
+    response = sync_api.post(f"{v1}/sync/push", json={"device_id": "test",
+        "changes": [{"change_id": change_id, "uuid": new_uuid(), "table_name": "admin",
+                     "operation": "INSERT", "updated_at": int(time.time() * 1000),
+                     "payload": {"admin_id": f"ADM_{unique}", "email": email,
+                                 "full_name": "Synced Admin", "role": "ADMIN",
+                                 "password": password_hash}}]}, timeout=10)
+    assert response.status_code == 200
+    assert change_id in response.json()["synced_change_ids"]
+    login = sync_api.post(f"{v1}/auth/login", json={"email": email, "password": password}, timeout=10)
+    assert login.status_code == 200
 
 
 def test_list_and_error_response_contract(sync_api, v1):
@@ -17,6 +54,33 @@ def test_list_and_error_response_contract(sync_api, v1):
     response = sync_api.get(f"{v1}/sync/pull?after_seq=invalid", timeout=5)
     assert response.status_code == 400
     assert set(("code", "message")) <= response.json()["error"].keys()
+
+
+def test_sync_pull_rejects_non_object_body(sync_api, v1):
+    response = sync_api.post(f"{v1}/sync/pull", json=[1], timeout=5)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_JSON"
+
+
+def test_responses_omit_private_fields(sync_api, v1):
+    admin = sync_api.get(f"{v1}/auth/me", timeout=15).json()["admin"]
+    assert "face_embedding" not in admin
+
+    for resource, private_fields in (
+        ("students", {"checkin_password", "face_embedding"}),
+        ("admins", {"face_embedding"}),
+    ):
+        response = sync_api.get(f"{v1}/{resource}?limit=500", timeout=15)
+        assert response.status_code == 200
+        assert all(private_fields.isdisjoint(item) for item in response.json()["items"])
+
+    response = sync_api.get(f"{v1}/sync/pull?after_seq=0&limit=500", timeout=15)
+    assert response.status_code == 200
+    changes = response.json()["changes"]
+    assert all("face_embedding" not in item for item in changes["students"])
+    assert all(item.get("checkin_password", "pbkdf2_sha256$").startswith("pbkdf2_sha256$")
+               for item in changes["students"])
+    assert all("face_embedding" not in item for item in changes["admin"])
 
 
 def test_android_delete_without_payload(sync_api, v1):
@@ -195,6 +259,13 @@ def test_sync_push_invalid_vector_returns_422(sync_api, v1):
 
 def test_sync_android_outbox_push_and_after_seq_pull(sync_api, v1):
     """Kiểm tra tương thích định dạng SyncPushRequest & SyncPullResponse của Android (since_seq)."""
+    import base64
+    import hashlib
+    import os
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", b"test-checkin-only", salt, 210_000)
+    checkin_hash = (f"pbkdf2_sha256$210000${base64.b64encode(salt).decode()}"
+                    f"${base64.b64encode(digest).decode()}")
     chg_id = f"chg_{uuid.uuid4().hex[:8]}"
     stu_uuid = str(uuid.uuid4())
     stu_id = f"AND_{uuid.uuid4().hex[:6].upper()}"
@@ -217,6 +288,7 @@ def test_sync_android_outbox_push_and_after_seq_pull(sync_api, v1):
                         "student_id": stu_id,
                         "full_name": "Sinh Vien Android Outbox",
                         "email": "android@edu.vn",
+                        "checkin_password": checkin_hash,
                         "face_embedding": [0.02] * 192,
                     },
                     "updated_at": 1762689600000,
@@ -239,6 +311,8 @@ def test_sync_android_outbox_push_and_after_seq_pull(sync_api, v1):
     assert len(matched) == 1
     assert matched[0]["table_name"] == "students"
     assert matched[0]["operation"] == "INSERT"
+    assert "face_embedding" not in matched[0]["payload"]
+    assert matched[0]["payload"]["checkin_password"] == checkin_hash
 
 
 def test_sync_pull_pagination_has_more_and_next_seq(sync_api, v1):

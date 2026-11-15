@@ -4,7 +4,7 @@ services:
     container_name: hkdn_postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kiet2201}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-attendance_server}
     ports:
       - "5432:5432"
@@ -45,11 +45,14 @@ services:
       retries: 3
       start_period: 10s
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-kiet2201}@postgres:5432/${POSTGRES_DB:-attendance_server}}
-      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-kiet2201}@postgres:5432/attendance_test
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
+      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/attendance_test
       - TEST_BASE_URL=http://localhost:5000
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      - SECRET_KEY=${SECRET_KEY:-hkdn-default-secret-key-2026}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY}
+      - BREVO_SMTP_LOGIN=${BREVO_SMTP_LOGIN:-}
+      - BREVO_SMTP_KEY=${BREVO_SMTP_KEY:-}
+      - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,11 +68,11 @@ services:
       - ./server:/app
       - ./docs:/docs:ro
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-kiet2201}@postgres:5432/${POSTGRES_DB:-attendance_server}}
-      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-kiet2201}@postgres:5432/attendance_test
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
+      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/attendance_test
       - TEST_BASE_URL=http://localhost:5000
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      - SECRET_KEY=${SECRET_KEY:-hkdn-default-secret-key-2026}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY}
     depends_on:
       postgres:
         condition: service_healthy

@@ -16,8 +16,7 @@ from sync_helpers import (auth_headers, creds, iso, latest_seq, login, new_uuid,
 
 pytestmark = pytest.mark.api
 
-# Khóa dự phòng cứng trong server/app/auth.py (_get_secret) khi SECRET_KEY không được cấu hình.
-DEFAULT_SECRET = "hkdn-default-secret-key-2026"
+ATTACKER_KEY = "public-test-key-that-must-never-sign-tokens"
 
 
 def _b64(data: bytes) -> str:
@@ -55,15 +54,14 @@ def test_data_endpoints_require_token(api, v1, method, path):
 
 
 # ---------- JWT ----------
-def test_forged_token_signed_with_default_secret_is_rejected(api, v1, session):
-    """docker-compose.yml không truyền SECRET_KEY vào container api nên server rơi về khóa mặc định
-    nằm công khai trong mã nguồn; ai cũng ký được token hợp lệ."""
+def test_forged_token_signed_with_public_key_is_rejected(api, v1, session):
+    """A token signed with an attacker controlled public key must be rejected."""
     real = api.post(f"{v1}/auth/refresh",
                     headers={"Authorization": f"Bearer {session['refresh_token']}"}, timeout=10)
     assert real.status_code == 200, "điều kiện tiên quyết: refresh token thật phải dùng được"
-    forged = _forge_token(session["admin"], DEFAULT_SECRET)
+    forged = _forge_token(session["admin"], ATTACKER_KEY)
     r = api.post(f"{v1}/auth/refresh", headers={"Authorization": f"Bearer {forged}"}, timeout=10)
-    assert r.status_code == 401, "server chấp nhận token ký bằng khóa mặc định trong mã nguồn"
+    assert r.status_code == 401, "server accepted a token signed with a public key"
 
 
 def test_access_token_cannot_be_used_to_refresh(api, v1, session):

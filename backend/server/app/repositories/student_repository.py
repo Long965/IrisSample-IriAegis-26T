@@ -1,5 +1,6 @@
 from app import db
 from app.models import Student
+from app.auth import hash_password
 from app.repositories.base_repository import BaseRepository
 
 class StudentRepository(BaseRepository):
@@ -27,7 +28,10 @@ class StudentRepository(BaseRepository):
         student.email = student_data.get('email', student.email)
         student.phone = student_data.get('phone', student.phone)
         student.photo_path = student_data.get('photo_path', student.photo_path)
-        student.checkin_password = student_data.get('checkin_password', student.checkin_password)
+        checkin_password = student_data.get('checkin_password')
+        if checkin_password:
+            student.checkin_password = (checkin_password if checkin_password.startswith('pbkdf2_sha256$')
+                                        else hash_password(checkin_password))
         student.face_embedding = student_data.get('face_embedding', student.face_embedding)
         student.updated_at = now
         student.deleted_at = None
