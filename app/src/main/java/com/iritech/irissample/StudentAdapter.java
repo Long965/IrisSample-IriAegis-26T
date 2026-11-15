@@ -64,6 +64,14 @@ public class StudentAdapter extends BaseAdapter {
         this.listener = listener;
     }
 
+    public void updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects, ArrayList<String> photos) {
+        this.studentNames = names;
+        this.studentIds = ids;
+        this.studentSubjects = subjects;
+        this.studentPhotoPaths = photos;
+        notifyDataSetChanged();
+    }
+
     @Override
     public int getCount() {
         return studentNames.size();

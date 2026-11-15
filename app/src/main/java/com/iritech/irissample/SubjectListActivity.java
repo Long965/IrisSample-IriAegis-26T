@@ -432,98 +432,97 @@ public class SubjectListActivity extends AppCompatActivity {
                                    List<String> errors, List<String> warnings,
                                    Map<String, Integer> headerIndexMap) {
         try {
-            if (index >= allLines.size()) {
-                // Done! Show report
-                showImportReport(stats[0], stats[1], stats[2], warnings, errors);
-                loadSubjects();
-                if (stats[0] > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                return;
-            }
-
-            String line = allLines.get(index);
-            int lineNumber = index + 2; // header is line 1
-            line = line.trim();
-            if (line.isEmpty()) {
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-
-            List<String> tokens = StudentCsvParser.fields(line);
-            Integer valSubjId = headerIndexMap.get("subject_id");
-            Integer valSubjName = headerIndexMap.get("subject_name");
-            int idxSubjectId = valSubjId != null ? valSubjId : 0;
-            int idxSubjectName = valSubjName != null ? valSubjName : 1;
-            Integer idxTimeSlot = headerIndexMap.get("time_slot");
-            Integer idxInstructorId = headerIndexMap.get("instructor_id");
-
-            String subjectId = idxSubjectId < tokens.size() ? tokens.get(idxSubjectId).trim() : "";
-            String subjectName = idxSubjectName < tokens.size() ? tokens.get(idxSubjectName).trim() : "";
-            String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.size()) ? tokens.get(idxTimeSlot).trim() : "";
-            String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.size()) ? tokens.get(idxInstructorId).trim() : "";
-
-            if (!SubjectValidator.isValidSubjectId(subjectId)) {
-                errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-            if (!SubjectValidator.isValidSubjectName(subjectName)) {
-                errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-            if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
-                errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
-                stats[2]++;
-                processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                return;
-            }
-
-            // Check instructor mismatch for non-superadmin
-            if (!isSuperAdmin && !rawInstructorId.isEmpty() && !rawInstructorId.equals(currentAdminId)) {
-                // Prompt dialog for user choice (Assign to self vs Assign to specified vs Skip)
-                new AlertDialog.Builder(this)
-                    .setTitle("Xác nhận giảng viên phụ trách môn học")
-                    .setMessage("Dòng " + lineNumber + ": Môn học '" + subjectId + " - " + subjectName + "' trong file CSV được chỉ định cho giảng viên khác ('" + rawInstructorId + "'). Bạn muốn gán môn học này cho ai?")
-                    .setPositiveButton("Gán cho tôi (" + currentUserEmail + ")", (dialog, which) -> {
-                        insertSubjectAndContinue(allLines, index, stats, errors, warnings, headerIndexMap, subjectId, subjectName, timeSlot, currentAdminId);
-                    })
-                    .setNegativeButton("Bỏ qua dòng này", (dialog, which) -> {
-                        errors.add("Dòng " + lineNumber + ": Đã bỏ qua theo lựa chọn của người dùng");
-                        stats[2]++;
-                        processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-                    })
-                    .setCancelable(false)
-                    .show();
-                return;
-            }
-
-            // Normal flow (Super Admin or matching instructor)
-            String instructorId = currentAdminId;
-            if (!rawInstructorId.isEmpty()) {
-                String foundAdminId = dbHelper.findAdminId(rawInstructorId);
-                if (foundAdminId != null) {
-                    instructorId = foundAdminId;
-                } else {
-                    warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại → Chưa phân công");
-                    stats[1]++;
-                    instructorId = null;
+            while (index < allLines.size()) {
+                String line = allLines.get(index);
+                int lineNumber = index + 2; // header is line 1
+                line = line.trim();
+                if (line.isEmpty()) {
+                    index++;
+                    continue;
                 }
+
+                List<String> tokens = StudentCsvParser.fields(line);
+                Integer valSubjId = headerIndexMap.get("subject_id");
+                Integer valSubjName = headerIndexMap.get("subject_name");
+                int idxSubjectId = valSubjId != null ? valSubjId : 0;
+                int idxSubjectName = valSubjName != null ? valSubjName : 1;
+                Integer idxTimeSlot = headerIndexMap.get("time_slot");
+                Integer idxInstructorId = headerIndexMap.get("instructor_id");
+
+                String subjectId = idxSubjectId < tokens.size() ? tokens.get(idxSubjectId).trim() : "";
+                String subjectName = idxSubjectName < tokens.size() ? tokens.get(idxSubjectName).trim() : "";
+                String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.size()) ? tokens.get(idxTimeSlot).trim() : "";
+                String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.size()) ? tokens.get(idxInstructorId).trim() : "";
+
+                if (!SubjectValidator.isValidSubjectId(subjectId)) {
+                    errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+                if (!SubjectValidator.isValidSubjectName(subjectName)) {
+                    errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+                if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
+                    errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
+                    stats[2]++;
+                    index++;
+                    continue;
+                }
+
+                // Check instructor mismatch for non-superadmin
+                if (!isSuperAdmin && !rawInstructorId.isEmpty() && !rawInstructorId.equals(currentAdminId)) {
+                    final int nextIndex = index;
+                    new AlertDialog.Builder(this)
+                        .setTitle("Xác nhận giảng viên phụ trách môn học")
+                        .setMessage("Dòng " + lineNumber + ": Môn học '" + subjectId + " - " + subjectName + "' trong file CSV được chỉ định cho giảng viên khác ('" + rawInstructorId + "'). Bạn muốn gán môn học này cho ai?")
+                        .setPositiveButton("Gán cho tôi (" + currentUserEmail + ")", (dialog, which) -> {
+                            insertSubjectAndContinue(allLines, nextIndex, stats, errors, warnings, headerIndexMap, subjectId, subjectName, timeSlot, currentAdminId);
+                        })
+                        .setNegativeButton("Bỏ qua dòng này", (dialog, which) -> {
+                            errors.add("Dòng " + lineNumber + ": Đã bỏ qua theo lựa chọn của người dùng");
+                            stats[2]++;
+                            processNextCsvRow(allLines, nextIndex + 1, stats, errors, warnings, headerIndexMap);
+                        })
+                        .setCancelable(false)
+                        .show();
+                    return;
+                }
+
+                // Normal flow (Super Admin or matching instructor)
+                String instructorId = currentAdminId;
+                if (!rawInstructorId.isEmpty()) {
+                    String foundAdminId = dbHelper.findAdminId(rawInstructorId);
+                    if (foundAdminId != null) {
+                        instructorId = foundAdminId;
+                    } else {
+                        warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại → Chưa phân công");
+                        stats[1]++;
+                        instructorId = null;
+                    }
+                }
+
+                long result = dbHelper.createSubject(subjectId, subjectName,
+                        timeSlot.isEmpty() ? null : timeSlot,
+                        currentAdminId, instructorId);
+
+                if (result != -1) {
+                    stats[0]++;
+                } else {
+                    errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
+                    stats[2]++;
+                }
+
+                index++;
             }
 
-            long result = dbHelper.createSubject(subjectId, subjectName,
-                    timeSlot.isEmpty() ? null : timeSlot,
-                    currentAdminId, instructorId);
-
-            if (result != -1) {
-                stats[0]++;
-            } else {
-                errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
-                stats[2]++;
-            }
-
-            processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
+            // Done! Show report
+            showImportReport(stats[0], stats[1], stats[2], warnings, errors);
+            loadSubjects();
+            if (stats[0] > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         } catch (Exception e) {
             e.printStackTrace();
