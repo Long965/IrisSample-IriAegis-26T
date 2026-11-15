@@ -234,6 +234,11 @@ public class StudentListActivity extends AppCompatActivity {
                 // ON_TIME_WINDOW hoặc LATE_WINDOW -> hợp lệ, tiếp tục nhập mật khẩu
             }
 
+            if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, selectedStudentId)) {
+                FaceReferenceGuard.showMissingReferenceDialog(this);
+                return;
+            }
+
             showPasswordDialog();
         });
 
@@ -497,10 +502,8 @@ public class StudentListActivity extends AppCompatActivity {
                 String photoPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
                 boolean isFaceMatched = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
-                if (isFaceMatched) {
-                    final String capturedStudentId = selectedStudentId;
-                    FaceRegistrationSaver.saveStudent(this, capturedStudentId, data,
-                            () -> markAttendance(capturedStudentId));
+                if (isFaceMatched && photoPath == null) {
+                    markAttendance(selectedStudentId);
                 } else {
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
                 }
@@ -532,6 +535,11 @@ public class StudentListActivity extends AppCompatActivity {
     // ==================== FACE DETECTION FLOW ====================
 
     private void startFaceCaptureFlow(String studentId) {
+        if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, studentId)) {
+            FaceReferenceGuard.showMissingReferenceDialog(this);
+            return;
+        }
+
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String existingPhotoPath = null;
 
@@ -547,6 +555,8 @@ public class StudentListActivity extends AppCompatActivity {
         Intent intent = new Intent(StudentListActivity.this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
         intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, existingPhotoPath);
+        intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_CHECKIN);
+        intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
         intent.putExtra("subject_id", currentSubjectId);
         startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
     }
