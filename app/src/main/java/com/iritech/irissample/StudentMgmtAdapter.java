@@ -56,7 +56,7 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
                         (s.phone != null && !s.phone.isEmpty() ? "  |  " + s.phone : "")
         );
         // Hiện có mật khẩu không
-        boolean hasPwd = s.checkinPassword != null && !s.checkinPassword.isEmpty();
+        boolean hasPwd = s.hasPassword;
         holder.tvPassword.setText(hasPwd ? "🔑 Có mật khẩu điểm danh" : "⚠ Chưa có mật khẩu");
         holder.tvPassword.setTextColor(hasPwd ? 0xFF4CAF50 : 0xFFFF9800);
 

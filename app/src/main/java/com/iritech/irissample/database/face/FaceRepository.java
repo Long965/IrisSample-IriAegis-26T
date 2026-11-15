@@ -88,7 +88,7 @@ public final class FaceRepository {
         registrationLock.lock();
         try {
             if (students.getById(student.studentId) != null) return false;
-            students.save(student, null, false, false);
+            students.saveWithPassword(student, null, false, false);
             if (student.photoPath != null) legacySynced = false;
             return true;
         } finally { registrationLock.unlock(); }
@@ -96,6 +96,16 @@ public final class FaceRepository {
 
     @WorkerThread public DuplicateCheckResult saveStudent(StudentEntity student, String subjectId,
                                                           boolean edit, boolean newPhoto) {
+        return saveStudentInternal(student, subjectId, edit, newPhoto, false);
+    }
+
+    @WorkerThread public DuplicateCheckResult saveStudentWithPassword(StudentEntity student, String subjectId,
+                                                                      boolean edit, boolean newPhoto) {
+        return saveStudentInternal(student, subjectId, edit, newPhoto, true);
+    }
+
+    private DuplicateCheckResult saveStudentInternal(StudentEntity student, String subjectId,
+                                                     boolean edit, boolean newPhoto, boolean rawPassword) {
         registrationLock.lock();
         try {
             if (student.studentId.trim().isEmpty()) throw new IllegalArgumentException("Mã sinh viên trống");
@@ -109,7 +119,8 @@ public final class FaceRepository {
                 DuplicateCheckResult duplicate = checkDuplicateFace(student.embedding, "students", student.studentId);
                 if (duplicate.isDuplicate()) return duplicate;
             }
-            students.save(student, subjectId, edit, newPhoto);
+            if (rawPassword) students.saveWithPassword(student, subjectId, edit, newPhoto);
+            else students.save(student, subjectId, edit, newPhoto);
             deleteUnreferencedPhoto(originalPhoto);
             if (student.embedding == null && student.photoPath != null) legacySynced = false;
             return DuplicateCheckResult.noDuplicate();

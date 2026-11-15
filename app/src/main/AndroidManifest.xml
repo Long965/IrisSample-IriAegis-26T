@@ -3,7 +3,7 @@
     android:testOnly="false">
     <application
         android:name=".IrisApplication"
-        android:allowBackup="true"
+        android:allowBackup="true" android:fullBackupContent="@xml/credential_backup_rules" android:dataExtractionRules="@xml/credential_extraction_rules"
         android:icon="@drawable/ic_app_logo"
         android:label="@string/app_name"
         android:supportsRtl="true"
