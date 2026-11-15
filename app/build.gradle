@@ -8,6 +8,10 @@ if (localPropertiesFile.exists()) {
         localProperties.load(stream)
     }
 }
+def brevoSmtpLogin = localProperties.getProperty("BREVO_SMTP_LOGIN", "")
+def brevoSmtpKey = localProperties.getProperty("BREVO_SMTP_KEY", "")
+def brevoSenderEmail = localProperties.getProperty("BREVO_SENDER_EMAIL", "")
+def brevoSenderName = localProperties.getProperty("BREVO_SENDER_NAME", "Iris Sample System")
 def configString = { value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
@@ -46,17 +50,17 @@ android {
             minifyEnabled true
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            buildConfigField "String", "BREVO_SMTP_LOGIN", configString('')
-            buildConfigField "String", "BREVO_SMTP_KEY", configString('')
-            buildConfigField "String", "BREVO_SENDER_EMAIL", configString('')
-            buildConfigField "String", "BREVO_SENDER_NAME", configString('Iris Sample System')
+            buildConfigField "String", "BREVO_SMTP_LOGIN", configString(brevoSmtpLogin)
+            buildConfigField "String", "BREVO_SMTP_KEY", configString(brevoSmtpKey)
+            buildConfigField "String", "BREVO_SENDER_EMAIL", configString(brevoSenderEmail)
+            buildConfigField "String", "BREVO_SENDER_NAME", configString(brevoSenderName)
         }
         debug{
             signingConfig = signingConfigs.ubioxiris
-            buildConfigField "String", "BREVO_SMTP_LOGIN", configString('')
-            buildConfigField "String", "BREVO_SMTP_KEY", configString('')
-            buildConfigField "String", "BREVO_SENDER_EMAIL", configString('')
-            buildConfigField "String", "BREVO_SENDER_NAME", configString('Iris Sample System')
+            buildConfigField "String", "BREVO_SMTP_LOGIN", configString(brevoSmtpLogin)
+            buildConfigField "String", "BREVO_SMTP_KEY", configString(brevoSmtpKey)
+            buildConfigField "String", "BREVO_SENDER_EMAIL", configString(brevoSenderEmail)
+            buildConfigField "String", "BREVO_SENDER_NAME", configString(brevoSenderName)
             ndk { abiFilters 'x86', 'x86_64', 'arm64-v8a' }
         }
     }
