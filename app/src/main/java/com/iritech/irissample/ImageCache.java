@@ -65,6 +65,50 @@ public final class ImageCache {
         }
     }
 
+    /**
+     * Tải ảnh an toàn theo kích thước yêu cầu, tự động tính inSampleSize và nén RGB_565
+     * giúp giảm 50% RAM, lưu vào LruCache và chống hoàn toàn lỗi OutOfMemoryError.
+     */
+    public static Bitmap loadBitmapSafe(String path, int reqWidth, int reqHeight) {
+        if (path == null || path.isEmpty()) return null;
+
+        String cacheKey = path + "_" + reqWidth + "x" + reqHeight;
+        Bitmap cached = get(cacheKey);
+        if (cached != null && !cached.isRecycled()) {
+            return cached;
+        }
+
+        File file = new File(path);
+        if (!file.exists()) return null;
+
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, options);
+
+            int inSampleSize = 1;
+            if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
+                final int halfHeight = options.outHeight / 2;
+                final int halfWidth = options.outWidth / 2;
+                while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                    inSampleSize *= 2;
+                }
+            }
+
+            options.inSampleSize = Math.max(1, inSampleSize);
+            options.inJustDecodeBounds = false;
+            options.inPreferredConfig = Bitmap.Config.RGB_565;
+
+            Bitmap bitmap = BitmapFactory.decodeFile(path, options);
+            if (bitmap != null) {
+                put(cacheKey, bitmap);
+            }
+            return bitmap;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static void clear() {
         sMemoryCache.evictAll();
     }

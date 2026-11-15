@@ -254,7 +254,7 @@ public class ProfileActivity extends AppCompatActivity {
 
     private void loadAvatarImage(String fullName) {
         if (!TextUtils.isEmpty(photoPath) && new File(photoPath).exists()) {
-            Bitmap bmp = BitmapFactory.decodeFile(photoPath);
+            Bitmap bmp = ImageCache.loadBitmapSafe(photoPath, 192, 192);
             if (bmp != null) {
                 imageViewAvatar.setImageBitmap(bmp);
                 return;
@@ -608,8 +608,8 @@ public class ProfileActivity extends AppCompatActivity {
                 Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
             }
             if (emailChanged) {
-                EmailService.sendAccountUpdatedEmail(currentUserEmail, fullName,
-                        "- Email đã thay đổi: " + currentUserEmail + " → " + email + "\n");
+                EmailService.sendAccountNotification(this, "profile_updated", null,
+                        fullName, "Email đã thay đổi: " + currentUserEmail + " → " + email);
                 currentUserEmail = email;
                 AccessPolicy.signIn(email);
             }
