@@ -146,7 +146,8 @@
                         android:id="@+id/buttonLogin"
                         style="@style/ButtonPrimary"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="20dp"
                         android:text="Đăng nhập" />
 
@@ -183,7 +184,8 @@
                     <Button
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="Đăng nhập bằng mống mắt"
                         android:textSize="15sp"
                         android:textColor="@android:color/white"

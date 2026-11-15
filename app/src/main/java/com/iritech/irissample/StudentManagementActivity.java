@@ -404,7 +404,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         String studentName = dbHelper.verifyCheckinPassword(studentId, password);
         if (studentName == null) {
             new AlertDialog.Builder(this)
-                    .setTitle("❌ Sai thông tin")
+                    .setTitle("Sai thông tin")
                     .setMessage("Mã sinh viên hoặc mật khẩu không đúng.\nVui lòng thử lại.")
                     .setPositiveButton("Thử lại", (d, w) ->
                             showEnterCredentialsDialog(subjectId, subjectName))
@@ -572,7 +572,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
             new AlertDialog.Builder(this)
-                    .setTitle("✅ Điểm danh thành công!")
+                    .setTitle("Điểm danh thành công!")
                     .setMessage("Sinh viên: " + pendingStudentName + "\n" +
                             "Môn học: "   + pendingSubjectName  + "\n" +
                             "Thời gian: " + time + "\n" +
@@ -617,8 +617,8 @@ public class StudentManagementActivity extends AppCompatActivity {
                     if (isDestroyed() || isFinishing()) return;
                     new AlertDialog.Builder(this)
                             .setTitle("Kết quả Import CSV")
-                            .setMessage("✅ Thêm thành công: " + imported + " sinh viên\n" +
-                                    "⏭ Bỏ qua (đã tồn tại/lỗi): " + skipped)
+                            .setMessage("Thêm thành công: " + imported + " sinh viên\n" +
+                                    "Bỏ qua (đã tồn tại/lỗi): " + skipped)
                             .setPositiveButton("OK", (d, w) -> loadStudents())
                             .show();
                 });

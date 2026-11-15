@@ -10,7 +10,7 @@
     android:paddingBottom="12dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?android:attr/selectableItemBackground">
+    android:background="?attr/selectableItemBackground">
 
     <!-- Mã SV + Họ tên -->
     <LinearLayout

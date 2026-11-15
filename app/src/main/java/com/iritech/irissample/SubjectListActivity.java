@@ -622,30 +622,30 @@ public class SubjectListActivity extends AppCompatActivity {
      */
     private void showSubjectDetailDialog(SubjectWithSchedules subject) {
         StringBuilder info = new StringBuilder();
-        info.append("Ma mon hoc: ").append(subject.getSubjectId()).append("\n\n");
-        info.append("Ten mon hoc: ").append(subject.getSubjectName()).append("\n\n");
+        info.append("Mã môn học: ").append(subject.getSubjectId()).append("\n\n");
+        info.append("Tên môn học: ").append(subject.getSubjectName()).append("\n\n");
 
         String timeSlot = subject.getTimeSlot();
         if (timeSlot != null && !timeSlot.isEmpty()) {
-            info.append("Khung gio hoc: ").append(timeSlot).append("\n\n");
+            info.append("Khung giờ học: ").append(timeSlot).append("\n\n");
         }
 
         if (subject.isAssigned() && subject.getInstructorName() != null) {
-            info.append("Giang vien: ").append(subject.getInstructorName()).append("\n\n");
+            info.append("Giảng viên: ").append(subject.getInstructorName()).append("\n\n");
         } else {
-            info.append("Giang vien: Chua phan cong\n\n");
+            info.append("Giảng viên: Chưa phân công\n\n");
         }
 
-        info.append("Trang thai: ").append(subject.isAssigned() ? "Da phan cong" : "Chua phan cong").append("\n\n");
+        info.append("Trạng thái: ").append(subject.isAssigned() ? "Đã phân công" : "Chưa phân công").append("\n\n");
 
         if (subject.getCreatedAt() != null && !subject.getCreatedAt().isEmpty()) {
-            info.append("Ngay tao: ").append(subject.getCreatedAt());
+            info.append("Ngày tạo: ").append(subject.getCreatedAt());
         }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(subject.getSubjectName())
             .setMessage(info.toString().trim())
-            .setPositiveButton("Dong", null)
+            .setPositiveButton("Đóng", null)
             .create();
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();

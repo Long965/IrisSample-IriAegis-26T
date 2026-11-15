@@ -49,7 +49,9 @@
             android:text="Tên sinh viên"
             android:textSize="16sp"
             android:textStyle="bold"
-            android:textColor="@color/colorTextPrimary" />
+            android:textColor="@color/colorTextPrimary"
+            android:maxLines="1"
+            android:ellipsize="end" />
 
         <TextView
             android:id="@+id/tvStudentStatus"
@@ -58,7 +60,9 @@
             android:text="Chưa chọn"
             android:textSize="12sp"
             android:textColor="#757575"
-            android:layout_marginTop="2dp"/>
+            android:layout_marginTop="2dp"
+            android:maxLines="1"
+            android:ellipsize="end" />
     </LinearLayout>
 
     <ImageButton
