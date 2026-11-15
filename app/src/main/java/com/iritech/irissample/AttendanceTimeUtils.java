@@ -17,7 +17,7 @@ import java.util.TimeZone;
 public class AttendanceTimeUtils {
 
     public static boolean isValidTimeSlot(String slot) {
-        if (slot == null || !slot.trim().matches("(?i)^(?:thứ\\s*[2-7]|chủ nhật)\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
+        if (slot == null || !slot.trim().matches("(?i)^(?:(?:thứ\\s*[2-7]|chủ nhật)(?:\\s*,\\s*(?:thứ\\s*[2-7]|chủ nhật))*)\\s*-\\s*\\d{1,2}:\\d{2}\\s+đến\\s+\\d{1,2}:\\d{2}$"))
             return false;
         String[] times = slot.substring(slot.indexOf('-') + 1).trim().split("(?i)\\s+đến\\s+");
         int start = validMinuteOfDay(times[0]);
@@ -56,10 +56,20 @@ public class AttendanceTimeUtils {
      * Kiểm tra xem hôm nay có phải là ngày diễn ra ca học theo time_slot hay không (theo múi giờ VN).
      */
     public static boolean isScheduledToday(String timeSlot) {
-        int scheduledDay = parseDayOfWeek(timeSlot);
-        if (scheduledDay == -1) return true;
+        if (!isValidTimeSlot(timeSlot)) return true;
+        String dayPart = timeSlot.substring(0, timeSlot.indexOf('-')).trim().toLowerCase(Locale.ROOT);
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        return cal.get(Calendar.DAY_OF_WEEK) == scheduledDay;
+        int today = cal.get(Calendar.DAY_OF_WEEK);
+        if (today == Calendar.SUNDAY && (dayPart.contains("chủ nhật") || dayPart.contains("chu nhat"))) {
+            return true;
+        }
+        for (int d = 2; d <= 7; d++) {
+            if (today == d && (dayPart.contains("thứ " + d) || dayPart.contains("thứ" + d)
+                    || dayPart.contains("thu " + d) || dayPart.contains("thu" + d))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static final String STATUS_ON_TIME_WINDOW = "ON_TIME_WINDOW";
