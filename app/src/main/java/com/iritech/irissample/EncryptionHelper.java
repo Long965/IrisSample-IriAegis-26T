@@ -73,7 +73,7 @@ public class EncryptionHelper {
             SecretKey key = deriveKeyFromPassword(password, salt);
             
             // 4. Khởi tạo Cipher với GCM mode
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
+            Cipher cipher = getCipherInstance();
             GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
             cipher.init(Cipher.ENCRYPT_MODE, key, gcmSpec);
             
@@ -140,7 +140,7 @@ public class EncryptionHelper {
             SecretKey key = deriveKeyFromPassword(password, salt);
             
             // 6. Khởi tạo Cipher để giải mã
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
+            Cipher cipher = getCipherInstance();
             GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
             cipher.init(Cipher.DECRYPT_MODE, key, gcmSpec);
             
@@ -187,10 +187,26 @@ public class EncryptionHelper {
             KEY_SIZE
         );
         
-        SecretKeyFactory factory = SecretKeyFactory.getInstance(PBKDF2_ALGORITHM);
+        SecretKeyFactory factory = getSecretKeyFactoryInstance();
         byte[] keyBytes = factory.generateSecret(spec).getEncoded();
         
         return new SecretKeySpec(keyBytes, "AES");
+    }
+
+    private static Cipher getCipherInstance() throws Exception {
+        try {
+            return Cipher.getInstance(ALGORITHM, "SunJCE");
+        } catch (Throwable ignored) {
+            return Cipher.getInstance(ALGORITHM);
+        }
+    }
+
+    private static SecretKeyFactory getSecretKeyFactoryInstance() throws Exception {
+        try {
+            return SecretKeyFactory.getInstance(PBKDF2_ALGORITHM, "SunJCE");
+        } catch (Throwable ignored) {
+            return SecretKeyFactory.getInstance(PBKDF2_ALGORITHM);
+        }
     }
     
     /**
