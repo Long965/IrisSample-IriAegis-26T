@@ -275,7 +275,9 @@ public class AdminDetailActivity extends AppCompatActivity {
 
     private void loadAvatarImage(String fullName) {
         if (!TextUtils.isEmpty(photoPath) && new File(photoPath).exists()) {
-            Bitmap bmp = BitmapFactory.decodeFile(photoPath);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = 2;
+            Bitmap bmp = BitmapFactory.decodeFile(photoPath, opts);
             if (bmp != null) { imageViewAvatar.setImageBitmap(bmp); return; }
         }
         imageViewAvatar.setImageBitmap(InitialsAvatarHelper.generateAvatar(fullName, 176));
@@ -503,6 +505,10 @@ public class AdminDetailActivity extends AppCompatActivity {
         String fullName        = editTextFullName.getText().toString().trim();
         String dob             = editTextDob.getText().toString().trim();
         String phone           = editTextPhone.getText().toString().trim();
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
+            editTextPhone.setError("Số điện thoại phải có 10 chữ số và bắt đầu bằng 0");
+            return;
+        }
         String gender          = spinnerGender.getSelectedItem().toString();
         String description     = editTextDescription.getText().toString().trim();
 

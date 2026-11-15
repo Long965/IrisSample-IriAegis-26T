@@ -48,6 +48,10 @@ android/build_log.txt
 /$HOME/
 /.vscode/settings.json.bak-*
 
+# Personal documents
+docs/
+*.docx
+
 # Generated Docker test artifacts
 /artifacts/docker-tests/
 /artifacts/backend-tests/

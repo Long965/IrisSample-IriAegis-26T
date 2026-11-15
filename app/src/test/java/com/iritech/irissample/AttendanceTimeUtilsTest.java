@@ -18,4 +18,11 @@ public class AttendanceTimeUtilsTest {
         assertEquals(AttendanceTimeUtils.STATUS_CLOSED,
                 AttendanceTimeUtils.evaluateCheckinWindow("00:46:00", window));
     }
+
+    @Test public void parseDayOfWeekIdentifiesCorrectDays() {
+        assertEquals(java.util.Calendar.MONDAY, AttendanceTimeUtils.parseDayOfWeek("Thứ 2 - 07:00 đến 09:00"));
+        assertEquals(java.util.Calendar.FRIDAY, AttendanceTimeUtils.parseDayOfWeek("Thứ 6 - 13:00 đến 15:00"));
+        assertEquals(java.util.Calendar.SUNDAY, AttendanceTimeUtils.parseDayOfWeek("Chủ nhật - 08:00 đến 10:00"));
+        assertEquals(-1, AttendanceTimeUtils.parseDayOfWeek("Không hợp lệ"));
+    }
 }

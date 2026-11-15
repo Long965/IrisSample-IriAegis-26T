@@ -235,7 +235,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
 
         // Validate số điện thoại (phải đúng 10 số)
-        if (!phone.isEmpty() && !phone.matches("^\\d{10}$")) {
+        if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
             showError("Số điện thoại phải đúng 10 chữ số");
             return;
         }

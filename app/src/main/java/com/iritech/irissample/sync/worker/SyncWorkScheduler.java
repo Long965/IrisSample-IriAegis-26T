@@ -19,7 +19,6 @@ import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.sync.api.RetrofitSyncApi;
 import com.iritech.irissample.sync.api.SyncApi;
 import com.iritech.irissample.sync.api.SyncApiFactory;
-import com.iritech.irissample.sync.api.SyncApiService;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.data.ISyncPrefs;
 import com.iritech.irissample.sync.data.SQLiteSyncRepository;
@@ -47,6 +46,63 @@ public class SyncWorkScheduler {
     public static final String ONE_TIME_WORK_NAME = "AttendanceImmediateSyncWork";
 
     private static SyncRepository sCustomRepository = null;
+
+    static synchronized Long checkServerScope(Context context) {
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        if (!prefs.isServerMode() || prefs.getAuthToken() == null
+                || prefs.getAuthToken().trim().isEmpty()) return null;
+        try {
+            SyncApiFactory.initialize(context);
+            Response<JsonObject> response = SyncApiFactory.createService(prefs).getSyncStatus().execute();
+            if (!response.isSuccessful() || response.body() == null) return null;
+            JsonObject status = response.body();
+            if (status.has("scope_signature") && !status.get("scope_signature").isJsonNull()) {
+                applyScopeSignature(context, prefs, new SQLiteSyncRepository(context),
+                        status.get("scope_signature").getAsString());
+            }
+            return status.has("latest_seq") && !status.get("latest_seq").isJsonNull()
+                    ? status.get("latest_seq").getAsLong() : null;
+        } catch (Exception e) {
+            Log.w(TAG, "Cannot check /sync/status: " + e.getMessage());
+            return null;
+        }
+    }
+
+    static void applyScopeSignature(Context context, AndroidSyncPrefs prefs,
+                                    SQLiteSyncRepository repo, String scope) {
+        String previous = prefs.getScopeSignature();
+        if (previous == null) {
+            prefs.setScopeSignature(scope);
+            return;
+        }
+        if (previous.equals(scope)) {
+            if (prefs.isScopeInvalid()) prefs.setScopeInvalid(false);
+            return;
+        }
+        SyncManager active = SyncManager.getInstanceOrNull();
+        if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0
+                || active != null && active.isSyncingNow()) {
+            prefs.setScopeInvalid(true);
+            return;
+        }
+        // clearServerCache also deletes the outbox, so only call it after every change was sent.
+        DatabaseHelper.getInstance(context).clearServerCache();
+        prefs.setLastSeq(0);
+        prefs.setLastSyncTime(0);
+        prefs.setScopeSignature(scope);
+        prefs.setScopeInvalid(false);
+    }
+
+    static synchronized SyncResult syncWithScope(Context context, SyncManager manager) {
+        checkServerScope(context);
+        SyncResult result = manager.sync();
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        if (prefs.isScopeInvalid()) {
+            checkServerScope(context);
+            if (!prefs.isScopeInvalid()) result = manager.sync();
+        }
+        return result;
+    }
 
     /**
      * Cho phép cấu hình SyncRepository (Chỉ dùng cho Unit Test hoặc Mocking).
@@ -216,6 +272,8 @@ public class SyncWorkScheduler {
     public static void startForegroundAutoSync(final Activity activity, final Runnable onUiRefresh) {
         stopForegroundAutoSync();
         if (activity == null) return;
+        final java.lang.ref.WeakReference<Activity> activityRef = new java.lang.ref.WeakReference<>(activity);
+        final java.lang.ref.WeakReference<Runnable> refreshRef = onUiRefresh != null ? new java.lang.ref.WeakReference<>(onUiRefresh) : null;
         sMainHandler = new Handler(Looper.getMainLooper());
         final Context appCtx = activity.getApplicationContext();
         final long[] lastDisplayedSeq = {new SQLiteSyncRepository(appCtx).getLastSeq()};
@@ -223,7 +281,8 @@ public class SyncWorkScheduler {
         sCurrentPollTask = new Runnable() {
             @Override
             public void run() {
-                if (sCurrentPollTask != this || activity.isFinishing() || activity.isDestroyed()) {
+                Activity act = activityRef.get();
+                if (sCurrentPollTask != this || act == null || act.isFinishing() || act.isDestroyed()) {
                     return;
                 }
                 final Runnable pollTask = this;
@@ -239,57 +298,46 @@ public class SyncWorkScheduler {
                             }
                             SyncApiFactory.initialize(appCtx);
                             SQLiteSyncRepository repo = new SQLiteSyncRepository(appCtx);
-                            boolean shouldSync = repo.getPendingCount() > 0 || repo.getLastSeq() == 0;
+                            boolean shouldSync = repo.getPendingCount() > 0
+                                    || repo.hasDueFailedChanges() || repo.getLastSeq() == 0;
 
-                            if (!shouldSync) {
-                                try {
-                                    SyncApiService service = SyncApiFactory.createService(prefs);
-                                    Response<JsonObject> resp = service.getSyncStatus().execute();
-                                    if (resp.isSuccessful() && resp.body() != null && resp.body().has("latest_seq")) {
-                                        if (resp.body().has("scope_signature")) {
-                                            String scope = resp.body().get("scope_signature").getAsString();
-                                            String previousScope = prefs.getScopeSignature();
-                                            if (previousScope == null) {
-                                                prefs.setScopeSignature(scope);
-                                            } else if (!previousScope.equals(scope)
-                                                    && repo.getPendingCount() == 0 && repo.getFailedCount() == 0) {
-                                                SyncManager active = SyncManager.getInstanceOrNull();
-                                                if (active == null || !active.isSyncingNow()) {
-                                                    new DatabaseHelper(appCtx).clearServerCache();
-                                                    prefs.setLastSeq(0);
-                                                    prefs.setLastSyncTime(0);
-                                                    prefs.setScopeSignature(scope);
-                                                    lastDisplayedSeq[0] = -1;
-                                                    shouldSync = true;
-                                                }
-                                            }
-                                        }
-                                        long latestSeq = resp.body().get("latest_seq").getAsLong();
-                                        if (latestSeq > repo.getLastSeq()) {
-                                            shouldSync = true;
-                                        }
-                                    }
-                                } catch (Exception e) {
-                                    Log.w(TAG, "Không thể kiểm tra /sync/status: " + e.getMessage());
-                                }
+                            String previousScope = prefs.getScopeSignature();
+                            Long latestSeq = checkServerScope(appCtx);
+                            if (!java.util.Objects.equals(previousScope, prefs.getScopeSignature())) {
+                                lastDisplayedSeq[0] = -1;
                             }
-
+                            if (latestSeq != null && latestSeq > repo.getLastSeq()) shouldSync = true;
+                            if (repo.getLastSeq() == 0) shouldSync = true;
+                            if (prefs.isScopeInvalid()) lastDisplayedSeq[0] = -1;
                             if (shouldSync) {
                                 SyncManager manager = initDefaultSyncManager(appCtx);
-                                SyncResult result = manager.sync();
+                                SyncResult result = syncWithScope(appCtx, manager);
                                 if (result != null && result.getPushedCount() > 0) {
                                     // Local writes can change visible rows without advancing the pull cursor.
                                     lastDisplayedSeq[0] = -1;
                                 }
                             }
+                            if (prefs.isScopeInvalid()) {
+                                Activity curAct = activityRef.get();
+                                if (curAct != null && !curAct.isFinishing() && !curAct.isDestroyed()) {
+                                    curAct.runOnUiThread(() -> {
+                                        if (sCurrentPollTask == pollTask && !curAct.isFinishing()
+                                                && !curAct.isDestroyed()) curAct.finish();
+                                    });
+                                }
+                                return;
+                            }
                             long currentSeq = repo.getLastSeq();
                             if (currentSeq != lastDisplayedSeq[0] && sCurrentPollTask == pollTask) {
                                 lastDisplayedSeq[0] = currentSeq;
-                                if (onUiRefresh != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                                    activity.runOnUiThread(() -> {
-                                        if (sCurrentPollTask == pollTask && !activity.isFinishing()
-                                                && !activity.isDestroyed()) onUiRefresh.run();
-                                    });
+                                if (onUiRefresh != null) {
+                                    Activity curAct = activityRef.get();
+                                    if (curAct != null && !curAct.isFinishing() && !curAct.isDestroyed()) {
+                                        curAct.runOnUiThread(() -> {
+                                            if (sCurrentPollTask == pollTask && !curAct.isFinishing()
+                                                    && !curAct.isDestroyed()) onUiRefresh.run();
+                                        });
+                                    }
                                 }
                             }
                         } catch (Exception e) {

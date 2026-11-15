@@ -79,7 +79,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
         radioServer.setOnClickListener(v -> {
             if (!prefs.isServerMode() && !prefs.isInitialImportDone()) {
-                new DatabaseHelper(this).enqueueAllForSync();
+                DatabaseHelper.getInstance(this).enqueueAllForSync();
                 prefs.setInitialImportDone(true);
             }
             prefs.setServerMode(true);
@@ -113,7 +113,8 @@ public class ServerSettingsActivity extends AppCompatActivity {
             try {
                 String url = validateUrl();
                 String oldRawUrl = prefs.getServerUrl();
-                String oldUrl = SyncApiFactory.normalizeAndValidateBaseUrl(oldRawUrl);
+                String oldUrl = oldRawUrl == null || oldRawUrl.trim().isEmpty()
+                        ? "" : SyncApiFactory.normalizeAndValidateBaseUrl(oldRawUrl);
 
                 if (!url.equals(oldUrl)) {
                     com.iritech.irissample.sync.manager.SyncManager running =
@@ -133,10 +134,11 @@ public class ServerSettingsActivity extends AppCompatActivity {
                     SyncWorkScheduler.cancelAllSync(getApplicationContext());
                     if (oldRawUrl != null && !oldRawUrl.trim().isEmpty()
                             && prefs.isInitialImportDone()) {
-                        new DatabaseHelper(this).clearServerCache();
+                        DatabaseHelper.getInstance(this).clearServerCache();
                         prefs.setLastSeq(0);
                         prefs.setLastSyncTime(0);
                         prefs.setScopeSignature(null);
+                        prefs.setScopeInvalid(false);
                         prefs.setInitialImportDone(true);
                     }
                     prefs.setAutoSyncEnabled(false);

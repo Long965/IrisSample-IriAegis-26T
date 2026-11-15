@@ -1,7 +1,15 @@
 import csv
+import base64
+import binascii
 import hashlib
+import hmac
 import io
 import os
+import secrets
+import smtplib
+import ssl
+import time
+from email.message import EmailMessage
 from functools import wraps
 import redis
 from rq import Queue
@@ -17,8 +25,10 @@ from app.auth import (
     create_jwt_token,
     decode_jwt_token,
     extract_bearer_token,
+    hash_password,
     verify_password,
 )
+from app.csv_validation import EMAIL
 from app.repositories.sync_repository import SyncRepository, TABLE_NAME_ALIASES
 from app.tasks import process_csv_import, resolve_csv_import_type
 
@@ -40,6 +50,104 @@ def error_response(code: str, message: str, status_code: int = 400, details: dic
 def _get_redis_conn():
     redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
     return redis.from_url(redis_url)
+
+
+def _rate_limited(action: str, identity: str, limit: int, window_seconds: int) -> bool:
+    client = request.remote_addr or "unknown"
+    digest = hashlib.sha256(f"{client}:{identity.lower()}".encode("utf-8")).hexdigest()
+    try:
+        conn = _get_redis_conn()
+        key = f"auth_limit:{action}:{digest}"
+        count = conn.incr(key)
+        if count == 1:
+            conn.expire(key, window_seconds)
+        return count > limit
+    except redis.RedisError:
+        # Login remains available if the optional rate-limit store is down.
+        return False
+
+
+def _clear_login_limit(identity: str) -> None:
+    client = request.remote_addr or "unknown"
+    digest = hashlib.sha256(f"{client}:{identity.lower()}".encode("utf-8")).hexdigest()
+    try:
+        _get_redis_conn().delete(f"auth_limit:login:{digest}")
+    except redis.RedisError:
+        pass
+
+
+def _reset_smtp_config():
+    login = os.getenv("BREVO_SMTP_LOGIN", "")
+    key = os.getenv("BREVO_SMTP_KEY", "")
+    sender = os.getenv("BREVO_SENDER_EMAIL", "")
+    if not login or not key or not sender:
+        return None
+    return login, key, sender
+
+
+def _send_reset_email(email, code, smtp_config):
+    login, key, sender = smtp_config
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = email
+    message["Subject"] = "Mã đặt lại mật khẩu Iris Sample"
+    message.set_content(f"Mã đặt lại mật khẩu của bạn: {code}\nMã hết hạn sau 2 phút.")
+    with smtplib.SMTP("smtp-relay.brevo.com", 587, timeout=15) as smtp:
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.login(login, key)
+        smtp.send_message(message)
+
+
+def send_report_email():
+    if g.current_admin.role != "SUPER_ADMIN":
+        return error_response("FORBIDDEN", "Chỉ Super Admin được gửi báo cáo email.", 403)
+    config = _reset_smtp_config()
+    if config is None:
+        return error_response("EMAIL_NOT_CONFIGURED", "Máy chủ chưa cấu hình gửi email.", 503)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Dữ liệu email không hợp lệ.", 400)
+    recipients = data.get("recipients")
+    subject = data.get("subject")
+    html = data.get("html")
+    encoded = data.get("csv_base64")
+    if (not isinstance(recipients, list) or not 1 <= len(recipients) <= 20
+            or any(not isinstance(e, str) or EMAIL.fullmatch(e) is None for e in recipients)
+            or not isinstance(subject, str) or not 1 <= len(subject) <= 200
+            or "\r" in subject or "\n" in subject
+            or not isinstance(html, str) or not 1 <= len(html) <= 100_000
+            or not isinstance(encoded, str) or len(encoded) > 3_000_000):
+        return error_response("VALIDATION_ERROR", "Người nhận hoặc nội dung email không hợp lệ.", 422)
+    try:
+        csv_bytes = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return error_response("VALIDATION_ERROR", "File CSV không hợp lệ.", 422)
+    if len(csv_bytes) > 2_000_000:
+        return error_response("VALIDATION_ERROR", "File CSV vượt quá 2 MB.", 422)
+    login, key, sender = config
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = ", ".join(recipients)
+    message["Subject"] = subject
+    message.add_alternative(html, subtype="html")
+    message.add_attachment(csv_bytes, maintype="text", subtype="csv", filename="attendance.csv")
+    try:
+        with smtplib.SMTP("smtp-relay.brevo.com", 587, timeout=15) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(login, key)
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException):
+        return error_response("EMAIL_SEND_FAILED", "Không gửi được email báo cáo.", 503)
+    return jsonify({"sent": True}), 200
+
+
+def _valid_reset_token(admin, code):
+    if not admin or not isinstance(code, str) or not admin.reset_token or not admin.expire_at:
+        return False
+    if int(time.time() * 1000) > admin.expire_at:
+        return False
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    return hmac.compare_digest(digest, admin.reset_token)
 
 
 def _sync_change_rows(payload):
@@ -81,6 +189,9 @@ def require_sync_access(view):
     return wrapped
 
 
+api_bp.add_url_rule("/email/report", view_func=require_sync_access(send_report_email), methods=["POST"])
+
+
 @api_bp.route("/health", methods=["GET"])
 def health_check():
     return jsonify({"status": "healthy"}), 200
@@ -96,15 +207,20 @@ def auth_login():
             400,
         )
 
-    identifier = (data.get("email") or data.get("username") or data.get("admin_id") or "").strip()
+    identifier = data.get("email") or data.get("username") or data.get("admin_id") or ""
     password = data.get("password") or ""
 
+    if not isinstance(identifier, str) or not isinstance(password, str):
+        return error_response("VALIDATION_ERROR", "Email và password phải là chuỗi.", 422)
+
+    identifier = identifier.strip()
     if not identifier or not password:
         return error_response(
             "VALIDATION_ERROR",
             "Vui lòng cung cấp đầy đủ email (hoặc username) và password.",
             422,
         )
+
 
     admin = (
         Admin.query.filter(
@@ -116,11 +232,19 @@ def auth_login():
     )
 
     if not admin or not verify_password(password, admin.password):
+        if _rate_limited("login", identifier, 10, 900):
+            return error_response("RATE_LIMITED", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau.", 429)
         return error_response(
             "INVALID_CREDENTIALS",
             "Email hoặc mật khẩu không chính xác.",
             401,
         )
+
+    _clear_login_limit(identifier)
+
+    if not admin.password.startswith("pbkdf2_sha256$"):
+        admin.password = hash_password(password)
+        db.session.commit()
 
     access_token = create_jwt_token(
         admin_id=admin.admin_id,
@@ -154,6 +278,73 @@ def auth_login():
         ),
         200,
     )
+
+
+@api_bp.route("/auth/password-reset/request", methods=["POST"])
+def password_reset_request():
+    data = request.get_json(silent=True)
+    email = data.get("email", "").strip() if isinstance(data, dict) and isinstance(data.get("email"), str) else ""
+    if EMAIL.fullmatch(email) is None:
+        return error_response("VALIDATION_ERROR", "Email không hợp lệ.", 422)
+    if _rate_limited("reset_request", email, 20, 3600):
+        return error_response("RATE_LIMITED", "Quá nhiều yêu cầu. Vui lòng thử lại sau.", 429)
+    smtp_config = _reset_smtp_config()
+    if smtp_config is None:
+        return error_response("EMAIL_NOT_CONFIGURED", "Máy chủ chưa cấu hình gửi email.", 503)
+
+    response = (jsonify({"message": "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi."}), 200)
+    admin = Admin.query.filter_by(email=email, deleted_at=None).first()
+    if admin is None or admin.reset_token and admin.expire_at and admin.expire_at > int(time.time() * 1000):
+        return response
+
+    code = secrets.token_urlsafe(24)
+    admin.reset_token = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    admin.expire_at = int(time.time() * 1000) + 120_000
+    db.session.commit()
+    try:
+        _send_reset_email(email, code, smtp_config)
+    except (OSError, smtplib.SMTPException):
+        admin.reset_token = None
+        admin.expire_at = None
+        db.session.commit()
+        return error_response("EMAIL_SEND_FAILED", "Không gửi được email. Vui lòng thử lại.", 503)
+    return response
+
+
+@api_bp.route("/auth/password-reset/verify", methods=["POST"])
+def password_reset_verify():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Dữ liệu không hợp lệ.", 400)
+    email, code = data.get("email"), data.get("code")
+    if not isinstance(email, str) or not isinstance(code, str):
+        return error_response("VALIDATION_ERROR", "Email hoặc mã không hợp lệ.", 422)
+    if _rate_limited("reset_verify", email, 10, 900):
+        return error_response("RATE_LIMITED", "Quá nhiều lần thử mã. Vui lòng thử lại sau.", 429)
+    admin = Admin.query.filter_by(email=email.strip(), deleted_at=None).first()
+    if not _valid_reset_token(admin, code.strip()):
+        return error_response("INVALID_RESET_CODE", "Mã không hợp lệ hoặc đã hết hạn.", 400)
+    return jsonify({"valid": True}), 200
+
+
+@api_bp.route("/auth/password-reset/confirm", methods=["POST"])
+def password_reset_confirm():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Dữ liệu không hợp lệ.", 400)
+    email, code, password = data.get("email"), data.get("code"), data.get("password")
+    if not isinstance(email, str) or not isinstance(code, str) or not isinstance(password, str) or len(password) < 6:
+        return error_response("VALIDATION_ERROR", "Email, mã hoặc mật khẩu không hợp lệ.", 422)
+    if _rate_limited("reset_confirm", email, 10, 900):
+        return error_response("RATE_LIMITED", "Quá nhiều lần thử mã. Vui lòng thử lại sau.", 429)
+    admin = Admin.query.filter_by(email=email.strip(), deleted_at=None).first()
+    if not _valid_reset_token(admin, code.strip()):
+        return error_response("INVALID_RESET_CODE", "Mã không hợp lệ hoặc đã hết hạn.", 400)
+    admin.password = hash_password(password)
+    admin.reset_token = None
+    admin.expire_at = None
+    db.session.commit()
+    return jsonify({"message": "Đặt lại mật khẩu thành công."}), 200
 
 
 @api_bp.route("/auth/refresh", methods=["POST"])
@@ -330,6 +521,8 @@ def import_csv():
         job_timeout=300,
         result_ttl=86400,
     )
+    job.meta["owner_admin_id"] = g.current_admin.admin_id
+    job.save_meta()
 
     return (
         jsonify(
@@ -361,6 +554,10 @@ def get_job_status(job_id: str):
             f"Không thể truy vấn trạng thái job: {str(exc)}",
             404,
         )
+
+    if (g.current_admin.role != "SUPER_ADMIN"
+            and job.meta.get("owner_admin_id") != g.current_admin.admin_id):
+        return error_response("JOB_NOT_FOUND", "Không tìm thấy tác vụ nền.", 404)
 
     raw_status = job.get_status(refresh=True)
     status_str = raw_status.value if hasattr(raw_status, "value") else str(raw_status)
@@ -465,6 +662,7 @@ def sync_push():
                 has_assigned_enrollment = Enrollment.query.filter(
                     Enrollment.student_id == student_id,
                     Enrollment.subject_id.in_(assigned),
+                    Enrollment.deleted_at.is_(None),
                 ).first() is not None
                 if not has_assigned_enrollment and student_id not in pending_students:
                     return error_response("FORBIDDEN", "Sinh viên không thuộc môn được phân công.", 403)
@@ -508,7 +706,13 @@ def sync_push():
 def sync_pull():
     is_android_since_seq = "since_seq" in request.args
     if request.method == "POST":
-        body = request.get_json(silent=True) or {}
+        body = request.get_json(silent=True)
+        if body is None:
+            if request.is_json:
+                return error_response("INVALID_JSON", "Body request phải là JSON object.", 400)
+            body = {}
+        if not isinstance(body, dict):
+            return error_response("INVALID_JSON", "Body request phải là JSON object.", 400)
         if "since_seq" in body:
             is_android_since_seq = True
         raw_after_seq = body.get(

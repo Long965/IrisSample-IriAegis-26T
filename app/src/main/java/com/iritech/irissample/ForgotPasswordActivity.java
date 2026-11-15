@@ -18,6 +18,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.google.gson.JsonObject;
+import com.iritech.irissample.sync.api.SyncApiFactory;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+
 //import com.iritech.iris.CaptureActivity;
 //import com.iritech.iris.Constants;
 
@@ -26,7 +33,9 @@ import java.io.File;
 public class ForgotPasswordActivity extends AppCompatActivity {
 
     private EditText editTextEmail;
+    private EditText editTextResetCode;
     private Button buttonSendResetLink;
+    private Button buttonVerifyResetCode;
     private Button buttonResetWithIris; // THÊM MỚI: Button reset bằng mống mắt
     private TextView textViewError;
     private TextView textViewOrDivider; // THÊM MỚI: Divider "hoặc"
@@ -60,11 +69,17 @@ public class ForgotPasswordActivity extends AppCompatActivity {
 
         initializeViews();
         setupListeners();
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            buttonResetWithIris.setVisibility(View.GONE);
+            textViewOrDivider.setVisibility(View.GONE);
+        }
     }
 
     private void initializeViews() {
         editTextEmail = findViewById(R.id.editTextEmail);
+        editTextResetCode = findViewById(R.id.editTextResetCode);
         buttonSendResetLink = findViewById(R.id.buttonSendResetLink);
+        buttonVerifyResetCode = findViewById(R.id.buttonVerifyResetCode);
         buttonResetWithIris = findViewById(R.id.buttonResetWithIris); // THÊM MỚI
         textViewOrDivider = findViewById(R.id.textViewOrDivider); // THÊM MỚI
         textViewError = findViewById(R.id.textViewError);
@@ -72,6 +87,47 @@ public class ForgotPasswordActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
+        buttonVerifyResetCode.setOnClickListener(v -> {
+            String email = editTextEmail.getText().toString().trim();
+            String code = editTextResetCode.getText().toString().trim();
+            if (new AndroidSyncPrefs(this).isServerMode()) {
+                JsonObject body = new JsonObject();
+                body.addProperty("email", email);
+                body.addProperty("code", code);
+                buttonVerifyResetCode.setEnabled(false);
+                SyncApiFactory.initialize(this);
+                SyncApiFactory.createService(new AndroidSyncPrefs(this)).verifyPasswordReset(body)
+                        .enqueue(new Callback<JsonObject>() {
+                            @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                                if (isFinishing() || isDestroyed()) return;
+                                buttonVerifyResetCode.setEnabled(true);
+                                if (!response.isSuccessful()) {
+                                    showError("Mã không hợp lệ hoặc đã hết hạn");
+                                    return;
+                                }
+                                Intent intent = new Intent(ForgotPasswordActivity.this, ResetPasswordActivity.class);
+                                intent.putExtra("email", email);
+                                intent.putExtra("token", code);
+                                intent.putExtra("server_reset", true);
+                                startActivity(intent);
+                            }
+                            @Override public void onFailure(Call<JsonObject> call, Throwable error) {
+                                if (isFinishing() || isDestroyed()) return;
+                                buttonVerifyResetCode.setEnabled(true);
+                                showError("Không kết nối được máy chủ. Vui lòng thử lại.");
+                            }
+                        });
+                return;
+            }
+            if (!resetHelper.isResetTokenValid(email, code)) {
+                showError("Mã không hợp lệ hoặc đã hết hạn");
+                return;
+            }
+            Intent intent = new Intent(this, ResetPasswordActivity.class);
+            intent.putExtra("email", email);
+            intent.putExtra("token", code);
+            startActivity(intent);
+        });
         buttonSendResetLink.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -107,14 +163,49 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         buttonSendResetLink.setEnabled(false);
         textViewError.setVisibility(View.GONE);
 
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            JsonObject body = new JsonObject();
+            body.addProperty("email", email);
+            SyncApiFactory.initialize(this);
+            SyncApiFactory.createService(new AndroidSyncPrefs(this)).requestPasswordReset(body)
+                    .enqueue(new Callback<JsonObject>() {
+                        @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                            if (isFinishing() || isDestroyed()) return;
+                            progressBar.setVisibility(View.GONE);
+                            buttonSendResetLink.setEnabled(true);
+                            if (!response.isSuccessful()) {
+                                showError(response.code() == 503
+                                        ? "Máy chủ chưa gửi được email đặt lại mật khẩu"
+                                        : "Không thể yêu cầu mã. Vui lòng thử lại.");
+                                return;
+                            }
+                            Toast.makeText(ForgotPasswordActivity.this,
+                                    "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi. Mã có hiệu lực 2 phút.",
+                                    Toast.LENGTH_LONG).show();
+                            editTextResetCode.setVisibility(View.VISIBLE);
+                            buttonVerifyResetCode.setVisibility(View.VISIBLE);
+                        }
+                        @Override public void onFailure(Call<JsonObject> call, Throwable error) {
+                            if (isFinishing() || isDestroyed()) return;
+                            progressBar.setVisibility(View.GONE);
+                            buttonSendResetLink.setEnabled(true);
+                            showError("Không kết nối được máy chủ. Vui lòng thử lại.");
+                        }
+                    });
+            return;
+        }
+
         // Tạo reset token trong database
         String token = resetHelper.createPasswordResetToken(email);
 
         if (token == null) {
-            // Email không tồn tại
             progressBar.setVisibility(View.GONE);
             buttonSendResetLink.setEnabled(true);
-            showError("Email không tồn tại trong hệ thống");
+            Toast.makeText(this,
+                    "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi. Mã có hiệu lực 2 phút.",
+                    Toast.LENGTH_LONG).show();
+            editTextResetCode.setVisibility(View.VISIBLE);
+            buttonVerifyResetCode.setVisibility(View.VISIBLE);
             return;
         }
 
@@ -132,9 +223,10 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
                             Toast.makeText(ForgotPasswordActivity.this,
-                                    "Link đặt lại mật khẩu đã được gửi đến email của bạn.\nLink có hiệu lực trong 2 phút.",
+                                    "Mã đặt lại mật khẩu đã được gửi đến email của bạn.\nMã có hiệu lực trong 2 phút.",
                                     Toast.LENGTH_LONG).show();
-                            finish(); // Quay về màn hình trước
+                            editTextResetCode.setVisibility(View.VISIBLE);
+                            buttonVerifyResetCode.setVisibility(View.VISIBLE);
                         }
                     });
 

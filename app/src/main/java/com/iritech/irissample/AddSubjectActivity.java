@@ -211,8 +211,9 @@ public class AddSubjectActivity extends AppCompatActivity {
 
         // 3. Validation khung giờ học (time_slot)
         if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
-            edtTimeSlot.setError("Khung giờ học không hợp lệ (phải chứa thông tin chữ hoặc số)");
-            Toast.makeText(this, "Khung giờ học không hợp lệ (phải chứa thông tin chữ hoặc số)", Toast.LENGTH_LONG).show();
+            String errorMsg = "Định dạng ca học không hợp lệ. Ví dụ: Thứ 2 - 7:00 đến 9:00 hoặc Chủ nhật - 18:00 đến 20:00";
+            edtTimeSlot.setError(errorMsg);
+            Toast.makeText(this, errorMsg, Toast.LENGTH_LONG).show();
             edtTimeSlot.requestFocus();
             return;
         }

@@ -70,23 +70,7 @@
         <activity android:name=".BackupRestoreActivity"
             android:label="Backup &amp; Restore Database" />
         
-        <!-- ResetPasswordActivity - Nhận deep link từ email reset password -->
-        <activity
-            android:name=".ResetPasswordActivity"
-            android:exported="true"
-            android:launchMode="singleTask">
-            <!-- Deep link intent - Reset password từ email -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                
-                <!-- Custom scheme: irissample://reset-password?email=xxx&token=xxx -->
-                <data
-                    android:scheme="irissample"
-                    android:host="reset-password" />
-            </intent-filter>
-        </activity>
+        <activity android:name=".ResetPasswordActivity" android:exported="false" />
 
         <activity android:name="com.iritech.irissample.MainActivity"
             android:theme="@style/AppTheme.NoActionBar"
