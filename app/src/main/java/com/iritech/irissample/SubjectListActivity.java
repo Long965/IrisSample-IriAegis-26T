@@ -110,6 +110,8 @@ public class SubjectListActivity extends AppCompatActivity {
         subjectList = new ArrayList<>();
         adapter = new SubjectWithSchedulesAdapter(this, subjectList);
         recyclerSubjects.setLayoutManager(new LinearLayoutManager(this));
+        recyclerSubjects.setHasFixedSize(true);
+        recyclerSubjects.setItemViewCacheSize(20);
         recyclerSubjects.setAdapter(adapter);
 
         // Listener cho các hành động

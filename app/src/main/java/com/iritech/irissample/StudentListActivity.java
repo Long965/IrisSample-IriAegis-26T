@@ -111,6 +111,7 @@ public class StudentListActivity extends AppCompatActivity {
         //if (!licenseInfo.isInitialized()) licenseInfo.initialize(this);
 
         listViewStudents       = findViewById(R.id.listViewStudents);
+        listViewStudents.setScrollingCacheEnabled(false);
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
         dbHelper               = DatabaseHelper.getInstance(this);

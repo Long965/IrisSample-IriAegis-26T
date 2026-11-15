@@ -120,6 +120,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         // Initialize views
         spinnerSubject = findViewById(R.id.spinnerSubject);
         listViewStudents = findViewById(R.id.listViewStudents);
+        listViewStudents.setScrollingCacheEnabled(false);
         btnCheckinAll = findViewById(R.id.btnCheckinAll);
         btnRandomCheckin = findViewById(R.id.btnRandomCheckin);
         chkUseCustomTime = findViewById(R.id.chkUseCustomTime);

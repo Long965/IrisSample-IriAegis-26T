@@ -368,6 +368,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private void setupEmailComponent() {
         recyclerEmailList.setLayoutManager(new LinearLayoutManager(this));
+        recyclerEmailList.setHasFixedSize(true);
+        recyclerEmailList.setItemViewCacheSize(20);
         emailAdapter = new EmailRecipientAdapter(this, emailRecipientList);
 
         emailAdapter.setOnRecipientActionListener(new EmailRecipientAdapter.OnRecipientActionListener() {
@@ -484,6 +486,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private void setupAttendanceComponent() {
         recyclerAttendanceList.setLayoutManager(new LinearLayoutManager(this));
+        recyclerAttendanceList.setHasFixedSize(true);
+        recyclerAttendanceList.setItemViewCacheSize(20);
         attendanceAdapter = new AttendanceRecordAdapter(this, displayRecordList);
         attendanceAdapter.setOnItemClickListener(this::showStudentStatsDialog);
         recyclerAttendanceList.setAdapter(attendanceAdapter);
