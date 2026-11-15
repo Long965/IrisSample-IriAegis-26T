@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:text="Chế độ mô phỏng điểm danh"
             android:textSize="14sp"
-            android:textColor="#B3FFFFFF"
+            android:textColor="#E6FFFFFF"
             android:layout_marginTop="4dp" />
     </LinearLayout>
 
@@ -64,10 +64,11 @@
             <Spinner
                 android:id="@+id/spinnerSubject"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:background="@drawable/edit_text_background"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:background="@drawable/spinner_background"
                 android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingEnd="36dp"
                 android:layout_marginBottom="12dp" />
 
             <CheckBox
@@ -83,7 +84,8 @@
             <EditText
                 android:id="@+id/edtCustomTime"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/edit_text_background"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -98,18 +100,49 @@
     </androidx.cardview.widget.CardView>
 
     <!-- Danh sách sinh viên -->
-    <ListView
-        android:id="@+id/listViewStudents"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:divider="@color/colorDivider"
-        android:dividerHeight="1dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="8dp"
-        android:clipToPadding="false"
-        android:scrollbars="vertical" />
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/listViewStudents"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@color/colorDivider"
+            android:dividerHeight="1dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="8dp"
+            android:clipToPadding="false"
+            android:scrollbars="vertical" />
+
+        <LinearLayout
+            android:id="@+id/layoutEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Môn học này chưa có sinh viên nào"
+                android:textColor="@color/colorTextSecondary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Vui lòng thêm sinh viên vào môn học trước khi thử nghiệm"
+                android:textColor="@color/colorTextHint"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- Thanh nút -->
     <androidx.cardview.widget.CardView
@@ -133,7 +166,8 @@
                 <Button
                     android:id="@+id/btnCheckinAll"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Điểm danh tất cả"
                     android:textSize="13sp"
@@ -145,7 +179,8 @@
                 <Button
                     android:id="@+id/btnRandomCheckin"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Ngẫu nhiên"
                     android:textSize="13sp"
@@ -164,7 +199,8 @@
                 <Button
                     android:id="@+id/btnClearToday"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Xoá hôm nay"
                     android:textSize="13sp"
@@ -176,7 +212,8 @@
                 <Button
                     android:id="@+id/btnBack"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_weight="1"
                     android:text="Quay lại"
                     android:textSize="13sp"

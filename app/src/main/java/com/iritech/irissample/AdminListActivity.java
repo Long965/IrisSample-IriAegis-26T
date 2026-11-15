@@ -282,7 +282,8 @@ public class AdminListActivity extends AppCompatActivity {
                 if (result) {
                     successCount++;
                     // Gửi email thông báo tài khoản
-                    runOnUiThread(() -> EmailService.sendAccountCreatedEmail(email, fullName, adminCode));
+                    EmailService.sendAccountNotification(this, "account_created",
+                            email, fullName, adminCode.isEmpty() ? "" : "Mã Admin: " + adminCode);
                 } else {
                     errors.add("Dòng " + lineNumber + ": Email '" + email + "' đã tồn tại \u2013 bỏ qua");
                     errorCount++;
@@ -372,7 +373,8 @@ public class AdminListActivity extends AppCompatActivity {
                                 "Đã xóa Admin: " + admin.fullName, Toast.LENGTH_SHORT).show();
 
                         // Gửi email thông báo
-                        EmailService.sendAccountDeletedEmail(admin.email, admin.fullName);
+                        EmailService.sendAccountNotification(AdminListActivity.this,
+                                "account_deleted", admin.email, admin.fullName, "");
 
                         loadAdminList();
                     } else {
@@ -442,21 +444,15 @@ public class AdminListActivity extends AppCompatActivity {
                 textViewAdminCode.setVisibility(View.GONE);
             }
 
-            // Hien thi avatar: anh hoac chu cai viet tat
+            // Hien thi avatar: anh hoac chu cai viet tat (co cache chong lag)
             boolean hasPhoto = false;
-            if (!TextUtils.isEmpty(admin.photoPath)) {
-                File photoFile = new File(admin.photoPath);
-                if (photoFile.exists()) {
-                    BitmapFactory.Options opts = new BitmapFactory.Options();
-                    opts.inSampleSize = 4;
-                    Bitmap bitmap = BitmapFactory.decodeFile(admin.photoPath, opts);
-                    if (bitmap != null) {
-                        imageViewPhoto.setImageBitmap(bitmap);
-                        cardViewPhoto.setVisibility(View.VISIBLE);
-                        textViewInitials.setVisibility(View.GONE);
-                        hasPhoto = true;
-                    }
-                }
+            Bitmap bitmap = !TextUtils.isEmpty(admin.photoPath)
+                    ? ImageCache.loadThumbnail(admin.photoPath, 4) : null;
+            if (bitmap != null) {
+                imageViewPhoto.setImageBitmap(bitmap);
+                cardViewPhoto.setVisibility(View.VISIBLE);
+                textViewInitials.setVisibility(View.GONE);
+                hasPhoto = true;
             }
 
             if (!hasPhoto) {

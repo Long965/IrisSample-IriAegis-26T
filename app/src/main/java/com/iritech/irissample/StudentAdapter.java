@@ -64,6 +64,14 @@ public class StudentAdapter extends BaseAdapter {
         this.listener = listener;
     }
 
+    public void updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects, ArrayList<String> photos) {
+        this.studentNames = names;
+        this.studentIds = ids;
+        this.studentSubjects = subjects;
+        this.studentPhotoPaths = photos;
+        notifyDataSetChanged();
+    }
+
     @Override
     public int getCount() {
         return studentNames.size();
@@ -130,17 +138,16 @@ public class StudentAdapter extends BaseAdapter {
 
         holder.tvStudentStatus.setText(subjectName);
 
-        // ================= LOGIC LOAD ẢNH KHÔNG DÙNG THƯ VIỆN NGOÀI =================
+        // ================= LOGIC LOAD ẢNH CÓ CACHE (CHỐNG LAG CUỘN) =================
         String photoPath = (studentPhotoPaths != null && position < studentPhotoPaths.size()) ? studentPhotoPaths.get(position) : null;
 
-        if (photoPath != null && !photoPath.isEmpty() && new File(photoPath).exists() && holder.imgStudentAvatar != null) {
+        Bitmap cachedBmp = (photoPath != null && holder.imgStudentAvatar != null)
+                ? ImageCache.loadThumbnail(photoPath, 4) : null;
+
+        if (cachedBmp != null) {
             holder.imgStudentAvatar.setVisibility(View.VISIBLE);
             holder.tvAvatar.setVisibility(View.INVISIBLE);
-
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 4;
-            Bitmap bitmap = BitmapFactory.decodeFile(photoPath, options);
-            holder.imgStudentAvatar.setImageBitmap(bitmap);
+            holder.imgStudentAvatar.setImageBitmap(cachedBmp);
         } else {
             if (holder.imgStudentAvatar != null) {
                 holder.imgStudentAvatar.setVisibility(View.GONE);

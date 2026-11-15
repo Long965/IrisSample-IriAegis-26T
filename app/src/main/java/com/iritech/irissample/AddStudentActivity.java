@@ -199,9 +199,7 @@ public class AddStudentActivity extends AppCompatActivity {
 
     private void showPhoto() {
         if (selectedPhotoPath == null) return;
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = 2;
-        Bitmap bitmap = BitmapFactory.decodeFile(selectedPhotoPath, opts);
+        Bitmap bitmap = ImageCache.loadBitmapSafe(selectedPhotoPath, 256, 256);
         if (bitmap != null) imgAvatar.setImageBitmap(bitmap);
     }
 
@@ -216,17 +214,36 @@ public class AddStudentActivity extends AppCompatActivity {
         String id = edtStudentId.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
         String password = edtCheckinPassword.getText().toString().trim();
+        boolean vId = FormValidator.required(edtStudentId, "Vui lòng nhập mã sinh viên");
+        boolean vName = FormValidator.required(edtStudentName, "Vui lòng nhập họ và tên");
+        boolean vPass = isEditMode || FormValidator.required(edtCheckinPassword, "Vui lòng nhập mật khẩu điểm danh");
+
+        if (!vId || !vName || !vPass) {
+            if (!vId) {
+                edtStudentId.requestFocus();
+            } else if (!vName) {
+                edtStudentName.requestFocus();
+            } else {
+                edtCheckinPassword.requestFocus();
+            }
+            return;
+        }
+
         if (!StudentFormValidation.check(edtStudentId, edtStudentName, edtStudentEmail,
                 edtStudentPhone, edtCheckinPassword, isEditMode)) return;
         String name = edtStudentName.getText().toString();
-        if (id.isEmpty() || name.isEmpty() || (!isEditMode && password.isEmpty())) {
-            toast("Vui lòng nhập mã sinh viên, họ tên và mật khẩu điểm danh"); return;
-        }
+
         if (!email.isEmpty() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            toast("Email không hợp lệ"); return;
+            edtStudentEmail.setBackgroundResource(R.drawable.edit_text_error);
+            edtStudentEmail.setError("Email không hợp lệ");
+            edtStudentEmail.requestFocus();
+            return;
         }
         if (!phone.isEmpty() && !phone.matches("^0\\d{9}$")) {
-            toast("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)"); return;
+            edtStudentPhone.setBackgroundResource(R.drawable.edit_text_error);
+            edtStudentPhone.setError("Số điện thoại không hợp lệ (phải gồm 10 chữ số và bắt đầu bằng 0)");
+            edtStudentPhone.requestFocus();
+            return;
         }
         String staged = selectedPhotoPath;
         float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();

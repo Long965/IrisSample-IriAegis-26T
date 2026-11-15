@@ -43,7 +43,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:src="@mipmap/ic_launcher"
-                        android:scaleType="centerCrop" />
+                        android:scaleType="centerCrop"
+                        android:contentDescription="Ảnh đại diện cá nhân" />
                 </androidx.cardview.widget.CardView>
 
                 <LinearLayout
@@ -58,7 +59,8 @@
                     <Button
                         android:id="@+id/buttonCamera"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="Chụp ảnh"
                         android:textSize="12sp"
                         android:textColor="@android:color/white"
@@ -70,7 +72,8 @@
                     <Button
                         android:id="@+id/buttonGallery"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="Thư viện"
                         android:textSize="12sp"
                         android:textColor="@color/colorPrimaryDark"
@@ -99,7 +102,8 @@
         <Button
             android:id="@+id/buttonEdit"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginStart="16dp"
             android:layout_marginEnd="16dp"
             android:layout_marginTop="16dp"
@@ -144,7 +148,7 @@
                     android:textSize="14sp"
                     android:textColor="@color/colorPrimaryDark"
                     android:textStyle="bold"
-                    android:drawableStart="@drawable/ic_badge"
+                    app:drawableStartCompat="@drawable/ic_badge"
                     android:drawablePadding="8dp"
                     android:layout_marginBottom="12dp"
                     android:visibility="gone" />
@@ -160,7 +164,8 @@
                 <EditText
                     android:id="@+id/editTextFullName"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -182,7 +187,8 @@
                 <EditText
                     android:id="@+id/editTextEmail"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -204,7 +210,8 @@
                 <EditText
                     android:id="@+id/editTextPhone"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -226,7 +233,8 @@
                 <EditText
                     android:id="@+id/editTextDob"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -250,10 +258,11 @@
                 <Spinner
                     android:id="@+id/spinnerGender"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:background="@drawable/edit_text_background"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:background="@drawable/spinner_background"
                     android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
+                    android:paddingEnd="36dp"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -329,7 +338,8 @@
                     <EditText
                         android:id="@+id/editTextPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="@drawable/edit_text_background"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
@@ -351,7 +361,8 @@
                     <EditText
                         android:id="@+id/editTextConfirmPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="@drawable/edit_text_background"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
@@ -413,7 +424,8 @@
                 <Button
                     android:id="@+id/buttonEnrollIris"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:text="Đăng ký mống mắt"
                     android:textSize="15sp"
                     android:textAllCaps="false"
@@ -453,7 +465,8 @@
             <Button
                 android:id="@+id/buttonCancel"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Huỷ bỏ"
                 android:textSize="15sp"
@@ -465,7 +478,8 @@
             <Button
                 android:id="@+id/buttonSave"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Lưu thay đổi"
                 android:textSize="15sp"

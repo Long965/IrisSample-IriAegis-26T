@@ -148,16 +148,12 @@ public class BiometricAuthHelper {
         passwordInput.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         passwordInput.setHint("Nhập mật khẩu đăng nhập của bạn");
-
-        // Thêm padding cho EditText
-        LinearLayout container = new LinearLayout(activity);
-        container.setPadding(60, 20, 60, 0);
-        container.addView(passwordInput);
+        passwordInput.setBackgroundResource(R.drawable.edit_text_background);
 
         new AlertDialog.Builder(activity)
                 .setTitle(title)
                 .setMessage("Thiết bị chưa thiết lập Device Lock.\nNhập mật khẩu đăng nhập để xác thực:")
-                .setView(container)
+                .setView(PasswordUi.withShowToggle(activity, passwordInput))
                 .setPositiveButton("Xác nhận", (dialog, which) -> {
                     String enteredPassword = passwordInput.getText().toString();
                     if (enteredPassword.isEmpty()) {

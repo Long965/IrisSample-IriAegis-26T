@@ -55,22 +55,17 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
                 (s.email != null && !s.email.isEmpty() ? s.email : "") +
                         (s.phone != null && !s.phone.isEmpty() ? "  |  " + s.phone : "")
         );
-        // Hiện có mật khẩu không
         boolean hasPwd = s.hasPassword;
-        holder.tvPassword.setText(hasPwd ? "🔑 Có mật khẩu điểm danh" : "⚠ Chưa có mật khẩu");
+        holder.tvPassword.setText(hasPwd ? "Có mật khẩu điểm danh" : "Chưa có mật khẩu");
         holder.tvPassword.setTextColor(hasPwd ? 0xFF4CAF50 : 0xFFFF9800);
 
-        // ================= LOGIC HIỂN THỊ ẢNH AVATAR SINH VIÊN TỔNG THỂ =================
+        // ================= LOGIC HIỂN THỊ ẢNH AVATAR SINH VIÊN TỔNG THỂ (CÓ CACHE) =================
         String photoPath = s.photoPath;
+        Bitmap cachedBmp = ImageCache.loadThumbnail(photoPath, 4);
 
-        if (photoPath != null && !photoPath.isEmpty() && new File(photoPath).exists()) {
-            // Tối ưu hóa đọc luồng dữ liệu thu nhỏ để tránh lỗi tràn bộ nhớ heap (OOM)
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 4; // Thu nhỏ độ phân giải ảnh xuống 4 lần để hiển thị danh sách mượt mà hơn
-            Bitmap bitmap = BitmapFactory.decodeFile(photoPath, options);
-            holder.imgStudentAvatar.setImageBitmap(bitmap);
+        if (cachedBmp != null) {
+            holder.imgStudentAvatar.setImageBitmap(cachedBmp);
         } else {
-            // ĐÃ SỬA: Thay thế đoạn code check hệ thống bị lỗi compile
             holder.imgStudentAvatar.setImageResource(android.R.drawable.ic_menu_camera);
         }
         // ==============================================================================

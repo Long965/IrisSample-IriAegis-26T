@@ -20,6 +20,8 @@
 # Keep all Sync & Auth DTO models used in API JSON serialization
 -keep class com.iritech.irissample.sync.model.** { *; }
 -keep class com.iritech.irissample.auth.** { *; }
+-keep class com.iritech.irissample.model.** { *; }
+-keep class com.iritech.irissample.database.** { *; }
 -keep class com.google.gson.** { *; }
 
 # ------------------------------------------------------------------------------
@@ -60,6 +62,12 @@
 -keep class org.tensorflow.lite.** { *; }
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.tasks.** { *; }
+
+# ------------------------------------------------------------------------------
+# 6.1 MPAndroidChart
+# ------------------------------------------------------------------------------
+-keep class com.github.mikephil.charting.** { *; }
+-dontwarn com.github.mikephil.charting.**
 
 # ------------------------------------------------------------------------------
 # 7. AndroidX WorkManager

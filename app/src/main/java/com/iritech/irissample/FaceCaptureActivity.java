@@ -52,6 +52,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     // ── Extras truyền vào ──────────────────────────────────────────────────────
     public static final String EXTRA_STUDENT_ID     = "student_id";
+    public static final String EXTRA_ENTITY_ID      = "entity_id";
     public static final String EXTRA_EXISTING_PHOTO = "existing_photo";
     public static final String EXTRA_MODE           = "mode";
 
@@ -210,7 +211,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (isAutoCheckinMode) {
             btnCapture.setVisibility(View.GONE);
             btnCancel.setVisibility(View.GONE);
-            tvStatus.setText("🤖 Đang tự động quét khuôn mặt...");
+            tvStatus.setText("Đang tự động quét khuôn mặt...");
         } else {
             btnCapture.setVisibility(View.VISIBLE);
             btnCancel.setVisibility(View.VISIBLE);
@@ -280,11 +281,13 @@ public class FaceCaptureActivity extends AppCompatActivity
             isSafeToCapture   = false;
             isProcessingFrame = true;
             runOnUiThread(() -> {
-                tvStatus.setText("❌ Hết thời gian! Xác thực không thành công.");
+                tvStatus.setText("Hết thời gian! Xác thực không thành công.");
                 Toast.makeText(FaceCaptureActivity.this,
                         "Quá thời gian quét! Tự động thoát...", Toast.LENGTH_LONG).show();
 
                 Intent result = new Intent();
+                result.putExtra(EXTRA_ENTITY_ID, entityId);
+                result.putExtra(EXTRA_STUDENT_ID, entityId);
                 result.putExtra(RESULT_FACE_MATCHED, false);
                 setResult(RESULT_OK, result);
                 finish();
@@ -535,14 +538,16 @@ public class FaceCaptureActivity extends AppCompatActivity
             isSafeToCapture = false;
             runOnUiThread(() -> {
                 if (stopped) return;
-                tvStatus.setText("✅ Xác thực thành công!");
+                tvStatus.setText("Xác thực thành công!");
                 Intent result = new Intent();
+                result.putExtra(EXTRA_ENTITY_ID, entityId);
+                result.putExtra(EXTRA_STUDENT_ID, entityId);
                 result.putExtra(RESULT_FACE_MATCHED, true);
                 setResult(RESULT_OK, result);
                 finish();
             });
         } else {
-            runOnUiThread(() -> tvStatus.setText("❌ Không khớp. Đang quét lại..."));
+            runOnUiThread(() -> tvStatus.setText("Khuôn mặt không khớp. Đang quét lại..."));
             timeoutHandler.postDelayed(() -> isProcessingFrame = false, 500);
         }
     }
@@ -634,7 +639,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     if (stopped) { rotatedBitmap.recycle(); return; }
                     if (faces == null || faces.size() != 1) {
                         rotatedBitmap.recycle();
-                        tvStatus.setText("❌ Hãy chụp ảnh chỉ có một khuôn mặt.");
+                        tvStatus.setText("Hãy chụp ảnh chỉ có một khuôn mặt.");
                         resetCaptureState();
                         return;
                     }
@@ -648,7 +653,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
                     if (w <= 0 || h <= 0) {
                         rotatedBitmap.recycle();
-                        tvStatus.setText("❌ Vùng khuôn mặt lỗi! Hãy thử lại.");
+                        tvStatus.setText("Vùng khuôn mặt không hợp lệ! Hãy thử lại.");
                         resetCaptureState();
                         return;
                     }
@@ -658,7 +663,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         // rotatedBitmap luôn được recycle trong helper (kể cả khi lỗi/OOM).
                         croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
                     } catch (RuntimeException cropError) {
-                        tvStatus.setText("❌ Vùng khuôn mặt lỗi! Hãy thử lại.");
+                        tvStatus.setText("Vùng khuôn mặt không hợp lệ! Hãy thử lại.");
                         resetCaptureState();
                         return;
                     }
@@ -751,6 +756,8 @@ public class FaceCaptureActivity extends AppCompatActivity
         runOnUiThread(() -> {
             if (stopped || isFinishing()) { FacePhotoFiles.deleteTemp(path); return; }
             Intent result = new Intent();
+            result.putExtra(EXTRA_ENTITY_ID, entityId);
+            result.putExtra(EXTRA_STUDENT_ID, entityId);
             result.putExtra(RESULT_PHOTO_PATH, path);
             result.putExtra(RESULT_FACE_MATCHED, true);
             result.putExtra(RESULT_FACE_EMBEDDING, embedding);

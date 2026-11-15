@@ -17,6 +17,7 @@ import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 public class IrisApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        androidx.appcompat.app.AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
         AccessPolicy.restoreSession(this);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()

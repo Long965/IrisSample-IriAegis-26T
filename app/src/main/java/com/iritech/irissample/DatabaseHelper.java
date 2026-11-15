@@ -1023,10 +1023,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public boolean isSubjectOwnedByAdmin(String subjectId, String adminId) {
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT 1 FROM " + TABLE_SUBJECTS + " WHERE " + COL_SUBJECT_ID + " = ? AND " + COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{subjectId, adminId});
-        boolean owned = cursor.moveToFirst();
-        cursor.close();
-        return owned;
+        try (Cursor cursor = db.rawQuery("SELECT 1 FROM " + TABLE_SUBJECTS + " WHERE " + COL_SUBJECT_ID + " = ? AND " + COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{subjectId, adminId})) {
+            return cursor.moveToFirst();
+        }
     }
 
     public Cursor getSubjectById(String subjectId) {
@@ -1239,12 +1238,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public int getTotalSessionCount(String subjectId) {
         SQLiteDatabase db = this.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT COUNT(DISTINCT " + COL_CHECKIN_DATE + ") FROM " + TABLE_CHECKIN_HISTORY + " WHERE " + COL_SUBJECT_ID + " = ?", new String[]{subjectId});
-        int count = 0;
-        if (cursor.moveToFirst()) {
-            count = cursor.getInt(0);
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(DISTINCT " + COL_CHECKIN_DATE + ") FROM " + TABLE_CHECKIN_HISTORY + " WHERE " + COL_SUBJECT_ID + " = ?", new String[]{subjectId})) {
+            return (cursor != null && cursor.moveToFirst()) ? cursor.getInt(0) : 0;
         }
-        cursor.close();
-        return count;
     }
 }

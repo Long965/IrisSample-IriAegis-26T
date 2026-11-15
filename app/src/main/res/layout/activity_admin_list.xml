@@ -36,13 +36,13 @@
 
             <ImageButton
                 android:id="@+id/buttonImportAdminCsv"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:src="@drawable/ic_upload_white"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:scaleType="centerInside"
-                android:padding="6dp"
-                android:contentDescription="Import Admin CSV" />
+                android:padding="12dp"
+                android:contentDescription="Nhập quản trị viên từ CSV" />
         </LinearLayout>
 
         <TextView
@@ -50,7 +50,7 @@
             android:layout_height="wrap_content"
             android:text="Danh sách tài khoản quản trị"
             android:textSize="14sp"
-            android:textColor="#B3FFFFFF"
+            android:textColor="#E6FFFFFF"
             android:layout_marginTop="4dp" />
     </LinearLayout>
 
@@ -100,7 +100,8 @@
             <Button
                 android:id="@+id/buttonAddAdmin"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="Thêm quản trị viên"
                 android:textSize="16sp"
                 android:textAllCaps="false"

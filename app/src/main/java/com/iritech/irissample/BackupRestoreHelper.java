@@ -17,6 +17,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -298,7 +300,7 @@ public class BackupRestoreHelper {
             return null;
         }
         
-        File[] backupFiles = backupFolder.listFiles((dir, name) -> 
+        File[] backupFiles = backupFolder.listFiles((dir, name) ->
             name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_EXTENSION)
         );
         
@@ -331,7 +333,26 @@ public class BackupRestoreHelper {
         Log.d(TAG, "Latest backup: " + latestBackup.getName());
         return latestBackup;
     }
-    
+
+    /**
+     * Lấy toàn bộ danh sách file backup (sắp xếp mới nhất lên đầu)
+     */
+    public List<File> getAllBackups() {
+        File backupFolder = getBackupFolder();
+        if (!backupFolder.exists() || !backupFolder.isDirectory()) {
+            return new ArrayList<>();
+        }
+        File[] backupFiles = backupFolder.listFiles((dir, name) ->
+            name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_EXTENSION)
+        );
+        if (backupFiles == null || backupFiles.length == 0) {
+            return new ArrayList<>();
+        }
+        List<File> list = new ArrayList<>(Arrays.asList(backupFiles));
+        Collections.sort(list, (f1, f2) -> Long.compare(f2.lastModified(), f1.lastModified()));
+        return list;
+    }
+
     /**
      * Xóa tất cả file backup cũ
      * Dùng sau khi restore thành công hoặc khi user muốn xóa backup

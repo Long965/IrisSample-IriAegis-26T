@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.SwitchCompat;
@@ -103,14 +104,23 @@ public class StudentListActivity extends AppCompatActivity {
     };
 
     @Override
-    protected void onCreate(Bundle Bundle) {
-        super.onCreate(Bundle);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_list);
+
+        if (savedInstanceState != null) {
+            selectedStudentId = savedInstanceState.getString("selectedStudentId");
+        }
 
         //LicenseInfo licenseInfo = LicenseInfo.getInstance();
         //if (!licenseInfo.isInitialized()) licenseInfo.initialize(this);
 
         listViewStudents       = findViewById(R.id.listViewStudents);
+        listViewStudents.setScrollingCacheEnabled(false);
+        View emptyView = findViewById(R.id.layoutEmptyState);
+        if (emptyView != null) {
+            listViewStudents.setEmptyView(emptyView);
+        }
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
         dbHelper               = DatabaseHelper.getInstance(this);
@@ -127,6 +137,11 @@ public class StudentListActivity extends AppCompatActivity {
 
         if (currentSubjectId == null || currentSubjectId.isEmpty()) {
             isAllStudentsMode = true;
+        }
+
+        View layoutAttendanceActions = findViewById(R.id.layoutAttendanceActions);
+        if (layoutAttendanceActions != null) {
+            layoutAttendanceActions.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
         }
 
         if (isAllStudentsMode) {
@@ -291,20 +306,20 @@ public class StudentListActivity extends AppCompatActivity {
                 + " GROUP BY st." + DatabaseHelper.COL_STUDENT_ID
                 + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME;
 
-        Cursor cursor = db.rawQuery(query, null);
-        if (cursor.moveToFirst()) {
-            do {
-                String studentId = cursor.getString(0);
-                String fullName  = cursor.getString(1);
-                studentIds.add(studentId);
-                studentList.add(fullName);
-                studentPhotos.add(cursor.getString(2));
+        try (Cursor cursor = db.rawQuery(query, null)) {
+            if (cursor.moveToFirst()) {
+                do {
+                    String studentId = cursor.getString(0);
+                    String fullName  = cursor.getString(1);
+                    studentIds.add(studentId);
+                    studentList.add(fullName);
+                    studentPhotos.add(cursor.getString(2));
 
-                String subjects = cursor.getString(3);
-                studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
-            } while (cursor.moveToNext());
+                    String subjects = cursor.getString(3);
+                    studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
+                } while (cursor.moveToNext());
+            }
         }
-        cursor.close();
 
         applyFilters();
     }
@@ -322,16 +337,16 @@ public class StudentListActivity extends AppCompatActivity {
                 " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
                 " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
 
-        Cursor cursor = db.rawQuery(query, new String[]{subjectId});
-        if (cursor.moveToFirst()) {
-            do {
-                studentIds.add(cursor.getString(0));
-                studentList.add(cursor.getString(1));
-                studentSubs.add("");
-                studentPhotos.add(cursor.getString(2));
-            } while (cursor.moveToNext());
+        try (Cursor cursor = db.rawQuery(query, new String[]{subjectId})) {
+            if (cursor.moveToFirst()) {
+                do {
+                    studentIds.add(cursor.getString(0));
+                    studentList.add(cursor.getString(1));
+                    studentSubs.add("");
+                    studentPhotos.add(cursor.getString(2));
+                } while (cursor.moveToNext());
+            }
         }
-        cursor.close();
 
         filteredStudentList.clear();
         filteredStudentIds.clear();
@@ -406,8 +421,8 @@ public class StudentListActivity extends AppCompatActivity {
             String studentSub  = studentSubs.get(i);
 
             boolean matchesSearch = searchText.isEmpty()
-                    || studentName.toLowerCase().contains(searchText.toLowerCase())
-                    || studentId.toLowerCase().contains(searchText.toLowerCase());
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(studentName, searchText)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(studentId, searchText);
 
             if (!matchesSearch) continue;
 
@@ -426,9 +441,24 @@ public class StudentListActivity extends AppCompatActivity {
             }
         }
 
-        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
-        listViewStudents.setAdapter(adapter);
-        if(adapter != null) adapter.notifyDataSetChanged();
+        TextView tvEmptyMessage = findViewById(R.id.tvEmptyMessage);
+        TextView tvEmptySubMessage = findViewById(R.id.tvEmptySubMessage);
+        if (tvEmptyMessage != null) {
+            if (!searchText.trim().isEmpty() || switchFilterAttendance.isChecked()) {
+                tvEmptyMessage.setText("Không tìm thấy sinh viên nào phù hợp");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
+            } else {
+                tvEmptyMessage.setText("Chưa có sinh viên nào");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Bấm 'Thêm mới' hoặc 'Nhập CSV' để thêm sinh viên");
+            }
+        }
+
+        if (adapter == null) {
+            adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
+            listViewStudents.setAdapter(adapter);
+        } else {
+            adapter.updateData(filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos);
+        }
     }
 
     private boolean hasStudentCheckedInToday(String studentId, String today) {
@@ -437,10 +467,10 @@ public class StudentListActivity extends AppCompatActivity {
                 " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " +
                 DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
                 DatabaseHelper.COL_CHECKIN_DATE + " = ?";
-        Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, today});
         boolean hasCheckedIn = false;
-        if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
-        cursor.close();
+        try (Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, today})) {
+            if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
+        }
         return hasCheckedIn;
     }
 
@@ -479,10 +509,10 @@ public class StudentListActivity extends AppCompatActivity {
         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         String studentName = "";
-        Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-        if (cursor.moveToFirst()) studentName = cursor.getString(0);
-        cursor.close();
+        try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
+                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
+            if (cursor.moveToFirst()) studentName = cursor.getString(0);
+        }
 
         BestImageDialog dialog = new BestImageDialog(this);
         dialog.setTitle("Thông báo!");
@@ -504,6 +534,12 @@ public class StudentListActivity extends AppCompatActivity {
     // ==================== ACTIVITY RESULT ====================
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("selectedStudentId", selectedStudentId);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         //if (data != null) mResultCode = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
@@ -519,7 +555,13 @@ public class StudentListActivity extends AppCompatActivity {
                 boolean isFaceMatched = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
                 if (isFaceMatched && photoPath == null) {
-                    markAttendance(selectedStudentId);
+                    String capturedStudentId = data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID);
+                    if (capturedStudentId == null || capturedStudentId.isEmpty()) {
+                        capturedStudentId = selectedStudentId;
+                    }
+                    if (capturedStudentId != null && !capturedStudentId.isEmpty()) {
+                        markAttendance(capturedStudentId);
+                    }
                 } else {
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
                 }
@@ -559,14 +601,13 @@ public class StudentListActivity extends AppCompatActivity {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String existingPhotoPath = null;
 
-        Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
+        try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_PHOTO_PATH +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId});
-
-        if (cursor.moveToFirst()) {
-            existingPhotoPath = cursor.getString(0);
+                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
+            if (cursor.moveToFirst()) {
+                existingPhotoPath = cursor.getString(0);
+            }
         }
-        cursor.close();
 
         Intent intent = new Intent(StudentListActivity.this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
@@ -608,12 +649,12 @@ public class StudentListActivity extends AppCompatActivity {
 
     private boolean isStudentInSubject(String studentId, String subjectId) {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_ENROLLMENTS +
-                        " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{studentId, subjectId});
         boolean exists = false;
-        if (cursor.moveToFirst()) exists = cursor.getInt(0) > 0;
-        cursor.close();
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_ENROLLMENTS +
+                        " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                new String[]{studentId, subjectId})) {
+            if (cursor.moveToFirst()) exists = cursor.getInt(0) > 0;
+        }
         return exists;
     }
 
@@ -659,7 +700,7 @@ public class StudentListActivity extends AppCompatActivity {
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        builder.setView(input);
+        builder.setView(PasswordUi.withShowToggle(this, input));
 
         builder.setPositiveButton("Xác nhận", null);
         builder.setNegativeButton("Hủy", null);
