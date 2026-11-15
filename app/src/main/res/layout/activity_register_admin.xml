@@ -308,7 +308,8 @@
                     <Button
                         android:id="@+id/buttonEnrollIris"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:text="Ghi danh mống mắt"
                         android:textSize="14sp"
                         android:textColor="@android:color/white"
@@ -349,7 +350,8 @@
                 android:id="@+id/buttonCancel"
                 style="@style/ButtonSecondary"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="Hủy"
                 android:layout_marginBottom="16dp" />
 

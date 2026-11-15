@@ -58,7 +58,8 @@
                     <Button
                         android:id="@+id/buttonCamera"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
                         android:text="Chup anh"
                         android:textSize="12sp"
                         android:textColor="@android:color/white"
@@ -70,7 +71,8 @@
                     <Button
                         android:id="@+id/buttonGallery"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
                         android:text="Thu vien"
                         android:textSize="12sp"
                         android:textColor="@color/colorPrimaryDark"
@@ -146,7 +148,8 @@
                 <EditText
                     android:id="@+id/editTextFullName"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -168,7 +171,8 @@
                 <EditText
                     android:id="@+id/editTextEmail"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -190,7 +194,8 @@
                 <EditText
                     android:id="@+id/editTextPhone"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -212,7 +217,8 @@
                 <EditText
                     android:id="@+id/editTextDob"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:background="@drawable/edit_text_background"
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
@@ -315,7 +321,8 @@
                     <EditText
                         android:id="@+id/editTextPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="@drawable/edit_text_background"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
@@ -337,7 +344,8 @@
                     <EditText
                         android:id="@+id/editTextConfirmPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:background="@drawable/edit_text_background"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
@@ -390,7 +398,8 @@
             <Button
                 android:id="@+id/buttonEdit"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Chỉnh sửa"
                 android:textSize="15sp"
@@ -402,7 +411,8 @@
             <Button
                 android:id="@+id/buttonDelete"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Xoá"
                 android:textSize="15sp"
@@ -428,7 +438,8 @@
             <Button
                 android:id="@+id/buttonCancel"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Huỷ bỏ"
                 android:textSize="15sp"
@@ -440,7 +451,8 @@
             <Button
                 android:id="@+id/buttonSave"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Lưu thay đổi"
                 android:textSize="15sp"

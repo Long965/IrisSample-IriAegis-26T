@@ -56,7 +56,8 @@
             <EditText
                 android:id="@+id/edtSearch"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/edit_text_background"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -116,7 +117,8 @@
                 <Button
                     android:id="@+id/btnAddStudent"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Thêm mới"
                     android:textSize="13sp"
@@ -132,7 +134,8 @@
                 <Button
                     android:id="@+id/btnImportCsv"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Nhập CSV"
                     android:textSize="13sp"
@@ -155,7 +158,8 @@
                 <Button
                     android:id="@+id/btnIdentify"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Điểm danh"
                     android:textSize="13sp"
@@ -171,7 +175,8 @@
                 <Button
                     android:id="@+id/btnExport"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Xuất dữ liệu"
                     android:textSize="13sp"

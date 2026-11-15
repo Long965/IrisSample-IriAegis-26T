@@ -84,7 +84,8 @@
             <EditText
                 android:id="@+id/edtCustomTime"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:background="@drawable/edit_text_background"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -134,7 +135,8 @@
                 <Button
                     android:id="@+id/btnCheckinAll"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Điểm danh tất cả"
                     android:textSize="13sp"
@@ -146,7 +148,8 @@
                 <Button
                     android:id="@+id/btnRandomCheckin"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Ngẫu nhiên"
                     android:textSize="13sp"
@@ -165,7 +168,8 @@
                 <Button
                     android:id="@+id/btnClearToday"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Xoá hôm nay"
                     android:textSize="13sp"
@@ -177,7 +181,8 @@
                 <Button
                     android:id="@+id/btnBack"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
                     android:layout_weight="1"
                     android:text="Quay lại"
                     android:textSize="13sp"
