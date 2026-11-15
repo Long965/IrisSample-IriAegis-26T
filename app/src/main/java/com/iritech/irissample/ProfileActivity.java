@@ -299,6 +299,13 @@ public class ProfileActivity extends AppCompatActivity {
         buttonGallery.setOnClickListener(v -> openGallery());
 
         buttonEnrollIris.setOnClickListener(v -> enrollIrisForCurrentUser());
+        buttonEnrollIris.setOnLongClickListener(v -> {
+            boolean current = dbHelper.hasAdminEnrolledIris(currentUserEmail);
+            dbHelper.updateAdminIrisEnrollmentStatus(currentUserEmail, !current);
+            loadUserData();
+            Toast.makeText(this, "Toggle Mock Iris: " + (!current ? "Đã ghi danh" : "Chưa ghi danh"), Toast.LENGTH_SHORT).show();
+            return true;
+        });
 
         buttonSave.setOnClickListener(v -> {
             if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) attemptSave();
@@ -613,9 +620,33 @@ public class ProfileActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isIrisHardwareSupported() {
+        boolean isEmulator = android.os.Build.FINGERPRINT.startsWith("generic")
+                || android.os.Build.MODEL.contains("google_sdk")
+                || android.os.Build.MODEL.contains("Emulator")
+                || android.os.Build.HARDWARE.contains("goldfish")
+                || android.os.Build.HARDWARE.contains("ranchu");
+        return !isEmulator;
+    }
+
     private void enrollIrisForCurrentUser() {
         String safeUserId = currentUserEmail.replace("@", "_at_").replace(".", "_");
         boolean hasIris   = dbHelper.hasAdminEnrolledIris(currentUserEmail);
+
+        if (!isIrisHardwareSupported()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Thiết bị không hỗ trợ mống mắt")
+                    .setMessage("Thiết bị hiện tại (Emulator) không hỗ trợ phần cứng quét mống mắt hoặc SDK chưa được kết nối.\n\nTrạng thái hiện tại: " + (hasIris ? "Đã ghi danh" : "Chưa ghi danh") + "\nBạn có muốn chuyển đổi trạng thái giả lập (Mock Mode) không?")
+                    .setPositiveButton(hasIris ? "Chuyển thành 'Chưa ghi danh'" : "Chuyển thành 'Đã ghi danh'", (d, w) -> {
+                        boolean newStatus = !hasIris;
+                        dbHelper.updateAdminIrisEnrollmentStatus(currentUserEmail, newStatus);
+                        loadUserData();
+                        Toast.makeText(this, "Đã cập nhật Mock Mode: " + (newStatus ? "Đã ghi danh" : "Chưa ghi danh"), Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton("Đóng", null)
+                    .show();
+            return;
+        }
 
         if (hasIris) {
             new AlertDialog.Builder(this)
