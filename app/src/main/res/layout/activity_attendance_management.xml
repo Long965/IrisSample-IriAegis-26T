@@ -48,7 +48,7 @@
             android:layout_height="wrap_content"
             android:text="Số bản ghi điểm danh: 0"
             android:textSize="14sp"
-            android:textColor="#CCFFFFFF"
+            android:textColor="#E6FFFFFF"
             android:layout_marginTop="6dp" />
     </LinearLayout>
 

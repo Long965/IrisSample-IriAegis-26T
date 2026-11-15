@@ -37,14 +37,17 @@
 
             <Button
                 android:id="@+id/btnMoreOptions"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
-                android:text="..."
-                android:textSize="16sp"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
+                android:text="⋮"
+                android:textSize="20sp"
                 android:textColor="@color/colorTextSecondary"
-                android:background="@android:color/transparent" />
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tùy chọn môn học" />
         </RelativeLayout>
 
         <!-- Tên môn học -->
@@ -73,7 +76,8 @@
                 android:layout_width="14dp"
                 android:layout_height="14dp"
                 android:src="@drawable/ic_time"
-                android:layout_marginEnd="4dp" />
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@null" />
 
             <TextView
                 android:id="@+id/txtTimeSlot"
@@ -98,7 +102,8 @@
                 android:layout_width="14dp"
                 android:layout_height="14dp"
                 android:src="@drawable/ic_person"
-                android:layout_marginEnd="4dp" />
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@null" />
 
             <TextView
                 android:id="@+id/txtCreatedBy"

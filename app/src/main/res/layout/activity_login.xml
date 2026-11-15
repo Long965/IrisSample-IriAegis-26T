@@ -36,7 +36,8 @@
                     android:src="@drawable/ic_app_logo"
                     android:background="@drawable/avatar_circle_bg"
                     android:padding="14dp"
-                    android:elevation="4dp" />
+                    android:elevation="4dp"
+                    android:contentDescription="Logo ứng dụng" />
 
                 <TextView
                     android:id="@+id/textViewAppName"

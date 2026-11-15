@@ -43,23 +43,25 @@
                 android:id="@+id/btnCancel"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Hủy"
                 android:layout_marginEnd="8dp"
-                android:backgroundTint="#757575"
+                app:backgroundTint="#757575"
                 android:textColor="@android:color/white"/>
 
             <Button
                 android:id="@+id/btnCapture"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_weight="1"
                 android:text="Chụp ảnh"
                 android:drawableStart="@android:drawable/ic_menu_camera"
                 android:drawablePadding="6dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:backgroundTint="#26A69A"
+                app:backgroundTint="#26A69A"
                 android:textColor="@android:color/white"/>
         </LinearLayout>
     </LinearLayout>

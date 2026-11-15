@@ -43,7 +43,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:src="@mipmap/ic_launcher"
-                        android:scaleType="centerCrop" />
+                        android:scaleType="centerCrop"
+                        android:contentDescription="Ảnh đại diện quản trị viên" />
                 </androidx.cardview.widget.CardView>
 
                 <LinearLayout
@@ -60,7 +61,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="36dp"
-                        android:text="Chup anh"
+                        android:text="Chụp ảnh"
                         android:textSize="12sp"
                         android:textColor="@android:color/white"
                         android:background="@drawable/button_primary"
@@ -73,7 +74,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="36dp"
-                        android:text="Thu vien"
+                        android:text="Thư viện"
                         android:textSize="12sp"
                         android:textColor="@color/colorPrimaryDark"
                         android:background="@drawable/button_secondary"
