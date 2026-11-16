@@ -463,6 +463,7 @@ public class ProfileActivity extends AppCompatActivity {
         editTextEmail.setFocusable(false);
         editTextEmail.setClickable(false);
         editTextEmail.setInputType(InputType.TYPE_NULL);
+        editTextEmail.setTextColor(getColor(R.color.colorTextSecondary));
         editTextFullName.setEnabled(false);
         editTextDob.setEnabled(false);
         editTextPhone.setEnabled(false);
@@ -480,10 +481,13 @@ public class ProfileActivity extends AppCompatActivity {
         layoutPasswordSection.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
                 ? View.GONE : View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setEnabled(false);
-        editTextEmail.setFocusable(false);
-        editTextEmail.setClickable(false);
-        editTextEmail.setInputType(InputType.TYPE_NULL);
+        if ("ADMIN".equals(currentUserRole)) {
+            editTextEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            editTextEmail.setEnabled(true);
+            editTextEmail.setFocusableInTouchMode(true);
+            editTextEmail.setClickable(true);
+            editTextEmail.setTextColor(getColor(R.color.colorTextPrimary));
+        }
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
@@ -514,10 +518,10 @@ public class ProfileActivity extends AppCompatActivity {
                 || !AccessPolicy.can(dbHelper, AccessPolicy.Action.PROFILE, null)) return;
         textViewError.setVisibility(View.GONE);
 
-        String email           = currentUserEmail;
         String password        = editTextPassword.getText().toString().trim();
         String confirmPassword = editTextConfirmPassword.getText().toString().trim();
         String fullName        = editTextFullName.getText().toString().trim();
+        String newEmail        = editTextEmail.getText().toString().trim();
         String dob             = editTextDob.getText().toString().trim();
         String phone           = editTextPhone.getText().toString().trim();
         String gender          = spinnerGender.getSelectedItem().toString();
@@ -528,8 +532,15 @@ public class ProfileActivity extends AppCompatActivity {
             editTextFullName.requestFocus();
             return;
         }
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(newEmail).matches()) {
+            editTextEmail.setError("Email không hợp lệ");
+            editTextEmail.requestFocus();
+            return;
+        }
+        if (!"ADMIN".equals(currentUserRole) && !newEmail.equals(currentUserEmail)) return;
 
-        if (isFirstLogin && "ADMIN".equals(currentUserRole) && password.isEmpty()) {
+        if (isFirstLogin && "ADMIN".equals(currentUserRole) && password.isEmpty()
+                && !new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
             editTextPassword.setBackgroundResource(R.drawable.edit_text_error);
             editTextPassword.setError("Vui lòng đổi mật khẩu trong lần đăng nhập đầu tiên");
             editTextPassword.requestFocus();
@@ -541,21 +552,6 @@ public class ProfileActivity extends AppCompatActivity {
             editTextPhone.setError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0");
             editTextPhone.requestFocus();
             return;
-        }
-
-        if (!email.equals(currentUserEmail)) {
-            if (TextUtils.isEmpty(email) || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                editTextEmail.setBackgroundResource(R.drawable.edit_text_error);
-                editTextEmail.setError("Email không hợp lệ");
-                editTextEmail.requestFocus();
-                return;
-            }
-            if (dbHelper.isEmailExists(email)) {
-                editTextEmail.setBackgroundResource(R.drawable.edit_text_error);
-                editTextEmail.setError("Email này đã được sử dụng");
-                editTextEmail.requestFocus();
-                return;
-            }
         }
 
         if (!TextUtils.isEmpty(password) || !TextUtils.isEmpty(confirmPassword)) {
@@ -589,7 +585,6 @@ public class ProfileActivity extends AppCompatActivity {
         if (faceBusy) return;
         final String stagedPhoto = photoPath;
         final float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();
-        final boolean emailChanged = !email.equals(currentUserEmail);
         setFaceBusy(true);
         faceWorker.execute(() -> {
             String preparedPhoto = null;
@@ -601,7 +596,7 @@ public class ProfileActivity extends AppCompatActivity {
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
                 String finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
-                DuplicateCheckResult duplicate = repo.updateAdmin(currentUserEmail, email,
+                DuplicateCheckResult duplicate = repo.updateAdmin(currentUserEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
@@ -613,18 +608,16 @@ public class ProfileActivity extends AppCompatActivity {
                     setFaceBusy(false);
 
             if (isFirstLogin) {
-                String emailToMark = emailChanged ? email : currentUserEmail;
-                dbHelper.markFirstLoginComplete(emailToMark);
+                dbHelper.markFirstLoginComplete(newEmail);
                 Toast.makeText(this, "Đã hoàn thành thiết lập tài khoản!", Toast.LENGTH_LONG).show();
                 isFirstLogin = false;
             } else {
                 Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
             }
-            if (emailChanged) {
-                EmailService.sendAccountNotification(this, "profile_updated", null,
-                        fullName, "Email đã thay đổi: " + currentUserEmail + " → " + email);
-                currentUserEmail = email;
-                AccessPolicy.signIn(email);
+            if (!newEmail.equals(currentUserEmail)) {
+                currentUserEmail = newEmail;
+                AccessPolicy.signIn(newEmail);
+                AccessPolicy.saveSession(this);
             }
             loadUserData();
             setViewMode();
