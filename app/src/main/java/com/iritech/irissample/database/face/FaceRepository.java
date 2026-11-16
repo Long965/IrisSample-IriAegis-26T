@@ -156,7 +156,7 @@ public final class FaceRepository {
     }
 
     /** Admin profile and its new embedding commit in the same physical database. */
-    @WorkerThread public DuplicateCheckResult updateAdmin(String oldEmail, String newEmail, String password,
+    @WorkerThread public DuplicateCheckResult updateAdmin(String email, String newEmail, String password,
             String name, String dob, String phone, String gender, String path, String description, float[] embedding) {
         registrationLock.lock();
         try {
@@ -164,10 +164,21 @@ public final class FaceRepository {
             DuplicateCheckResult result = database.runInTransaction(() -> {
                 SupportSQLiteDatabase db = database.getOpenHelper().getWritableDatabase();
                 String id;
-                try (Cursor cursor = db.query("SELECT admin_id,photo_path FROM admin WHERE email = ?", new Object[]{oldEmail})) {
+                try (Cursor cursor = db.query("SELECT admin_id,photo_path FROM admin WHERE email = ?", new Object[]{email})) {
                     if (!cursor.moveToFirst()) throw new IllegalStateException("Admin không còn tồn tại");
                     id = cursor.getString(0);
                     originalPhoto[0] = cursor.getString(1);
+                }
+                if (newEmail == null || !android.util.Patterns.EMAIL_ADDRESS.matcher(newEmail).matches()) {
+                    throw new IllegalArgumentException("Email không hợp lệ");
+                }
+                try (Cursor duplicateEmail = db.query("SELECT admin_id FROM admin WHERE email = ? COLLATE NOCASE AND admin_id != ?",
+                        new Object[]{newEmail, id})) {
+                    if (duplicateEmail.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
+                }
+                try (Cursor duplicateStudent = db.query("SELECT student_id FROM students WHERE email = ? COLLATE NOCASE",
+                        new Object[]{newEmail})) {
+                    if (duplicateStudent.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
                 }
                 if (embedding != null) {
                     float[] previous = getEmbedding(id, "admins");

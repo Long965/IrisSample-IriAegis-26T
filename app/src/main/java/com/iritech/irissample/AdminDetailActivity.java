@@ -424,6 +424,7 @@ public class AdminDetailActivity extends AppCompatActivity {
         editTextEmail.setFocusable(false);
         editTextEmail.setClickable(false);
         editTextEmail.setInputType(InputType.TYPE_NULL);
+        editTextEmail.setTextColor(getColor(R.color.colorTextSecondary));
         editTextFullName.setEnabled(false);
         editTextDob.setEnabled(false);
         editTextPhone.setEnabled(false);
@@ -440,10 +441,11 @@ public class AdminDetailActivity extends AppCompatActivity {
         layoutActionButtons.setVisibility(View.VISIBLE);
         layoutPasswordSection.setVisibility(View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setEnabled(false);
-        editTextEmail.setFocusable(false);
-        editTextEmail.setClickable(false);
-        editTextEmail.setInputType(InputType.TYPE_NULL);
+        editTextEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        editTextEmail.setEnabled(true);
+        editTextEmail.setFocusableInTouchMode(true);
+        editTextEmail.setClickable(true);
+        editTextEmail.setTextColor(getColor(R.color.colorTextPrimary));
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
@@ -516,11 +518,17 @@ public class AdminDetailActivity extends AppCompatActivity {
         String password        = editTextPassword.getText().toString().trim();
         String confirmPassword = editTextConfirmPassword.getText().toString().trim();
         String fullName        = editTextFullName.getText().toString().trim();
+        String newEmail        = editTextEmail.getText().toString().trim();
         String dob             = editTextDob.getText().toString().trim();
         String phone           = editTextPhone.getText().toString().trim();
         boolean vName = FormValidator.required(editTextFullName, "Vui lòng nhập họ và tên");
         if (!vName) {
             editTextFullName.requestFocus();
+            return;
+        }
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(newEmail).matches()) {
+            editTextEmail.setError("Email không hợp lệ");
+            editTextEmail.requestFocus();
             return;
         }
 
@@ -570,10 +578,11 @@ public class AdminDetailActivity extends AppCompatActivity {
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
                 String finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
-                DuplicateCheckResult duplicate = repo.updateAdmin(targetAdminEmail, targetAdminEmail,
+                DuplicateCheckResult duplicate = repo.updateAdmin(targetAdminEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 FacePhotoFiles.deleteTemp(stagedPhoto);
                 postFaceUi(() -> {
                     photoPath = finalPhoto;
@@ -590,11 +599,13 @@ public class AdminDetailActivity extends AppCompatActivity {
             if (!gender.equals(oldGender))             changes.append("- Giới tính đã cập nhật\n");
             if (!description.equals(oldDescription))   changes.append("- Mô tả đã cập nhật\n");
 
+            if (!newEmail.equals(targetAdminEmail)) changes.append("- Email: ").append(targetAdminEmail).append(" → ").append(newEmail).append("\n");
             if (changes.length() > 0) {
                 EmailService.sendAccountNotification(this, "account_updated",
-                        targetAdminEmail, fullName, changes.toString());
+                        newEmail, fullName, changes.toString());
             }
 
+            targetAdminEmail = newEmail;
             loadAdminData();
             setViewMode();
 
