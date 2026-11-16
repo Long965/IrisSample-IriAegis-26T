@@ -420,6 +420,10 @@ public class AdminDetailActivity extends AppCompatActivity {
         layoutActionButtons.setVisibility(View.GONE);
         layoutPasswordSection.setVisibility(View.GONE);
         layoutAvatarButtons.setVisibility(View.GONE);
+        editTextEmail.setEnabled(false);
+        editTextEmail.setFocusable(false);
+        editTextEmail.setClickable(false);
+        editTextEmail.setInputType(InputType.TYPE_NULL);
         editTextFullName.setEnabled(false);
         editTextDob.setEnabled(false);
         editTextPhone.setEnabled(false);
@@ -436,6 +440,10 @@ public class AdminDetailActivity extends AppCompatActivity {
         layoutActionButtons.setVisibility(View.VISIBLE);
         layoutPasswordSection.setVisibility(View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
+        editTextEmail.setEnabled(false);
+        editTextEmail.setFocusable(false);
+        editTextEmail.setClickable(false);
+        editTextEmail.setInputType(InputType.TYPE_NULL);
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);

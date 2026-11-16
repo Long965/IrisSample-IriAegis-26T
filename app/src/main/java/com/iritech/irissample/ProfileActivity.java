@@ -460,6 +460,9 @@ public class ProfileActivity extends AppCompatActivity {
         layoutPasswordSection.setVisibility(View.GONE);
         layoutAvatarButtons.setVisibility(View.GONE);
         editTextEmail.setEnabled(false);
+        editTextEmail.setFocusable(false);
+        editTextEmail.setClickable(false);
+        editTextEmail.setInputType(InputType.TYPE_NULL);
         editTextFullName.setEnabled(false);
         editTextDob.setEnabled(false);
         editTextPhone.setEnabled(false);
@@ -477,7 +480,10 @@ public class ProfileActivity extends AppCompatActivity {
         layoutPasswordSection.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
                 ? View.GONE : View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setEnabled(true);
+        editTextEmail.setEnabled(false);
+        editTextEmail.setFocusable(false);
+        editTextEmail.setClickable(false);
+        editTextEmail.setInputType(InputType.TYPE_NULL);
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
@@ -508,7 +514,7 @@ public class ProfileActivity extends AppCompatActivity {
                 || !AccessPolicy.can(dbHelper, AccessPolicy.Action.PROFILE, null)) return;
         textViewError.setVisibility(View.GONE);
 
-        String email           = editTextEmail.getText().toString().trim();
+        String email           = currentUserEmail;
         String password        = editTextPassword.getText().toString().trim();
         String confirmPassword = editTextConfirmPassword.getText().toString().trim();
         String fullName        = editTextFullName.getText().toString().trim();
