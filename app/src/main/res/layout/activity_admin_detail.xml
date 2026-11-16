@@ -178,10 +178,21 @@
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
                     android:textSize="15sp"
-                    android:textColor="@color/colorTextPrimary"
+                    android:textColor="@color/colorTextSecondary"
                     android:hint="Nhập địa chỉ email"
                     android:textColorHint="@color/colorTextHint"
-                    android:inputType="textEmailAddress"
+                    android:inputType="none"
+                    android:enabled="false"
+                    android:focusable="false"
+                    android:clickable="false"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="* Email tài khoản là cố định (không thể thay đổi)"
+                    android:textSize="11sp"
+                    android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -230,6 +241,7 @@
                     android:inputType="date"
                     android:focusable="false"
                     android:clickable="true"
+                    app:drawableEndCompat="@drawable/ic_time"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
