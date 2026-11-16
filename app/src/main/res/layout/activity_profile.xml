@@ -193,10 +193,21 @@
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
                     android:textSize="15sp"
-                    android:textColor="@color/colorTextPrimary"
+                    android:textColor="@color/colorTextSecondary"
                     android:hint="Nhập địa chỉ email"
                     android:textColorHint="@color/colorTextHint"
-                    android:inputType="textEmailAddress"
+                    android:inputType="none"
+                    android:enabled="false"
+                    android:focusable="false"
+                    android:clickable="false"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="* Email tài khoản là cố định (không thể thay đổi)"
+                    android:textSize="11sp"
+                    android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -245,6 +256,7 @@
                     android:inputType="date"
                     android:focusable="false"
                     android:clickable="true"
+                    app:drawableEndCompat="@drawable/ic_time"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -289,7 +301,45 @@
                     android:textColorHint="@color/colorTextHint"
                     android:inputType="textMultiLine"
                     android:gravity="top"
-                    android:layout_marginBottom="4dp" />
+                    android:layout_marginBottom="16dp" />
+
+                <!-- Nút hành động -->
+                <LinearLayout
+                    android:id="@+id/layoutActionButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone">
+
+                    <Button
+                        android:id="@+id/buttonCancel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_weight="1"
+                        android:text="Huỷ bỏ"
+                        android:textSize="15sp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/colorPrimaryDark"
+                        android:background="@drawable/button_secondary"
+                        android:layout_marginEnd="8dp" />
+
+                    <Button
+                        android:id="@+id/buttonSave"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:layout_weight="1"
+                        android:text="Lưu thay đổi"
+                        android:textSize="15sp"
+                        android:textAllCaps="false"
+                        android:textColor="@android:color/white"
+                        android:background="@drawable/button_primary"
+                        android:layout_marginStart="8dp" />
+                </LinearLayout>
 
             </LinearLayout>
         </androidx.cardview.widget.CardView>
@@ -449,45 +499,7 @@
             android:textSize="14sp"
             android:visibility="gone" />
 
-        <!-- Nút hành động -->
-        <LinearLayout
-            android:id="@+id/layoutActionButtons"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="24dp"
-            android:visibility="gone">
 
-            <Button
-                android:id="@+id/buttonCancel"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:layout_weight="1"
-                android:text="Huỷ bỏ"
-                android:textSize="15sp"
-                android:textAllCaps="false"
-                android:textColor="@color/colorPrimaryDark"
-                android:background="@drawable/button_secondary"
-                android:layout_marginEnd="8dp" />
-
-            <Button
-                android:id="@+id/buttonSave"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:layout_weight="1"
-                android:text="Lưu thay đổi"
-                android:textSize="15sp"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:background="@drawable/button_primary"
-                android:layout_marginStart="8dp" />
-        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>
