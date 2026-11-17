@@ -87,7 +87,7 @@ public class SyncWorker extends Worker {
         super.onStopped();
         Log.w(TAG, "SyncWorker bị hệ điều hành dừng (onStopped). Yêu cầu SyncManager hủy chu trình đang chạy dở...");
         SyncManager m = SyncManager.getInstanceOrNull();
-        if (m != null) {
+        if (m != null && m.isSyncingNow()) {
             m.abortCurrentSync();
         }
     }

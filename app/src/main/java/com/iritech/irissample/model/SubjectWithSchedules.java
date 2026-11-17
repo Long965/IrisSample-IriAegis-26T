@@ -58,6 +58,6 @@ public class SubjectWithSchedules {
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
 
     public boolean isAssigned() {
-        return "ASSIGNED".equals(subjectStatus);
+        return instructorId != null && !instructorId.isEmpty();
     }
 }
