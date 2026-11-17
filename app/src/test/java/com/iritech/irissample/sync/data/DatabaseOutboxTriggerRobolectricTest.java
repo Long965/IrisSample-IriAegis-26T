@@ -214,6 +214,30 @@ public class DatabaseOutboxTriggerRobolectricTest {
     }
 
     @Test
+    public void teacherPullAcceptsSubjectCreatedByAdminOutsideServerScope() {
+        db.execSQL("INSERT INTO admin(admin_id,email,full_name,role) "
+                + "VALUES('ADM_001','teacher@example.invalid','Teacher','ADMIN')");
+        db.execSQL("DELETE FROM sync_outbox");
+
+        JsonObject subject = new JsonObject();
+        subject.addProperty("subject_id", "SCOPED_SUBJECT");
+        subject.addProperty("subject_name", "Scoped subject");
+        subject.addProperty("created_by", "SADM_001");
+        subject.addProperty("instructor_id", "ADM_001");
+        SyncChange change = new SyncChange("subject-uuid", "subject-uuid",
+                "subjects", "INSERT", subject, 1000L);
+        change.setSeq(1L);
+
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(change), 1L);
+            assertEquals(1L, repo.getLastSeq());
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM subjects WHERE subject_id='SCOPED_SUBJECT' "
+                + "AND instructor_id='ADM_001' AND created_by IS NULL"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+    }
+
+    @Test
     public void testStudentInsert_createsOutboxPending() {
         db.execSQL("INSERT INTO students(student_id, full_name, email) VALUES('SV01', 'Nguyen Van A', 'a@test.com')");
 

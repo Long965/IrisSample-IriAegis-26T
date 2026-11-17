@@ -47,7 +47,7 @@ public class AccessPolicyRobolectricTest {
                 new Intent().putExtra("USER_EMAIL", SUPER)).setup().get().isFinishing());
     }
 
-    @Test public void teacherCannotUseAnotherCourseIdOrGlobalStudentList() {
+    @Test public void teacherCannotUseAnotherCourseIdButCanOpenGlobalStudentList() {
         AccessPolicy.signIn(TEACHER);
         for (AccessPolicy.Action action : new AccessPolicy.Action[]{
                 AccessPolicy.Action.SUBJECT_VIEW, AccessPolicy.Action.SUBJECT_EDIT,
@@ -58,10 +58,79 @@ public class AccessPolicyRobolectricTest {
             assertFalse(action.name(), AccessPolicy.can(db, action, "OTHER"));
             assertFalse(action.name(), AccessPolicy.can(db, action, null));
         }
-        assertFalse(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.DEMO, null));
         assertTrue(Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", TEACHER).putExtra("subject_id", "OTHER"))
                 .setup().get().isFinishing());
+    }
+
+    @Test public void teacherGlobalAddStudentChoosesOwnedSubject() {
+        AccessPolicy.signIn(TEACHER);
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+
+        activity.findViewById(R.id.btnAddStudent).performClick();
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        dialog.getListView().performItemClick(null, 0, 0);
+
+        Intent next = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(AddStudentActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("OWN", next.getStringExtra("subject_id"));
+    }
+
+    @Test public void teacherGlobalEditStudentChoosesEnrolledSubject() {
+        ContentValues student = new ContentValues();
+        student.put(DatabaseHelper.COL_STUDENT_ID, "S1");
+        student.put(DatabaseHelper.COL_FULL_NAME, "Student");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
+        ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_STUDENT_ID, "S1");
+        enrollment.put(DatabaseHelper.COL_SUBJECT_ID, "OWN");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);
+        AccessPolicy.signIn(TEACHER);
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+
+        android.widget.ListView list = activity.findViewById(R.id.listViewStudents);
+        android.view.View row = list.getAdapter().getView(0, null, list);
+        row.findViewById(R.id.btnEdit).performClick();
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        dialog.getListView().performItemClick(null, 0, 0);
+
+        Intent next = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(AddStudentActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("OWN", next.getStringExtra("subject_id"));
+        assertEquals("S1", next.getStringExtra("student_id"));
+    }
+
+    @Test public void teacherGlobalDeletePromptsToUnenrollOnly() {
+        ContentValues student = new ContentValues();
+        student.put(DatabaseHelper.COL_STUDENT_ID, "S1");
+        student.put(DatabaseHelper.COL_FULL_NAME, "Student");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
+        ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_STUDENT_ID, "S1");
+        enrollment.put(DatabaseHelper.COL_SUBJECT_ID, "OWN");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);
+        AccessPolicy.signIn(TEACHER);
+        StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+
+        android.widget.ListView list = activity.findViewById(R.id.listViewStudents);
+        android.view.View row = list.getAdapter().getView(0, null, list);
+        row.findViewById(R.id.btnDelete).performClick();
+        android.app.AlertDialog picker = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(picker);
+        picker.getListView().performItemClick(null, 0, 0);
+        android.app.AlertDialog confirmation = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(confirmation.findViewById(android.R.id.message) instanceof android.widget.TextView);
+        assertTrue(((android.widget.TextView) confirmation.findViewById(android.R.id.message))
+                .getText().toString().contains("môn học hiện tại"));
     }
 
     @Test public void onlySuperAdminMaySendEmail() {
@@ -101,7 +170,7 @@ public class AccessPolicyRobolectricTest {
         assertEquals(1, db.getWritableDatabase().update(DatabaseHelper.TABLE_ADMIN,
                 account, DatabaseHelper.COL_ADMIN_EMAIL + " = ?", new String[]{SUPER}));
 
-        assertFalse(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null));
         assertTrue(AccessPolicy.can(db, AccessPolicy.Action.SUBJECT_CREATE, null));
         assertFalse(AccessPolicy.can(db, AccessPolicy.Action.SUBJECT_VIEW, "OWN"));
     }

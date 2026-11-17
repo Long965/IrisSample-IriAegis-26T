@@ -679,6 +679,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         values.put("uuid", uuid);
         values.put("updated_at", change.getUpdatedAt());
 
+        // Teacher sync only includes the signed-in admin. A subject created
+        // by another admin must not reference an admin absent from this scope.
+        if ("subjects".equals(table)
+                && values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY) != null) {
+            try (Cursor creator = db.query("admin", new String[]{"admin_id"},
+                    "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY)},
+                    null, null, null, "1")) {
+                if (!creator.moveToFirst()) values.putNull(DatabaseHelper.COL_SUBJECT_CREATED_BY);
+            }
+        }
+
         if (exists) {
             int updated = db.update(
                     table,

@@ -523,6 +523,24 @@ public class SyncManagerTest {
         assertNull(SyncManager.getInstanceOrNull());
     }
 
+    @Test
+    public void test_LogoutWhileIdle_DoesNotDiscardFirstSyncAfterNextLogin() {
+        SyncManager.initialize(syncManager);
+        try {
+            fakeRepo.addPendingChange(createSampleChange("new-login", "student-1", "students", "INSERT"));
+            mockApi.setScenario(MockSyncApi.Scenario.SUCCESS);
+
+            SyncWorkScheduler.cancelAllSync(null);
+
+            SyncResult result = syncManager.sync();
+            assertTrue(result.isSuccess());
+            assertEquals(1, result.getPushedCount());
+            assertEquals(0, fakeRepo.getPendingCount());
+        } finally {
+            SyncManager.resetInstanceForTesting();
+        }
+    }
+
     // ---------------------------------------------------------------------------------
     // TEST 20: Hủy giữa chừng khi đang push lô 1 -> Lô 2, 3 không được gửi, isSyncing về false
     // ---------------------------------------------------------------------------------
