@@ -117,14 +117,22 @@ public class AddSubjectActivity extends AppCompatActivity {
         adminIdList.add(null);
         adminNameList.add("— Phân công sau —");
 
-        Cursor cursor = dbHelper.getAllAdmins();
+        Cursor cursor = dbHelper.getAllInstructors();
         if (cursor != null && cursor.moveToFirst()) {
             do {
                 String id = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ID));
                 String name = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_FULL_NAME));
                 String code = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_CODE));
+                String role = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ROLE));
                 adminIdList.add(id);
-                adminNameList.add(name + (code != null ? " (" + code + ")" : ""));
+                StringBuilder label = new StringBuilder(name);
+                if (code != null && !code.isEmpty()) {
+                    label.append(" (").append(code).append(")");
+                }
+                if ("SUPER_ADMIN".equals(role)) {
+                    label.append(" (Super Admin)");
+                }
+                adminNameList.add(label.toString());
             } while (cursor.moveToNext());
             cursor.close();
         } else if (cursor != null) {
@@ -132,13 +140,14 @@ public class AddSubjectActivity extends AppCompatActivity {
         }
 
         if (adminIdList.size() <= 1) {
-            // Không có Admin nào → hiện thông báo
+            // Không có tài khoản nào
             txtInstructorHint.setText("Chưa có giảng viên nào trong hệ thống. Môn sẽ được lưu ở trạng thái Chưa phân công.");
             txtInstructorHint.setVisibility(View.VISIBLE);
             spinnerInstructor.setEnabled(false);
         } else {
-            txtInstructorHint.setText("Bạn có thể gán giảng viên sau trong phần Sửa môn.");
+            txtInstructorHint.setText("Bạn có thể chọn giảng viên phụ trách hoặc để Chưa phân công.");
             txtInstructorHint.setVisibility(View.VISIBLE);
+            spinnerInstructor.setEnabled(true);
         }
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,

@@ -768,6 +768,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return db.rawQuery(query, null);
     }
 
+    public Cursor getAllInstructors() {
+        SQLiteDatabase db = this.getReadableDatabase();
+        String query = "SELECT * FROM " + TABLE_ADMIN +
+                " ORDER BY CASE WHEN " + COL_ADMIN_ROLE + " = 'SUPER_ADMIN' THEN 1 ELSE 0 END, " +
+                COL_ADMIN_FULL_NAME + " COLLATE NOCASE ASC";
+        return db.rawQuery(query, null);
+    }
+
     public Cursor getAllSubjectsWithInstructor() {
         SQLiteDatabase db = this.getReadableDatabase();
         String query = "SELECT s.*, a." + COL_ADMIN_FULL_NAME + " AS instructor_name " +
