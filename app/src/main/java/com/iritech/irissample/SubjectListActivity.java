@@ -8,10 +8,15 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.MenuItem;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -242,10 +247,18 @@ public class SubjectListActivity extends AppCompatActivity {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
 
+        MenuItem assignItem = popup.getMenu().findItem(R.id.action_assign_instructor);
+        if (assignItem != null) {
+            assignItem.setVisible(isSuperAdmin);
+        }
+
         popup.setOnMenuItemClickListener(item -> {
             int itemId = item.getItemId();
 
-            if (itemId == R.id.action_edit_subject) {
+            if (itemId == R.id.action_assign_instructor) {
+                showAssignInstructorDialog(subject);
+                return true;
+            } else if (itemId == R.id.action_edit_subject) {
                 openEditSubject(subject);
                 return true;
             } else if (itemId == R.id.action_delete_subject) {
@@ -644,12 +657,98 @@ public class SubjectListActivity extends AppCompatActivity {
             info.append("Ngày tạo: ").append(subject.getCreatedAt());
         }
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(subject.getSubjectName())
             .setMessage(info.toString().trim())
-            .setPositiveButton("Đóng", null)
-            .create();
+            .setPositiveButton("Đóng", null);
+
+        if (isSuperAdmin) {
+            builder.setNeutralButton("Phân công GV", (dialog, which) -> showAssignInstructorDialog(subject));
+        }
+
+        AlertDialog dialog = builder.create();
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
+    }
+
+    /**
+     * Dialog phân công giảng viên nhanh cho môn học (chỉ dành cho Super Admin)
+     */
+    private void showAssignInstructorDialog(SubjectWithSchedules subject) {
+        if (!isSuperAdmin) return;
+
+        List<String> instructorIds = new ArrayList<>();
+        List<String> instructorNames = new ArrayList<>();
+
+        instructorIds.add(null);
+        instructorNames.add("— Chưa phân công (Hủy phân công) —");
+
+        Cursor cursor = dbHelper.getAllInstructors();
+        if (cursor != null && cursor.moveToFirst()) {
+            do {
+                String id = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ID));
+                String name = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_FULL_NAME));
+                String code = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_CODE));
+                String role = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ROLE));
+                instructorIds.add(id);
+                StringBuilder label = new StringBuilder(name);
+                if (code != null && !code.isEmpty()) {
+                    label.append(" (").append(code).append(")");
+                }
+                if ("SUPER_ADMIN".equals(role)) {
+                    label.append(" (Super Admin)");
+                }
+                instructorNames.add(label.toString());
+            } while (cursor.moveToNext());
+            cursor.close();
+        } else if (cursor != null) {
+            cursor.close();
+        }
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (16 * getResources().getDisplayMetrics().density);
+        layout.setPadding(padding, padding, padding, padding);
+
+        TextView label = new TextView(this);
+        label.setText("Chọn giảng viên phụ trách môn " + subject.getSubjectName() + ":");
+        label.setTextSize(14f);
+        label.setPadding(0, 0, 0, (int) (8 * getResources().getDisplayMetrics().density));
+        layout.addView(label);
+
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, instructorNames);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+
+        String currentInstructorId = subject.getInstructorId();
+        if (currentInstructorId != null) {
+            for (int i = 0; i < instructorIds.size(); i++) {
+                if (currentInstructorId.equals(instructorIds.get(i))) {
+                    spinner.setSelection(i);
+                    break;
+                }
+            }
+        }
+        layout.addView(spinner);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Phân công giảng viên")
+                .setView(layout)
+                .setPositiveButton("Lưu", (dialog, which) -> {
+                    int selectedPos = spinner.getSelectedItemPosition();
+                    String selectedId = (selectedPos > 0) ? instructorIds.get(selectedPos) : null;
+                    boolean success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId);
+                    if (success) {
+                        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                        Toast.makeText(this, "Phân công giảng viên thành công", Toast.LENGTH_SHORT).show();
+                        loadSubjects();
+                    } else {
+                        Toast.makeText(this, "Không thể phân công giảng viên", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 }
