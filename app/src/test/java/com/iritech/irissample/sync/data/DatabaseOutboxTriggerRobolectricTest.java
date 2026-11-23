@@ -138,6 +138,29 @@ public class DatabaseOutboxTriggerRobolectricTest {
     }
 
     @Test
+    public void malformedCheckinHashIsOmittedFromPushAndIgnoredOnPull() {
+        db.execSQL("INSERT INTO students(student_id, full_name, checkin_password, uuid) "
+                + "VALUES('SYNC_STUDENT', 'Student', '$checkin$broken', 'sync-student-uuid')");
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            JsonObject payload = repo.getPendingChanges(10).get(0).getPayload();
+            assertFalse(payload.has("checkin_password"));
+
+            db.execSQL("DELETE FROM students WHERE student_id='SYNC_STUDENT'");
+            db.execSQL("DELETE FROM sync_outbox");
+            payload.addProperty("checkin_password", "pbkdf2_sha256$broken");
+            SyncChange incoming = new SyncChange("server-change", "sync-student-uuid", "students",
+                    "INSERT", payload, 1L);
+            incoming.setSeq(1L);
+            repo.applyPulledChanges(Collections.singletonList(incoming), 1L);
+            try (Cursor row = db.rawQuery(
+                    "SELECT checkin_password FROM students WHERE student_id='SYNC_STUDENT'", null)) {
+                assertTrue(row.moveToFirst());
+                assertNull(row.getString(0));
+            }
+        }
+    }
+
+    @Test
     public void failedOutboxRowRetriesAfterBackoffAndPullSkipsOnlyConflictingRow() {
         db.execSQL("INSERT INTO students(student_id, full_name, uuid) VALUES('LOCAL', 'Local', 'local-uuid')");
         String changeId;
