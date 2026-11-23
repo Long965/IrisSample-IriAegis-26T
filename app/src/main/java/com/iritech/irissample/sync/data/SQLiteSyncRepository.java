@@ -6,11 +6,14 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
+import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import com.iritech.irissample.sync.model.SyncChange;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -519,6 +522,12 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     "Payload contains restricted fields: " + tableName
             );
         }
+    }
+
+    private boolean isCheckinHash(String table, JsonElement value) {
+        return "students".equals(table) && value != null && value.isJsonPrimitive()
+                && value.getAsJsonPrimitive().isString()
+                && CheckinCredential.encoded(value.getAsString());
     }
 
     private void deleteRemoteChange(
