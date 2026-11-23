@@ -8,7 +8,9 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.PasswordHash;
+import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import com.iritech.irissample.sync.model.SyncChange;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -479,8 +481,19 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     break;
 
                 case Cursor.FIELD_TYPE_BLOB:
-                    // Không tự động đồng bộ BLOB.
-                    // Cần quy định định dạng riêng nếu server hỗ trợ.
+                    if ("embedding".equals(column)) {
+                        byte[] blob = cursor.getBlob(i);
+                        if (blob != null) {
+                            float[] floats = FaceEmbeddingConverter.toFloatArray(blob);
+                            if (floats != null && floats.length == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
+                                JsonArray jsonArray = new JsonArray();
+                                for (float f : floats) {
+                                    jsonArray.add(f);
+                                }
+                                json.add("face_embedding", jsonArray);
+                            }
+                        }
+                    }
                     break;
             }
         }
@@ -500,8 +513,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if (payload.has("password")
                 || payload.has("reset_token")
                 || payload.has("checkin_password")
-                || payload.has("face_embedding")
-                || payload.has("embedding")) {
+                || payload.has("embedding")
+                || (!"students".equals(tableName) && payload.has("face_embedding"))) {
             throw new IllegalStateException(
                     "Payload contains restricted fields: " + tableName
             );
@@ -822,7 +835,34 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         } else {
             sanitized.remove("checkin_password");
         }
-        sanitized.remove("face_embedding");
+        if ("students".equals(tableName) && sanitized.has("face_embedding")) {
+            boolean valid = false;
+            if (sanitized.get("face_embedding").isJsonArray()) {
+                JsonArray arr = sanitized.getAsJsonArray("face_embedding");
+                if (arr.size() == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
+                    boolean hasInvalidNumber = false;
+                    for (int i = 0; i < arr.size(); i++) {
+                        if (!arr.get(i).isJsonPrimitive() || !arr.get(i).getAsJsonPrimitive().isNumber()) {
+                            hasInvalidNumber = true;
+                            break;
+                        }
+                        float val = arr.get(i).getAsFloat();
+                        if (Float.isNaN(val) || Float.isInfinite(val)) {
+                            hasInvalidNumber = true;
+                            break;
+                        }
+                    }
+                    if (!hasInvalidNumber) {
+                        valid = true;
+                    }
+                }
+            }
+            if (!valid) {
+                sanitized.remove("face_embedding");
+            }
+        } else {
+            sanitized.remove("face_embedding");
+        }
         sanitized.remove("embedding");
 
         return sanitized;
