@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import com.iritech.irissample.DatabaseHelper;
+import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.sync.model.SyncChange;
 import com.google.gson.JsonObject;
@@ -489,23 +490,10 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
 
 
-    private void validatePushPayload(
-            String tableName,
-            JsonObject payload
-    ) {
-        if (payload == null) {
-            return;
-        }
-
-        if (payload.has("password")
-                || payload.has("reset_token")
-                || payload.has("checkin_password")
-                || payload.has("face_embedding")
-                || payload.has("embedding")) {
-            throw new IllegalStateException(
-                    "Payload contains restricted fields: " + tableName
-            );
-        }
+    private boolean isCheckinHash(String table, JsonElement value) {
+        return "students".equals(table) && value != null && value.isJsonPrimitive()
+                && value.getAsJsonPrimitive().isString()
+                && CheckinCredential.isSyncHash(value.getAsString());
     }
 
     private void deleteRemoteChange(
@@ -630,14 +618,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 continue;
             }
 
-            // Không nhận mật khẩu hoặc token từ dữ liệu sync
             if (isRestrictedColumn(key)) {
-                if ("students".equals(table) && "checkin_password".equals(key)
-                        && !payload.get(key).isJsonNull()) {
-                    String hash = payload.get(key).getAsString();
-                    if (hash.startsWith("pbkdf2_sha256$") || hash.startsWith("$checkin$")) {
-                        values.put(key, hash);
-                    }
+                if ("checkin_password".equals(key) && isCheckinHash(table, payload.get(key))) {
+                    values.put(key, payload.get(key).getAsString());
                 }
                 continue;
             }
@@ -823,15 +806,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             sanitized.remove("password");
         }
         sanitized.remove("reset_token");
-        if ("students".equals(tableName) && sanitized.has("checkin_password")
-                && !sanitized.get("checkin_password").isJsonNull()) {
-            String value = sanitized.get("checkin_password").getAsString();
-            if (!value.isEmpty() && !PasswordHash.isHash(value)
-                    && !com.iritech.irissample.CheckinCredential.encoded(value)) {
-                sanitized.addProperty("checkin_password", PasswordHash.create(value));
-            }
-        } else {
+        JsonElement checkinPassword = sanitized.get("checkin_password");
+        if (!isCheckinHash(tableName, checkinPassword)) {
             sanitized.remove("checkin_password");
+            if ("students".equals(tableName) && checkinPassword != null
+                    && checkinPassword.isJsonPrimitive() && checkinPassword.getAsJsonPrimitive().isString()) {
+                String value = checkinPassword.getAsString();
+                if (!value.isEmpty() && !PasswordHash.isHash(value) && !CheckinCredential.encoded(value)) {
+                    sanitized.addProperty("checkin_password", PasswordHash.create(value));
+                }
+            }
         }
         sanitized.remove("face_embedding");
         sanitized.remove("embedding");

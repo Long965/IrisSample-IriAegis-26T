@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from functools import wraps
 from flask import current_app, request, jsonify
@@ -32,6 +33,19 @@ def hash_password(password: str) -> str:
     rounds = 210_000
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
     return f"pbkdf2_sha256${rounds}${base64.b64encode(salt).decode()}${base64.b64encode(digest).decode()}"
+
+
+def is_sync_checkin_hash(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    legacy = re.fullmatch(
+        r"pbkdf2_sha256\$([0-9]{6,7})\$[A-Za-z0-9+/]{21}[AQgw]==\$[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=",
+        value,
+    )
+    if legacy:
+        return 100_000 <= int(legacy[1]) <= 1_000_000
+    current = re.fullmatch(r"\$checkin\$1\$([0-9]{6,7})\$[0-9a-fA-F]{32}\$[0-9a-fA-F]{64}", value)
+    return current is not None and 600_000 <= int(current[1]) <= 1_200_000
 
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:
