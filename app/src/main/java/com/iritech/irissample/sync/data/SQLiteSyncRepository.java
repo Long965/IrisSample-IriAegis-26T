@@ -481,8 +481,20 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     break;
 
                 case Cursor.FIELD_TYPE_BLOB:
-                    // Không tự động đồng bộ BLOB.
-                    // Cần quy định định dạng riêng nếu server hỗ trợ.
+                    // Task 2: Chuyển đổi BLOB embedding thành JsonArray 192 float cho sinh viên
+                    if ("embedding".equals(column)) {
+                        byte[] blob = cursor.getBlob(i);
+                        if (blob != null) {
+                            float[] floats = FaceEmbeddingConverter.toFloatArray(blob);
+                            if (floats != null && floats.length == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
+                                JsonArray jsonArray = new JsonArray();
+                                for (float f : floats) {
+                                    jsonArray.add(f);
+                                }
+                                json.add("face_embedding", jsonArray);
+                            }
+                        }
+                    }
                     break;
             }
         }
