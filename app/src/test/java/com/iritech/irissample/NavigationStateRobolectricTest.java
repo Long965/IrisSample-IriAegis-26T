@@ -74,10 +74,18 @@ public class NavigationStateRobolectricTest {
         assertEquals("qa@example.invalid", opened.getStringExtra("USER_EMAIL"));
     }
 
-    @Test public void teacherCannotOpenGlobalStudentMenu() {
+    @Test public void teacherCanOpenGlobalStudentMenu() {
         MainActivity activity = main("ADMIN");
-        assertEquals(View.GONE, activity.findViewById(R.id.cardSinhVien).getVisibility());
-        assertNull(nextScreen(activity, StudentListActivity.class));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.cardSinhVien).getVisibility());
+        assertTrue(activity.findViewById(R.id.cardSinhVien).performClick());
+        assertNotNull(nextScreen(activity, StudentListActivity.class));
+    }
+
+    @Test public void teacherCanOpenDemoMenu() {
+        MainActivity activity = main("ADMIN");
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.cardMockCheckin).getVisibility());
+        assertTrue(activity.findViewById(R.id.cardMockCheckin).performClick());
+        assertNotNull(nextScreen(activity, MockCheckinActivity.class));
     }
 
     @Test public void adminMenuIsHiddenForRegularAdmin() {

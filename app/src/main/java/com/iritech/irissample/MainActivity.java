@@ -198,7 +198,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Mock Checkin
-        cardMockCheckin.setVisibility("SUPER_ADMIN".equals(dbHelper.getAdminRole(currentUserEmail))
+        cardMockCheckin.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
                 ? View.VISIBLE : View.GONE);
         cardMockCheckin.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;

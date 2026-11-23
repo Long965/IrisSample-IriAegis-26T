@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.DatabaseHelper;
+import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import com.iritech.irissample.sync.model.SyncChange;
@@ -652,14 +653,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 continue;
             }
 
-            // Không nhận mật khẩu hoặc token từ dữ liệu sync
             if (isRestrictedColumn(key)) {
-                if ("students".equals(table) && "checkin_password".equals(key)
-                        && !payload.get(key).isJsonNull()) {
-                    String hash = payload.get(key).getAsString();
-                    if (hash.startsWith("pbkdf2_sha256$") || hash.startsWith("$checkin$")) {
-                        values.put(key, hash);
-                    }
+                if ("checkin_password".equals(key) && isCheckinHash(table, payload.get(key))) {
+                    values.put(key, payload.get(key).getAsString());
                 }
                 continue;
             }
@@ -700,6 +696,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         values.put("uuid", uuid);
         values.put("updated_at", change.getUpdatedAt());
+
+        // Teacher sync only includes the signed-in admin. A subject created
+        // by another admin must not reference an admin absent from this scope.
+        if ("subjects".equals(table)
+                && values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY) != null) {
+            try (Cursor creator = db.query("admin", new String[]{"admin_id"},
+                    "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY)},
+                    null, null, null, "1")) {
+                if (!creator.moveToFirst()) values.putNull(DatabaseHelper.COL_SUBJECT_CREATED_BY);
+            }
+        }
 
         if (exists) {
             int updated = db.update(
@@ -834,15 +841,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             sanitized.remove("password");
         }
         sanitized.remove("reset_token");
-        if ("students".equals(tableName) && sanitized.has("checkin_password")
-                && !sanitized.get("checkin_password").isJsonNull()) {
-            String value = sanitized.get("checkin_password").getAsString();
-            if (!value.isEmpty() && !PasswordHash.isHash(value)
-                    && !com.iritech.irissample.CheckinCredential.encoded(value)) {
-                sanitized.addProperty("checkin_password", PasswordHash.create(value));
-            }
-        } else {
+        JsonElement checkinPassword = sanitized.get("checkin_password");
+        if (!isCheckinHash(tableName, checkinPassword)) {
             sanitized.remove("checkin_password");
+            if ("students".equals(tableName) && checkinPassword != null
+                    && checkinPassword.isJsonPrimitive() && checkinPassword.getAsJsonPrimitive().isString()) {
+                String value = checkinPassword.getAsString();
+                if (!value.isEmpty() && !PasswordHash.isHash(value) && !CheckinCredential.encoded(value)) {
+                    sanitized.addProperty("checkin_password", PasswordHash.create(value));
+                }
+            }
         }
         if ("students".equals(tableName) && sanitized.has("face_embedding")) {
             boolean valid = false;
