@@ -46,6 +46,8 @@ public class LoginActivity extends AppCompatActivity {
     private TextView  textViewForgotPassword;
 
     private DatabaseHelper dbHelper;
+    private int serverLoginAttempt;
+    private AuthRepository pendingServerRepository;
 
     // ── Request codes ────────────────────────────────────────────────────────
     private static final int REQUEST_CODE_IDENTIFY_LOGIN   = 3001;
@@ -654,6 +656,8 @@ protected void onCreate(Bundle savedInstanceState) {
 
     @Override
     protected void onDestroy() {
+        serverLoginAttempt++;
+        if (pendingServerRepository != null) pendingServerRepository.discard();
         if (restoreProgressDialog != null && restoreProgressDialog.isShowing()) {
             try { restoreProgressDialog.dismiss(); } catch (IllegalArgumentException ignored) { }
         }
@@ -729,185 +733,105 @@ protected void onCreate(Bundle savedInstanceState) {
         return false;
     }
 
-    private void attemptServerLogin(String email, String password) {
+    protected void scheduleServerSync() {
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.schedulePeriodicSync(this);
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+    }
 
+    protected AuthRepository createAuthRepository() { return new AuthRepository(this); }
+
+    private void attemptServerLogin(String email, String password) {
+        final int attempt = ++serverLoginAttempt;
+        if (pendingServerRepository != null) pendingServerRepository.discard();
         textViewError.setVisibility(View.GONE);
         buttonLogin.setEnabled(false);
         buttonLogin.setText("Đang đăng nhập...");
-
-        AuthRepository repository;
-
+        final AuthRepository repository;
         try {
-            repository = new AuthRepository(this);
-        } catch (Exception e) {
-            buttonLogin.setEnabled(true);
-            buttonLogin.setText("Đăng nhập");
-            textViewError.setText("Chưa cấu hình Server URL hợp lệ.");
-            textViewError.setVisibility(View.VISIBLE);
+            repository = createAuthRepository();
+            pendingServerRepository = repository;
+        } catch (RuntimeException invalidConfiguration) {
+            serverLoginError(attempt, "Cấu hình máy chủ không hợp lệ.");
             return;
         }
-
         repository.login(email, password, new AuthRepository.LoginCallback() {
-
-            @Override
-            public void onSuccess(LoginResponse response) {
-
-                if (response == null
-                        || response.admin == null
-                        || response.admin.adminId == null
-                        || response.accessToken == null
-                        || response.accessToken.isEmpty()) {
-
-                    buttonLogin.setEnabled(true);
-                    buttonLogin.setText("Đăng nhập");
-                    textViewError.setText("Server trả về dữ liệu đăng nhập không hợp lệ");
-                    textViewError.setVisibility(View.VISIBLE);
+            @Override public void onSuccess(LoginResponse response) {
+                if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
+                if (response == null || response.admin == null
+                        || !validAccount(response.admin.adminId, response.admin.email,
+                                response.admin.fullName, response.admin.role)) {
+                    serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
                     return;
                 }
-
-                AndroidSyncPrefs prefs =
-                        new AndroidSyncPrefs(LoginActivity.this);
-
-                String previousAccountId = prefs.getServerAccountId();
-                boolean differentAccount = previousAccountId != null
-                        && !previousAccountId.equals(response.admin.adminId);
-                boolean legacyCache = previousAccountId == null && dbHelper.getLastSeq() > 0;
-                boolean refreshSameAccount = previousAccountId != null
-                        && previousAccountId.equals(response.admin.adminId)
-                        && dbHelper.getLastSeq() > 0;
-                if (differentAccount || legacyCache || refreshSameAccount) {
-                    SyncManager running = SyncManager.getInstanceOrNull();
-                    if (running != null && running.isSyncingNow()) {
-                        buttonLogin.setEnabled(true);
-                        buttonLogin.setText("Đăng nhập");
-                        textViewError.setText("Đang đồng bộ tài khoản cũ. Vui lòng thử lại sau.");
-                        textViewError.setVisibility(View.VISIBLE);
-                        return;
-                    }
-                    SQLiteSyncRepository syncRepo = new SQLiteSyncRepository(LoginActivity.this);
-                    boolean hasUnsentChanges = syncRepo.getPendingCount() > 0
-                            || syncRepo.getFailedCount() > 0;
-                    if (hasUnsentChanges && (differentAccount || legacyCache)) {
-                        buttonLogin.setEnabled(true);
-                        buttonLogin.setText("Đăng nhập");
-                        new androidx.appcompat.app.AlertDialog.Builder(LoginActivity.this)
-                                .setTitle("Dữ liệu tài khoản cũ chưa đồng bộ")
-                                .setMessage("Các thay đổi chưa gửi sẽ bị xóa khỏi thiết bị nếu đổi tài khoản. Hãy đăng nhập lại tài khoản cũ để đồng bộ, hoặc xác nhận xóa dữ liệu chưa gửi.")
-                                .setNegativeButton("Giữ dữ liệu", null)
-                                .setPositiveButton("Xóa và đổi tài khoản", (dialog, which) -> {
-                                    dbHelper.clearServerCache();
-                                    prefs.setLastSeq(0);
-                                    prefs.setLastSyncTime(0);
-                                    prefs.setScopeSignature(null);
-                                    prefs.setScopeInvalid(false);
-                                    attemptServerLogin(email, password);
-                                })
-                                .show();
-                        return;
-                    }
-                    if (!hasUnsentChanges) {
-                        dbHelper.clearServerCache();
-                        prefs.setLastSeq(0);
-                        prefs.setLastSyncTime(0);
-                        prefs.setScopeSignature(null);
-                        prefs.setScopeInvalid(false);
-                    }
-                }
-                if (previousAccountId == null || differentAccount) {
-                    prefs.setScopeSignature(null);
-                    prefs.setScopeInvalid(false);
-                }
-                prefs.setServerAccountId(response.admin.adminId);
-
-                // Lưu JWT
-                prefs.setAuthToken(response.accessToken);
-
-                prefs.setRefreshToken(response.refreshToken);
-
-                // Lưu thông tin Admin
-                pendingEmail = response.admin.email;
-                pendingRole = response.admin.role;
-                pendingName = response.admin.fullName;
-                pendingAdminId = response.admin.adminId;
-
-                editTextPassword.setText("");
-                buttonLogin.setText("Đang xác thực JWT...");
-
-                // Kiểm tra JWT bằng API /api/v1/auth/me
                 repository.getCurrentUser(new AuthRepository.MeCallback() {
-
-                    @Override
-                    public void onSuccess(MeResponse meResponse) {
-
-                        if (meResponse == null || meResponse.admin == null) {
-                            onError("Server không trả về thông tin Admin");
+                    @Override public void onSuccess(MeResponse me) {
+                        if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
+                        if (me == null || me.admin == null
+                                || !validAccount(me.admin.adminId, me.admin.email, me.admin.fullName, me.admin.role)
+                                || !response.admin.adminId.equals(me.admin.adminId)) {
+                            serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
                             return;
                         }
-
-                        Toast.makeText(
-                                LoginActivity.this,
-                                "JWT hợp lệ: " + meResponse.admin.fullName,
-                                Toast.LENGTH_LONG
-                        ).show();
-
-                        // Cập nhật thông tin từ API /me
-                        pendingEmail = meResponse.admin.email;
-                        pendingRole = meResponse.admin.role;
-                        pendingName = meResponse.admin.fullName;
-                        pendingAdminId = meResponse.admin.adminId;
-
-                        // The app's existing screens read the current account from SQLite.
-                        android.content.ContentValues account = new android.content.ContentValues();
-                        account.put(DatabaseHelper.COL_ADMIN_EMAIL, pendingEmail);
-                        account.put(DatabaseHelper.COL_ADMIN_FULL_NAME, pendingName);
-                        account.put(DatabaseHelper.COL_ADMIN_ROLE, pendingRole);
-                        account.put(DatabaseHelper.COL_ADMIN_PASSWORD, PasswordHash.create(password));
-                        if (meResponse.admin.uuid != null) account.put("uuid", meResponse.admin.uuid);
-                        dbHelper.applyRemote(() -> {
-                            android.database.sqlite.SQLiteDatabase db = dbHelper.getWritableDatabase();
-                            if (db.update(DatabaseHelper.TABLE_ADMIN, account,
-                                    "admin_id=?", new String[]{pendingAdminId}) == 0) {
-                                account.put(DatabaseHelper.COL_ADMIN_ID, pendingAdminId);
-                                db.insertWithOnConflict(DatabaseHelper.TABLE_ADMIN, null, account,
-                                        android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE);
+                        AndroidSyncPrefs prefs = new AndroidSyncPrefs(LoginActivity.this);
+                        SyncManager running = SyncManager.getInstanceOrNull();
+                        if (running != null && running.isSyncingNow()) {
+                            serverLoginError(attempt, "Đang đồng bộ. Vui lòng thử lại sau.");
+                            return;
+                        }
+                        try {
+                            ServerLoginCache.save(dbHelper, prefs, me.admin, password);
+                            if (!prefs.saveServerLogin(repository.getAccessToken(), repository.getRefreshToken(), me.admin.adminId)) {
+                                throw new IllegalStateException("Session storage failed");
                             }
-                        });
-
+                        } catch (RuntimeException cacheFailure) {
+                            serverLoginError(attempt, "Không thể cập nhật phiên. Dữ liệu hiện có không bị xóa. Hãy đồng bộ các thay đổi đang chờ hoặc liên hệ quản trị viên để kiểm tra tài khoản.");
+                            return;
+                        }
+                        pendingEmail = me.admin.email;
+                        pendingRole = me.admin.role;
+                        pendingName = me.admin.fullName;
+                        pendingAdminId = me.admin.adminId;
+                        repository.discard();
+                        pendingServerRepository = null;
+                        editTextPassword.setText("");
                         buttonLogin.setEnabled(true);
                         buttonLogin.setText("Đăng nhập");
-
-                        com.iritech.irissample.sync.worker.SyncWorkScheduler.schedulePeriodicSync(LoginActivity.this);
-                        prefs.setAutoSyncEnabled(true);
-                        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(LoginActivity.this);
-
+                        // Scheduling is best effort after authentication, never a reason to lose a valid login.
+                        try { scheduleServerSync(); }
+                        catch (RuntimeException schedulingUnavailable) {
+                            android.util.Log.w("LoginActivity", "Cannot schedule authenticated sync");
+                        }
                         goToMain();
                     }
-
-                    @Override
-                    public void onError(String message) {
-
-                        buttonLogin.setEnabled(true);
-                        buttonLogin.setText("Đăng nhập");
-
-                        textViewError.setText(
-                                "Đăng nhập thành công nhưng xác thực JWT thất bại: "
-                                        + message
-                        );
-                        textViewError.setVisibility(View.VISIBLE);
+                    @Override public void onError(String ignored) {
+                        serverLoginError(attempt, "Không thể xác thực phiên với máy chủ. Vui lòng thử lại.");
                     }
                 });
             }
-
-            @Override
-            public void onError(String message) {
-
-                buttonLogin.setEnabled(true);
-                buttonLogin.setText("Đăng nhập");
-
-                textViewError.setText("Đăng nhập thất bại: " + message);
-                textViewError.setVisibility(View.VISIBLE);
+            @Override public void onError(String ignored) {
+                serverLoginError(attempt, "Đăng nhập thất bại. Kiểm tra tài khoản, mật khẩu và kết nối mạng.");
             }
         });
     }
 
+    private boolean isCurrentServerAttempt(int attempt) {
+        return attempt == serverLoginAttempt && !isFinishing() && !isDestroyed();
+    }
+
+    private void serverLoginError(int attempt, String message) {
+        if (!isCurrentServerAttempt(attempt)) return;
+        if (pendingServerRepository != null) pendingServerRepository.discard();
+        pendingServerRepository = null;
+        buttonLogin.setEnabled(true);
+        buttonLogin.setText("Đăng nhập");
+        editTextPassword.setText("");
+        textViewError.setText(message);
+        textViewError.setVisibility(View.VISIBLE);
+    }
+
+    private static boolean validAccount(String id, String email, String name, String role) {
+        return id != null && !id.trim().isEmpty() && email != null && !email.trim().isEmpty()
+                && name != null && !name.trim().isEmpty()
+                && ("ADMIN".equals(role) || "SUPER_ADMIN".equals(role));
+    }
 }
