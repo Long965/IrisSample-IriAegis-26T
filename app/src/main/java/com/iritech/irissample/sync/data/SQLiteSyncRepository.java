@@ -14,15 +14,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
-import java.util.List;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 
 public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
