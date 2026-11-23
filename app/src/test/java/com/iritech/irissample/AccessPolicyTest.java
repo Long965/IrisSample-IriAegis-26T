@@ -12,11 +12,13 @@ public class AccessPolicyTest {
         }
     }
 
-    @Test public void teacherGetsOwnCourseAndSelfProfileOnly() {
+    @Test public void teacherCanUseDashboardStudentAndDemoMenus() {
         for (AccessPolicy.Action action : AccessPolicy.Action.values()) {
             AccessPolicy.Decision expected = action == AccessPolicy.Action.PROFILE
                     || action == AccessPolicy.Action.SUBJECT_CREATE
                     || action == AccessPolicy.Action.SUBJECT_LIST
+                    || action == AccessPolicy.Action.STUDENT_GLOBAL_VIEW
+                    || action == AccessPolicy.Action.DEMO
                     ? AccessPolicy.Decision.ALLOW
                     : action == AccessPolicy.Action.SUBJECT_VIEW
                     || action == AccessPolicy.Action.SUBJECT_EDIT

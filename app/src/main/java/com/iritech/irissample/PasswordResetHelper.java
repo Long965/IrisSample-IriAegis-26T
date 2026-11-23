@@ -119,9 +119,13 @@ public class PasswordResetHelper {
         values.putNull(DatabaseHelper.COL_ADMIN_RESET_TOKEN); // Xóa token sau khi dùng
         values.putNull(DatabaseHelper.COL_ADMIN_EXPIRE_AT);   // Xóa thời gian hết hạn
         
+        // Consume only the token that is still valid at the time of the write.
+        // Another reset may have consumed/replaced it while password hashing ran.
         int rowsAffected = db.update(DatabaseHelper.TABLE_ADMIN, values,
-                                    DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
-                                    new String[]{email});
+                DatabaseHelper.COL_ADMIN_EMAIL + " = ? AND "
+                        + DatabaseHelper.COL_ADMIN_RESET_TOKEN + " = ? AND "
+                        + DatabaseHelper.COL_ADMIN_EXPIRE_AT + " >= ?",
+                new String[]{email, token, String.valueOf(System.currentTimeMillis())});
         
         return rowsAffected > 0;
     }
@@ -143,9 +147,9 @@ public class PasswordResetHelper {
     }
     
     /**
-     * Hash password bằng SHA-256
+     * Hash password bằng PasswordHash (PBKDF2-HMAC-SHA256).
      * @param password Password cần hash
-     * @return Hashed password dạng hex string, hoặc null nếu lỗi
+     * @return Encoded salted password hash, hoặc null nếu password là null
      */
     private String hashPassword(String password) {
         return PasswordHash.create(password);

@@ -12,7 +12,7 @@ from app.models import (
 )
 from app.repositories.base_repository import BaseRepository
 from app.csv_validation import valid_contact, valid_time_slot
-from app.auth import hash_password
+from app.auth import hash_password, is_sync_checkin_hash
 
 # Thứ tự bảng từ cha -> con để đảm bảo khóa ngoại khi đồng bộ
 SYNC_TABLES = [
@@ -578,9 +578,11 @@ class SyncRepository(BaseRepository):
             ):
                 if field in item:
                     setattr(obj, field, item[field])
-            if item.get("checkin_password"):
+            if "checkin_password" in item:
                 value = item["checkin_password"]
-                obj.checkin_password = value if value.startswith("pbkdf2_sha256$") else hash_password(value)
+                if not is_sync_checkin_hash(value):
+                    raise ValueError("Dữ liệu đồng bộ mật khẩu điểm danh phải là hash hợp lệ.")
+                obj.checkin_password = value
 
         elif table_name == "enrollments":
             student_id = item.get("student_id") or getattr(obj, "student_id", None)

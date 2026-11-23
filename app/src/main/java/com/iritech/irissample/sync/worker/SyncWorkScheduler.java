@@ -222,7 +222,7 @@ public class SyncWorkScheduler {
         }
 
         SyncManager m = SyncManager.getInstanceOrNull();
-        if (m != null) {
+        if (m != null && m.isSyncingNow()) {
             m.abortCurrentSync();
         }
 

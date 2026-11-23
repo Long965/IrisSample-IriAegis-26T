@@ -177,7 +177,8 @@ public class AdminAuthStateRobolectricTest {
         activity.onActivityResult(6, Activity.RESULT_OK, null);
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         activity.findViewById(R.id.cardSinhVien).performClick();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        assertEquals(StudentListActivity.class.getName(),
+                Shadows.shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
     }
 
     private AlertDialog passwordPrompt(MainActivity activity) {

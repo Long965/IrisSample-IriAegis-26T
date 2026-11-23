@@ -138,6 +138,29 @@ public class DatabaseOutboxTriggerRobolectricTest {
     }
 
     @Test
+    public void malformedCheckinHashIsOmittedFromPushAndIgnoredOnPull() {
+        db.execSQL("INSERT INTO students(student_id, full_name, checkin_password, uuid) "
+                + "VALUES('SYNC_STUDENT', 'Student', '$checkin$broken', 'sync-student-uuid')");
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            JsonObject payload = repo.getPendingChanges(10).get(0).getPayload();
+            assertFalse(payload.has("checkin_password"));
+
+            db.execSQL("DELETE FROM students WHERE student_id='SYNC_STUDENT'");
+            db.execSQL("DELETE FROM sync_outbox");
+            payload.addProperty("checkin_password", "pbkdf2_sha256$broken");
+            SyncChange incoming = new SyncChange("server-change", "sync-student-uuid", "students",
+                    "INSERT", payload, 1L);
+            incoming.setSeq(1L);
+            repo.applyPulledChanges(Collections.singletonList(incoming), 1L);
+            try (Cursor row = db.rawQuery(
+                    "SELECT checkin_password FROM students WHERE student_id='SYNC_STUDENT'", null)) {
+                assertTrue(row.moveToFirst());
+                assertNull(row.getString(0));
+            }
+        }
+    }
+
+    @Test
     public void failedOutboxRowRetriesAfterBackoffAndPullSkipsOnlyConflictingRow() {
         db.execSQL("INSERT INTO students(student_id, full_name, uuid) VALUES('LOCAL', 'Local', 'local-uuid')");
         String changeId;
@@ -210,6 +233,30 @@ public class DatabaseOutboxTriggerRobolectricTest {
         }
         assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='OLD_STUDENT'"));
         assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE student_id='OLD_STUDENT' AND subject_id='LATE'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+    }
+
+    @Test
+    public void teacherPullAcceptsSubjectCreatedByAdminOutsideServerScope() {
+        db.execSQL("INSERT INTO admin(admin_id,email,full_name,role) "
+                + "VALUES('ADM_001','teacher@example.invalid','Teacher','ADMIN')");
+        db.execSQL("DELETE FROM sync_outbox");
+
+        JsonObject subject = new JsonObject();
+        subject.addProperty("subject_id", "SCOPED_SUBJECT");
+        subject.addProperty("subject_name", "Scoped subject");
+        subject.addProperty("created_by", "SADM_001");
+        subject.addProperty("instructor_id", "ADM_001");
+        SyncChange change = new SyncChange("subject-uuid", "subject-uuid",
+                "subjects", "INSERT", subject, 1000L);
+        change.setSeq(1L);
+
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(change), 1L);
+            assertEquals(1L, repo.getLastSeq());
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM subjects WHERE subject_id='SCOPED_SUBJECT' "
+                + "AND instructor_id='ADM_001' AND created_by IS NULL"));
         assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
     }
 

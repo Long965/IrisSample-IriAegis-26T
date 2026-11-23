@@ -146,6 +146,17 @@ public class AndroidSyncPrefs implements ISyncPrefs {
                 .apply();
     }
 
+    /** Publish a fully verified login in a single preferences edit. */
+    public boolean saveServerLogin(String access, String refresh, String accountId) {
+        String oldAccess = getAuthToken(), oldRefresh = getRefreshToken(), oldAccount = getServerAccountId();
+        boolean oldAutoSync = isAutoSyncEnabled();
+        if (prefs.edit().putString(KEY_AUTH_TOKEN, access).putString("refresh_token", refresh)
+                .putString(KEY_SERVER_ACCOUNT_ID, accountId).putBoolean(KEY_AUTO_SYNC, true).commit()) return true;
+        prefs.edit().putString(KEY_AUTH_TOKEN, oldAccess).putString("refresh_token", oldRefresh)
+                .putString(KEY_SERVER_ACCOUNT_ID, oldAccount).putBoolean(KEY_AUTO_SYNC, oldAutoSync).commit();
+        return false;
+    }
+
     public void clearAuthSession() {
         prefs.edit()
                 .remove(KEY_AUTH_TOKEN)

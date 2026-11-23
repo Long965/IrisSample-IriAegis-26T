@@ -25,7 +25,7 @@ public class TokenAuthenticator implements Authenticator {
     private static final MediaType JSON =
             MediaType.parse("application/json; charset=utf-8");
 
-    private final AndroidSyncPrefs prefs;
+    private final AuthTokenStore prefs;
     private final OkHttpClient refreshClient;
     private final String refreshUrl;
     private final Gson gson = new Gson();
@@ -34,11 +34,12 @@ public class TokenAuthenticator implements Authenticator {
             Context context,
             String serverUrl
     ) {
-        prefs = new AndroidSyncPrefs(context.getApplicationContext());
+        this(AuthTokenStore.persisted(context), serverUrl, new OkHttpClient());
+    }
 
-        refreshClient = new OkHttpClient.Builder()
-                .build();
-
+    public TokenAuthenticator(AuthTokenStore tokens, String serverUrl, OkHttpClient client) {
+        prefs = tokens;
+        refreshClient = client;
         refreshUrl = serverUrl + "api/v1/auth/refresh";
     }
 
@@ -121,7 +122,7 @@ public class TokenAuthenticator implements Authenticator {
 
                 if (tokenResponse == null
                         || tokenResponse.accessToken == null
-                        || tokenResponse.accessToken.isEmpty()) {
+                        || tokenResponse.accessToken.trim().isEmpty()) {
                     return null;
                 }
 
@@ -140,6 +141,8 @@ public class TokenAuthenticator implements Authenticator {
                                 "Bearer " + tokenResponse.accessToken
                         )
                         .build();
+            } catch (RuntimeException invalidResponse) {
+                return null;
             }
         }
     }

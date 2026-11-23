@@ -5,7 +5,7 @@ import android.content.Context;
 
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.api.SyncApiFactory;
-import com.iritech.irissample.network.ApiError;
+
 
 import java.util.concurrent.TimeUnit;
 
@@ -19,11 +19,10 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public class AuthRepository {
 
     private final AuthApi authApi;
-    private final Context context;
+    private final AuthTokenStore tokens = new AuthTokenStore.Memory();
 
     public AuthRepository(Context context) {
 
-        this.context = context.getApplicationContext();
 
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
 
@@ -42,7 +41,9 @@ public class AuthRepository {
                 .readTimeout(20, TimeUnit.SECONDS)
                 .writeTimeout(20, TimeUnit.SECONDS)
                 .authenticator(
-                        new TokenAuthenticator(this.context, serverUrl)
+                        new TokenAuthenticator(tokens, serverUrl, new OkHttpClient.Builder()
+                                .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+                                .writeTimeout(20, TimeUnit.SECONDS).build())
                 )
                 .build();
 
@@ -53,6 +54,10 @@ public class AuthRepository {
                 .build();
 
         authApi = retrofit.create(AuthApi.class);
+    }
+
+    public AuthRepository(Context context, AuthApi api) {
+        this.authApi = api;
     }
 
     public void login(
@@ -76,13 +81,15 @@ public class AuthRepository {
                 if (response.isSuccessful()
                         && body != null
                         && body.accessToken != null
-                        && !body.accessToken.isEmpty()
+                        && !body.accessToken.trim().isEmpty()
                         && body.admin != null) {
 
+                    tokens.setAuthToken(body.accessToken);
+                    tokens.setRefreshToken(body.refreshToken);
                     callback.onSuccess(body);
 
                 } else {
-                    callback.onError(ApiError.message(response));
+                    callback.onError(httpError(response.code()));
                 }
             }
 
@@ -92,7 +99,7 @@ public class AuthRepository {
                     Throwable t
             ) {
                 callback.onError(
-                        "Không thể kết nối Server: " + t.getMessage()
+                        "Cannot connect to server. Please retry."
                 );
             }
         });
@@ -106,10 +113,7 @@ public class AuthRepository {
 
     public void getCurrentUser(MeCallback callback) {
 
-        AndroidSyncPrefs prefs =
-                new AndroidSyncPrefs(context);
-
-        String token = prefs.getAuthToken();
+        String token = tokens.getAuthToken();
 
         if (token == null || token.trim().isEmpty()) {
             callback.onError("Chưa có JWT. Vui lòng đăng nhập lại.");
@@ -131,7 +135,7 @@ public class AuthRepository {
                             callback.onSuccess(response.body());
 
                         } else {
-                            callback.onError(ApiError.message(response));
+                            callback.onError(httpError(response.code()));
                         }
                     }
 
@@ -141,10 +145,19 @@ public class AuthRepository {
                             Throwable t
                     ) {
                         callback.onError(
-                                "Lỗi kết nối Flask: " + t.getMessage()
+                                "Cannot connect to server. Please retry."
                         );
                     }
                 });
+    }
+
+    public String getAccessToken() { return tokens.getAuthToken(); }
+    public String getRefreshToken() { return tokens.getRefreshToken(); }
+    public void discard() { tokens.clearAuthSession(); }
+
+    private static String httpError(int code) {
+        if (code == 401 || code == 403) return "Invalid or expired credentials.";
+        return "Server could not authenticate the account. Please retry.";
     }
 
     public interface MeCallback {

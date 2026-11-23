@@ -60,6 +60,8 @@ final class AccessPolicy {
             case PROFILE:
             case SUBJECT_LIST:
             case SUBJECT_CREATE:
+            case STUDENT_GLOBAL_VIEW:
+            case DEMO:
                 return Decision.ALLOW;
             case SUBJECT_VIEW:
             case SUBJECT_EDIT:
