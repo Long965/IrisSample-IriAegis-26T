@@ -2,13 +2,42 @@ package com.iritech.irissample.sync.data;
 
 import android.content.Context;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteConstraintException;
 import android.database.sqlite.SQLiteDatabase;
 
-import com.iritech.irissample.DatabaseHelper;
-import com.iritech.irissample.sync.model.SyncChange;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import java.util.Collections;
+import com.google.gson.JsonPrimitive;
+import com.iritech.irissample.DatabaseHelper;
+import com.iritech.irissample.FaceReferenceGuard;
+import com.iritech.irissample.database.face.FaceDatabase;
+import com.iritech.irissample.database.face.FaceEmbeddingConverter;
+import com.iritech.irissample.database.face.FaceRepository;
+import com.iritech.irissample.database.face.FaceSimilarityCalculator;
+import com.iritech.irissample.sync.api.SyncApiService;
+import com.iritech.irissample.sync.model.SyncChange;
+import com.iritech.irissample.sync.model.SyncPullResponse;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.ResponseBody;
+import retrofit2.Response;
+import retrofit2.Retrofit;
+import retrofit2.converter.gson.GsonConverterFactory;
 
 import org.junit.After;
 import org.junit.Before;
@@ -43,6 +72,7 @@ public class DatabaseOutboxTriggerRobolectricTest {
 
     @After
     public void tearDown() {
+        FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
     }
@@ -219,6 +249,7 @@ public class DatabaseOutboxTriggerRobolectricTest {
         student.addProperty("student_id", "OLD_STUDENT");
         student.addProperty("full_name", "Existing on server");
         student.addProperty("uuid", "student-uuid");
+        student.add("face_embedding", jsonVector(vector(0.25f)));
         JsonObject enrollment = new JsonObject();
         enrollment.addProperty("student_id", "OLD_STUDENT");
         enrollment.addProperty("subject_id", "LATE");
@@ -232,8 +263,262 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertEquals(10L, repo.getLastSeq());
         }
         assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='OLD_STUDENT'"));
+        assertNull(studentEmbedding("OLD_STUDENT"));
         assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE student_id='OLD_STUDENT' AND subject_id='LATE'"));
         assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+    }
+
+    @Test
+    public void facePullInsertsAndUpdatesFloat32BlobForOfflineMatching() throws Exception {
+        float[] initial = vector(0.25f);
+        float[] replacement = vector(0.75f);
+        float[] legacy = vector(-0.5f);
+        byte[] legacyBlob = littleEndianBytes(legacy);
+        dbHelper.applyRemote(() -> db.execSQL(
+                "INSERT INTO students(student_id, uuid, embedding) VALUES(?, ?, ?)",
+                new Object[]{"OTHER", "other-uuid", legacyBlob}));
+        List<List<String>> schema = schemaDefinition();
+        int version = db.getVersion();
+
+        SyncPullResponse response = readFacePullFixture(initial);
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(response.getChanges(), response.getNewSeq());
+            assertArrayEquals(littleEndianBytes(initial), studentEmbedding("FACE"));
+            assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' "
+                    + "AND typeof(embedding)='blob' AND length(embedding)=768"));
+
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(2, "face-uuid", "FACE", "Updated", jsonVector(replacement))), 2);
+            assertArrayEquals(littleEndianBytes(replacement), studentEmbedding("FACE"));
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(3, "face-uuid", "FACE", "Updated", jsonVector(replacement))), 3);
+            assertEquals(3, repo.getLastSeq());
+        }
+        assertArrayEquals(legacyBlob, studentEmbedding("OTHER"));
+        assertArrayEquals(littleEndianBytes(replacement), studentEmbedding("FACE"));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' AND full_name='Updated'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+        assertEquals(0, count("SELECT COUNT(*) FROM face_embeddings"));
+        assertEquals(version, db.getVersion());
+        assertEquals(schema, schemaDefinition());
+        assertTrue(FaceReferenceGuard.hasReferenceFace(context, dbHelper, "FACE"));
+
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                FaceRepository faces = FaceRepository.getInstance(context);
+                float[] stored = faces.getEmbedding("FACE", "students");
+                assertArrayEquals(replacement, stored, 0.0f);
+                assertArrayEquals(legacy, faces.getEmbedding("OTHER", "students"), 0.0f);
+                assertTrue(FaceSimilarityCalculator.isMatch(stored, replacement));
+            }).get(30, TimeUnit.SECONDS);
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    public void facePullPreservesExistingBlobForMissingNullAndInvalidVectors() {
+        Map<String, JsonElement> invalid = new LinkedHashMap<>();
+        invalid.put("A02 short", jsonVector(new float[191]));
+        invalid.put("A03 long", jsonVector(new float[193]));
+        invalid.put("A04 empty", new JsonArray());
+        invalid.put("A05 missing", null);
+        invalid.put("A06 null", JsonNull.INSTANCE);
+        invalid.put("A07 null component", vectorWith(JsonNull.INSTANCE));
+        invalid.put("A08 numeric string", vectorWith(new JsonPrimitive("0.25")));
+        invalid.put("A09 NaN", vectorWith(new JsonPrimitive(Float.NaN)));
+        invalid.put("A10 positive infinity", vectorWith(new JsonPrimitive(Float.POSITIVE_INFINITY)));
+        invalid.put("A10 negative infinity", vectorWith(new JsonPrimitive(Float.NEGATIVE_INFINITY)));
+        invalid.put("A11 nested array", vectorWith(new JsonArray()));
+        invalid.put("A11 nested object", vectorWith(new JsonObject()));
+        invalid.put("A12 overflow", vectorWith(new JsonPrimitive(3.5e38)));
+        invalid.put("A13 boolean", vectorWith(new JsonPrimitive(true)));
+        invalid.put("Non-array field", new JsonPrimitive("0.25"));
+        invalid.put("All-zero vector", jsonVector(new float[FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE]));
+
+        byte[] oldBlob = littleEndianBytes(vector(0.25f));
+        dbHelper.applyRemote(() -> db.execSQL(
+                "INSERT INTO students(student_id, uuid, embedding) VALUES(?, ?, ?)",
+                new Object[]{"FACE", "face-uuid", oldBlob}));
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            long seq = 0;
+            for (Map.Entry<String, JsonElement> test : invalid.entrySet()) {
+                seq++;
+                SyncChange change = studentChange(seq, "face-uuid", "FACE", test.getKey(), test.getValue());
+                change.getPayload().add("embedding", JsonNull.INSTANCE);
+                repo.applyPulledChanges(Collections.singletonList(change), seq);
+                assertArrayEquals(test.getKey(), oldBlob, studentEmbedding("FACE"));
+                assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' AND full_name='"
+                        + test.getKey() + "'"));
+            }
+            seq++;
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(seq, "new-uuid", "NEW", "New student", new JsonArray())), seq);
+            assertEquals(seq, repo.getLastSeq());
+        }
+        assertNull(studentEmbedding("NEW"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+    }
+
+    @Test
+    public void facePullIgnoresVectorFieldsOnNonStudentChanges() {
+        JsonObject subject = new JsonObject();
+        subject.addProperty("subject_id", "FACE_SUBJECT");
+        subject.addProperty("subject_name", "Course");
+        subject.add("face_embedding", jsonVector(vector(0.25f)));
+        subject.add("embedding", jsonVector(vector(0.25f)));
+        SyncChange change = new SyncChange("subject-change", "subject-uuid",
+                "subjects", "INSERT", subject, 1000L);
+        change.setSeq(1L);
+
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(change), 1);
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM subjects WHERE subject_id='FACE_SUBJECT'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM students WHERE embedding IS NOT NULL"));
+        assertEquals(0, count("SELECT COUNT(*) FROM face_embeddings"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+    }
+
+    @Test
+    public void facePullDefersWhileLocalStudentIsPendingOrFailed() {
+        byte[] localBlob = littleEndianBytes(vector(0.25f));
+        float[] remote = vector(0.75f);
+        db.execSQL("INSERT INTO students(student_id, full_name, uuid, embedding) VALUES(?, ?, ?, ?)",
+                new Object[]{"FACE", "Local", "local-uuid", localBlob});
+
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            SyncChange pending = repo.getPendingChanges(10).get(0);
+            assertFalse(pending.getPayload().has("embedding"));
+            assertFalse(pending.getPayload().has("face_embedding"));
+            List<String> localIds = Collections.singletonList(pending.getChangeId());
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(1, "remote-uuid", "FACE", "First remote", jsonVector(vector(0.5f)))), 1);
+            assertArrayEquals(localBlob, studentEmbedding("FACE"));
+            assertEquals(1, repo.getPendingCount());
+
+            repo.markFailed(localIds, "Rejected for test");
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(2, "remote-uuid", "FACE", "Second remote", jsonVector(remote))), 2);
+            assertArrayEquals(localBlob, studentEmbedding("FACE"));
+            assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' "
+                    + "AND uuid='local-uuid' AND full_name='Local'"));
+            assertEquals(1, repo.getFailedCount());
+            assertEquals(2, count("SELECT COUNT(*) FROM sync_deferred"));
+            assertEquals(1, count("SELECT COUNT(*) FROM sync_outbox"));
+
+            repo.retryFailedChanges();
+            repo.markSynced(localIds);
+            repo.applyPulledChanges(Collections.emptyList(), 2);
+            assertEquals(0, count("SELECT COUNT(*) FROM sync_deferred"));
+            assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+        }
+        assertArrayEquals(littleEndianBytes(remote), studentEmbedding("FACE"));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' "
+                + "AND uuid='remote-uuid' AND full_name='Second remote'"));
+    }
+
+    @Test
+    public void facePullRollsBackBlobAndCursorWhenAnotherChangeCannotBeWritten() {
+        float[] initial = vector(0.25f);
+        float[] replacement = vector(0.75f);
+        SyncChange update = studentChange(2, "face-uuid", "FACE", "Updated", jsonVector(replacement));
+        SyncChange missingId = studentChange(3, "new-uuid", null, "Missing ID", null);
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(1, "face-uuid", "FACE", "Initial", jsonVector(initial))), 1);
+            assertThrows(SQLiteConstraintException.class,
+                    () -> repo.applyPulledChanges(Arrays.asList(update, missingId), 3));
+            assertArrayEquals(littleEndianBytes(initial), studentEmbedding("FACE"));
+            assertEquals(1, repo.getLastSeq());
+            assertEquals(0, count("SELECT is_suppressed FROM sync_state WHERE id=1"));
+
+            SyncChange corrected = studentChange(3, "new-uuid", "NEW", "New student", null);
+            repo.applyPulledChanges(Arrays.asList(update, corrected), 3);
+            assertArrayEquals(littleEndianBytes(replacement), studentEmbedding("FACE"));
+            assertEquals(3, repo.getLastSeq());
+            assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+        }
+    }
+
+    private SyncPullResponse readFacePullFixture(float[] vector) throws Exception {
+        String body = "{\"new_seq\":1,\"has_more\":false,\"changes\":[{"
+                + "\"change_id\":\"face-change\",\"uuid\":\"face-uuid\",\"table_name\":\"students\","
+                + "\"operation\":\"INSERT\",\"updated_at\":1000,\"seq\":1,\"payload\":{"
+                + "\"student_id\":\"FACE\",\"full_name\":\"Remote student\","
+                + "\"face_embedding\":" + jsonVector(vector) + "}}]}";
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> new okhttp3.Response.Builder()
+                .request(chain.request())
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(ResponseBody.create(MediaType.parse("application/json"), body))
+                .build()).build();
+        SyncApiService service = new Retrofit.Builder()
+                .baseUrl("http://localhost:5000/")
+                .client(client)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build().create(SyncApiService.class);
+        Response<SyncPullResponse> response = service.pullChanges(0, 100).execute();
+        assertTrue(response.isSuccessful());
+        SyncPullResponse page = response.body();
+        assertNotNull(page);
+        return page;
+    }
+
+    private static SyncChange studentChange(long seq, String uuid, String studentId, String name,
+                                            JsonElement faceEmbedding) {
+        JsonObject payload = new JsonObject();
+        if (studentId != null) payload.addProperty("student_id", studentId);
+        payload.addProperty("full_name", name);
+        if (faceEmbedding != null) payload.add("face_embedding", faceEmbedding);
+        SyncChange change = new SyncChange("change-" + seq, uuid, "students", "INSERT", payload, seq * 1000);
+        change.setSeq(seq);
+        return change;
+    }
+
+    private static float[] vector(float offset) {
+        float[] vector = new float[FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE];
+        for (int i = 0; i < vector.length; i++) {
+            vector[i] = offset + (i - 32) / 128.0f;
+        }
+        return vector;
+    }
+
+    private static JsonArray jsonVector(float[] vector) {
+        JsonArray array = new JsonArray();
+        for (float value : vector) array.add(value);
+        return array;
+    }
+
+    private static JsonArray vectorWith(JsonElement first) {
+        JsonArray array = jsonVector(vector(0.25f));
+        array.set(0, first);
+        return array;
+    }
+
+    private static byte[] littleEndianBytes(float[] vector) {
+        ByteBuffer buffer = ByteBuffer.allocate(vector.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) buffer.putFloat(value);
+        return buffer.array();
+    }
+
+    private byte[] studentEmbedding(String studentId) {
+        try (Cursor c = db.rawQuery("SELECT embedding FROM students WHERE student_id=?", new String[]{studentId})) {
+            assertTrue(c.moveToFirst());
+            return c.isNull(0) ? null : c.getBlob(0);
+        }
+    }
+
+    private List<List<String>> schemaDefinition() {
+        List<List<String>> schema = new ArrayList<>();
+        try (Cursor c = db.rawQuery("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name", null)) {
+            while (c.moveToNext()) {
+                schema.add(Arrays.asList(c.getString(0), c.getString(1), c.getString(2), c.getString(3)));
+            }
+        }
+        return schema;
     }
 
     @Test

@@ -5,11 +5,14 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.util.Log;
 
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.PasswordHash;
+import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import com.iritech.irissample.sync.model.SyncChange;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -23,6 +26,7 @@ import com.google.gson.JsonNull;
 
 public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
+    private static final String TAG = "SQLiteSyncRepository";
     private static final int MAX_RETRIES = 5;
 
     private final DatabaseHelper dbHelper;
@@ -656,6 +660,19 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
 
+        // A student synthesized from an enrollment has no sequence of its own.
+        if (DatabaseHelper.TABLE_STUDENTS.equals(table) && change.getSeq() != null) {
+            JsonElement faceEmbedding = payload.get("face_embedding");
+            if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
+                byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);
+                if (embedding != null) {
+                    values.put(DatabaseHelper.COL_FACE_EMBEDDING, embedding);
+                } else {
+                    Log.w(TAG, "Ignoring invalid student face embedding during pull");
+                }
+            }
+        }
+
         values.put("uuid", uuid);
         values.put("updated_at", change.getUpdatedAt());
 
@@ -698,6 +715,37 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
     }
+
+    private static byte[] decodeRemoteFaceEmbedding(JsonElement element) {
+        if (!element.isJsonArray()) {
+            return null;
+        }
+        JsonArray array = element.getAsJsonArray();
+        if (array.size() != FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
+            return null;
+        }
+
+        float[] embedding = new float[array.size()];
+        for (int i = 0; i < embedding.length; i++) {
+            JsonElement component = array.get(i);
+            if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber()) {
+                return null;
+            }
+
+            float value;
+            try {
+                value = component.getAsFloat();
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (Float.isNaN(value) || Float.isInfinite(value)) {
+                return null;
+            }
+            embedding[i] = value;
+        }
+        return FaceEmbeddingConverter.fromFloatArray(embedding);
+    }
+
     private boolean parentExists(SQLiteDatabase db, String table, String column, JsonObject payload) {
         JsonElement id = payload.get(column);
         if (id == null || id.isJsonNull() || !id.isJsonPrimitive()) return false;
