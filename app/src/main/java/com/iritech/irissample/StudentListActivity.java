@@ -306,7 +306,11 @@ public class StudentListActivity extends AppCompatActivity {
         startActivityForResult(intent, 1001);
     }
 
-    private void chooseOwnedSubject(String studentId, java.util.function.Consumer<String> onSelected) {
+    private interface SubjectSelection {
+        void onSelected(String subjectId);
+    }
+
+    private void chooseOwnedSubject(String studentId, SubjectSelection selection) {
         String adminId = dbHelper.getAdminIdByEmail(AccessPolicy.email());
         if (adminId == null) return;
         ArrayList<String> ids = new ArrayList<>();
@@ -338,7 +342,7 @@ public class StudentListActivity extends AppCompatActivity {
                 .setItems(names.toArray(new String[0]), (dialog, which) -> {
                     String id = ids.get(which);
                     if (AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_EDIT, id))
-                        onSelected.accept(id);
+                        selection.onSelected(id);
                 }).setNegativeButton("Hủy", null).show();
     }
 
