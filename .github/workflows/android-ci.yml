@@ -51,6 +51,31 @@ jobs:
       - name: Build bản debug
         run: ./gradlew assembleDebug --stacktrace
 
+      - name: Cache gói Android của Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-${{ hashFiles('.github/workflows/android-ci.yml', 'app/build.gradle') }}
+
+      - name: Tải trước gói Android của Robolectric
+        shell: bash
+        run: |
+          repository=https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented
+          cache="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          for version in 9-robolectric-4913185-2-i7 10-robolectric-5803371-i7 14-robolectric-10818077-i7; do
+            jar="android-all-instrumented-$version.jar"
+            target="$cache/$version/$jar"
+            if [[ -s "$target" ]]; then
+              continue
+            fi
+            mkdir -p "$(dirname "$target")"
+            url="$repository/$version/$jar"
+            checksum=$(curl -fsSL --retry 5 --retry-max-time 240 --max-time 120 "$url.sha512")
+            curl -fsSL --retry 5 --retry-max-time 240 --max-time 120 "$url" -o "$target.part"
+            printf '%s  %s\n' "$checksum" "$target.part" | sha512sum --check --status
+            mv "$target.part" "$target"
+          done
+
       - name: Chạy unit test
         run: ./gradlew testDebugUnitTest --stacktrace
 
