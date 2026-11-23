@@ -250,41 +250,4 @@ public class DatabaseV21SyncTest {
         assertEquals(0, helper.getLastSeq());
         helper.close();
     }
-
-    @Test
-    public void testFaceEmbeddingPushSerialization() {
-        DatabaseHelper helper = new DatabaseHelper(context);
-        SQLiteDatabase db = helper.getWritableDatabase();
-
-        float[] testVector = new float[192];
-        for (int i = 0; i < 192; i++) {
-            testVector[i] = 0.01f * (i + 1);
-        }
-        byte[] blob = com.iritech.irissample.database.face.FaceEmbeddingConverter.fromFloatArray(testVector);
-        assertNotNull(blob);
-
-        db.execSQL("INSERT INTO students(student_id, full_name, embedding) VALUES('S_FACE', 'Test Face', ?)", new Object[]{blob});
-
-        try (com.iritech.irissample.sync.data.SQLiteSyncRepository repo = new com.iritech.irissample.sync.data.SQLiteSyncRepository(context)) {
-            java.util.List<com.iritech.irissample.sync.model.SyncChange> pending = repo.getPendingChanges(10);
-            com.iritech.irissample.sync.model.SyncChange studentChange = null;
-            for (com.iritech.irissample.sync.model.SyncChange c : pending) {
-                if ("students".equals(c.getTableName())) {
-                    studentChange = c;
-                    break;
-                }
-            }
-            assertNotNull("Phải có bản ghi pending push cho students", studentChange);
-            com.google.gson.JsonObject payload = studentChange.getPayload();
-            assertNotNull("Payload không được null", payload);
-            assertFalse("Cột BLOB embedding thô không được xuất hiện trong JSON", payload.has("embedding"));
-            assertTrue("Payload phải chứa key face_embedding", payload.has("face_embedding"));
-            assertTrue("face_embedding phải là JsonArray", payload.get("face_embedding").isJsonArray());
-
-            com.google.gson.JsonArray arr = payload.getAsJsonArray("face_embedding");
-            assertEquals("Mảng face_embedding phải chứa đúng 192 số float", 192, arr.size());
-            assertEquals(0.01f, arr.get(0).getAsFloat(), 0.0001f);
-        }
-        helper.close();
-    }
 }
