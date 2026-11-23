@@ -3,6 +3,7 @@ from datetime import datetime
 import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from app import db
+from app.auth import is_sync_checkin_hash
 
 global_sync_seq = db.Sequence("global_sync_seq", start=1)
 
@@ -156,8 +157,7 @@ class Student(db.Model, SyncMetadataMixin):
             "deleted_at": _format_dt(self.deleted_at),
             "seq": self.seq,
         }
-        if include_checkin_password and self.checkin_password \
-                and self.checkin_password.startswith("pbkdf2_sha256$"):
+        if include_checkin_password and is_sync_checkin_hash(self.checkin_password):
             data["checkin_password"] = self.checkin_password
         return data
 

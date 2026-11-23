@@ -16,6 +16,25 @@ public final class CheckinCredential {
     private CheckinCredential() { }
 
     public static boolean encoded(String value) { return value != null && value.startsWith("$"); }
+    public static boolean isSyncHash(String value) {
+        if (value == null) return false;
+        String[] parts = value.split("\\$", -1);
+        if (parts.length == 4 && parts[0].equals("pbkdf2_sha256")
+                && parts[1].matches("[0-9]{6,7}")) {
+            int rounds = Integer.parseInt(parts[1]);
+            return rounds >= 100_000 && rounds <= 1_000_000
+                    && parts[2].matches("[A-Za-z0-9+/]{21}[AQgw]==")
+                    && parts[3].matches("[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=");
+        }
+        if (parts.length == 6 && parts[0].isEmpty() && parts[1].equals("checkin")
+                && parts[2].equals("1") && parts[3].matches("[0-9]{6,7}")) {
+            int rounds = Integer.parseInt(parts[3]);
+            return rounds >= 600_000 && rounds <= 1_200_000
+                    && parts[4].matches("[0-9a-fA-F]{32}") && parts[5].matches("[0-9a-fA-F]{64}");
+        }
+        return false;
+    }
+
     public static String hash(String password) {
         if (password == null || password.isEmpty()) throw new IllegalArgumentException("Mật khẩu trống");
         byte[] salt = new byte[16];
