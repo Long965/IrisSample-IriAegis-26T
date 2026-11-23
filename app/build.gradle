@@ -73,6 +73,12 @@ android {
         unitTests.all {
             maxHeapSize = "1024m"
             forkEvery = 10
+            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+            systemProperty "maven.repo.local", providers.systemProperty("maven.repo.local")
+                    .getOrElse(new File(System.getProperty("user.home"), ".m2/repository").absolutePath)
+            testLogging {
+                exceptionFormat = "full"
+            }
         }
     }
 
