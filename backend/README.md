@@ -33,6 +33,36 @@ Hệ thống quản lý đồng bộ 6 bảng cốt lõi (`docs/schema.md`) vớ
 
 ## Cơ chế đồng bộ (Sync Mechanism)
 
+### Đồng bộ khuôn mặt sinh viên
+
+`students.embedding` trên Android là BLOB little-endian 768 byte (192 float32).
+Push chuyển sang `face_embedding` dạng mảng 192 số; PostgreSQL lưu `vector(192)`.
+Pull có JWT trả lại vector cho sinh viên nằm trong phạm vi quyền của tài khoản,
+kể cả sinh viên đính kèm enrollment. API danh sách thông thường không trả vector.
+Ảnh và đường dẫn ảnh trên máy nguồn không cần tồn tại trên máy nhận để điểm danh.
+
+`GET /api/v1/sync/status` trả `student_face_sync_version: 1`. Android đối soát một
+lần theo server/tài khoản để đẩy lại vector local mà server còn thiếu, bằng bản
+cập nhật chỉ chứa định danh và vector; sau đó kéo lại dữ liệu từ sequence 0.
+Không cần xóa app hoặc đăng ký lại khuôn mặt trên máy nhận.
+
+Đổi tài khoản chỉ thay bộ nhớ đệm sau khi tài khoản mới được xác thực và dữ liệu
+tài khoản cũ đã gửi hết. Nếu còn thay đổi lỗi hoặc không thể kết nối, app giữ dữ
+liệu và yêu cầu đồng bộ bằng tài khoản cũ. Phản hồi refresh của phiên cũ không
+được ghi vào phiên mới.
+
+Bản `qa` có application ID riêng `.qa`, tên **IrisSample QA Face Sync**, để chạy
+hai thiết bị với database QA riêng mà không thay dữ liệu app chính. Build bằng:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:assembleQa :app:assembleQaAndroidTest -PinstrumentationBuildType=qa
+```
+
+`FaceSyncDeviceTest` nhận `server_url`, `scenario`, `email`, `password`, `course`
+và tên ảnh crop trong thư mục files của app QA. Các scenario `create`, `receive`,
+`update`, `history`, `accounts` kiểm tra HTTP và database thật. `live_camera` chờ
+điểm danh từ giao diện/camera người dùng, không tạo kết quả nhận diện giả.
+
 * **Sync/Pull (`GET /api/v1/sync/pull`):** Đồng bộ dữ liệu từ server về client dựa trên tham số `after_seq` (kèm `next_seq`, `has_more`, `limit`) để tối ưu băng thông và cập nhật các thay đổi mới nhất (bao gồm cả bản ghi xóa mềm `deleted_at`).
 * **Sync/Push (`POST /api/v1/sync/push`):** Tiếp nhận và xử lý dữ liệu đẩy lên từ client (thêm mới, sửa, xóa mềm) cho toàn bộ 6 bảng schema theo chiến lược Last-Write-Wins (`updated_at`).
 

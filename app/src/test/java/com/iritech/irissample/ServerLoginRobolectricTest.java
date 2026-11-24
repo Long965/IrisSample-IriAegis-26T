@@ -160,11 +160,12 @@ public class ServerLoginRobolectricTest {
     @Test public void malformedResponseDoesNotCreateSession() throws Exception { malformed=true; failed(login()); }
     @Test public void unregisteredEmailIsRejected() throws Exception { loginCode=401; failed(login()); assertNull(db.getAdminIdByEmail(EMAIL)); }
     @Test public void expiredMeTokenDoesNotCreateSession() throws Exception { meCode=401; failed(login()); }
-    @Test public void accountSwitchPreservesCacheAndCursor() throws Exception {
+    @Test public void accountSwitchReplacesOnlyFullySyncedCacheAndResetsCursor() throws Exception {
         prefs.setServerAccountId("OTHER"); db.setLastSeq(50);
         db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('KEEP','Keep')"));
-        failed(login()); assertEquals(50,db.getLastSeq()); assertEquals("OTHER",prefs.getServerAccountId());
-        try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students",null)) { assertTrue(c.moveToFirst()); assertEquals(1,c.getInt(0)); }
+        successful("ADMIN"); assertEquals(0,db.getLastSeq()); assertEquals("REMOTE",prefs.getServerAccountId());
+        assertFalse(prefs.isAccountTransitionPending());
+        try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students",null)) { assertTrue(c.moveToFirst()); assertEquals(0,c.getInt(0)); }
     }
     @Test public void pendingAdminChangeBlocksCacheOverwrite() throws Exception {
         assertTrue(db.insertAdmin(EMAIL,"test-only-local","Local","","","",null,"","TV5"));
@@ -207,6 +208,28 @@ public class ServerLoginRobolectricTest {
         db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('KEEP','Keep')"));
         successful("ADMIN"); assertEquals(50,db.getLastSeq());
         try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students",null)) { assertTrue(c.moveToFirst()); assertEquals(1,c.getInt(0)); }
+    }
+
+    @Test public void staleRefreshCannotOverwriteOrClearAnotherVerifiedSession() {
+        AuthTokenStore stale = AuthTokenStore.persisted(RuntimeEnvironment.getApplication());
+        assertTrue(prefs.saveServerLogin("other-access", "other-refresh", "OTHER"));
+        stale.setAuthToken("stale-access"); stale.setRefreshToken("stale-refresh"); stale.clearAuthSession();
+        assertEquals("other-access", prefs.getAuthToken());
+        assertEquals("other-refresh", prefs.getRefreshToken());
+        assertEquals("", stale.getAuthToken());
+    }
+
+    @Test public void unsentStudentBlocksAccountSwitchUntilOldAccountCanSync() throws Exception {
+        prefs.setServerAccountId("OTHER"); prefs.clearAuthSession();
+        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
+        TestLoginActivity activity = login();
+        assertFalse(activity.isFinishing());
+        assertNull(AccessPolicy.email());
+        assertEquals("OTHER", prefs.getServerAccountId());
+        assertEquals(1, new SQLiteSyncRepository(RuntimeEnvironment.getApplication()).getPendingCount());
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students WHERE student_id='UNSENT'", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0));
+        }
     }
     @Test public void failedAdminOutboxAlsoBlocksOverwrite() throws Exception {
         assertTrue(db.insertAdmin(EMAIL,"test-only-local","Local","","","",null,"","TV5"));

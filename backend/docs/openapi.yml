@@ -242,7 +242,7 @@ components:
           example: "1234"
         face_embedding:
           type: array
-          writeOnly: true
+          description: Vector 192 chiều chỉ trả trong sync/pull đã xác thực và đúng phạm vi tài khoản; không trả trong API danh sách.
           nullable: true
           items:
             type: number
@@ -869,6 +869,7 @@ paths:
                   status: {type: string, enum: [ok]}
                   latest_seq: {type: integer, format: int64}
                   scope_signature: {type: string}
+                  student_face_sync_version: {type: integer, example: 1}
         '401':
           description: Thiếu hoặc hết hạn JWT
           content:

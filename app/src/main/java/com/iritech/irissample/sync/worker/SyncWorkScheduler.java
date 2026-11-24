@@ -56,6 +56,9 @@ public class SyncWorkScheduler {
             Response<JsonObject> response = SyncApiFactory.createService(prefs).getSyncStatus().execute();
             if (!response.isSuccessful() || response.body() == null) return null;
             JsonObject status = response.body();
+            if (status.has("student_face_sync_version") && status.get("student_face_sync_version").getAsInt() >= 1) {
+                FaceSyncRecovery.prepare(prefs, new SQLiteSyncRepository(context));
+            }
             if (status.has("scope_signature") && !status.get("scope_signature").isJsonNull()) {
                 applyScopeSignature(context, prefs, new SQLiteSyncRepository(context),
                         status.get("scope_signature").getAsString());
@@ -64,7 +67,7 @@ public class SyncWorkScheduler {
                     ? status.get("latest_seq").getAsLong() : null;
         } catch (Exception e) {
             Log.w(TAG, "Cannot check /sync/status: " + e.getMessage());
-            return null;
+            throw new IllegalStateException("Cannot reconcile server scope", e);
         }
     }
 
@@ -94,6 +97,9 @@ public class SyncWorkScheduler {
     }
 
     static synchronized SyncResult syncWithScope(Context context, SyncManager manager) {
+        try {
+        if (new AndroidSyncPrefs(context).isAccountTransitionPending())
+            return SyncResult.error(SyncResult.ErrorType.AUTH_ERROR, "Vui lòng hoàn tất đăng nhập lại.");
         checkServerScope(context);
         SyncResult result = manager.sync();
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
@@ -102,6 +108,13 @@ public class SyncWorkScheduler {
             if (!prefs.isScopeInvalid()) result = manager.sync();
         }
         return result;
+        } catch (RuntimeException failure) {
+            return SyncResult.error(SyncResult.ErrorType.NETWORK_ERROR, "Không thể kiểm tra và khôi phục dữ liệu đồng bộ. Vui lòng thử lại.");
+        }
+    }
+
+    public static synchronized SyncResult syncNow(Context context) {
+        return syncWithScope(context, initDefaultSyncManager(context));
     }
 
     /**

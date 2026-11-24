@@ -528,10 +528,9 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void verifyFaceAuto(Bitmap currentFaceCrop) {
         if (stopped) { currentFaceCrop.recycle(); return; }
-        float[] currentEmbedding;
-        try { currentEmbedding = faceMatchHelper.getFaceEmbedding(currentFaceCrop); }
+        boolean matched;
+        try { matched = FaceVerification.matches(faceMatchHelper, referenceEmbedding, currentFaceCrop); }
         finally { currentFaceCrop.recycle(); }
-        boolean matched = FaceSimilarityCalculator.isMatch(referenceEmbedding, currentEmbedding);
 
         if (matched) {
             stopTimeout();

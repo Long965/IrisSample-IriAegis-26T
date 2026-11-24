@@ -145,7 +145,7 @@ class Student(db.Model, SyncMetadataMixin):
     checkin_password = db.Column(db.String(255), nullable=True)
     face_embedding = db.Column(Vector(192), nullable=True)
 
-    def to_dict(self, include_checkin_password=False):
+    def to_dict(self, include_checkin_password=False, include_face_embedding=False):
         data = {
             "student_id": self.student_id,
             "full_name": self.full_name,
@@ -159,6 +159,9 @@ class Student(db.Model, SyncMetadataMixin):
         }
         if include_checkin_password and is_sync_checkin_hash(self.checkin_password):
             data["checkin_password"] = self.checkin_password
+        if include_face_embedding:
+            data["face_embedding"] = ([float(v) for v in self.face_embedding]
+                                      if self.face_embedding is not None else None)
         return data
 
 
