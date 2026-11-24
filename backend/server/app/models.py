@@ -4,6 +4,7 @@ import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from app import db
 from app.auth import is_sync_checkin_hash
+from app.student_photos import encode_photo
 
 global_sync_seq = db.Sequence("global_sync_seq", start=1)
 
@@ -145,7 +146,9 @@ class Student(db.Model, SyncMetadataMixin):
     checkin_password = db.Column(db.String(255), nullable=True)
     face_embedding = db.Column(Vector(192), nullable=True)
 
-    def to_dict(self, include_checkin_password=False, include_face_embedding=False):
+    photo_data = db.Column(db.LargeBinary(), nullable=True)
+
+    def to_dict(self, include_checkin_password=False, include_face_embedding=False, include_photo=False):
         data = {
             "student_id": self.student_id,
             "full_name": self.full_name,
@@ -162,6 +165,8 @@ class Student(db.Model, SyncMetadataMixin):
         if include_face_embedding:
             data["face_embedding"] = ([float(v) for v in self.face_embedding]
                                       if self.face_embedding is not None else None)
+        if include_photo:
+            data.update(encode_photo(self.photo_data))
         return data
 
 

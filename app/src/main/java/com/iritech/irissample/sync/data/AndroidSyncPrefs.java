@@ -177,6 +177,12 @@ public class AndroidSyncPrefs implements ISyncPrefs {
         return "face_sync_v1:" + getServerUrl() + ":" + getServerAccountId();
     }
     public boolean isFaceSyncPrepared() { return prefs.getBoolean(faceRecoveryKey(), false); }
+    private String photoRecoveryKey() { return "photo_sync_v1:" + getServerUrl() + ":" + getServerAccountId(); }
+    public boolean isPhotoSyncPrepared() { return prefs.getBoolean(photoRecoveryKey(), false); }
+    public void markPhotoSyncPrepared() {
+        if (!prefs.edit().putBoolean(photoRecoveryKey(), true).putLong(KEY_LAST_SEQ, 0).commit())
+            throw new IllegalStateException("Cannot persist avatar recovery state");
+    }
     public void markFaceSyncPrepared() {
         if (!prefs.edit().putBoolean(faceRecoveryKey(), true).putLong(KEY_LAST_SEQ, 0).commit())
             throw new IllegalStateException("Cannot persist face recovery state");

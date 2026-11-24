@@ -249,6 +249,15 @@ components:
             format: float
           minItems: 192
           maxItems: 192
+        photo_base64:
+          type: string
+          nullable: true
+          maxLength: 349528
+          description: JPEG tối đa 256 KB và 1024 x 1024; chỉ trả trong sync đã xác thực.
+        photo_sha256:
+          type: string
+          nullable: true
+          pattern: '^[0-9a-f]{64}$'
         uuid:
           type: string
           format: uuid
@@ -870,6 +879,7 @@ paths:
                   latest_seq: {type: integer, format: int64}
                   scope_signature: {type: string}
                   student_face_sync_version: {type: integer, example: 1}
+                  student_photo_sync_version: {type: integer, example: 1}
         '401':
           description: Thiếu hoặc hết hạn JWT
           content:
