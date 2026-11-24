@@ -713,20 +713,24 @@ public class MainActivity extends AppCompatActivity {
             return true;
         } else if (id == R.id.action_logout) {
             if (!canStartMenuAction()) return true;
-            com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
-                    new com.iritech.irissample.sync.data.AndroidSyncPrefs(this);
-            if (syncPrefs.isServerMode()) {
-                syncPrefs.setAutoSyncEnabled(false);
-                com.iritech.irissample.sync.worker.SyncWorkScheduler.cancelAllSync(getApplicationContext());
-                syncPrefs.clearAuthSession();
-            }
-            AccessPolicy.clearSession(this);
+            Toast.makeText(this, "Đang kiểm tra dữ liệu trước khi đăng xuất...", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                try { ServerSessionCoordinator.logout(getApplicationContext()); }
+                catch (RuntimeException failure) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            "Chưa thể đăng xuất. Vui lòng đồng bộ hết thay đổi trước; dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
             SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
             preferences.edit().clear().apply();
             Intent intent = new Intent(this, LoginActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             openMenuActivity(intent);
+                });
+            }, "server-session-logout").start();
             return true;
         }
         return super.onOptionsItemSelected(item);

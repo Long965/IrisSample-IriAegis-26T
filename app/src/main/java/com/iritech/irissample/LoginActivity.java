@@ -46,7 +46,7 @@ public class LoginActivity extends AppCompatActivity {
     private TextView  textViewForgotPassword;
 
     private DatabaseHelper dbHelper;
-    private int serverLoginAttempt;
+    private volatile int serverLoginAttempt;
     private AuthRepository pendingServerRepository;
 
     // ── Request codes ────────────────────────────────────────────────────────
@@ -772,21 +772,18 @@ protected void onCreate(Bundle savedInstanceState) {
                             serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
                             return;
                         }
-                        AndroidSyncPrefs prefs = new AndroidSyncPrefs(LoginActivity.this);
-                        SyncManager running = SyncManager.getInstanceOrNull();
-                        if (running != null && running.isSyncingNow()) {
-                            serverLoginError(attempt, "Đang đồng bộ. Vui lòng thử lại sau.");
-                            return;
-                        }
-                        try {
-                            ServerLoginCache.save(dbHelper, prefs, me.admin, password);
-                            if (!prefs.saveServerLogin(repository.getAccessToken(), repository.getRefreshToken(), me.admin.adminId)) {
-                                throw new IllegalStateException("Session storage failed");
+                        new Thread(() -> {
+                            try {
+                                ServerSessionCoordinator.login(getApplicationContext(), me.admin, password,
+                                        repository.getAccessToken(), repository.getRefreshToken(),
+                                        () -> isCurrentServerAttempt(attempt));
+                            } catch (RuntimeException cacheFailure) {
+                                runOnUiThread(() -> serverLoginError(attempt,
+                                        "Chưa thể chuyển tài khoản. Hãy đăng nhập tài khoản cũ và đồng bộ hết thay đổi; dữ liệu chưa gửi được giữ nguyên."));
+                                return;
                             }
-                        } catch (RuntimeException cacheFailure) {
-                            serverLoginError(attempt, "Không thể cập nhật phiên. Dữ liệu hiện có không bị xóa. Hãy đồng bộ các thay đổi đang chờ hoặc liên hệ quản trị viên để kiểm tra tài khoản.");
-                            return;
-                        }
+                            runOnUiThread(() -> {
+                        if (!isCurrentServerAttempt(attempt)) return;
                         pendingEmail = me.admin.email;
                         pendingRole = me.admin.role;
                         pendingName = me.admin.fullName;
@@ -802,6 +799,8 @@ protected void onCreate(Bundle savedInstanceState) {
                             android.util.Log.w("LoginActivity", "Cannot schedule authenticated sync");
                         }
                         goToMain();
+                            });
+                        }, "server-session-login").start();
                     }
                     @Override public void onError(String ignored) {
                         serverLoginError(attempt, "Không thể xác thực phiên với máy chủ. Vui lòng thử lại.");

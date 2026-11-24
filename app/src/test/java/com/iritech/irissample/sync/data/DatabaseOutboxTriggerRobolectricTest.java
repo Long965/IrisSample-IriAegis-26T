@@ -263,7 +263,7 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertEquals(10L, repo.getLastSeq());
         }
         assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='OLD_STUDENT'"));
-        assertNull(studentEmbedding("OLD_STUDENT"));
+        assertArrayEquals(littleEndianBytes(vector(0.25f)), studentEmbedding("OLD_STUDENT"));
         assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE student_id='OLD_STUDENT' AND subject_id='LATE'"));
         assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
     }
@@ -347,17 +347,23 @@ public class DatabaseOutboxTriggerRobolectricTest {
                 seq++;
                 SyncChange change = studentChange(seq, "face-uuid", "FACE", test.getKey(), test.getValue());
                 change.getPayload().add("embedding", JsonNull.INSTANCE);
-                repo.applyPulledChanges(Collections.singletonList(change), seq);
+                if (test.getValue() == null || test.getValue().isJsonNull()) {
+                    repo.applyPulledChanges(Collections.singletonList(change), seq);
+                } else {
+                    long previousSeq = repo.getLastSeq();
+                    final long pageSeq = seq;
+                    assertThrows(IllegalArgumentException.class,
+                            () -> repo.applyPulledChanges(Collections.singletonList(change), pageSeq));
+                    assertEquals(previousSeq, repo.getLastSeq());
+                }
                 assertArrayEquals(test.getKey(), oldBlob, studentEmbedding("FACE"));
-                assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='FACE' AND full_name='"
-                        + test.getKey() + "'"));
             }
             seq++;
-            repo.applyPulledChanges(Collections.singletonList(
-                    studentChange(seq, "new-uuid", "NEW", "New student", new JsonArray())), seq);
-            assertEquals(seq, repo.getLastSeq());
+            final long pageSeq = seq;
+            assertThrows(IllegalArgumentException.class, () -> repo.applyPulledChanges(Collections.singletonList(
+                    studentChange(pageSeq, "new-uuid", "NEW", "New student", new JsonArray())), pageSeq));
         }
-        assertNull(studentEmbedding("NEW"));
+        assertEquals(0, count("SELECT COUNT(*) FROM students WHERE student_id='NEW'"));
         assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
     }
 
@@ -440,6 +446,28 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertArrayEquals(littleEndianBytes(replacement), studentEmbedding("FACE"));
             assertEquals(3, repo.getLastSeq());
             assertEquals(0, count("SELECT COUNT(*) FROM sync_outbox"));
+        }
+    }
+
+    @Test public void legacyFaceRepairQueuesOnlyVectorAndResetsCursorWithoutLosingData() {
+        dbHelper.applyRemote(() -> db.execSQL(
+                "INSERT INTO students(student_id,full_name,uuid,embedding) VALUES(?,?,?,?)",
+                new Object[]{"FACE", "Local old name", "face-uuid", littleEndianBytes(vector(0.25f))}));
+        dbHelper.setLastSeq(100);
+        SyncChange remote = studentChange(10, "face-uuid", "FACE", "New server name", JsonNull.INSTANCE);
+        java.util.Map<String, SyncChange> rows = new java.util.HashMap<>();
+        rows.put("face-uuid", remote);
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.prepareFaceRecovery(rows);
+            assertEquals(0, repo.getLastSeq());
+            assertEquals(1, repo.getPendingCount());
+            SyncChange patch = repo.getPendingChanges(10).get(0);
+            assertEquals(2, patch.getPayload().entrySet().size());
+            assertEquals(192, patch.getPayload().getAsJsonArray("face_embedding").size());
+            assertFalse(patch.getPayload().has("full_name"));
+            repo.prepareFaceRecovery(rows);
+            assertEquals(1, repo.getPendingCount());
+            assertArrayEquals(littleEndianBytes(vector(0.25f)), studentEmbedding("FACE"));
         }
     }
 

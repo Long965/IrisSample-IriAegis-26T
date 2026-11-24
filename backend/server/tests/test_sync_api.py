@@ -4,6 +4,7 @@ import base64
 import hashlib
 import pytest
 from sync_helpers import new_uuid
+from app.auth import is_sync_checkin_hash
 
 pytestmark = pytest.mark.api
 
@@ -77,8 +78,8 @@ def test_responses_omit_private_fields(sync_api, v1):
     response = sync_api.get(f"{v1}/sync/pull?after_seq=0&limit=500", timeout=15)
     assert response.status_code == 200
     changes = response.json()["changes"]
-    assert all("face_embedding" not in item for item in changes["students"])
-    assert all(item.get("checkin_password", "pbkdf2_sha256$").startswith("pbkdf2_sha256$")
+    assert all("face_embedding" in item for item in changes["students"])
+    assert all("checkin_password" not in item or is_sync_checkin_hash(item["checkin_password"])
                for item in changes["students"])
     assert all("face_embedding" not in item for item in changes["admin"])
 
@@ -311,7 +312,7 @@ def test_sync_android_outbox_push_and_after_seq_pull(sync_api, v1):
     assert len(matched) == 1
     assert matched[0]["table_name"] == "students"
     assert matched[0]["operation"] == "INSERT"
-    assert "face_embedding" not in matched[0]["payload"]
+    assert matched[0]["payload"]["face_embedding"] == pytest.approx([0.02] * 192)
     assert matched[0]["payload"]["checkin_password"] == checkin_hash
 
 
