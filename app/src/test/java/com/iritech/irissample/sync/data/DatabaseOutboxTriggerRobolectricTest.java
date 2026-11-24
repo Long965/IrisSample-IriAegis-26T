@@ -391,7 +391,8 @@ public class DatabaseOutboxTriggerRobolectricTest {
         try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
             SyncChange pending = repo.getPendingChanges(10).get(0);
             assertFalse(pending.getPayload().has("embedding"));
-            assertFalse(pending.getPayload().has("face_embedding"));
+            assertTrue(pending.getPayload().has("face_embedding"));
+            assertEquals(192, pending.getPayload().getAsJsonArray("face_embedding").size());
             List<String> localIds = Collections.singletonList(pending.getChangeId());
             repo.applyPulledChanges(Collections.singletonList(
                     studentChange(1, "remote-uuid", "FACE", "First remote", jsonVector(vector(0.5f)))), 1);
