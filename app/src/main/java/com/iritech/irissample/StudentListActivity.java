@@ -561,11 +561,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         SQLiteDatabase db = dbHelper.getWritableDatabase();
 
-        String query = "INSERT INTO " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " (" +
-                DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_SUBJECT_ID + ", " +
-                DatabaseHelper.COL_CHECKIN_TIME + ", " + DatabaseHelper.COL_CHECKIN_DATE +
-                ") VALUES (?, ?, ?, ?)";
-        db.execSQL(query, new Object[]{studentId, currentSubjectId, currentTime, currentDate});
+        if (!AttendanceRecorder.record(this, studentId, currentSubjectId)) return;
         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
         String studentName = "";

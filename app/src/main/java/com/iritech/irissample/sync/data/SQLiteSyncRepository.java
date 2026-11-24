@@ -490,6 +490,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         byte[] blob = cursor.getBlob(i);
                         if (blob != null) {
                             float[] floats = FaceEmbeddingConverter.toFloatArray(blob);
+                            if (floats == null) throw new IllegalArgumentException("Invalid local face embedding");
                             if (floats != null && floats.length == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
                                 JsonArray jsonArray = new JsonArray();
                                 for (float f : floats) {
@@ -506,6 +507,39 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         return json;
     }
 
+
+    /** Vector-only repair patches leave newer server profile fields untouched. */
+    public void prepareFaceRecovery(java.util.Map<String, SyncChange> remoteStudents) {
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        db.beginTransaction();
+        try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding FROM students WHERE embedding IS NOT NULL", null)) {
+            while (c.moveToNext()) {
+                SyncChange remote = remoteStudents.get(c.getString(1));
+                if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote)) continue;
+                JsonElement stored = remote.getPayload().get("face_embedding");
+                if (stored != null && !stored.isJsonNull()) {
+                    if (decodeRemoteFaceEmbedding(stored) == null) throw new IllegalArgumentException("Invalid remote vector");
+                    continue;
+                }
+                float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
+                if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
+                JsonObject patch = new JsonObject();
+                patch.addProperty("student_id", c.getString(0));
+                JsonArray array = new JsonArray();
+                for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
+                patch.add("face_embedding", array);
+                ContentValues outbox = new ContentValues();
+                outbox.put("uuid", c.getString(1));
+                outbox.put("table_name", "students");
+                outbox.put("operation", "UPDATE");
+                outbox.put("payload", patch.toString());
+                outbox.put("updated_at", Math.max(System.currentTimeMillis(), remote.getUpdatedAt() + 1));
+                db.insertOrThrow("sync_outbox", null, outbox);
+            }
+            dbHelper.setLastSeq(0);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
 
     private boolean isCheckinHash(String table, JsonElement value) {
         return "students".equals(table) && value != null && value.isJsonPrimitive()
@@ -567,13 +601,13 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
 
         if ("enrollments".equals(table)
-                && !parentExists(db, "students", "student_id", payload)
                 && payload.has("student") && payload.get("student").isJsonObject()) {
             JsonObject student = payload.getAsJsonObject("student");
             if (student.has("uuid") && !student.get("uuid").isJsonNull()) {
-                upsertRemoteChange(db, new SyncChange(student.get("uuid").getAsString(),
+                SyncChange parent = new SyncChange(student.get("uuid").getAsString(),
                         student.get("uuid").getAsString(), "students", "INSERT",
-                        student, change.getUpdatedAt()));
+                        student, change.getUpdatedAt());
+                if (!hasLocalPendingChange(db, parent)) upsertRemoteChange(db, parent);
             }
         }
 
@@ -691,14 +725,14 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
 
         // A student synthesized from an enrollment has no sequence of its own.
-        if (DatabaseHelper.TABLE_STUDENTS.equals(table) && change.getSeq() != null) {
+        if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
             JsonElement faceEmbedding = payload.get("face_embedding");
             if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
                 byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);
                 if (embedding != null) {
                     values.put(DatabaseHelper.COL_FACE_EMBEDDING, embedding);
                 } else {
-                    Log.w(TAG, "Ignoring invalid student face embedding during pull");
+                    throw new IllegalArgumentException("Invalid student face embedding during pull");
                 }
             }
         }
@@ -903,15 +937,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
         if ("students".equals(tableName) && sanitized.has("face_embedding")) {
-            boolean valid = false;
-            if (sanitized.get("face_embedding").isJsonArray()) {
-                JsonArray arr = sanitized.getAsJsonArray("face_embedding");
-                if (arr.size() == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
-                    valid = true;
-                }
-            }
-            if (!valid) {
-                sanitized.remove("face_embedding");
+            if (decodeRemoteFaceEmbedding(sanitized.get("face_embedding")) == null) {
+                throw new IllegalArgumentException("Invalid student face embedding during push");
             }
         } else {
             sanitized.remove("face_embedding");

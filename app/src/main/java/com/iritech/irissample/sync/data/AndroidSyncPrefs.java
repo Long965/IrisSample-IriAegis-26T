@@ -148,20 +148,52 @@ public class AndroidSyncPrefs implements ISyncPrefs {
 
     /** Publish a fully verified login in a single preferences edit. */
     public boolean saveServerLogin(String access, String refresh, String accountId) {
+        synchronized (AndroidSyncPrefs.class) {
         String oldAccess = getAuthToken(), oldRefresh = getRefreshToken(), oldAccount = getServerAccountId();
+        long oldGeneration = getSessionGeneration();
         boolean oldAutoSync = isAutoSyncEnabled();
         if (prefs.edit().putString(KEY_AUTH_TOKEN, access).putString("refresh_token", refresh)
-                .putString(KEY_SERVER_ACCOUNT_ID, accountId).putBoolean(KEY_AUTO_SYNC, true).commit()) return true;
+                .putString(KEY_SERVER_ACCOUNT_ID, accountId).putBoolean(KEY_AUTO_SYNC, true)
+                .putLong("session_generation", getSessionGeneration() + 1).commit()) return true;
         prefs.edit().putString(KEY_AUTH_TOKEN, oldAccess).putString("refresh_token", oldRefresh)
-                .putString(KEY_SERVER_ACCOUNT_ID, oldAccount).putBoolean(KEY_AUTO_SYNC, oldAutoSync).commit();
+                .putString(KEY_SERVER_ACCOUNT_ID, oldAccount).putBoolean(KEY_AUTO_SYNC, oldAutoSync)
+                .putLong("session_generation", oldGeneration).commit();
         return false;
+        }
+    }
+
+    public long getSessionGeneration() { return prefs.getLong("session_generation", 0); }
+
+    public void restoreServerSession(String access, String refresh, String account, boolean autoSync) {
+        synchronized (AndroidSyncPrefs.class) {
+            if (!prefs.edit().putString(KEY_AUTH_TOKEN, access).putString("refresh_token", refresh)
+                    .putString(KEY_SERVER_ACCOUNT_ID, account).putBoolean(KEY_AUTO_SYNC, autoSync)
+                    .putLong("session_generation", getSessionGeneration() + 1).commit())
+                throw new IllegalStateException("Cannot restore previous session");
+        }
+    }
+
+    private String faceRecoveryKey() {
+        return "face_sync_v1:" + getServerUrl() + ":" + getServerAccountId();
+    }
+    public boolean isFaceSyncPrepared() { return prefs.getBoolean(faceRecoveryKey(), false); }
+    public void markFaceSyncPrepared() {
+        if (!prefs.edit().putBoolean(faceRecoveryKey(), true).putLong(KEY_LAST_SEQ, 0).commit())
+            throw new IllegalStateException("Cannot persist face recovery state");
+    }
+    public boolean isAccountTransitionPending() { return prefs.getBoolean("account_transition_pending", false); }
+    public void setAccountTransitionPending(boolean value) {
+        if (!prefs.edit().putBoolean("account_transition_pending", value).commit())
+            throw new IllegalStateException("Cannot persist account transition");
     }
 
     public void clearAuthSession() {
+        synchronized (AndroidSyncPrefs.class) {
         prefs.edit()
                 .remove(KEY_AUTH_TOKEN)
                 .remove("refresh_token")
-                .apply();
+                .putLong("session_generation", getSessionGeneration() + 1).commit();
+        }
     }
 
 

@@ -1,4 +1,5 @@
 from datetime import timedelta
+import math
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError, DataError
 from app import db
@@ -58,7 +59,12 @@ def _validate_embedding(emb):
     if not isinstance(emb, (list, tuple)) or len(emb) != 192:
         raise ValueError("Trường face_embedding phải là mảng số thực có đúng 192 chiều.")
     try:
-        return [float(x) for x in emb]
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in emb):
+            raise ValueError("Vector phải chứa số.")
+        values = [float(x) for x in emb]
+        if not all(math.isfinite(x) and abs(x) <= 3.402823466e38 for x in values) or not any(values):
+            raise ValueError("Vector phải hữu hạn và khác vector 0.")
+        return values
     except (TypeError, ValueError) as exc:
         raise ValueError("Trường face_embedding chứa giá trị không phải số.") from exc
 
@@ -144,11 +150,11 @@ class SyncRepository(BaseRepository):
         latest_seq = SyncRepository.get_latest_seq(admin_id)
 
         def sync_payload(table_name, row):
-            data = row.to_dict(include_checkin_password=True) if table_name == "students" else row.to_dict()
+            data = row.to_dict(include_checkin_password=True, include_face_embedding=True) if table_name == "students" else row.to_dict()
             if table_name == "enrollments" and row.deleted_at is None:
                 student = Student.query.filter_by(student_id=row.student_id, deleted_at=None).first()
                 if student is not None:
-                    data["student"] = student.to_dict(include_checkin_password=True)
+                    data["student"] = student.to_dict(include_checkin_password=True, include_face_embedding=True)
             return data
 
         if flat_changes:

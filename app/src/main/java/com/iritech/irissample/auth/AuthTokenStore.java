@@ -13,12 +13,15 @@ public interface AuthTokenStore {
 
     static AuthTokenStore persisted(Context context) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        long generation = prefs.getSessionGeneration();
+        String server = prefs.getServerUrl();
         return new AuthTokenStore() {
-            public String getAuthToken() { return prefs.getAuthToken(); }
-            public String getRefreshToken() { return prefs.getRefreshToken(); }
-            public void setAuthToken(String token) { prefs.setAuthToken(token); }
-            public void setRefreshToken(String token) { prefs.setRefreshToken(token); }
-            public void clearAuthSession() { prefs.clearAuthSession(); }
+            private boolean current() { return generation == prefs.getSessionGeneration() && server.equals(prefs.getServerUrl()); }
+            public String getAuthToken() { return current() ? prefs.getAuthToken() : ""; }
+            public String getRefreshToken() { return current() ? prefs.getRefreshToken() : ""; }
+            public void setAuthToken(String token) { synchronized (AndroidSyncPrefs.class) { if (current()) prefs.setAuthToken(token); } }
+            public void setRefreshToken(String token) { synchronized (AndroidSyncPrefs.class) { if (current()) prefs.setRefreshToken(token); } }
+            public void clearAuthSession() { synchronized (AndroidSyncPrefs.class) { if (current()) prefs.clearAuthSession(); } }
         };
     }
 

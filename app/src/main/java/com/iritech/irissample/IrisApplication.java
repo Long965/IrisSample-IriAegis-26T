@@ -19,6 +19,9 @@ public class IrisApplication extends Application {
         super.onCreate();
         androidx.appcompat.app.AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
         AccessPolicy.restoreSession(this);
+        if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isAccountTransitionPending()) {
+            AccessPolicy.clearSession(this);
+        }
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
                     .detectLeakedSqlLiteObjects()
