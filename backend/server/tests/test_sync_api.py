@@ -68,7 +68,7 @@ def test_responses_omit_private_fields(sync_api, v1):
     assert "face_embedding" not in admin
 
     for resource, private_fields in (
-        ("students", {"checkin_password", "face_embedding"}),
+        ("students", {"checkin_password", "face_embedding", "photo_base64", "photo_sha256", "photo_data"}),
         ("admins", {"face_embedding"}),
     ):
         response = sync_api.get(f"{v1}/{resource}?limit=500", timeout=15)

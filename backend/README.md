@@ -46,6 +46,24 @@ lần theo server/tài khoản để đẩy lại vector local mà server còn t
 cập nhật chỉ chứa định danh và vector; sau đó kéo lại dữ liệu từ sequence 0.
 Không cần xóa app hoặc đăng ký lại khuôn mặt trên máy nhận.
 
+Ảnh đại diện được đồng bộ riêng qua `photo_base64` và `photo_sha256` trong payload
+sinh viên đã phân quyền. Server lưu JPEG trong cột `students.photo_data` (BYTEA),
+vì vậy ảnh được giữ trong volume PostgreSQL và bản sao lưu database. Giới hạn mỗi
+ảnh là 256 KB, tối đa 1024 x 1024 pixel. Ảnh lớn được Android thu nhỏ trước khi gửi.
+Máy nhận kiểm tra SHA-256, lưu ảnh vào cache riêng của app và dùng đường dẫn local
+để hiển thị profile/danh sách; không dùng đường dẫn file của máy nguồn.
+`student_photo_sync_version: 1` kích hoạt đối soát một lần để tải lại những ảnh cũ
+đã bị bỏ sót. Đổi ảnh tạo tên file cache mới, tránh hiển thị thumbnail cũ.
+
+Sau khi cập nhật backend, chạy migration trước khi dùng bản Android mới:
+
+```powershell
+docker compose exec api flask --app app db upgrade
+```
+
+Các dependency LeakCanary đã được gỡ khỏi bản debug và QA; APK không còn launcher
+“Leaks”.
+
 Đổi tài khoản chỉ thay bộ nhớ đệm sau khi tài khoản mới được xác thực và dữ liệu
 tài khoản cũ đã gửi hết. Nếu còn thay đổi lỗi hoặc không thể kết nối, app giữ dữ
 liệu và yêu cầu đồng bộ bằng tài khoản cũ. Phản hồi refresh của phiên cũ không

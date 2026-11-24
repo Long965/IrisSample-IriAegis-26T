@@ -10,8 +10,10 @@ import java.util.Map;
 
 /** Reconcile legacy vectors before a scope change can discard a local cache. */
 final class FaceSyncRecovery {
-    static void prepare(AndroidSyncPrefs prefs, SQLiteSyncRepository repo) throws Exception {
-        if (prefs.isFaceSyncPrepared()) return;
+    static void prepare(AndroidSyncPrefs prefs, SQLiteSyncRepository repo, boolean photosSupported) throws Exception {
+        boolean faces = !prefs.isFaceSyncPrepared();
+        boolean photos = photosSupported && !prefs.isPhotoSyncPrepared();
+        if (!faces && !photos) return;
         RetrofitSyncApi api = new RetrofitSyncApi(prefs);
         Map<String, SyncChange> students = new HashMap<>();
         long cursor = 0;
@@ -25,8 +27,9 @@ final class FaceSyncRecovery {
             if (page.isHasMore() && next <= cursor) throw new IllegalStateException("Sync cursor did not advance");
             cursor = next;
             if (!page.isHasMore()) {
-                repo.prepareFaceRecovery(students);
-                prefs.markFaceSyncPrepared();
+                repo.prepareMediaRecovery(students, faces, photos);
+                if (faces) prefs.markFaceSyncPrepared();
+                if (photos) prefs.markPhotoSyncPrepared();
                 return;
             }
         }

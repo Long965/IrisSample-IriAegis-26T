@@ -28,7 +28,7 @@ mkdir -p "$results_dir"
 tar -C "$project_root" \
     --exclude='./.git' --exclude='./.gradle' --exclude='./.idea' \
     --exclude='./.vscode' --exclude='./.codex' --exclude='./.agents' \
-    --exclude='./.aws' --exclude='./artifacts' --exclude='./backend' \
+    --exclude='./.aws' --exclude='./artifacts' --exclude='./backend' --exclude='./tmp' \
     --exclude='./android' --exclude='./docs/benchmark-results' \
     --exclude='*/local.properties' --exclude='*/build' --exclude='*.log' \
     -cf "$test_dir/source.tar" .
@@ -47,7 +47,9 @@ if [[ -d "$sdk_root/ndk" ]]; then
         fi
     done < <(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V)
 fi
-gradle_options=()
+# Keep Robolectric's Android runtime jars beside Gradle's persistent cache.
+# A fresh container must not download the same large jars for every test run.
+gradle_options=("-Dmaven.repo.local=$GRADLE_USER_HOME/robolectric-maven/repository")
 if [[ -n "$ndk_root" ]]; then
     export IRISSAMPLE_TEST_NDK="$ndk_root"
     cat > "$test_dir/docker.init.gradle" <<'GRADLE'

@@ -125,7 +125,10 @@ public class FaceSyncDeviceTest {
             assertNotNull(student);
             assertTrue(FaceSimilarityCalculator.isValidEmbedding(student.embedding));
             assertTrue(FaceReferenceGuard.hasReferenceFace(context, DatabaseHelper.getInstance(context), STUDENT));
-            assertFalse("Receiver must not depend on the source JPG", student.photoPath != null && new File(student.photoPath).isFile());
+            assertNotNull("Avatar must be downloaded from server", student.photoPath);
+            assertTrue("Avatar must use a local synchronized cache", student.photoPath.contains("synced-student-photos"));
+            assertTrue(new File(student.photoPath).isFile());
+            assertNotNull("Avatar must render in the student profile/list", ImageCache.loadThumbnail(student.photoPath, 4));
             Bitmap bitmap = image();
             try {
                 assertFalse(FaceAttendance.verifyAndRecord(context, STUDENT, course, "wrong", bitmap));

@@ -129,6 +129,33 @@ public class AddStudentActivity extends AppCompatActivity {
         });
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (isEditMode) {
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(this, this::refreshSyncedAvatar);
+            refreshSyncedAvatar();
+        }
+    }
+
+    private void refreshSyncedAvatar() {
+        if (destroyed || busy || newPhoto || worker.isShutdown()) return;
+        worker.execute(() -> {
+            StudentEntity student = FaceRepository.getInstance(this).students().getById(editStudentId);
+            if (student == null) return;
+            ui(() -> {
+                if (!busy && !newPhoto && !java.util.Objects.equals(selectedPhotoPath, student.photoPath)) {
+                    selectedPhotoPath = student.photoPath;
+                    showPhoto();
+                }
+            });
+        });
+    }
+
+    @Override protected void onPause() {
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
+        super.onPause();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected_photo", selectedPhotoPath);
         state.putFloatArray("pending_embedding", pendingFaceEmbedding);
