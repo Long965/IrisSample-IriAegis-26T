@@ -370,8 +370,12 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 }
             }
 
-            // Áp dụng các thay đổi theo thứ tự server trả về
-            for (SyncChange change : changes) {
+            // Áp dụng các thay đổi theo thứ tự ưu tiên bảng cha trước, bảng con sau
+            List<SyncChange> sortedChanges = new java.util.ArrayList<>(changes);
+            java.util.Collections.sort(sortedChanges, (c1, c2) ->
+                    Integer.compare(getTablePriority(c1.getTableName()), getTablePriority(c2.getTableName())));
+
+            for (SyncChange change : sortedChanges) {
                 String table = change.getTableName();
 
                 if (!SYNC_TABLES.contains(table)) {
@@ -579,10 +583,24 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if (("enrollments".equals(table) || "checkin_history".equals(table))
                 && (!parentExists(db, "students", "student_id", payload)
                 || !parentExists(db, "subjects", "subject_id", payload))) {
+            if (change.getSeq() != null) {
+                ContentValues deferred = new ContentValues();
+                deferred.put("seq", change.getSeq());
+                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                db.insertWithOnConflict("sync_deferred", null, deferred,
+                        SQLiteDatabase.CONFLICT_REPLACE);
+            }
             return;
         }
         if ("email_recipients".equals(table)
                 && !parentExists(db, "subjects", "subject_id", payload)) {
+            if (change.getSeq() != null) {
+                ContentValues deferred = new ContentValues();
+                deferred.put("seq", change.getSeq());
+                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                db.insertWithOnConflict("sync_deferred", null, deferred,
+                        SQLiteDatabase.CONFLICT_REPLACE);
+            }
             return;
         }
 
@@ -758,6 +776,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         return FaceEmbeddingConverter.fromFloatArray(embedding);
     }
 
+    private static int getTablePriority(String table) {
+        if ("admin".equals(table)) return 1;
+        if ("subjects".equals(table)) return 2;
+        if ("students".equals(table)) return 3;
+        if ("enrollments".equals(table)) return 4;
+        if ("checkin_history".equals(table)) return 5;
+        if ("email_recipients".equals(table)) return 6;
+        return 99;
+    }
+
     private boolean parentExists(SQLiteDatabase db, String table, String column, JsonObject payload) {
         JsonElement id = payload.get(column);
         if (id == null || id.isJsonNull() || !id.isJsonPrimitive()) return false;
@@ -874,7 +902,20 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 }
             }
         }
-        sanitized.remove("face_embedding");
+        if ("students".equals(tableName) && sanitized.has("face_embedding")) {
+            boolean valid = false;
+            if (sanitized.get("face_embedding").isJsonArray()) {
+                JsonArray arr = sanitized.getAsJsonArray("face_embedding");
+                if (arr.size() == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
+                    valid = true;
+                }
+            }
+            if (!valid) {
+                sanitized.remove("face_embedding");
+            }
+        } else {
+            sanitized.remove("face_embedding");
+        }
         sanitized.remove("embedding");
 
         return sanitized;
