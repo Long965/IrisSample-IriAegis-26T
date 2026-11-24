@@ -89,6 +89,7 @@ CREATE TABLE students (
     photo_path TEXT,
     checkin_password VARCHAR(255),
     face_embedding VECTOR(192),
+    photo_data BYTEA,
     -- Cột đồng bộ hệ thống
     uuid VARCHAR(255) UNIQUE NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

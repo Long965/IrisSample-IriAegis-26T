@@ -820,6 +820,7 @@ def sync_status():
                 "status": "ok",
                 "scope_signature": scope_signature,
                 "student_face_sync_version": 1,
+                "student_photo_sync_version": 1,
                 "latest_seq": SyncRepository.get_latest_seq(
                     None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id
                 ),

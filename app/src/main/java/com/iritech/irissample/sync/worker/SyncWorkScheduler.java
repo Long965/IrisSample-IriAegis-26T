@@ -57,7 +57,8 @@ public class SyncWorkScheduler {
             if (!response.isSuccessful() || response.body() == null) return null;
             JsonObject status = response.body();
             if (status.has("student_face_sync_version") && status.get("student_face_sync_version").getAsInt() >= 1) {
-                FaceSyncRecovery.prepare(prefs, new SQLiteSyncRepository(context));
+                FaceSyncRecovery.prepare(prefs, new SQLiteSyncRepository(context),
+                        status.has("student_photo_sync_version") && status.get("student_photo_sync_version").getAsInt() >= 1);
             }
             if (status.has("scope_signature") && !status.get("scope_signature").isJsonNull()) {
                 applyScopeSignature(context, prefs, new SQLiteSyncRepository(context),
