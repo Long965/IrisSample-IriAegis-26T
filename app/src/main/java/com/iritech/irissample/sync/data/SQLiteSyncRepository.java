@@ -30,6 +30,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     private static final int MAX_RETRIES = 5;
 
     private final DatabaseHelper dbHelper;
+    private final Context context;
 
     private static final Set<String> SYNC_TABLES =
             new HashSet<>(Arrays.asList(
@@ -42,6 +43,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             ));
 
     public SQLiteSyncRepository(Context context) {
+        this.context = context.getApplicationContext();
         this.dbHelper = DatabaseHelper.getInstance(
                 context.getApplicationContext()
         );
@@ -116,6 +118,12 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     if (payload == null) {
                         missingPayloadIds.add(changeId);
                         continue;
+                    }
+                    if ("students".equals(tableName) && !payload.has("photo_base64")) {
+                        try (Cursor photo = db.query("students", new String[]{"photo_path"}, "uuid=?",
+                                new String[]{uuid}, null, null, null, "1")) {
+                            if (photo.moveToFirst() && !photo.isNull(0)) StudentPhotoCodec.addLocalPhoto(context, photo.getString(0), payload);
+                        }
                     }
                     payload = sanitizePushPayload(tableName, payload,
                             "INSERT".equalsIgnoreCase(operation) || passwordChanged);
@@ -504,30 +512,40 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
 
+        if (cursor.getColumnIndex("student_id") >= 0 && cursor.getColumnIndex("embedding") >= 0) {
+            int photo = cursor.getColumnIndex("photo_path");
+            if (photo >= 0 && !cursor.isNull(photo)) StudentPhotoCodec.addLocalPhoto(context, cursor.getString(photo), json);
+        }
         return json;
     }
 
 
     /** Vector-only repair patches leave newer server profile fields untouched. */
     public void prepareFaceRecovery(java.util.Map<String, SyncChange> remoteStudents) {
+        prepareMediaRecovery(remoteStudents, true, false);
+    }
+
+    public void prepareMediaRecovery(java.util.Map<String, SyncChange> remoteStudents, boolean faces, boolean photos) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         db.beginTransaction();
-        try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding FROM students WHERE embedding IS NOT NULL", null)) {
+        try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding,photo_path FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL", null)) {
             while (c.moveToNext()) {
                 SyncChange remote = remoteStudents.get(c.getString(1));
                 if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote)) continue;
-                JsonElement stored = remote.getPayload().get("face_embedding");
-                if (stored != null && !stored.isJsonNull()) {
-                    if (decodeRemoteFaceEmbedding(stored) == null) throw new IllegalArgumentException("Invalid remote vector");
-                    continue;
-                }
-                float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
-                if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
                 JsonObject patch = new JsonObject();
                 patch.addProperty("student_id", c.getString(0));
-                JsonArray array = new JsonArray();
-                for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
-                patch.add("face_embedding", array);
+                JsonElement stored = remote.getPayload().get("face_embedding");
+                if (faces && !c.isNull(2) && (stored == null || stored.isJsonNull())) {
+                    float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
+                    if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
+                    JsonArray array = new JsonArray();
+                    for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
+                    patch.add("face_embedding", array);
+                }
+                JsonElement remotePhoto = remote.getPayload().get("photo_base64");
+                if (photos && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
+                    StudentPhotoCodec.addLocalPhoto(context, c.getString(3), patch);
+                if (patch.entrySet().size() == 1) continue;
                 ContentValues outbox = new ContentValues();
                 outbox.put("uuid", c.getString(1));
                 outbox.put("table_name", "students");
@@ -679,6 +697,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         for (String key : payload.keySet()) {
 
+            // A path received from another phone is never a readable avatar on this device.
+            if ("students".equals(table) && "photo_path".equals(key)) continue;
+
             if (!allowedColumns.contains(key)) {
                 continue;
             }
@@ -726,6 +747,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         // A student synthesized from an enrollment has no sequence of its own.
         if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
+            String cachedPhoto = StudentPhotoCodec.cacheRemotePhoto(context, uuid, payload);
+            if (cachedPhoto != null) values.put("photo_path", cachedPhoto);
             JsonElement faceEmbedding = payload.get("face_embedding");
             if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
                 byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);

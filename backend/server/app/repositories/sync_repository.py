@@ -14,6 +14,7 @@ from app.models import (
 from app.repositories.base_repository import BaseRepository
 from app.csv_validation import valid_contact, valid_time_slot
 from app.auth import hash_password, is_sync_checkin_hash
+from app.student_photos import decode_photo
 
 # Thứ tự bảng từ cha -> con để đảm bảo khóa ngoại khi đồng bộ
 SYNC_TABLES = [
@@ -150,11 +151,11 @@ class SyncRepository(BaseRepository):
         latest_seq = SyncRepository.get_latest_seq(admin_id)
 
         def sync_payload(table_name, row):
-            data = row.to_dict(include_checkin_password=True, include_face_embedding=True) if table_name == "students" else row.to_dict()
+            data = row.to_dict(include_checkin_password=True, include_face_embedding=True, include_photo=True) if table_name == "students" else row.to_dict()
             if table_name == "enrollments" and row.deleted_at is None:
                 student = Student.query.filter_by(student_id=row.student_id, deleted_at=None).first()
                 if student is not None:
-                    data["student"] = student.to_dict(include_checkin_password=True, include_face_embedding=True)
+                    data["student"] = student.to_dict(include_checkin_password=True, include_face_embedding=True, include_photo=True)
             return data
 
         if flat_changes:
@@ -575,6 +576,8 @@ class SyncRepository(BaseRepository):
                                   "phone": item.get("phone", getattr(obj, "phone", "")) or ""}):
                 raise ValueError("Email hoặc số điện thoại sinh viên không hợp lệ.")
             obj.student_id = str(student_id)
+            if item.get("photo_base64") is not None:
+                obj.photo_data = decode_photo(item["photo_base64"], item.get("photo_sha256"))
             for field in (
                 "full_name",
                 "email",

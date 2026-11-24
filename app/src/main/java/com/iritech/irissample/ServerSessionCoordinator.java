@@ -16,9 +16,9 @@ final class ServerSessionCoordinator {
     private static boolean needsUpload(Context context, AndroidSyncPrefs prefs) {
         SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
         if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) return true;
-        if (!prefs.isFaceSyncPrepared()) {
+        if (!prefs.isFaceSyncPrepared() || !prefs.isPhotoSyncPrepared()) {
             try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
-                    "SELECT 1 FROM students WHERE embedding IS NOT NULL LIMIT 1", null)) {
+                    "SELECT 1 FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL LIMIT 1", null)) {
                 return c.moveToFirst();
             }
         }
