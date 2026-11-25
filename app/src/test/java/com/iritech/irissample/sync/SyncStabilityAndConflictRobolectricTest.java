@@ -66,6 +66,39 @@ public class SyncStabilityAndConflictRobolectricTest {
         context.deleteDatabase("attendance.db");
     }
 
+    @Test
+    public void oldStudentDeleteDoesNotRemoveRecreatedStudent() {
+        String studentId = "QA_RECREATED";
+        JsonObject oldStudent = new JsonObject();
+        oldStudent.addProperty("student_id", studentId);
+        oldStudent.addProperty("full_name", "Original");
+        SyncChange oldInsert = new SyncChange("old-insert", "old-uuid", "students", "INSERT", oldStudent, 1000L);
+        oldInsert.setSeq(1L);
+        repository.applyPulledChanges(Collections.singletonList(oldInsert), 1L);
+
+        assertTrue(dbHelper.deleteStudent(studentId));
+        db.execSQL("INSERT INTO students(student_id, full_name, uuid) VALUES (?, ?, ?)",
+                new String[]{studentId, "Recreated", "new-uuid"});
+        for (SyncChange pending : repository.getPendingChanges(10)) {
+            repository.markSynced(Collections.singletonList(pending.getChangeId()));
+        }
+        assertEquals(0, repository.getPendingCount());
+
+        SyncChange oldDelete = new SyncChange("old-delete", "old-uuid", "students", "DELETE", oldStudent, 2000L);
+        oldDelete.setSeq(2L);
+        repository.applyPulledChanges(Collections.singletonList(oldDelete), 2L);
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id = ? AND uuid = ?",
+                studentId, "new-uuid"));
+
+        assertEquals(2L, repository.getLastSeq());
+
+        SyncChange currentDelete = new SyncChange("current-delete", "new-uuid", "students", "DELETE",
+                oldStudent, System.currentTimeMillis());
+        currentDelete.setSeq(3L);
+        repository.applyPulledChanges(Collections.singletonList(currentDelete), 3L);
+        assertEquals(0, count("SELECT COUNT(*) FROM students WHERE student_id = ?", studentId));
+    }
+
     private long count(String sql, String... args) {
         try (Cursor cursor = db.rawQuery(sql, args)) {
             assertTrue(cursor.moveToFirst());

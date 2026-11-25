@@ -565,10 +565,27 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 && CheckinCredential.isSyncHash(value.getAsString());
     }
 
+    private boolean hasNewerStudentWithDifferentUuid(SQLiteDatabase db, SyncChange change) {
+        JsonObject payload = change.getPayload();
+        if (!"students".equals(change.getTableName()) || change.getUpdatedAt() <= 0
+                || payload == null || !payload.has("student_id") || payload.get("student_id").isJsonNull()) {
+            return false;
+        }
+
+        try (Cursor cursor = db.query("students", new String[]{"uuid"},
+                "student_id = ? AND uuid <> ? AND updated_at > ?",
+                new String[]{payload.get("student_id").getAsString(), change.getUuid(),
+                        String.valueOf(change.getUpdatedAt())}, null, null, null, "1")) {
+            return cursor.moveToFirst();
+        }
+    }
+
     private void deleteRemoteChange(
             SQLiteDatabase db,
             SyncChange change
     ) {
+        if (hasNewerStudentWithDifferentUuid(db, change)) return;
+
         JsonObject payload = change.getPayload();
         if (payload != null && "students".equals(change.getTableName())
                 && payload.has("student_id")) {
