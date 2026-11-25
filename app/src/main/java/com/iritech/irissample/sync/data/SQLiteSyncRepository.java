@@ -371,10 +371,12 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         throw new IllegalStateException("Invalid deferred server change");
                     }
                     if (hasLocalPendingChange(db, saved)) continue;
-                    if (saved.isDelete()) deleteRemoteChange(db, saved);
-                    else upsertRemoteChange(db, saved);
+                    // Remove first so upsert can requeue a row whose parent is
+                    // still missing. The transaction restores it on failure.
                     db.delete("sync_deferred", "seq=?",
                             new String[]{String.valueOf(deferred.getLong(0))});
+                    if (saved.isDelete()) deleteRemoteChange(db, saved);
+                    else upsertRemoteChange(db, saved);
                 }
             }
 
@@ -565,17 +567,23 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 && CheckinCredential.isSyncHash(value.getAsString());
     }
 
-    private boolean hasNewerStudentWithDifferentUuid(SQLiteDatabase db, SyncChange change) {
+    private boolean hasNewerRecreatedRow(SQLiteDatabase db, SyncChange change) {
         JsonObject payload = change.getPayload();
-        if (!"students".equals(change.getTableName()) || change.getUpdatedAt() <= 0
-                || payload == null || !payload.has("student_id") || payload.get("student_id").isJsonNull()) {
+        String table = change.getTableName();
+        if ((!"students".equals(table) && !"enrollments".equals(table))
+                || change.getUpdatedAt() <= 0 || payload == null) {
             return false;
         }
-
-        try (Cursor cursor = db.query("students", new String[]{"uuid"},
-                "student_id = ? AND uuid <> ? AND updated_at > ?",
-                new String[]{payload.get("student_id").getAsString(), change.getUuid(),
-                        String.valueOf(change.getUpdatedAt())}, null, null, null, "1")) {
+        String[] naturalKey = naturalKey(table, payload);
+        if (naturalKey == null) return false;
+        List<String> args = new ArrayList<>(Arrays.asList(naturalKey).subList(1, naturalKey.length));
+        args.add(change.getUuid());
+        args.add(String.valueOf(change.getUpdatedAt()));
+        // A delayed tombstone belongs to the old UUID, not a newer re-enrollment
+        // sharing the same student/subject key, even after its outbox was sent.
+        try (Cursor cursor = db.query(table, new String[]{"uuid"},
+                naturalKey[0] + " AND uuid <> ? AND updated_at > ?",
+                args.toArray(new String[0]), null, null, null, "1")) {
             return cursor.moveToFirst();
         }
     }
@@ -584,7 +592,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             SQLiteDatabase db,
             SyncChange change
     ) {
-        if (hasNewerStudentWithDifferentUuid(db, change)) return;
+        if (hasNewerRecreatedRow(db, change)) return;
 
         JsonObject payload = change.getPayload();
         if (payload != null && "students".equals(change.getTableName())
@@ -788,6 +796,23 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY)},
                     null, null, null, "1")) {
                 if (!creator.moveToFirst()) values.putNull(DatabaseHelper.COL_SUBJECT_CREATED_BY);
+            }
+        }
+
+        if ("subjects".equals(table)
+                && values.getAsString(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID) != null) {
+            try (Cursor instructor = db.query("admin", new String[]{"admin_id"},
+                    "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)},
+                    null, null, null, "1")) {
+                if (!instructor.moveToFirst()) {
+                    if (change.getSeq() != null) {
+                        ContentValues deferred = new ContentValues();
+                        deferred.put("seq", change.getSeq());
+                        deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                        db.insertWithOnConflict("sync_deferred", null, deferred, SQLiteDatabase.CONFLICT_REPLACE);
+                    }
+                    return;
+                }
             }
         }
 
