@@ -297,6 +297,10 @@ class SyncRepository(BaseRepository):
                 merged_item["uuid"] = str(rec_uuid)
             if change.get("updated_at") is not None:
                 merged_item["updated_at"] = change.get("updated_at")
+            if operation == "INSERT":
+                # Android physically recreates enrollments with a new UUID and
+                # omits deleted_at. Revive the matched natural-key row.
+                merged_item.setdefault("deleted_at", None)
 
             now = BaseRepository.get_current_time()
             incoming_updated_at = BaseRepository.parse_datetime(merged_item.get("updated_at")) or now

@@ -99,6 +99,50 @@ public class SyncStabilityAndConflictRobolectricTest {
         assertEquals(0, count("SELECT COUNT(*) FROM students WHERE student_id = ?", studentId));
     }
 
+    @Test
+    public void oldEnrollmentDeleteDoesNotRemoveReenrolledStudent() {
+        verifyReenrollmentSurvivesOldDelete(false);
+    }
+
+    @Test
+    public void deferredEnrollmentDeleteDoesNotRemoveReenrolledStudent() {
+        verifyReenrollmentSurvivesOldDelete(true);
+    }
+
+    private void verifyReenrollmentSurvivesOldDelete(boolean deferred) {
+        dbHelper.applyRemote(() -> {
+            db.execSQL("INSERT INTO students(student_id,full_name,uuid,updated_at) VALUES('REJOIN','Student','student-uuid',1000)");
+            db.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid,updated_at) VALUES('COURSE','Course','subject-uuid',1000)");
+            db.execSQL("INSERT INTO enrollments(student_id,subject_id,uuid,updated_at) VALUES('REJOIN','COURSE','old-enrollment',1000)");
+        });
+        assertTrue(dbHelper.unenrollStudentFromSubject("REJOIN", "COURSE"));
+        db.execSQL("INSERT INTO enrollments(student_id,subject_id,uuid) VALUES('REJOIN','COURSE','new-enrollment')");
+        JsonObject payload = new JsonObject();
+        payload.addProperty("student_id", "REJOIN");
+        payload.addProperty("subject_id", "COURSE");
+        SyncChange oldDelete = new SyncChange("old-delete", "old-enrollment", "enrollments", "DELETE", payload, 2000L);
+        oldDelete.setSeq(1L);
+        if (deferred) {
+            repository.applyPulledChanges(Collections.singletonList(oldDelete), 1L);
+            assertEquals(1, count("SELECT COUNT(*) FROM sync_deferred"));
+        }
+        for (SyncChange pending : repository.getPendingChanges(100)) {
+            repository.markSynced(Collections.singletonList(pending.getChangeId()));
+        }
+        if (deferred) repository.applyPulledChanges(Collections.emptyList(), 1L);
+        else repository.applyPulledChanges(Collections.singletonList(oldDelete), 1L);
+        assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE student_id='REJOIN' AND subject_id='COURSE' AND uuid='new-enrollment'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='REJOIN'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_deferred"));
+
+        // A delete targeting the current enrollment must still be applied.
+        SyncChange currentDelete = new SyncChange("current-delete", "new-enrollment", "enrollments", "DELETE", payload, System.currentTimeMillis());
+        currentDelete.setSeq(2L);
+        repository.applyPulledChanges(Collections.singletonList(currentDelete), 2L);
+        assertEquals(0, count("SELECT COUNT(*) FROM enrollments WHERE student_id='REJOIN' AND subject_id='COURSE'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='REJOIN'"));
+    }
+
     private long count(String sql, String... args) {
         try (Cursor cursor = db.rawQuery(sql, args)) {
             assertTrue(cursor.moveToFirst());

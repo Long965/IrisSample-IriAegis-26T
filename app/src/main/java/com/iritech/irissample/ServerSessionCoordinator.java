@@ -94,10 +94,12 @@ final class ServerSessionCoordinator {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
-                drain(context, prefs);
+                // Keep the cache, outbox and owner so the same account can resume syncing.
+                // Only an account switch requires draining; logout must also work offline.
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();
                 SyncApiFactory.clearCache();
+                SyncWorkScheduler.cancelAllSync(context);
             }
             AccessPolicy.clearSession(context);
         }
