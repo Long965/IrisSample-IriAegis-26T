@@ -57,18 +57,32 @@ public class StudentAdapter extends BaseAdapter {
                           OnStudentActionListener listener) {
 
         this.context = context;
-        this.studentNames = studentNames;
-        this.studentIds = studentIds;
-        this.studentSubjects = studentSubjects;
-        this.studentPhotoPaths = studentPhotoPaths;
+        this.studentNames = new ArrayList<>(studentNames);
+        this.studentIds = new ArrayList<>(studentIds);
+        this.studentSubjects = new ArrayList<>(studentSubjects);
+        this.studentPhotoPaths = studentPhotoPaths == null ? null : new ArrayList<>(studentPhotoPaths);
         this.listener = listener;
     }
 
-    public void updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects, ArrayList<String> photos) {
-        this.studentNames = names;
-        this.studentIds = ids;
-        this.studentSubjects = subjects;
-        this.studentPhotoPaths = photos;
+    public boolean updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects, ArrayList<String> photos) {
+        if (studentNames.equals(names) && studentIds.equals(ids) && studentSubjects.equals(subjects)
+                && java.util.Objects.equals(studentPhotoPaths, photos)) return false;
+        String selectedId = selectedPosition >= 0 && selectedPosition < studentIds.size()
+                ? studentIds.get(selectedPosition) : null;
+        this.studentNames = new ArrayList<>(names);
+        this.studentIds = new ArrayList<>(ids);
+        this.studentSubjects = new ArrayList<>(subjects);
+        this.studentPhotoPaths = photos == null ? null : new ArrayList<>(photos);
+        selectedPosition = selectedId == null ? -1 : studentIds.indexOf(selectedId);
+        notifyDataSetChanged();
+        return true;
+    }
+
+    String getStudentId(int position) { return studentIds.get(position); }
+
+    void clearSelection() {
+        if (selectedPosition < 0) return;
+        selectedPosition = -1;
         notifyDataSetChanged();
     }
 
@@ -108,6 +122,7 @@ public class StudentAdapter extends BaseAdapter {
             }
 
             holder.tvStudentName = convertView.findViewById(R.id.tvStudentName);
+            holder.tvStudentCode = convertView.findViewById(R.id.tvStudentCode);
             holder.tvStudentStatus = convertView.findViewById(R.id.tvStudentStatus);
             holder.btnEdit = convertView.findViewById(R.id.btnEdit);
 
@@ -129,6 +144,7 @@ public class StudentAdapter extends BaseAdapter {
         String subjectName = studentSubjects.get(position);
 
         holder.tvStudentName.setText(studentName);
+        holder.tvStudentCode.setText(context.getString(R.string.student_code_label, studentId));
 
         if (position == selectedPosition) {
             holder.layoutRoot.setBackgroundResource(R.drawable.bg_student_selected);
@@ -195,6 +211,7 @@ public class StudentAdapter extends BaseAdapter {
         TextView tvAvatar;
         ImageView imgStudentAvatar;
         TextView tvStudentName;
+        TextView tvStudentCode;
         TextView tvStudentStatus;
         ImageButton btnEdit;
         ImageButton btnDelete; // Thêm biến đại diện nút xóa trong ViewHolder

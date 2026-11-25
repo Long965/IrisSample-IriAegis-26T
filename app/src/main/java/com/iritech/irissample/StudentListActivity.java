@@ -79,6 +79,12 @@ public class StudentListActivity extends AppCompatActivity {
     ArrayList<String> filteredStudentPhotos = new ArrayList<>();
 
     StudentAdapter adapter;
+    private static final int STUDENTS_PER_PAGE = 20;
+    private int studentPage;
+    private String lastSearchText;
+    private boolean lastAttendanceFilter;
+    private Button btnPreviousStudentPage, btnNextStudentPage;
+    private TextView tvStudentPage;
 
     // Bộ lắng nghe sự kiện dùng chung tối ưu
     private final StudentAdapter.OnStudentActionListener mStudentActionListener = new StudentAdapter.OnStudentActionListener() {
@@ -122,6 +128,7 @@ public class StudentListActivity extends AppCompatActivity {
 
         if (savedInstanceState != null) {
             selectedStudentId = savedInstanceState.getString("selectedStudentId");
+            studentPage = savedInstanceState.getInt("studentPage", 0);
         }
 
         //LicenseInfo licenseInfo = LicenseInfo.getInstance();
@@ -136,6 +143,11 @@ public class StudentListActivity extends AppCompatActivity {
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
         dbHelper               = DatabaseHelper.getInstance(this);
+        btnPreviousStudentPage = findViewById(R.id.btnPreviousStudentPage);
+        btnNextStudentPage = findViewById(R.id.btnNextStudentPage);
+        tvStudentPage = findViewById(R.id.tvStudentPage);
+        btnPreviousStudentPage.setOnClickListener(v -> changeStudentPage(-1));
+        btnNextStudentPage.setOnClickListener(v -> changeStudentPage(1));
 
         currentSubjectId = getIntent().getStringExtra("subject_id");
         if (!AccessPolicy.matchesIntentEmail(getIntent())
@@ -364,7 +376,7 @@ public class StudentListActivity extends AppCompatActivity {
                 + " LEFT JOIN " + DatabaseHelper.TABLE_SUBJECTS + " s ON s." + DatabaseHelper.COL_SUBJECT_ID
                 + " = e." + DatabaseHelper.COL_SUBJECT_ID
                 + " GROUP BY st." + DatabaseHelper.COL_STUDENT_ID
-                + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME;
+                + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME + ", st." + DatabaseHelper.COL_STUDENT_ID;
 
         try (Cursor cursor = db.rawQuery(query, null)) {
             if (cursor.moveToFirst()) {
@@ -395,7 +407,8 @@ public class StudentListActivity extends AppCompatActivity {
         String query = "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_PHOTO_PATH +
                 " FROM " + DatabaseHelper.TABLE_STUDENTS + " s " +
                 " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
-                " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
+                " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?" +
+                " ORDER BY s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_STUDENT_ID;
 
         try (Cursor cursor = db.rawQuery(query, new String[]{subjectId})) {
             if (cursor.moveToFirst()) {
@@ -408,17 +421,7 @@ public class StudentListActivity extends AppCompatActivity {
             }
         }
 
-        filteredStudentList.clear();
-        filteredStudentIds.clear();
-        filteredStudentSubs.clear();
-        filteredStudentPhotos.clear();
-        filteredStudentList.addAll(studentList);
-        filteredStudentIds.addAll(studentIds);
-        filteredStudentSubs.addAll(studentSubs);
-        filteredStudentPhotos.addAll(studentPhotos);
-
-        adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
-        listViewStudents.setAdapter(adapter);
+        applyFilters();
     }
 
     private void reloadStudents(String subjectId) {
@@ -435,7 +438,6 @@ public class StudentListActivity extends AppCompatActivity {
         } else {
             loadStudentsForSubject(subjectId);
         }
-        applyFilters();
     }
 
     // ==================== SEARCH & FILTER ====================
@@ -460,6 +462,11 @@ public class StudentListActivity extends AppCompatActivity {
 
         String searchText        = edtSearch.getText().toString();
         boolean filterNotAttended = !isAllStudentsMode && switchFilterAttendance.isChecked();
+        boolean filtersChanged = lastSearchText != null && (!lastSearchText.equals(searchText)
+                || lastAttendanceFilter != filterNotAttended);
+        if (filtersChanged) studentPage = 0;
+        lastSearchText = searchText;
+        lastAttendanceFilter = filterNotAttended;
 
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
@@ -513,11 +520,51 @@ public class StudentListActivity extends AppCompatActivity {
             }
         }
 
+        renderStudentPage(filtersChanged);
+    }
+
+    private void changeStudentPage(int delta) {
+        int pages = Math.max(1, (filteredStudentIds.size() + STUDENTS_PER_PAGE - 1) / STUDENTS_PER_PAGE);
+        int target = Math.max(0, Math.min(studentPage + delta, pages - 1));
+        if (target == studentPage) return;
+        studentPage = target;
+        renderStudentPage(true);
+    }
+
+    private void renderStudentPage(boolean resetScroll) {
+        int first = listViewStudents.getFirstVisiblePosition();
+        View topView = listViewStudents.getChildAt(0);
+        int top = topView == null ? listViewStudents.getPaddingTop() : topView.getTop();
+        String anchor = adapter != null && first >= 0 && first < adapter.getCount()
+                ? adapter.getStudentId(first) : null;
+        int total = filteredStudentIds.size();
+        int pages = Math.max(1, (total + STUDENTS_PER_PAGE - 1) / STUDENTS_PER_PAGE);
+        studentPage = Math.max(0, Math.min(studentPage, pages - 1));
+        int start = studentPage * STUDENTS_PER_PAGE;
+        int end = Math.min(start + STUDENTS_PER_PAGE, total);
+        ArrayList<String> names = new ArrayList<>(filteredStudentList.subList(start, end));
+        ArrayList<String> ids = new ArrayList<>(filteredStudentIds.subList(start, end));
+        ArrayList<String> subjects = new ArrayList<>(filteredStudentSubs.subList(start, end));
+        ArrayList<String> photos = new ArrayList<>(filteredStudentPhotos.subList(start, end));
+        boolean changed;
         if (adapter == null) {
-            adapter = new StudentAdapter(this, filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos, mStudentActionListener);
+            adapter = new StudentAdapter(this, names, ids, subjects, photos, mStudentActionListener);
             listViewStudents.setAdapter(adapter);
+            changed = true;
         } else {
-            adapter.updateData(filteredStudentList, filteredStudentIds, filteredStudentSubs, filteredStudentPhotos);
+            changed = adapter.updateData(names, ids, subjects, photos);
+        }
+        btnPreviousStudentPage.setEnabled(studentPage > 0);
+        btnNextStudentPage.setEnabled(studentPage < pages - 1);
+        tvStudentPage.setText(getString(R.string.student_page_summary, studentPage + 1, pages));
+        ((TextView) findViewById(R.id.tvStudentPageRange)).setText(
+                getString(R.string.student_page_range, total == 0 ? 0 : start + 1, end, total));
+        if (resetScroll) {
+            selectedStudentId = null;
+            adapter.clearSelection();
+            listViewStudents.setSelectionFromTop(0, listViewStudents.getPaddingTop());
+        } else if (changed && anchor != null && ids.contains(anchor)) {
+            listViewStudents.setSelectionFromTop(ids.indexOf(anchor), top);
         }
     }
 
@@ -593,6 +640,7 @@ public class StudentListActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString("selectedStudentId", selectedStudentId);
+        outState.putInt("studentPage", studentPage);
     }
 
     @Override

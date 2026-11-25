@@ -713,12 +713,12 @@ public class MainActivity extends AppCompatActivity {
             return true;
         } else if (id == R.id.action_logout) {
             if (!canStartMenuAction()) return true;
-            Toast.makeText(this, "Đang kiểm tra dữ liệu trước khi đăng xuất...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try { ServerSessionCoordinator.logout(getApplicationContext()); }
                 catch (RuntimeException failure) {
                     runOnUiThread(() -> Toast.makeText(this,
-                            "Chưa thể đăng xuất. Vui lòng đồng bộ hết thay đổi trước; dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
+                            "Chưa thể đăng xuất. Vui lòng thử lại; dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
                     return;
                 }
                 runOnUiThread(() -> {
