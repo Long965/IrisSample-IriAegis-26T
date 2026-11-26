@@ -718,7 +718,8 @@ public class MainActivity extends AppCompatActivity {
                 try { ServerSessionCoordinator.logout(getApplicationContext()); }
                 catch (RuntimeException failure) {
                     runOnUiThread(() -> Toast.makeText(this,
-                            "Chưa thể đăng xuất. Vui lòng thử lại; dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
+                            failure.getMessage() != null ? failure.getMessage()
+                                    : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
                     return;
                 }
                 runOnUiThread(() -> {
