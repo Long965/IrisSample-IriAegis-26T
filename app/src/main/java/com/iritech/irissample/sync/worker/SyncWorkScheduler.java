@@ -54,7 +54,10 @@ public class SyncWorkScheduler {
         try {
             SyncApiFactory.initialize(context);
             Response<JsonObject> response = SyncApiFactory.createService(prefs).getSyncStatus().execute();
-            if (!response.isSuccessful() || response.body() == null) return null;
+            if (response.code() == 404) return null;
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new IllegalStateException("Server /sync/status returned HTTP " + response.code());
+            }
             JsonObject status = response.body();
             if (status.has("student_face_sync_version") && status.get("student_face_sync_version").getAsInt() >= 1) {
                 FaceSyncRecovery.prepare(prefs, new SQLiteSyncRepository(context),

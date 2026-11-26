@@ -34,13 +34,20 @@ public class TokenAuthenticator implements Authenticator {
             Context context,
             String serverUrl
     ) {
-        this(AuthTokenStore.persisted(context), serverUrl, new OkHttpClient());
+        this(AuthTokenStore.persisted(context), serverUrl, new OkHttpClient.Builder()
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .build());
     }
 
     public TokenAuthenticator(AuthTokenStore tokens, String serverUrl, OkHttpClient client) {
         prefs = tokens;
         refreshClient = client;
-        refreshUrl = serverUrl + "api/v1/auth/refresh";
+        String normalized = (serverUrl != null && serverUrl.endsWith("/"))
+                ? serverUrl
+                : (serverUrl == null ? "" : serverUrl + "/");
+        refreshUrl = normalized + "api/v1/auth/refresh";
     }
 
     @Nullable
