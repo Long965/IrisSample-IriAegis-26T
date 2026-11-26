@@ -87,7 +87,7 @@ public class LoginActivity extends AppCompatActivity {
 protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
-    AccessPolicy.signOut();
+    if (Intent.ACTION_VIEW.equals(getIntent().getAction())) AccessPolicy.signOut();
 
     android.util.Log.d("LoginActivity", "=== onCreate() started ===");
 
@@ -97,12 +97,6 @@ protected void onCreate(Bundle savedInstanceState) {
         initIrisFolders();
         // true = đang chờ người dùng cấp quyền (kết quả xử lý ở onRequestPermissionsResult)
         boolean permissionRequestPending = requestCriticalPermissions();
-
-        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
-        }
 
         boolean superAdminExists = dbHelper.isSuperAdminExists();
         android.util.Log.d("LoginActivity", "Super Admin exists: " + superAdminExists);
@@ -119,6 +113,14 @@ protected void onCreate(Bundle savedInstanceState) {
             startActivity(new Intent(this, RegisterAdminActivity.class));
             finish();
             return;
+        }
+
+        if (!permissionRequestPending && continueSavedSession()) return;
+
+        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
         }
 
         // Đã có Super Admin → hiển thị màn hình đăng nhập
@@ -322,15 +324,43 @@ protected void onCreate(Bundle savedInstanceState) {
      * Chuyển sang MainActivity với thông tin đã xác thực.
      */
     private void goToMain() {
+        goToMain(true);
+    }
+
+    private void goToMain(boolean showWelcome) {
         AccessPolicy.signIn(pendingEmail, pendingRole, pendingAdminId);
         AccessPolicy.saveSession(this);
-        Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
+        if (showWelcome) {
+            Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
+        }
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);
         intent.putExtra("USER_ROLE",  pendingRole);
         intent.putExtra("USER_NAME",  pendingName);
         startActivity(intent);
         finish();
+    }
+
+    private boolean continueSavedSession() {
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction())) return false;
+        String email = AccessPolicy.email();
+        if (email == null) return false;
+        try (Cursor cursor = dbHelper.getAdminByEmail(email)) {
+            if (!cursor.moveToFirst()) {
+                AccessPolicy.clearSession(this);
+                return false;
+            }
+            pendingEmail = email;
+            pendingRole = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ROLE));
+            pendingName = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_FULL_NAME));
+        }
+        pendingAdminId = dbHelper.getAdminIdByEmail(email);
+        if (pendingAdminId == null || !("ADMIN".equals(pendingRole) || "SUPER_ADMIN".equals(pendingRole))) {
+            AccessPolicy.clearSession(this);
+            return false;
+        }
+        goToMain(false);
+        return true;
     }
 
     // ==================== ACTIVITY RESULT ====================

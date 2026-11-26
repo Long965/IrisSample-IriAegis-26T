@@ -12,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
@@ -234,5 +235,25 @@ public class AccessPolicyRobolectricTest {
         assertTrue(AccessPolicy.canEditStudent(db, "OWN", "S1"));
         AccessPolicy.signIn(SUPER);
         assertTrue(AccessPolicy.canEditStudent(db, null, "S1"));
+    }
+
+    @Test public void loginActivityResumesSavedSessionWithoutSigningOut() {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(
+                android.Manifest.permission.CAMERA,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.READ_PHONE_STATE,
+                android.Manifest.permission.ACCESS_NETWORK_STATE);
+        AccessPolicy.signIn(SUPER);
+        AccessPolicy.saveSession(app);
+        AccessPolicy.signOut();
+        AccessPolicy.restoreSession(app);
+
+        LoginActivity activity = Robolectric.buildActivity(LoginActivity.class).create().get();
+        assertEquals(SUPER, AccessPolicy.email());
+        assertTrue(activity.isFinishing());
+        Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(MainActivity.class.getName(), next.getComponent().getClassName());
     }
 }
