@@ -309,6 +309,27 @@ public class SyncManagerTest {
     // TEST 11: Apply lỗi giữa trang 2 -> last_seq phải dừng ở cuối trang 1
     // ---------------------------------------------------------------------------------
     @Test
+    public void pullPageLimitPreservesCursorAndRequestsContinuation() {
+        MockSyncApi api = new MockSyncApi() {
+            @Override
+            public SyncPullResponse pull(long sinceSeq, int limit) {
+                return new SyncPullResponse(sinceSeq + 1, true, Collections.emptyList());
+            }
+        };
+        SyncManager manager = new SyncManager(api, fakeRepo, inMemoryPrefs, logger);
+        long startSeq = fakeRepo.getLastSeq();
+        long lastSuccess = inMemoryPrefs.getLastSyncTime();
+
+        SyncResult result = manager.sync();
+
+        assertFalse(result.isSuccess());
+        assertEquals(SyncResult.ErrorType.MORE_DATA, result.getErrorType());
+        assertTrue(result.isRetryable());
+        assertEquals(startSeq + SyncManager.MAX_PULL_PAGES, fakeRepo.getLastSeq());
+        assertEquals(lastSuccess, inMemoryPrefs.getLastSyncTime());
+    }
+
+    @Test
     public void test_ApplyFailureInPage2_ShouldKeepSeqAtEndOfPage1() {
         SyncManager pageFailManager = new SyncManager(
                 new MockSyncApi() {

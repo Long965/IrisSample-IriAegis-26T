@@ -15,6 +15,8 @@ import com.iritech.irissample.sync.api.SyncApiFactory;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.UUID;
+import com.iritech.irissample.sync.worker.SyncWorker;
 
 import android.widget.RadioButton;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
@@ -102,7 +104,10 @@ public class ServerSettingsActivity extends AppCompatActivity {
         Button btnSyncNow = findViewById(R.id.btnSyncNow);
         TextView txtSyncStatus = findViewById(R.id.txtSyncStatus);
 
-        observeSyncStatus(txtSyncStatus);
+        String manualWorkId = getPreferences(MODE_PRIVATE).getString("manual_sync_id", null);
+        if (manualWorkId != null) {
+            observeSyncStatus(UUID.fromString(manualWorkId), btnSyncNow, txtSyncStatus);
+        }
 
         String savedUrl = prefs.getServerUrl();
         editServerUrl.setText(savedUrl.isEmpty()
@@ -183,13 +188,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             try {
                 new SQLiteSyncRepository(this).retryFailedChanges();
-                SyncWorkScheduler.triggerImmediateSync(
-                        getApplicationContext()
-                );
-
-                txtSyncStatus.setText(
-                        "Đã gửi yêu cầu đồng bộ. Đang chờ xử lý."
-                );
+                UUID workId = SyncWorkScheduler.triggerImmediateSync(getApplicationContext());
+                getPreferences(MODE_PRIVATE).edit().putString("manual_sync_id", workId.toString()).apply();
+                observeSyncStatus(workId, btnSyncNow, txtSyncStatus);
 
             } catch (Exception e) {
                 txtSyncStatus.setText(
@@ -306,65 +307,44 @@ public class ServerSettingsActivity extends AppCompatActivity {
     }
 
 
-    private void observeSyncStatus(TextView txtSyncStatus) {
+    private LiveData<WorkInfo> manualSyncWork;
 
-        WorkManager.getInstance(getApplicationContext())
-                .getWorkInfosForUniqueWorkLiveData(
-                        SyncWorkScheduler.ONE_TIME_WORK_NAME
-                )
-                .observe(this, workInfos -> {
-
-                    if (workInfos == null || workInfos.isEmpty()) {
-                        txtSyncStatus.setText("Chưa có yêu cầu đồng bộ");
-                        return;
-                    }
-
-                    WorkInfo latestWork = workInfos.get(
-                            workInfos.size() - 1
-                    );
-
-                    WorkInfo.State state = latestWork.getState();
-
-                    switch (state) {
-                        case ENQUEUED:
-                            txtSyncStatus.setText(
-                                    "Đang chờ WorkManager xử lý..."
-                            );
-                            break;
-
-                        case RUNNING:
-                            txtSyncStatus.setText(
-                                    "Đang thực hiện đồng bộ..."
-                            );
-                            break;
-
-                        case SUCCEEDED:
-                            txtSyncStatus.setText(
-                                    "Worker đã hoàn thành thành công"
-                            );
-                            break;
-
-                        case FAILED:
-                            txtSyncStatus.setText(
-                                    "Đồng bộ thất bại. Kiểm tra Logcat."
-                            );
-                            break;
-
-                        case CANCELLED:
-                            txtSyncStatus.setText(
-                                    "Yêu cầu đồng bộ đã bị hủy"
-                            );
-                            break;
-
-                        case BLOCKED:
-                            txtSyncStatus.setText(
-                                    "Đang chờ tác vụ đồng bộ trước đó"
-                            );
-                            break;
-                    }
-                });
+    private void observeSyncStatus(UUID workId, Button button, TextView status) {
+        if (manualSyncWork != null) manualSyncWork.removeObservers(this);
+        button.setEnabled(false);
+        status.setText("Đang chờ đồng bộ...");
+        manualSyncWork = WorkManager.getInstance(this).getWorkInfoByIdLiveData(workId);
+        manualSyncWork.observe(this, work -> {
+            if (work == null) {
+                button.setEnabled(true);
+                status.setText("Không tìm thấy yêu cầu đồng bộ.");
+                getPreferences(MODE_PRIVATE).edit().remove("manual_sync_id").apply();
+                return;
+            }
+            button.setEnabled(work.getState().isFinished());
+            switch (work.getState()) {
+                case ENQUEUED:
+                    status.setText(work.getRunAttemptCount() > 0
+                            ? "Đang chờ lượt đồng bộ tiếp theo..." : "Đang chờ đồng bộ...");
+                    break;
+                case BLOCKED:
+                    status.setText("Đang chờ lượt đồng bộ trước đó...");
+                    break;
+                case RUNNING:
+                    status.setText("Đang đồng bộ...");
+                    break;
+                case SUCCEEDED:
+                case FAILED:
+                    String message = work.getOutputData().getString(SyncWorker.OUTPUT_MESSAGE);
+                    status.setText(message != null ? message : work.getState() == WorkInfo.State.SUCCEEDED
+                            ? "Đồng bộ thành công." : "Đồng bộ thất bại.");
+                    break;
+                case CANCELLED:
+                    status.setText("Yêu cầu đồng bộ đã bị hủy.");
+                    break;
+            }
+        });
     }
-
 
     private String validateUrl() {
         String raw = editServerUrl.getText().toString().trim();
