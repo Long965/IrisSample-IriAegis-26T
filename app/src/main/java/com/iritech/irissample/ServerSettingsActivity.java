@@ -106,7 +106,11 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
         String manualWorkId = getPreferences(MODE_PRIVATE).getString("manual_sync_id", null);
         if (manualWorkId != null) {
-            observeSyncStatus(UUID.fromString(manualWorkId), btnSyncNow, txtSyncStatus);
+            try {
+                observeSyncStatus(UUID.fromString(manualWorkId), btnSyncNow, txtSyncStatus);
+            } catch (IllegalArgumentException ignored) {
+                getPreferences(MODE_PRIVATE).edit().remove("manual_sync_id").apply();
+            }
         }
 
         String savedUrl = prefs.getServerUrl();

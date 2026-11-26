@@ -52,4 +52,13 @@ public class SyncApiFactoryTest {
         assertEquals("http://10.0.2.2:5000/", SyncApiFactory.normalizeAndValidateBaseUrl("http://10.0.2.2:5000/api/v1"));
         assertEquals("http://192.168.1.250:5000/", SyncApiFactory.normalizeAndValidateBaseUrl("http://192.168.1.250:5000/api/v1/"));
     }
+
+    @Test
+    public void test_CreateService_CalledBeforeInitialize_DoesNotReuseClientWithoutAuthenticator() throws Exception {
+        SyncApiService beforeInit = SyncApiFactory.createService(prefs);
+        java.lang.reflect.Field field = SyncApiFactory.class.getDeclaredField("cachedClientHasAuthenticator");
+        field.setAccessible(true);
+        assertEquals(false, field.getBoolean(null));
+        assertNotSame(null, beforeInit);
+    }
 }
