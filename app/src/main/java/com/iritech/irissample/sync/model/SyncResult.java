@@ -17,6 +17,7 @@ public class SyncResult implements Serializable {
         SKIPPED_ABORTED,     // Tác vụ đồng bộ bị hủy ngang giữa chừng (Worker trả success, không ghi nhận lỗi giả)
         AUTH_ERROR,          // 401/403 Unauthorized: Hết hạn token -> FAILURE (Không retry, báo login lại)
         VALIDATION_ERROR,    // 400/404/422 Bad Request: Dữ liệu gửi lên sai quy cách -> FAILURE
+        MORE_DATA,           // Còn dữ liệu để đồng bộ ở lượt tiếp theo
         NETWORK_ERROR,       // Mất mạng, Timeout, DNS error -> RETRY
         SERVER_ERROR,        // 5xx, 408, 429: Lỗi máy chủ -> RETRY
         INTERNAL_ERROR       // Bug mã nguồn, NPE, JsonSyntaxException -> FAILURE (Không retry vô ích)
@@ -44,10 +45,13 @@ public class SyncResult implements Serializable {
         return new SyncResult(SyncStatus.SUCCESS, pushedCount, pulledCount, failedCount, ErrorType.NONE, msg);
     }
 
-    public static SyncResult partial(int pushedCount, int pulledCount, int failedCount) {
+    public static SyncResult partial(int pushedCount, int pulledCount, int pendingCount,
+                                     int failedCount, boolean moreToPull, boolean continueSync) {
+        String message = "Đồng bộ chưa hoàn tất. Chờ gửi: " + pendingCount
+                + ", gửi thất bại: " + failedCount
+                + (moreToPull ? ". Máy chủ còn dữ liệu chưa tải." : ".");
         return new SyncResult(SyncStatus.ERROR, pushedCount, pulledCount, failedCount,
-                ErrorType.VALIDATION_ERROR,
-                "Đồng bộ chưa hoàn tất: " + failedCount + " bản ghi cần kiểm tra hoặc thử lại.");
+                continueSync ? ErrorType.MORE_DATA : ErrorType.VALIDATION_ERROR, message);
     }
 
     public static SyncResult error(ErrorType errorType, String message) {
@@ -116,7 +120,8 @@ public class SyncResult implements Serializable {
      * Các lỗi logic, auth, validation, internal bug -> FAILURE, không retry để tránh hao pin/vòng lặp vô hạn.
      */
     public boolean isRetryable() {
-        return errorType == ErrorType.NETWORK_ERROR || errorType == ErrorType.SERVER_ERROR;
+        return errorType == ErrorType.NETWORK_ERROR || errorType == ErrorType.SERVER_ERROR
+                || errorType == ErrorType.MORE_DATA;
     }
 
     @Override
