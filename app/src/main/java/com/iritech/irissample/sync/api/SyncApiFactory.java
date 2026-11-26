@@ -26,6 +26,7 @@ public class SyncApiFactory {
     private static String cachedBaseUrl;
     private static String cachedToken;
     private static OkHttpClient cachedClient;
+    private static boolean cachedClientHasAuthenticator;
 
     // NEW: Context để khởi tạo TokenAuthenticator
     private static Context appContext;
@@ -80,16 +81,20 @@ public class SyncApiFactory {
                 ? prefs.getAuthToken().trim()
                 : "";
 
-        // Giữ nguyên cơ chế cache theo URL và Token
+        boolean shouldAttachAuthenticator = appContext != null;
+
+        // Giữ nguyên cơ chế cache theo URL, Token và trạng thái Authenticator
         if (cachedService != null
                 && baseUrl.equals(cachedBaseUrl)
-                && token.equals(cachedToken)) {
+                && token.equals(cachedToken)
+                && (!shouldAttachAuthenticator || cachedClientHasAuthenticator)) {
             return cachedService;
         }
 
-        // FIX: Tạo lại client nếu URL thay đổi
+        // FIX: Tạo lại client nếu URL thay đổi hoặc client cũ chưa gắn TokenAuthenticator
         if (cachedClient == null
-                || !baseUrl.equals(cachedBaseUrl)) {
+                || !baseUrl.equals(cachedBaseUrl)
+                || (shouldAttachAuthenticator && !cachedClientHasAuthenticator)) {
 
             HttpLoggingInterceptor logging =
                     new HttpLoggingInterceptor();
@@ -168,6 +173,7 @@ public class SyncApiFactory {
             cachedClient = clientBuilder
                     .addInterceptor(logging)
                     .build();
+            cachedClientHasAuthenticator = shouldAttachAuthenticator;
         }
 
         Retrofit retrofit = new Retrofit.Builder()
@@ -193,6 +199,7 @@ public class SyncApiFactory {
         cachedBaseUrl = null;
         cachedToken = null;
         cachedClient = null;
+        cachedClientHasAuthenticator = false;
     }
 
     // NEW: Khởi tạo Context một lần
