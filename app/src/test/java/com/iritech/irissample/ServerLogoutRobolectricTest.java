@@ -3,8 +3,10 @@ package com.iritech.irissample;
 import android.content.Context;
 import android.database.Cursor;
 import com.iritech.irissample.auth.AuthTokenStore;
+import com.iritech.irissample.sync.api.SyncApiFactory;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.data.SQLiteSyncRepository;
+import com.iritech.irissample.sync.manager.SyncManager;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -26,6 +28,8 @@ public class ServerLogoutRobolectricTest {
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         context.getSharedPreferences("attendance_sync_preferences", 0).edit().clear().commit();
+        SyncManager.resetInstanceForTesting();
+        SyncApiFactory.clearCache();
         prefs = new AndroidSyncPrefs(context);
         prefs.setServerMode(true);
         prefs.setServerUrl("http://127.0.0.1:1/");
@@ -41,9 +45,11 @@ public class ServerLogoutRobolectricTest {
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         context.getSharedPreferences("attendance_sync_preferences", 0).edit().clear().commit();
+        SyncManager.resetInstanceForTesting();
+        SyncApiFactory.clearCache();
     }
 
-    @Test public void offlineLogoutPreservesPendingAndFailedChanges() {
+    @Test public void offlineLogoutDoesNotClearSessionOrPendingChanges() {
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('FAILED','Keep too')");
         SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
@@ -51,18 +57,24 @@ public class ServerLogoutRobolectricTest {
         assertEquals(1, repo.getPendingCount());
         assertEquals(1, repo.getFailedCount());
 
-        ServerSessionCoordinator.logout(context);
+        try {
+            ServerSessionCoordinator.logout(context);
+            fail("Logout must wait for pending changes to sync");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("Đồng bộ chưa hoàn tất"));
+        }
 
-        assertEquals("", prefs.getAuthToken());
-        assertEquals("", prefs.getRefreshToken());
-        assertFalse(prefs.isAutoSyncEnabled());
-        assertNull(AccessPolicy.email());
+        assertEquals("access", prefs.getAuthToken());
+        assertEquals("refresh", prefs.getRefreshToken());
+        assertTrue(prefs.isAutoSyncEnabled());
+        assertEquals("owner@example.invalid", AccessPolicy.email());
+        AccessPolicy.signOut();
         AccessPolicy.restoreSession(context);
-        assertNull(AccessPolicy.email());
+        assertEquals("owner@example.invalid", AccessPolicy.email());
         assertEquals("OWNER", prefs.getServerAccountId());
         assertEquals(50, db.getLastSeq());
-        assertEquals(1, repo.getPendingCount());
-        assertEquals(1, repo.getFailedCount());
+        assertEquals(2, repo.getPendingCount());
+        assertEquals(0, repo.getFailedCount());
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students", null)) {
             assertTrue(c.moveToFirst());
             assertEquals(2, c.getInt(0));
@@ -78,21 +90,12 @@ public class ServerLogoutRobolectricTest {
         assertEquals("", prefs.getRefreshToken());
     }
 
-    @Test public void sameAccountCanLogBackInAndResumePendingChanges() {
-        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
+    @Test public void logoutWithoutPendingChangesClearsSession() {
         ServerSessionCoordinator.logout(context);
-        com.iritech.irissample.auth.MeResponse.AdminInfo admin =
-                new com.iritech.irissample.auth.MeResponse.AdminInfo();
-        admin.adminId = "OWNER";
-        admin.email = "owner@example.invalid";
-        admin.fullName = "Owner";
-        admin.role = "ADMIN";
-        ServerSessionCoordinator.login(context, admin, "test-only-password",
-                "new-access", "new-refresh", () -> true);
-        assertEquals("new-access", prefs.getAuthToken());
-        assertTrue(prefs.isAutoSyncEnabled());
+        assertEquals("", prefs.getAuthToken());
+        assertEquals("", prefs.getRefreshToken());
+        assertFalse(prefs.isAutoSyncEnabled());
+        assertNull(AccessPolicy.email());
         assertEquals("OWNER", prefs.getServerAccountId());
-        assertEquals(50, db.getLastSeq());
-        assertEquals(1, new SQLiteSyncRepository(context).getPendingCount());
     }
 }

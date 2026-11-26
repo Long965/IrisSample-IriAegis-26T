@@ -25,11 +25,14 @@ final class ServerSessionCoordinator {
         return false;
     }
 
-    private static void drain(Context context, AndroidSyncPrefs prefs) {
+    private static void drain(Context context, AndroidSyncPrefs prefs, String failureMessage) {
         if (!needsUpload(context, prefs)) return;
-        if (prefs.getAuthToken().isEmpty() || !SyncWorkScheduler.syncNow(context).isSuccess()
+        if (prefs.getAuthToken().isEmpty()) throw new IllegalStateException(failureMessage);
+        SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
+        repo.retryFailedChanges();
+        if (!SyncWorkScheduler.syncNow(context).isSuccess()
                 || needsUpload(context, prefs)) {
-            throw new IllegalStateException("Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
+            throw new IllegalStateException(failureMessage);
         }
     }
 
@@ -41,7 +44,9 @@ final class ServerSessionCoordinator {
             String previous = prefs.getServerAccountId();
             boolean reset = previous != null && !previous.equals(admin.adminId)
                     || prefs.isScopeInvalid() || prefs.isAccountTransitionPending();
-            if (reset && !prefs.isAccountTransitionPending()) drain(context, prefs);
+            if (reset && !prefs.isAccountTransitionPending()) {
+                drain(context, prefs, "Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
+            }
             if (!current.isCurrent()) return;
             String oldScope = prefs.getScopeSignature();
             boolean oldInvalid = prefs.isScopeInvalid();
@@ -94,8 +99,8 @@ final class ServerSessionCoordinator {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
-                // Keep the cache, outbox and owner so the same account can resume syncing.
-                // Only an account switch requires draining; logout must also work offline.
+                drain(context, prefs,
+                        "Đồng bộ chưa hoàn tất; dữ liệu được giữ nguyên và bạn vẫn đang đăng nhập. Hãy thử lại sau.");
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();
                 SyncApiFactory.clearCache();
