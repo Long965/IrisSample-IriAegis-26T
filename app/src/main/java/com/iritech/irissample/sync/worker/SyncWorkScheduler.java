@@ -200,7 +200,7 @@ public class SyncWorkScheduler {
      * Chạy trên luồng nền của WorkManager bằng OneTimeWorkRequest, TUYỆT ĐỐI không block Main Thread.
      * Sử dụng ExistingWorkPolicy.APPEND_OR_REPLACE để không làm gián đoạn lượt sync đang diễn ra.
      */
-    public static void triggerImmediateSync(Context context) {
+    public static java.util.UUID triggerImmediateSync(Context context) {
         Constraints constraints = new Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
@@ -216,7 +216,7 @@ public class SyncWorkScheduler {
                 oneTimeRequest
         );
 
-        Log.d(TAG, "Đã kích hoạt yêu cầu đồng bộ ngay (OneTimeWorkRequest, APPEND_OR_REPLACE, Backoff 30s).");
+        return oneTimeRequest.getId();
     }
 
     /**

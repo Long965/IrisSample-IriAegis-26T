@@ -191,6 +191,7 @@ public class SyncManager {
             // BƯỚC 1: PUSH NHIỀU LÔ (Xử lý sạch outbox, tối đa MAX_PUSH_BATCHES lô)
             // -------------------------------------------------------------------------
             boolean TEST_PULL_ONLY = false;
+            boolean pushLimitReached = false;
 
             if (!TEST_PULL_ONLY) {
                 // Giữ nguyên toàn bộ code Push hiện tại
@@ -263,6 +264,7 @@ public class SyncManager {
                 }
 
                 if (pushBatchCount >= MAX_PUSH_BATCHES && repository.getPendingCount() > 0) {
+                    pushLimitReached = true;
                     logger.w(TAG, "Đã chạm giới hạn tối đa " + MAX_PUSH_BATCHES + " lô push, vẫn còn " + repository.getPendingCount() + " bản ghi trong outbox.");
                 }
 
@@ -324,13 +326,14 @@ public class SyncManager {
             // -------------------------------------------------------------------------
             // BƯỚC 3: HOÀN TẤT THÀNH CÔNG
             // -------------------------------------------------------------------------
-            prefs.setLastSyncTime(System.currentTimeMillis());
-            int remaining = repository.getFailedCount() + repository.getPendingCount();
-            SyncResult successResult = remaining > 0
-                    ? SyncResult.partial(totalPushed, totalPulled, remaining)
+            int pending = repository.getPendingCount();
+            int failed = repository.getFailedCount();
+            SyncResult successResult = pending > 0 || failed > 0 || hasMore
+                    ? SyncResult.partial(totalPushed, totalPulled, pending, failed, hasMore,
+                            hasMore || (pushLimitReached && pending > 0))
                     : SyncResult.success(totalPushed, totalPulled, totalFailed);
+            if (successResult.isSuccess()) prefs.setLastSyncTime(System.currentTimeMillis());
 
-            logger.d(TAG, "Đồng bộ hoàn tất thành công! Pushed: " + totalPushed + ", Pulled: " + totalPulled + ", Failed: " + totalFailed);
             notifyStatus(successResult.getStatus());
             notifyFinished(successResult);
             return successResult;
