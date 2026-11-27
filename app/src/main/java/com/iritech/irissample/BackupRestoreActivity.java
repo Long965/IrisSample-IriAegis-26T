@@ -34,7 +34,7 @@ import java.util.List;
  * 
  * Chức năng:
  * - Backup database ra file mã hóa
- * - Restore database từ file backup
+ * - Restore database từ bản sao lưu
  * - Xem thông tin backup
  * - Xóa backup cũ
  */
@@ -144,9 +144,9 @@ public class BackupRestoreActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_STORAGE_PERMISSION) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "Quyền truy cập storage đã được cấp", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Quyền truy cập bộ nhớ đã được cấp", Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(this, "Cần quyền truy cập storage để backup/restore",
+                Toast.makeText(this, "Cần quyền truy cập bộ nhớ để sao lưu và khôi phục",
                         Toast.LENGTH_LONG).show();
             }
         }
@@ -157,9 +157,9 @@ public class BackupRestoreActivity extends AppCompatActivity {
      */
     private void showBackupDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Backup Database");
-        builder.setMessage("Nhập mật khẩu Super Admin để mã hóa file backup.\n\n" +
-                          "LƯU Ý: Hãy nhớ mật khẩu này! Bạn sẽ cần nó để restore sau này.");
+        builder.setTitle("Sao lưu dữ liệu");
+        builder.setMessage("Nhập mật khẩu Super Admin để mã hóa bản sao lưu.\n\n" +
+                          "LƯU Ý: Hãy nhớ mật khẩu này! Bạn sẽ cần nó để khôi phục sau này.");
         
         // Tạo input field cho password
         final EditText input = new EditText(this);
@@ -168,25 +168,30 @@ public class BackupRestoreActivity extends AppCompatActivity {
         input.setBackgroundResource(R.drawable.edit_text_background);
         builder.setView(PasswordUi.withShowToggle(this, input));
         
-        builder.setPositiveButton("Backup", (dialog, which) -> {
+        builder.setPositiveButton("Sao lưu", null);
+        builder.setNegativeButton("Hủy", null);
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
             String password = input.getText().toString().trim();
             
             if (password.isEmpty()) {
-                Toast.makeText(this, "Vui lòng nhập mật khẩu", Toast.LENGTH_SHORT).show();
+                input.setError("Vui lòng nhập mật khẩu");
+                input.requestFocus();
                 return;
             }
             
             // Verify password trước khi backup
             if (!dbHelper.verifyAdminPassword(currentUserEmail, password)) {
-                Toast.makeText(this, "Mật khẩu không đúng!", Toast.LENGTH_SHORT).show();
+                input.setError("Mật khẩu không đúng!");
+                input.requestFocus();
                 return;
             }
             
+            dialog.dismiss();
             performBackup(password);
-        });
-        
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
+        }));
+        dialog.show();
     }
     
     /**
@@ -195,7 +200,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private void performBackup(String password) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         ProgressDialog progressDialog = new ProgressDialog(this);
-        progressDialog.setMessage("Đang backup database...");
+        progressDialog.setMessage("Đang sao lưu dữ liệu...");
         activeProgress = progressDialog;
         progressDialog.setCancelable(false);
         progressDialog.show();
@@ -217,8 +222,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
                     pendingExport = backupFile;
                     
                     new AlertDialog.Builder(this)
-                        .setTitle("Backup thành công!")
-                        .setMessage("File backup đã được lưu tại:\n\n" +
+                        .setTitle("Sao lưu thành công!")
+                        .setMessage("Bản sao lưu đã được lưu tại:\n\n" +
                                    info.filePath + "\n\n" +
                                    "Kích thước: " + info.getFormattedSize() + "\n" +
                                    "Thời gian: " + info.getFormattedDate() + "\n\n" +
@@ -230,9 +235,9 @@ public class BackupRestoreActivity extends AppCompatActivity {
                     updateBackupInfo();
                 } else {
                     new AlertDialog.Builder(this)
-                        .setTitle("Backup thất bại")
-                        .setMessage("Không thể tạo file backup. Vui lòng kiểm tra:\n" +
-                                   "- Quyền truy cập storage\n" +
+                        .setTitle("Sao lưu thất bại")
+                        .setMessage("Không thể tạo bản sao lưu. Vui lòng kiểm tra:\n" +
+                                   "- Quyền truy cập bộ nhớ\n" +
                                    "- Dung lượng đĩa còn trống")
                         .setPositiveButton("OK", null)
                         .show();
@@ -254,12 +259,12 @@ public class BackupRestoreActivity extends AppCompatActivity {
         BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(latestBackup);
         
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Restore Database");
-        builder.setMessage("Tìm thấy file backup:\n\n" +
+        builder.setTitle("Khôi phục dữ liệu");
+        builder.setMessage("Tìm thấy bản sao lưu:\n\n" +
                           "Tên: " + info.fileName + "\n" +
                           "Kích thước: " + info.getFormattedSize() + "\n" +
                           "Thời gian: " + info.getFormattedDate() + "\n\n" +
-                          "CẢNH BÁO: Restore sẽ XÓA TOÀN BỘ dữ liệu hiện tại!\n\n" +
+                          "CẢNH BÁO: Khôi phục sẽ XÓA TOÀN BỘ dữ liệu hiện tại!\n\n" +
                           "Nhập mật khẩu Super Admin đã dùng để mã hóa file này:");
         
         final EditText input = new EditText(this);
@@ -268,19 +273,23 @@ public class BackupRestoreActivity extends AppCompatActivity {
         input.setBackgroundResource(R.drawable.edit_text_background);
         builder.setView(PasswordUi.withShowToggle(this, input));
         
-        builder.setPositiveButton("Restore", (dialog, which) -> {
+        builder.setPositiveButton("Khôi phục", null);
+        builder.setNegativeButton("Hủy", null);
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
             String password = input.getText().toString().trim();
             
             if (password.isEmpty()) {
-                Toast.makeText(this, "Vui lòng nhập mật khẩu", Toast.LENGTH_SHORT).show();
+                input.setError("Vui lòng nhập mật khẩu");
+                input.requestFocus();
                 return;
             }
             
+            dialog.dismiss();
             performRestore(latestBackup, password);
-        });
-        
-        builder.setNegativeButton("Hủy", null);
-        builder.show();
+        }));
+        dialog.show();
     }
     
     /**
@@ -289,7 +298,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private void performRestore(File backupFile, String password) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
         ProgressDialog progressDialog = new ProgressDialog(this);
-        progressDialog.setMessage("Đang restore database...");
+        progressDialog.setMessage("Đang khôi phục dữ liệu...");
         activeProgress = progressDialog;
         progressDialog.setCancelable(false);
         progressDialog.show();
@@ -309,8 +318,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
                 
                 if (success) {
                     new AlertDialog.Builder(this)
-                        .setTitle("Restore thành công!")
-                        .setMessage("Database đã được khôi phục.\n\n" +
+                        .setTitle("Khôi phục thành công!")
+                        .setMessage("Dữ liệu đã được khôi phục.\n\n" +
                                    "App sẽ khởi động lại để áp dụng thay đổi.")
                         .setCancelable(false)
                         .setPositiveButton("Khởi động lại", (dialog, which) -> {
@@ -320,11 +329,11 @@ public class BackupRestoreActivity extends AppCompatActivity {
                         .show();
                 } else {
                     new AlertDialog.Builder(this)
-                        .setTitle("Restore thất bại")
-                        .setMessage("Không thể restore database.\n\n" +
+                        .setTitle("Khôi phục thất bại")
+                        .setMessage("Không thể khôi phục dữ liệu.\n\n" +
                                    "Nguyên nhân có thể:\n" +
                                    "- Sai mật khẩu\n" +
-                                   "- File backup bị hỏng\n" +
+                                   "- Bản sao lưu bị hỏng\n" +
                                    "- File không phải do app này tạo ra")
                         .setPositiveButton("Thử lại", (dialog, which) -> showRestoreDialog())
                         .setNegativeButton("Hủy", null)
@@ -335,13 +344,13 @@ public class BackupRestoreActivity extends AppCompatActivity {
     }
     
     /**
-     * Hiển thị danh sách các file backup
+     * Hiển thị danh sách các bản sao lưu
      */
     private void showBackupsList() {
         List<File> allBackups = backupHelper.getAllBackups();
         
         if (allBackups == null || allBackups.isEmpty()) {
-            Toast.makeText(this, "Không có file backup nào", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Không có bản sao lưu nào", Toast.LENGTH_SHORT).show();
             return;
         }
         
@@ -381,8 +390,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
      */
     private void confirmDeleteAllBackups() {
         new AlertDialog.Builder(this)
-            .setTitle("Xóa tất cả backup")
-            .setMessage("Bạn có chắc muốn xóa TẤT CẢ file backup?\n\n" +
+            .setTitle("Xóa tất cả bản sao lưu")
+            .setMessage("Bạn có chắc muốn xóa TẤT CẢ bản sao lưu?\n\n" +
                        "Hành động này KHÔNG THỂ HOÀN TÁC!")
             .setPositiveButton("Xóa", (dialog, which) -> deleteAllBackups())
             .setNegativeButton("Hủy", null)
@@ -390,18 +399,25 @@ public class BackupRestoreActivity extends AppCompatActivity {
     }
     
     /**
-     * Xóa tất cả file backup
+     * Xóa tất cả bản sao lưu
      */
     private void deleteAllBackups() {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
+        int backupCount = backupHelper.getAllBackups().size();
         int deletedCount = backupHelper.deleteAllBackups();
-        
-        if (deletedCount > 0) {
-            Toast.makeText(this, "Đã xóa " + deletedCount + " file backup", Toast.LENGTH_SHORT).show();
-            updateBackupInfo();
+        int remainingCount = backupHelper.getAllBackups().size();
+        String message;
+        if (deletedCount > 0 && remainingCount > 0) {
+            message = "Đã xóa " + deletedCount + " bản sao lưu, còn " + remainingCount + " bản chưa xóa được";
+        } else if (deletedCount > 0) {
+            message = "Đã xóa " + deletedCount + " bản sao lưu";
+        } else if (backupCount > 0 || remainingCount > 0) {
+            message = "Không thể xóa bản sao lưu. Vui lòng thử lại";
         } else {
-            Toast.makeText(this, "Không có file backup nào để xóa", Toast.LENGTH_SHORT).show();
+            message = "Không có bản sao lưu nào để xóa";
         }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        updateBackupInfo();
     }
     
     /**
@@ -409,22 +425,21 @@ public class BackupRestoreActivity extends AppCompatActivity {
      */
     private void updateBackupInfo() {
         File latestBackup = backupHelper.findLatestBackup();
+        btnRestore.setEnabled(true);
         
         if (latestBackup != null) {
             BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(latestBackup);
-            textViewBackupInfo.setText("File backup gần nhất:\n\n" +
+            textViewBackupInfo.setText("Bản sao lưu gần nhất:\n\n" +
                                       "Tên: " + info.fileName + "\n" +
                                       "Kích thước: " + info.getFormattedSize() + "\n" +
                                       "Thời gian: " + info.getFormattedDate());
             textViewBackupInfo.setVisibility(View.VISIBLE);
             
-            btnRestore.setEnabled(true);
             btnDeleteBackups.setEnabled(true);
         } else {
-            textViewBackupInfo.setText("Chưa có file backup nào");
+            textViewBackupInfo.setText("Chưa có bản sao lưu nào");
             textViewBackupInfo.setVisibility(View.VISIBLE);
             
-            btnRestore.setEnabled(false);
             btnDeleteBackups.setEnabled(false);
         }
     }

@@ -179,10 +179,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                 Log.e(TAG, "Face initialization failed", e);
                 runOnUiThread(() -> {
                     if (stopped) return;
-                    tvStatus.setText(e.getMessage());
+                    tvStatus.setText("Không thể xử lý khuôn mặt. Vui lòng thử lại.");
                     if (MODE_CHECKIN.equals(mode)) {
                         Toast.makeText(FaceCaptureActivity.this,
-                                e.getMessage(), Toast.LENGTH_LONG).show();
+                                "Không thể xử lý khuôn mặt. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
                         setResult(RESULT_CANCELED);
                         finish();
                     }
@@ -676,7 +676,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     rotatedBitmap.recycle();
                     if (stopped) return;
                     Log.e(TAG, "MLKit faceDetector thất bại", e);
-                    tvStatus.setText("Lỗi phân tích: " + e.getMessage());
+                    tvStatus.setText("Không thể phân tích khuôn mặt. Vui lòng thử lại.");
                     resetCaptureState();
                 });
     }
@@ -702,7 +702,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             Log.e(TAG, "Face capture failed", e);
             runOnUiThread(() -> {
                 if (!stopped) {
-                    tvStatus.setText(e.getMessage());
+                    tvStatus.setText("Không thể xử lý khuôn mặt. Vui lòng thử lại.");
                     resetCaptureState();
                 }
             });

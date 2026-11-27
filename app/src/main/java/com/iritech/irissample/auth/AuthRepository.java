@@ -99,7 +99,7 @@ public class AuthRepository {
                     Throwable t
             ) {
                 callback.onError(
-                        "Cannot connect to server. Please retry."
+                        "Không thể kết nối máy chủ. Vui lòng thử lại."
                 );
             }
         });
@@ -145,7 +145,7 @@ public class AuthRepository {
                             Throwable t
                     ) {
                         callback.onError(
-                                "Cannot connect to server. Please retry."
+                                "Không thể kết nối máy chủ. Vui lòng thử lại."
                         );
                     }
                 });
@@ -156,8 +156,8 @@ public class AuthRepository {
     public void discard() { tokens.clearAuthSession(); }
 
     private static String httpError(int code) {
-        if (code == 401 || code == 403) return "Invalid or expired credentials.";
-        return "Server could not authenticate the account. Please retry.";
+        if (code == 401 || code == 403) return "Thông tin đăng nhập không hợp lệ hoặc đã hết hạn.";
+        return "Máy chủ chưa thể xác thực tài khoản. Vui lòng thử lại.";
     }
 
     public interface MeCallback {

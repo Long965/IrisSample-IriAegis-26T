@@ -27,7 +27,12 @@ final class StudentCsvParser {
         if (header.startsWith("\uFEFF")) header = header.substring(1);
         List<String> columns = fields(header);
         Map<String, Integer> index = new HashMap<>();
-        for (int i = 0; i < columns.size(); i++) index.put(columns.get(i).trim().toLowerCase(java.util.Locale.ROOT), i);
+        for (int i = 0; i < columns.size(); i++) {
+            String column = columns.get(i).trim().toLowerCase(java.util.Locale.ROOT);
+            if (index.put(column, i) != null) {
+                throw new IllegalArgumentException("File CSV có cột trùng tên: " + column);
+            }
+        }
         if (!index.containsKey("student_id") || !index.containsKey("full_name")) {
             throw new IllegalArgumentException("Thiếu cột student_id hoặc full_name");
         }
