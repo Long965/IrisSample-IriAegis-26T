@@ -65,7 +65,7 @@ final class ServerSessionCoordinator {
                     }
                     ServerLoginCache.save(helper, prefs, admin, password);
                     if (!prefs.saveServerLogin(access, refresh, admin.adminId))
-                        throw new IllegalStateException("Session storage failed");
+                        throw new IllegalStateException("Không thể lưu phiên đăng nhập. Vui lòng thử lại.");
                     android.content.ContentValues identity = new android.content.ContentValues();
                     identity.put("meta_key", "server_account_id");
                     identity.put("meta_value", admin.adminId);

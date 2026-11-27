@@ -98,7 +98,8 @@ public class EmailService {
                     throw new IllegalStateException("Máy chủ chưa xác nhận gửi email (HTTP " + response.code() + ")");
                 if (callback != null) callback.onSuccess();
             } catch (Exception e) {
-                if (callback != null) callback.onError(e.getMessage());
+                Log.e(TAG, "Report email failed", e);
+                if (callback != null) callback.onError("Không thể gửi email báo cáo. Vui lòng kiểm tra kết nối và cấu hình gửi email trên máy chủ.");
             }
         }, "report-email").start();
     }
@@ -405,7 +406,7 @@ public class EmailService {
                     if (success) {
                         callback.onSuccess();
                     } else {
-                        callback.onError(exception != null ? exception.getMessage() : "Unknown error");
+                        callback.onError("Không thể gửi email báo cáo. Vui lòng kiểm tra kết nối và thử lại.");
                     }
                 }
             }

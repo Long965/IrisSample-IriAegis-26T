@@ -100,7 +100,7 @@ public class ImportCsvActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 btnChooseCsv.setEnabled(true);
-                Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show();
             });
         }
     }

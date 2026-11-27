@@ -309,7 +309,7 @@ public class ProfileActivity extends AppCompatActivity {
             boolean current = dbHelper.hasAdminEnrolledIris(currentUserEmail);
             dbHelper.updateAdminIrisEnrollmentStatus(currentUserEmail, !current);
             loadUserData();
-            Toast.makeText(this, "Toggle Mock Iris: " + (!current ? "Đã ghi danh" : "Chưa ghi danh"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Trạng thái ghi danh mống mắt thử nghiệm: " + (!current ? "Đã ghi danh" : "Chưa ghi danh"), Toast.LENGTH_SHORT).show();
             return true;
         });
 
@@ -434,7 +434,7 @@ public class ProfileActivity extends AppCompatActivity {
                     imageViewAvatar.setImageURI(Uri.fromFile(new File(staged)));
                     setFaceBusy(false);
                 });
-            } catch (Exception e) { postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); }); }
+            } catch (Exception e) { postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); }); }
             finally {
                 if (crop != null && crop != raw) crop.recycle();
                 if (raw != null) raw.recycle();
@@ -625,7 +625,7 @@ public class ProfileActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 if (preparedPhoto != null) new File(preparedPhoto).delete();
-                postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); });
+                postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); });
             }
         });
     }
