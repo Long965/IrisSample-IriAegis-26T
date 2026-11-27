@@ -303,7 +303,7 @@ public class AdminListActivity extends AppCompatActivity {
 
         } catch (Exception e) {
             e.printStackTrace();
-            runOnUiThread(() -> Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show());
         }
     }
 
@@ -347,7 +347,7 @@ public class AdminListActivity extends AppCompatActivity {
         }
 
         new AlertDialog.Builder(this)
-            .setTitle("Kết quả Import Admin")
+            .setTitle("Kết quả nhập quản trị viên")
             .setMessage(msg.toString())
             .setPositiveButton("OK", null)
             .show();

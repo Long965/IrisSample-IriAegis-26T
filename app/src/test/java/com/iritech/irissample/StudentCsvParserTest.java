@@ -10,6 +10,19 @@ public class StudentCsvParserTest {
         return StudentCsvParser.parse(new BufferedReader(new StringReader(csv)));
     }
 
+    @Test public void rejectsDuplicateHeadersIgnoringCaseAndSpaces() throws Exception {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> parse("student_id,full_name, FULL_NAME \nS1,An,Bình\n"));
+        assertEquals("File CSV có cột trùng tên: full_name", error.getMessage());
+        assertEquals(error.getMessage(), UserErrorMessages.from(error, "Không thể nhập"));
+    }
+
+    @Test public void acceptsDifferentStudentsWithTheSameName() throws Exception {
+        StudentCsvParser.Result result = parse("student_id,full_name\nS1,Nguyễn Văn An\nS2,Nguyễn Văn An\n");
+        assertEquals(2, result.students.size());
+        assertEquals(0, result.skipped);
+    }
+
     @Test public void readsSampleSchemaAndQuotedVietnameseName() throws Exception {
         StudentCsvParser.Result result = parse("student_id,full_name,phone,email,photo_path\n"
                 + "SV001,Nguyễn Văn A,0123456789,a@example.com,\n"

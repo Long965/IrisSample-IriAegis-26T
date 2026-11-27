@@ -325,7 +325,7 @@ public class AddStudentActivity extends AppCompatActivity {
     private void ui(Runnable action) { runOnUiThread(() -> { if (!destroyed && !isFinishing()) action.run(); }); }
     private void fail(Exception e) {
         Log.e("AddStudentActivity", "Student operation failed", e);
-        ui(() -> { setBusy(false); toast(e.getMessage() == null ? "Không thể lưu dữ liệu. Hãy thử lại." : e.getMessage()); });
+        ui(() -> { setBusy(false); toast(UserErrorMessages.from(e, "Không thể lưu dữ liệu. Hãy thử lại.")); });
     }
     @Override protected void onDestroy() {
         destroyed = true;

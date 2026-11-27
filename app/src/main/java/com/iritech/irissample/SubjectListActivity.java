@@ -338,7 +338,7 @@ public class SubjectListActivity extends AppCompatActivity {
             
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Không thể xóa môn học. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
         } finally {
             db.endTransaction();
         }
@@ -437,7 +437,7 @@ public class SubjectListActivity extends AppCompatActivity {
 
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -540,7 +540,7 @@ public class SubjectListActivity extends AppCompatActivity {
 
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi khi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show();
         }
     }
 

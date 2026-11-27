@@ -355,21 +355,21 @@ public class SyncManager {
                 errorType = SyncResult.ErrorType.VALIDATION_ERROR;
             }
 
-            SyncResult errResult = SyncResult.error(errorType, e.getMessage());
+            SyncResult errResult = SyncResult.error(errorType, "Không thể đồng bộ (HTTP " + e.getHttpCode() + "). Vui lòng kiểm tra tài khoản và cấu hình máy chủ.");
             notifyStatus(SyncStatus.ERROR);
             notifyFinished(errResult);
             return errResult;
 
         } catch (IOException e) {
             logger.e(TAG, "Lỗi mạng hoặc Timeout (IOException): " + e.getMessage(), e);
-            SyncResult errResult = SyncResult.error(SyncResult.ErrorType.NETWORK_ERROR, "Mất kết nối máy chủ: " + e.getMessage());
+            SyncResult errResult = SyncResult.error(SyncResult.ErrorType.NETWORK_ERROR, "Mất kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.");
             notifyStatus(SyncStatus.ERROR);
             notifyFinished(errResult);
             return errResult;
 
         } catch (Exception e) {
             logger.e(TAG, "Lỗi logic nội bộ không xác định (INTERNAL_ERROR): " + e.getMessage(), e);
-            SyncResult errResult = SyncResult.error(SyncResult.ErrorType.INTERNAL_ERROR, "Lỗi xử lý nội bộ: " + e.getMessage());
+            SyncResult errResult = SyncResult.error(SyncResult.ErrorType.INTERNAL_ERROR, "Không thể xử lý dữ liệu đồng bộ. Vui lòng thử lại.");
             notifyStatus(SyncStatus.ERROR);
             notifyFinished(errResult);
             return errResult;
