@@ -78,20 +78,18 @@ public class StudentNavigationRobolectricTest {
         assertEquals(SUPER_EMAIL, launched.getStringExtra("USER_EMAIL"));
     }
 
-    @Test public void csvPickerCancelLeavesButtonEnabled() {
+    @Test public void csvPickerOpensDirectlyAndCancelReturnsToCaller() {
         ensureSuperAdmin();
         ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class,
                 new Intent(RuntimeEnvironment.getApplication(), ImportCsvActivity.class)
                         .putExtra("USER_EMAIL", SUPER_EMAIL)).setup().get();
-        View button = activity.findViewById(R.id.btnChooseCsv);
-        assertTrue(button.performClick());
         Intent picker = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
         assertEquals("*/*", picker.getType());
         assertFalse(picker.hasExtra(Intent.EXTRA_MIME_TYPES));
         assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE));
         activity.onActivityResult(1, Activity.RESULT_CANCELED, null);
-        assertTrue(button.isEnabled());
+        assertTrue(activity.isFinishing());
     }
 
     @Test public void successfulCsvImportReloadsStudentList() {

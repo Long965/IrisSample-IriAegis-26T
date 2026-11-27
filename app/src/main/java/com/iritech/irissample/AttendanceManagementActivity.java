@@ -1029,6 +1029,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             public String getFormattedValue(float value) {
                 if (value <= 0) return "";
                 double percent = (value * 100.0) / finalGrand;
+                // Small slices have too little room for readable percentage labels.
+                if (percent < 5) return "";
                 return String.format(Locale.getDefault(), "%.0f%%", percent);
             }
         });
@@ -1038,6 +1040,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         pieChartAttendance.getDescription().setEnabled(false);
         pieChartAttendance.setDrawHoleEnabled(false);
         pieChartAttendance.setDrawCenterText(false);
+        // Status names belong in the legend; zero-value entries share an angle
+        // and their labels overlap when drawn directly on the chart.
+        pieChartAttendance.setDrawEntryLabels(false);
         pieChartAttendance.setEntryLabelColor(Color.WHITE);
         pieChartAttendance.setEntryLabelTextSize(12f);
         pieChartAttendance.setRotationEnabled(true);
@@ -1049,6 +1054,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         legend.setHorizontalAlignment(Legend.LegendHorizontalAlignment.CENTER);
         legend.setOrientation(Legend.LegendOrientation.HORIZONTAL);
         legend.setDrawInside(false);
+        legend.setWordWrapEnabled(true);
         legend.setTextSize(13f);
         legend.setXEntrySpace(15f);
         legend.setYOffset(5f);
