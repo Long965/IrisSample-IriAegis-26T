@@ -178,15 +178,17 @@ public class StudentListActivity extends AppCompatActivity {
         setupAttendanceFilter();
 
         Button btnAddStudent = findViewById(R.id.btnAddStudent);
+        if (!isAllStudentsMode) btnAddStudent.setText(R.string.subject_add_students);
         btnAddStudent.setOnClickListener(v -> {
             if (isAllStudentsMode && !AccessPolicy.can(dbHelper,
                     AccessPolicy.Action.STUDENT_EDIT, null)) {
-                chooseOwnedSubject(null, subjectId -> openAddStudent(subjectId));
+                chooseOwnedSubject(null, subjectId -> showAddStudentOptions(subjectId));
                 return;
             }
             if (!isAllStudentsMode && !AccessPolicy.can(dbHelper,
                     AccessPolicy.Action.STUDENT_EDIT, currentSubjectId)) return;
-            openAddStudent(currentSubjectId);
+            if (isAllStudentsMode) openAddStudent(null);
+            else showAddStudentOptions(currentSubjectId);
         });
 
         Button btnImportCsv = findViewById(R.id.btnImportCsv);
@@ -316,6 +318,18 @@ public class StudentListActivity extends AppCompatActivity {
         Intent intent = new Intent(this, AddStudentActivity.class);
         if (subjectId != null) intent.putExtra("subject_id", subjectId);
         startActivityForResult(intent, 1001);
+    }
+
+    private void showAddStudentOptions(String subjectId) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_EDIT, subjectId)) return;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.subject_add_students)
+                .setItems(new String[]{getString(R.string.student_create_manual),
+                        getString(R.string.student_choose_existing)}, (dialog, which) -> {
+                    if (which == 0) openAddStudent(subjectId);
+                    else ExistingStudentEnrollmentDialog.show(this, subjectId,
+                            () -> reloadStudents(currentSubjectId));
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private interface SubjectSelection {
@@ -516,7 +530,7 @@ public class StudentListActivity extends AppCompatActivity {
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
             } else {
                 tvEmptyMessage.setText("Chưa có sinh viên nào");
-                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Bấm 'Thêm mới' hoặc 'Nhập CSV' để thêm sinh viên");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Bấm 'Thêm sinh viên' hoặc 'Nhập CSV' để thêm sinh viên");
             }
         }
 
