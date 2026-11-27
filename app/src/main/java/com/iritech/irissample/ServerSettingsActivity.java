@@ -89,7 +89,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             Toast.makeText(
                     this,
-                    "Đã chuyển sang Server Mode",
+                    "Đã chuyển sang chế độ máy chủ",
                     Toast.LENGTH_SHORT
             ).show();
         });
@@ -136,7 +136,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                             && prefs.isInitialImportDone()) {
                         SQLiteSyncRepository repo = new SQLiteSyncRepository(this);
                         if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) {
-                            editServerUrl.setError("Còn dữ liệu chưa gửi lên server cũ. Hãy đồng bộ trước khi đổi server.");
+                            editServerUrl.setError("Còn dữ liệu chưa gửi lên máy chủ cũ. Hãy đồng bộ trước khi đổi máy chủ.");
                             return;
                         }
                     }
@@ -171,9 +171,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
         btnSyncNow.setOnClickListener(v -> {
             if (!prefs.isServerMode()) {
-                txtSyncStatus.setText("Vui lòng bật Server Mode");
+                txtSyncStatus.setText("Vui lòng bật chế độ máy chủ");
                 Toast.makeText(this,
-                        "Chỉ đồng bộ khi sử dụng Server Mode",
+                        "Chỉ đồng bộ khi sử dụng chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -181,9 +181,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
             String token = prefs.getAuthToken();
 
             if (token == null || token.trim().isEmpty()) {
-                txtSyncStatus.setText("Chưa đăng nhập Server");
+                txtSyncStatus.setText("Chưa đăng nhập máy chủ");
                 Toast.makeText(this,
-                        "Cần đăng nhập Server trước khi đồng bộ",
+                        "Cần đăng nhập máy chủ trước khi đồng bộ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -198,7 +198,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             } catch (Exception e) {
                 txtSyncStatus.setText(
-                        "Không thể yêu cầu đồng bộ: " + e.getMessage()
+                        "Không thể yêu cầu đồng bộ. Vui lòng thử lại."
                 );
             }
         });
@@ -226,7 +226,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Vui lòng bật Server Mode",
+                        "Vui lòng bật chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -237,7 +237,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Cần đăng nhập Server trước khi bật Auto Sync",
+                        "Cần đăng nhập máy chủ trước khi bật đồng bộ tự động",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -257,7 +257,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Không thể bật Auto Sync: " + e.getMessage(),
+                        "Không thể bật đồng bộ tự động. Vui lòng thử lại.",
                         Toast.LENGTH_LONG).show();
             }
         });
@@ -296,15 +296,15 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                     if (isRunning) {
                         txtAutoSyncStatus.setText(
-                                "Auto Sync đang thực hiện đồng bộ..."
+                                "đồng bộ tự động đang thực hiện đồng bộ..."
                         );
                     } else if (hasActiveWork) {
                         txtAutoSyncStatus.setText(
-                                "Đã lên lịch Auto Sync (chu kỳ 15 phút)"
+                                "Đã lên lịch đồng bộ tự động (chu kỳ 15 phút)"
                         );
                     } else {
                         txtAutoSyncStatus.setText(
-                                "Auto Sync hiện không có lịch hoạt động"
+                                "đồng bộ tự động hiện không có lịch hoạt động"
                         );
                     }
                 });
@@ -391,7 +391,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                     result = "Máy chủ phản hồi HTTP " + status;
                 }
             } catch (Exception e) {
-                result = "Kết nối thất bại: " + e.getMessage();
+                result = "Kết nối thất bại. Vui lòng kiểm tra địa chỉ máy chủ và kết nối mạng.";
             } finally {
                 if (connection != null) {
                     connection.disconnect();

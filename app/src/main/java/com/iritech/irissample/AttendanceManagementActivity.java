@@ -162,7 +162,62 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         btnSelectDateRange.setText("Ngày: " + todayStr);
 
         loadSubjectInfo();
-        loadAttendanceRecords();
+        if (savedInstanceState != null) {
+            singleDaySelectedDate = savedInstanceState.getString("report_date", todayStr);
+            if (savedInstanceState.getBoolean("report_semester")) {
+                viewModeTabLayout.getTabAt(1).select();
+            } else {
+                switchToDayMode();
+            }
+            exportMode = savedInstanceState.getString("report_export_mode", EXPORT_MODE_DAY);
+            isFileExported = savedInstanceState.getBoolean("report_exported");
+            ArrayList<Bundle> recipients = savedInstanceState.getParcelableArrayList("report_recipients");
+            if (recipients != null) {
+                for (Bundle item : recipients) {
+                    EmailRecipient recipient = new EmailRecipient();
+                    recipient.setEmailAddress(item.getString("email"));
+                    recipient.setRecipientName(item.getString("name"));
+                    recipient.setSelected(item.getBoolean("selected"));
+                    emailRecipientList.add(recipient);
+                }
+            }
+            emailAdapter.notifyDataSetChanged();
+            checkEmailListEmptyState();
+            updateSelectedCount(emailAdapter.getSelectedCount());
+            int selectedTab = savedInstanceState.getInt("report_main_tab", R.id.btnTabExport);
+            if (selectedTab == R.id.btnTabEmail && btnTabEmail.getVisibility() == View.VISIBLE) {
+                btnTabEmail.performClick();
+            } else if (selectedTab == R.id.btnTabItemView) {
+                btnTabItemView.performClick();
+            } else {
+                btnTabExport.performClick();
+            }
+            isFileExported = savedInstanceState.getBoolean("report_exported");
+        } else {
+            loadAttendanceRecords();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (layoutEmailTab == null || layoutViewTab == null) return;
+        state.putString("report_date", singleDaySelectedDate);
+        state.putBoolean("report_semester", isSemesterMode);
+        state.putString("report_export_mode", exportMode);
+        state.putBoolean("report_exported", isFileExported);
+        state.putInt("report_main_tab", layoutEmailTab.getVisibility() == View.VISIBLE
+                ? R.id.btnTabEmail : layoutViewTab.getVisibility() == View.VISIBLE
+                ? R.id.btnTabItemView : R.id.btnTabExport);
+        ArrayList<Bundle> recipients = new ArrayList<>();
+        for (EmailRecipient recipient : emailRecipientList) {
+            Bundle item = new Bundle();
+            item.putString("email", recipient.getEmailAddress());
+            item.putString("name", recipient.getRecipientName());
+            item.putBoolean("selected", recipient.isSelected());
+            recipients.add(item);
+        }
+        state.putParcelableArrayList("report_recipients", recipients);
     }
 
     private void initViews() {
@@ -358,6 +413,15 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private void pickSingleDate() {
         Calendar cal = Calendar.getInstance();
         final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        sdf.setLenient(false);
+        if (singleDaySelectedDate != null) {
+            try {
+                java.util.Date selectedDate = sdf.parse(singleDaySelectedDate);
+                if (selectedDate != null) cal.setTime(selectedDate);
+            } catch (java.text.ParseException invalidDate) {
+                // Giữ ngày hôm nay nếu ngày đã lưu không hợp lệ.
+            }
+        }
 
         new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
             cal.set(year, month, dayOfMonth);
@@ -431,9 +495,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             startActivityForResult(intent, REQUEST_CODE_IMPORT_EMAIL_CSV);
         });
 
-        checkBoxSelectAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
+        checkBoxSelectAll.setOnClickListener(buttonView -> {
             if (emailAdapter != null) {
-                emailAdapter.selectAll(isChecked);
+                emailAdapter.selectAll(checkBoxSelectAll.isChecked());
             }
         });
 
@@ -512,17 +576,30 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String htmlBody = "<html><body><h3>Kính gửi</h3><p>Đây là báo cáo lịch sử dữ liệu điểm danh được gửi tự động từ ứng dụng quản lý.</p></body></html>";
 
             Toast.makeText(this, "Đang tiến hành gửi email...", Toast.LENGTH_SHORT).show();
+            final CharSequence sendButtonText = btnSendEmail.getText();
+            btnSendEmail.setEnabled(false);
+            btnSendEmail.setText(R.string.report_email_sending);
 
             EmailService.sendAttendanceReportEmail(this, recipients, subject, htmlBody, tempCsvFile, new EmailService.EmailCallback() {
                 @Override
                 public void onSuccess() {
-                    runOnUiThread(() -> Toast.makeText(AttendanceManagementActivity.this, "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        btnSendEmail.setEnabled(true);
+                        btnSendEmail.setText(sendButtonText);
+                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
+                    });
                     if (tempCsvFile.exists()) tempCsvFile.delete();
                 }
 
                 @Override
                 public void onError(String error) {
-                    runOnUiThread(() -> Toast.makeText(AttendanceManagementActivity.this, "Gửi email thất bại: " + error, Toast.LENGTH_SHORT).show());
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        btnSendEmail.setEnabled(true);
+                        btnSendEmail.setText(sendButtonText);
+                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email thất bại: " + error, Toast.LENGTH_SHORT).show();
+                    });
                     if (tempCsvFile.exists()) tempCsvFile.delete();
                 }
             });
@@ -1147,6 +1224,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Chọn phạm vi xuất dữ liệu")
                 .setItems(options, (dialog, which) -> {
+                    isFileExported = false;
                     exportMode = (which == 0) ? EXPORT_MODE_DAY : EXPORT_MODE_SEMESTER;
                     checkStoragePermissionAndExport();
                 })
@@ -1222,23 +1300,21 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private void writeCsvToUri(Uri uri) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        isFileExported = false;
         try (FileOutputStream fos = (FileOutputStream) getContentResolver().openOutputStream(uri)) {
-            if (fos != null) {
-                if (EXPORT_MODE_SEMESTER.equals(exportMode)) {
-                    writeSemesterModeCsv(fos);
-                } else {
-                    writeDayModeCsv(fos);
-                }
-
-                // ĐÃ SỬA: Đánh dấu bật cờ hiệu đã xuất file thành công
-                isFileExported = true;
-
-                Toast.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
+            if (fos == null) throw new IOException("Không thể mở tệp để ghi");
+            if (EXPORT_MODE_SEMESTER.equals(exportMode)) {
+                writeSemesterModeCsv(fos);
+            } else {
+                writeDayModeCsv(fos);
             }
         } catch (IOException e) {
             e.printStackTrace();
             Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
+            return;
         }
+        isFileExported = true;
+        Toast.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
     }
 
     private void writeDayModeCsv(FileOutputStream fos) throws IOException {
@@ -1454,6 +1530,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private void updateSelectedCount(int count) {
         textSelectedCount.setText("Đã chọn: " + count + " email");
+        checkBoxSelectAll.setChecked(!emailRecipientList.isEmpty()
+                && count == emailRecipientList.size());
     }
 
     private boolean hasEmailRecipient(String email) {
@@ -1467,12 +1545,17 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private void importEmailsFromCsv(Uri uri) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) return;
         try (InputStream is = getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
+             BufferedReader reader = new BufferedReader(new InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8))) {
 
             String line;
             int count = 0;
             int duplicates = 0;
+            boolean firstLine = true;
             while ((line = reader.readLine()) != null) {
+                if (firstLine) {
+                    if (line.startsWith("\uFEFF")) line = line.substring(1);
+                    firstLine = false;
+                }
                 if (!line.trim().isEmpty()) {
                     String[] tokens = StudentCsvParser.fields(line).toArray(new String[0]);
                     if (tokens.length >= 1) {

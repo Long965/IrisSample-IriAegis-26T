@@ -686,10 +686,10 @@ public class StudentListActivity extends AppCompatActivity {
                 } else if (requestCode == 1001) {
                     reloadStudents(currentSubjectId);
                 } else {
-                    Toast.makeText(this, "Success", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Thành công", Toast.LENGTH_SHORT).show();
                 }
             } else {
-                Toast.makeText(getApplicationContext(), "Capture activity failed", Toast.LENGTH_LONG).show();
+                Toast.makeText(getApplicationContext(), "Không thể chụp ảnh. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
             }
         }*/
     }

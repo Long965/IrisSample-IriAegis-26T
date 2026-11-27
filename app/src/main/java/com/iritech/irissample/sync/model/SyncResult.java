@@ -59,7 +59,7 @@ public class SyncResult implements Serializable {
     }
 
     public static SyncResult skippedStandalone() {
-        return new SyncResult(SyncStatus.SKIPPED, 0, 0, 0, ErrorType.SKIPPED_STANDALONE, "Đang ở chế độ cục bộ (Standalone Mode)");
+        return new SyncResult(SyncStatus.SKIPPED, 0, 0, 0, ErrorType.SKIPPED_STANDALONE, "Đang ở chế độ cục bộ");
     }
 
     public static SyncResult skippedNoConfig() {
@@ -71,7 +71,7 @@ public class SyncResult implements Serializable {
     }
 
     public static SyncResult skippedAborted() {
-        return new SyncResult(SyncStatus.SKIPPED, 0, 0, 0, ErrorType.SKIPPED_ABORTED, "Tác vụ đồng bộ đã bị hủy ngang (Aborted)");
+        return new SyncResult(SyncStatus.SKIPPED, 0, 0, 0, ErrorType.SKIPPED_ABORTED, "Tác vụ đồng bộ đã bị hủy");
     }
 
     public SyncStatus getStatus() {
