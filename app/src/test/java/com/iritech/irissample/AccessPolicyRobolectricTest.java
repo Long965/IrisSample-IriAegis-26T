@@ -74,7 +74,14 @@ public class AccessPolicyRobolectricTest {
         activity.findViewById(R.id.btnAddStudent).performClick();
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
+        assertEquals(1, dialog.getListView().getAdapter().getCount());
         dialog.getListView().performItemClick(null, 0, 0);
+
+        android.app.AlertDialog options = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotSame(dialog, options);
+        assertEquals(activity.getString(R.string.student_create_manual),
+                options.getListView().getAdapter().getItem(0));
+        options.getListView().performItemClick(null, 0, 0);
 
         Intent next = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
         assertNotNull(next);
