@@ -99,8 +99,13 @@ final class ServerSessionCoordinator {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
-                drain(context, prefs,
-                        "Đồng bộ chưa hoàn tất; dữ liệu được giữ nguyên và bạn vẫn đang đăng nhập. Hãy thử lại sau.");
+                String token = prefs.getAuthToken();
+                boolean hasSession = token != null && !token.trim().isEmpty();
+                if (hasSession) {
+                    // Chỉ bắt đồng bộ hết khi thực sự có phiên server để gửi dữ liệu.
+                    drain(context, prefs,
+                            "Đồng bộ chưa hoàn tất; dữ liệu được giữ nguyên và bạn vẫn đang đăng nhập. Hãy thử lại sau.");
+                }
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();
                 SyncApiFactory.clearCache();
