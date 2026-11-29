@@ -2,6 +2,7 @@
 package com.iritech.irissample.sync.api;
 
 import android.content.Context;
+import com.google.gson.GsonBuilder;
 
 import com.iritech.irissample.auth.TokenAuthenticator;
 import com.iritech.irissample.sync.data.ISyncPrefs;
@@ -180,7 +181,8 @@ public class SyncApiFactory {
                 .baseUrl(baseUrl)
                 .client(cachedClient)
                 .addConverterFactory(
-                        GsonConverterFactory.create()
+                        // Explicit JSON nulls carry photo removals in partial sync payloads.
+                        GsonConverterFactory.create(new GsonBuilder().serializeNulls().create())
                 )
                 .build();
 
