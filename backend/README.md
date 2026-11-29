@@ -55,6 +55,69 @@ Máy nhận kiểm tra SHA-256, lưu ảnh vào cache riêng của app và dùng
 `student_photo_sync_version: 1` kích hoạt đối soát một lần để tải lại những ảnh cũ
 đã bị bỏ sót. Đổi ảnh tạo tên file cache mới, tránh hiển thị thumbnail cũ.
 
+Quy ước cập nhật ảnh trong `sync/push` và `sync/pull`:
+
+| Payload sinh viên | Kết quả |
+| --- | --- |
+| Không có cả `photo_base64` và `photo_sha256` | Giữ nguyên ảnh; dùng cho cập nhật thông tin hoặc sửa vector độc lập. |
+| Có JPEG Base64 và SHA-256 tương ứng | Thêm hoặc thay ảnh. |
+| `photo_base64: null` và `photo_sha256: null` | Xóa ảnh đại diện; giữ nguyên vector khuôn mặt và thông tin sinh viên. |
+| Chỉ có một trường hoặc ảnh/hash không hợp lệ | Từ chối bản ghi; không ghi đè ảnh đã lưu. |
+
+Server trả `photo_deleted: true` trong sync sau khi xóa ảnh có chủ đích. Dấu này
+được lưu trong database, giữ nguyên khi sửa thông tin và được đặt lại false khi
+gửi ảnh mới. Android dùng nó để tránh đẩy ảnh local cũ lên lại trong lần khôi phục
+dữ liệu legacy. Sinh viên chưa từng có ảnh giữ false để vẫn có thể khôi phục ảnh
+bị thiếu từ thiết bị cũ. Cần chạy migration `20261129_photo_deleted` bằng lệnh
+`flask --app app db upgrade` trước khi khởi động backend cập nhật.
+
+Payload khôi phục legacy gửi `media_backfill: true`. Server khóa bản ghi trong
+transaction và chỉ điền ảnh/vector vẫn còn thiếu; không sửa thông tin hồ sơ,
+không ghi đè ảnh/vector mới hơn và không phục hồi ảnh có `photo_deleted: true`.
+Nếu không còn media cần khôi phục, server xác nhận đã nhận mà không đổi timestamp.
+Thao tác người dùng thay ảnh bình thường không gửi cờ này.
+
+Android không gửi `students.photo_path` lên server. File không còn tồn tại không
+được coi là yêu cầu xóa ảnh; yêu cầu xóa dùng đường dẫn local null/rỗng. Khi pull
+bị lỗi ảnh, database và sequence của trang được rollback để có thể thử lại.
+Bản ghi local có ảnh hỏng được chuyển sang FAILED; các bản ghi hợp lệ vẫn được
+gửi và có thể thử lại bản ghi lỗi sau khi sửa ảnh.
+
+Kiểm tra tích hợp với Nhóm 1 sau khi migration và triển khai cả hai phía:
+
+1. Đăng nhập hai thiết bị A/B vào cùng server bằng tài khoản có quyền xem cùng sinh viên.
+2. A đăng ký sinh viên kèm ảnh, đồng bộ; B đồng bộ và kiểm tra ảnh trong danh sách/hồ sơ.
+3. A thay ảnh rồi đồng bộ; B phải thấy ảnh mới, không dùng thumbnail hoặc đường dẫn của A.
+4. Gửi bản vá ảnh với cả hai trường null, đồng bộ B: ảnh phải trống, vector và điểm danh vẫn còn.
+5. Gửi bản vá chỉ đổi tên hoặc vector: ảnh trên server và B phải giữ nguyên.
+6. Gửi ảnh sai SHA-256 hoặc chỉ một trường ảnh: bản ghi lỗi, ảnh cũ không đổi; tài khoản ngoài phạm vi không nhận được ảnh.
+
+Kiểm thử tự động: `:app:testDebugUnitTest` (gồm `StudentPhotoCodecTest` và
+`StudentPhotoLifecycleTest`) và `python -m pytest tests/test_student_photos.py`.
+Test đánh dấu `api` cần backend đang chạy và tài khoản seed; nếu bị skip thì chưa
+phải bằng chứng tích hợp trên server hoặc hai thiết bị thật.
+
+`StudentPhotoSyncDeviceTest` kiểm tra HTTP thật và SQLite riêng trên hai thiết bị/emulator.
+Build `:app:assembleQa :app:assembleQaAndroidTest -PinstrumentationBuildType=qa`,
+cài cả hai APK QA lên mỗi máy, rồi chạy instrumentation với `class` là
+`com.iritech.irissample.StudentPhotoSyncDeviceTest`. Mỗi lần cần `server_url`,
+`student_id` riêng cho lượt kiểm thử và `scenario`:
+
+1. Máy A: `create`, sau đó `metadata`.
+2. Máy B: `receive_red`, thêm `expected_name` là `Photo Sync Renamed`.
+3. Máy A: `replace`; máy B: `receive_blue`, cùng `expected_name` trên.
+4. Máy A: `remove`; máy B: `receive_removed`, cùng `expected_name` trên.
+
+Để kiểm tra khôi phục legacy sau xóa, khôi phục snapshot B còn ảnh cũ rồi chạy
+`recover_removed` với cùng tham số. Test buộc bước khôi phục ảnh chạy lại và
+kiểm tra ảnh cũ không được tải lên server trở lại.
+
+Test chỉ cho phép package `.qa`, kiểm tra hash/đường dẫn thumbnail khi thay ảnh,
+không có outbox lỗi, và vector được giữ nguyên sau xóa ảnh. Ảnh màu cùng vector
+cố định là fixture kiểm tra truyền dữ liệu, không đại diện cho kết quả nhận diện
+khuôn mặt. `StudentAvatarDeviceTest` với `open_profile=true` kiểm tra thêm màn hình
+hồ sơ thật và lưu `avatar-profile-proof.png` trong thư mục files của app QA.
+
 Sau khi cập nhật backend, chạy migration trước khi dùng bản Android mới:
 
 ```powershell
