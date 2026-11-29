@@ -490,7 +490,8 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertEquals(0, repo.getLastSeq());
             assertEquals(1, repo.getPendingCount());
             SyncChange patch = repo.getPendingChanges(10).get(0);
-            assertEquals(2, patch.getPayload().entrySet().size());
+            assertEquals(3, patch.getPayload().entrySet().size());
+            assertTrue(patch.getPayload().get("media_backfill").getAsBoolean());
             assertEquals(192, patch.getPayload().getAsJsonArray("face_embedding").size());
             assertFalse(patch.getPayload().has("full_name"));
             repo.prepareFaceRecovery(rows);
