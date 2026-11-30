@@ -89,7 +89,7 @@ public class ImportCsvActivityRobolectricTest {
             deliverAndWait(importer, uri);
             assertEquals("Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR,
                     org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-            assertTrue(importer.findViewById(R.id.btnChooseCsv).isEnabled());
+            assertTrue(CsvImportTestViews.chooseCsvButton(importer).isEnabled());
             method.invoke(management, uri);
             ((ExecutorService) worker.get(management)).submit(() -> {}).get(30, TimeUnit.SECONDS);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -134,10 +134,10 @@ public class ImportCsvActivityRobolectricTest {
     @Test public void headerOnlyAndUnreadableFileLeaveImportReady() throws Exception {
         ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name\n"));
-        assertTrue(activity.findViewById(R.id.btnChooseCsv).isEnabled());
+        assertTrue(CsvImportTestViews.chooseCsvButton(activity).isEnabled());
         assertFalse(activity.isFinishing());
         deliverAndWait(activity, Uri.fromFile(new File(activity.getCacheDir(), "missing_qa.csv")));
-        assertTrue(activity.findViewById(R.id.btnChooseCsv).isEnabled());
+        assertTrue(CsvImportTestViews.chooseCsvButton(activity).isEnabled());
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(0, rows.getCount());
         }
