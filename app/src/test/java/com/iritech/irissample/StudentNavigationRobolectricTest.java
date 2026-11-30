@@ -83,7 +83,7 @@ public class StudentNavigationRobolectricTest {
         ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class,
                 new Intent(RuntimeEnvironment.getApplication(), ImportCsvActivity.class)
                         .putExtra("USER_EMAIL", SUPER_EMAIL)).setup().get();
-        View button = activity.findViewById(R.id.btnChooseCsv);
+        View button = CsvImportTestViews.chooseCsvButton(activity);
         assertTrue(button.performClick());
         Intent picker = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
