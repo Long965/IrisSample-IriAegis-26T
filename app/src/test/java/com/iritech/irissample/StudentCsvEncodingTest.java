@@ -81,4 +81,14 @@ public class StudentCsvEncodingTest {
                     () -> StudentCsvParser.parse(new BufferedReader(new StringReader(csv))));
         }
     }
+
+    @Test public void encodingErrorsTakePriorityOverSchemaErrorsAcrossReaderBuffers() {
+        String prefix = "wrong_header\n" + String.join("", java.util.Collections.nCopies(20000, "a"));
+        byte[] valid = prefix.getBytes(StandardCharsets.UTF_8);
+        byte[] invalid = java.util.Arrays.copyOf(valid, valid.length + 1);
+        invalid[valid.length] = (byte) 0xC3;
+        assertThrows(StudentCsvReader.EncodingException.class, () -> read(invalid));
+        assertThrows(StudentCsvReader.EncodingException.class,
+                () -> read((prefix + "\uFFFD").getBytes(StandardCharsets.UTF_8)));
+    }
 }
