@@ -30,9 +30,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -640,8 +638,8 @@ public class StudentManagementActivity extends AppCompatActivity {
         if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)) return;
         try (InputStream is = getContentResolver().openInputStream(uri)) {
             if (is == null) throw new IllegalArgumentException("Không thể mở file CSV");
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
-                StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
+            {
+                StudentCsvParser.Result parsed = StudentCsvReader.read(is);
                 StudentImport.Result outcome = StudentImport.save(parsed, FaceRepository.getInstance(this), null,
                         () -> ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null));
                 if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);

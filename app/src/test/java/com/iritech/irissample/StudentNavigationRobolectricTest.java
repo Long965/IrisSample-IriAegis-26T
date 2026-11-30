@@ -3,7 +3,6 @@ package com.iritech.irissample;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.view.View;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;

@@ -53,10 +53,60 @@ public class ImportCsvActivityRobolectricTest {
     }
 
     private Uri csv(String contents) throws Exception {
+        return csv(contents.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Uri csv(byte[] contents) throws Exception {
         File file = File.createTempFile("qa_student_", ".csv", RuntimeEnvironment.getApplication().getCacheDir());
         file.deleteOnExit();
-        Files.write(file.toPath(), contents.getBytes(StandardCharsets.UTF_8));
+        Files.write(file.toPath(), contents);
         return Uri.fromFile(file);
+    }
+
+    @Test public void bothEntryPointsRejectCorruptionBeforeAnyDatabaseOrOutboxWrite() throws Exception {
+        ImportCsvActivity importer = authorizedActivity();
+        StudentManagementActivity management = Robolectric.buildActivity(StudentManagementActivity.class,
+                new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).get();
+        Field dbField = StudentManagementActivity.class.getDeclaredField("dbHelper"); dbField.setAccessible(true);
+        dbField.set(management, DatabaseHelper.getInstance(management));
+        Field email = StudentManagementActivity.class.getDeclaredField("currentUserEmail"); email.setAccessible(true);
+        email.set(management, SUPER_EMAIL);
+        java.lang.reflect.Method method = StudentManagementActivity.class.getDeclaredMethod("importFromCsv", Uri.class);
+        method.setAccessible(true);
+        Field worker = StudentManagementActivity.class.getDeclaredField("studentWorker"); worker.setAccessible(true);
+        android.database.sqlite.SQLiteDatabase db = DatabaseHelper.getInstance(importer).getWritableDatabase();
+        db.execSQL("INSERT INTO students(student_id,full_name) VALUES('OLD','Đỗ Thị Ánh')");
+        long outboxBefore;
+        try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM sync_outbox", null)) {
+            assertTrue(count.moveToFirst()); outboxBefore = count.getLong(0);
+        }
+        byte[] prefix = (StudentCsvEncodingTest.csv("NEW") + "BAD,").getBytes(StandardCharsets.UTF_8);
+        byte[] malformed = java.util.Arrays.copyOf(prefix, prefix.length + 1);
+        malformed[prefix.length] = (byte) 0xC3;
+        for (byte[] bytes : new byte[][]{malformed, StudentCsvEncodingTest.windows1258Fixture(),
+                (StudentCsvEncodingTest.csv("NEW") + "BAD,\uFFFD\n").getBytes(StandardCharsets.UTF_8)}) {
+            Uri uri = csv(bytes);
+            deliverAndWait(importer, uri);
+            assertEquals("Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR,
+                    org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+            assertTrue(importer.isFinishing());
+            importer.onDestroy();
+            importer = authorizedActivity();
+            method.invoke(management, uri);
+            ((ExecutorService) worker.get(management)).submit(() -> {}).get(30, TimeUnit.SECONDS);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR,
+                    org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+            try (Cursor rows = db.rawQuery("SELECT student_id,full_name FROM students", null)) {
+                assertEquals(1, rows.getCount()); assertTrue(rows.moveToFirst());
+                assertEquals("OLD", rows.getString(0)); assertEquals("Đỗ Thị Ánh", rows.getString(1));
+            }
+            try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM sync_outbox", null)) {
+                assertTrue(count.moveToFirst()); assertEquals(outboxBefore, count.getLong(0));
+            }
+        }
+        ((ExecutorService) worker.get(management)).shutdownNow();
+        importer.onDestroy();
     }
 
     private ImportCsvActivity authorizedActivity() {
