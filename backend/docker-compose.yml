@@ -36,6 +36,7 @@ services:
     volumes:
       - ./server:/app
       - ./docs:/docs:ro
+      - ../app/src/main/assets/mobile_face_net.tflite:/models/mobile_face_net.tflite:ro
     ports:
       - "5000:5000"
     healthcheck:
@@ -53,6 +54,10 @@ services:
       - BREVO_SMTP_LOGIN=${BREVO_SMTP_LOGIN:-}
       - BREVO_SMTP_KEY=${BREVO_SMTP_KEY:-}
       - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-}
+      - FACE_MODEL_192_PATH=/models/mobile_face_net.tflite
+      - FACE_ENROLL_DIMENSION=${FACE_ENROLL_DIMENSION:-192}
+      - FACE_MODEL_512_PATH=${FACE_MODEL_512_PATH:-}
+      - FACE_MATCH_THRESHOLD_512=${FACE_MATCH_THRESHOLD_512:-}
     depends_on:
       postgres:
         condition: service_healthy

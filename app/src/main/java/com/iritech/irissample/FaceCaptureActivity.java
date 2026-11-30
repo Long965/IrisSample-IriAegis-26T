@@ -34,6 +34,7 @@ import com.google.mlkit.vision.face.FaceDetectorOptions;
 import com.iritech.irissample.database.face.DuplicateCheckResult;
 import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -55,6 +56,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     public static final String EXTRA_ENTITY_ID      = "entity_id";
     public static final String EXTRA_EXISTING_PHOTO = "existing_photo";
     public static final String EXTRA_MODE           = "mode";
+    public static final String EXTRA_PHOTO_ONLY     = "photo_only";
 
     public static final String EXTRA_FOLDER  = "folder";
     public static final String FOLDER_STUDENTS = "students";
@@ -92,6 +94,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private String  entityId;           // student_id hoặc admin_id
     private String  existingPhotoPath;
     private boolean isAutoCheckinMode = false;
+    private boolean photoOnly;
     private String  targetFolder;       // "students" hoặc "admins"
 
     // ── Timeout (chỉ dùng ở chế độ checkin) ──────────────────────────────────
@@ -117,6 +120,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         DatabaseHelper accessDb = DatabaseHelper.getInstance(this);
         android.content.ComponentName callingActivity = getCallingActivity();
         String caller = callingActivity == null ? null : callingActivity.getClassName();
+        photoOnly = getIntent().getBooleanExtra(EXTRA_PHOTO_ONLY, false);
         boolean allowed = false;
         if (FOLDER_ADMINS.equals(targetFolder)) {
             if (LoginActivity.class.getName().equals(caller) && AccessPolicy.email() == null
@@ -143,7 +147,11 @@ public class FaceCaptureActivity extends AppCompatActivity
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             }
         }
-        if (!allowed) {
+        boolean supportsPhotoOnly = photoOnly && FOLDER_STUDENTS.equals(targetFolder)
+                && ((StudentListActivity.class.getName().equals(caller) && MODE_CHECKIN.equals(mode))
+                || (AddStudentActivity.class.getName().equals(caller) && MODE_REGISTER.equals(mode)))
+                && new AndroidSyncPrefs(this).isServerMode();
+        if (!allowed || (photoOnly && !supportsPhotoOnly)) {
             finish();
             return;
         }
@@ -154,7 +162,50 @@ public class FaceCaptureActivity extends AppCompatActivity
         btnCancel   = findViewById(R.id.btnCancel);
 
         backgroundExecutor = Executors.newSingleThreadExecutor();
+        if (photoOnly) {
+            ready = true;
+        } else {
+            initializeLocalRecognition(mode);
+        }
 
+        surfaceView.getHolder().addCallback(this);
+
+        if (photoOnly || MODE_REGISTER.equals(mode)) {
+            isAutoCheckinMode = false;
+        } else if (MODE_CHECKIN.equals(mode)) {
+            isAutoCheckinMode = true;
+        } else {
+            isAutoCheckinMode = (existingPhotoPath != null
+                    && !existingPhotoPath.isEmpty()
+                    && new File(existingPhotoPath).exists());
+        }
+
+        if (isAutoCheckinMode) {
+            btnCapture.setVisibility(View.GONE);
+            btnCancel.setVisibility(View.GONE);
+            tvStatus.setText("Đang tự động quét khuôn mặt...");
+        } else {
+            btnCapture.setVisibility(View.VISIBLE);
+            btnCancel.setVisibility(View.VISIBLE);
+            btnCapture.setEnabled(true);
+            tvStatus.setText(photoOnly ? "Nhìn thẳng camera và bấm nút để chụp ảnh khuôn mặt"
+                    : "Nhìn thẳng camera và bấm nút để chụp ảnh đại diện");
+        }
+
+        btnCapture.setOnClickListener(v -> {
+            if (isSafeToCapture && ready) capturePhotoManual();
+        });
+
+        btnCancel.setOnClickListener(v -> {
+            stopTimeout();
+            setResult(RESULT_CANCELED);
+            finish();
+        });
+
+        checkCameraPermission();
+    }
+
+    private void initializeLocalRecognition(String mode) {
         // Đồng bộ dữ liệu khuôn mặt cũ (nếu có trong SQLite mà chưa có trong Room) trên background thread
         backgroundExecutor.execute(() -> {
             try {
@@ -195,41 +246,6 @@ public class FaceCaptureActivity extends AppCompatActivity
                 .setMinFaceSize(0.25f)
                 .build();
         faceDetector = FaceDetection.getClient(options);
-
-        surfaceView.getHolder().addCallback(this);
-
-        if (MODE_CHECKIN.equals(mode)) {
-            isAutoCheckinMode = true;
-        } else if (MODE_REGISTER.equals(mode)) {
-            isAutoCheckinMode = false;
-        } else {
-            isAutoCheckinMode = (existingPhotoPath != null
-                    && !existingPhotoPath.isEmpty()
-                    && new File(existingPhotoPath).exists());
-        }
-
-        if (isAutoCheckinMode) {
-            btnCapture.setVisibility(View.GONE);
-            btnCancel.setVisibility(View.GONE);
-            tvStatus.setText("Đang tự động quét khuôn mặt...");
-        } else {
-            btnCapture.setVisibility(View.VISIBLE);
-            btnCancel.setVisibility(View.VISIBLE);
-            btnCapture.setEnabled(true);
-            tvStatus.setText("Nhìn thẳng camera và bấm nút để chụp ảnh đại diện");
-        }
-
-        btnCapture.setOnClickListener(v -> {
-            if (isSafeToCapture && ready) capturePhotoManual();
-        });
-
-        btnCancel.setOnClickListener(v -> {
-            stopTimeout();
-            setResult(RESULT_CANCELED);
-            finish();
-        });
-
-        checkCameraPermission();
     }
 
     @Override
@@ -578,6 +594,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         (data, cam) -> {
                             if (data == null || data.length == 0) {
                                 runOnUiThread(() -> {
+                                    if (stopped || isFinishing()) return;
                                     tvStatus.setText("Lỗi lấy dữ liệu ảnh! Hãy thử lại.");
                                     resetCaptureState();
                                 });
@@ -589,6 +606,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             } catch (Exception e) {
                 Log.e(TAG, "Lỗi camera.takePicture", e);
                 runOnUiThread(() -> {
+                if (stopped || isFinishing()) return;
                     tvStatus.setText("Không thể kết nối phần cứng camera!");
                     resetCaptureState();
                 });
@@ -607,6 +625,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             Bitmap srcBitmap = BitmapFactory.decodeByteArray(data, 0, data.length, options);
             if (srcBitmap == null) {
                 runOnUiThread(() -> {
+                    if (stopped || isFinishing()) return;
                     tvStatus.setText("Lỗi giải mã hình ảnh!");
                     resetCaptureState();
                 });
@@ -616,6 +635,14 @@ public class FaceCaptureActivity extends AppCompatActivity
             // srcBitmap luôn được recycle bên trong helper (kể cả khi createBitmap ném lỗi).
             Bitmap rotatedBitmap = rotateAndRecycleSource(srcBitmap, imageRotation);
 
+            if (photoOnly) {
+                try {
+                    if (!stopped) savePhotoAndReturn(rotatedBitmap, null);
+                } finally {
+                    rotatedBitmap.recycle();
+                }
+                return;
+            }
             runOnUiThread(() -> {
                 if (stopped) rotatedBitmap.recycle();
                 else detectFaceOnMainThread(rotatedBitmap);
@@ -624,6 +651,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         } catch (Exception e) {
             Log.e(TAG, "Lỗi decodeAndRotateBitmap", e);
             runOnUiThread(() -> {
+                if (stopped || isFinishing()) return;
                 tvStatus.setText("Lỗi xử lý ảnh.");
                 resetCaptureState();
             });
@@ -758,8 +786,10 @@ public class FaceCaptureActivity extends AppCompatActivity
             result.putExtra(EXTRA_ENTITY_ID, entityId);
             result.putExtra(EXTRA_STUDENT_ID, entityId);
             result.putExtra(RESULT_PHOTO_PATH, path);
-            result.putExtra(RESULT_FACE_MATCHED, true);
-            result.putExtra(RESULT_FACE_EMBEDDING, embedding);
+            if (!photoOnly) {
+                result.putExtra(RESULT_FACE_MATCHED, true);
+                result.putExtra(RESULT_FACE_EMBEDDING, embedding);
+            }
             setResult(RESULT_OK, result);
             finish();
         });

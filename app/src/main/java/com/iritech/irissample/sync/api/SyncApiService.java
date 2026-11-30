@@ -61,6 +61,7 @@ public interface SyncApiService {
             @retrofit2.http.Part("email") okhttp3.RequestBody email,
             @retrofit2.http.Part("phone") okhttp3.RequestBody phone,
             @retrofit2.http.Part("subject_id") okhttp3.RequestBody subjectId,
+            @retrofit2.http.Part("checkin_password") okhttp3.RequestBody checkinPassword,
             @retrofit2.http.Part okhttp3.MultipartBody.Part photo
     );
 }

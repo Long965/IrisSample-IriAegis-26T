@@ -172,6 +172,16 @@ class Student(db.Model, SyncMetadataMixin):
         return data
 
 
+class StudentFace512(db.Model):
+    __tablename__ = "student_faces_512"
+
+    student_id = db.Column(db.String(255), db.ForeignKey("students.student_id", ondelete="CASCADE"),
+                           primary_key=True)
+    embedding = db.Column(Vector(512), nullable=False)
+    model_sha256 = db.Column(db.String(64), nullable=False)
+    photo_sha256 = db.Column(db.String(64), nullable=False)
+
+
 class Enrollment(db.Model, SyncMetadataMixin):
     __tablename__ = "enrollments"
 

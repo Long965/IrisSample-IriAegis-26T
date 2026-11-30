@@ -6,20 +6,23 @@ import hmac
 import io
 import os
 import secrets
+import re
 import smtplib
 import ssl
 import time
 from email.message import EmailMessage
+from datetime import date, datetime, time as clock_time, timedelta, timezone
 from functools import wraps
+from uuid import UUID
 import redis
 from rq import Queue
 from rq.job import Job
 from rq.exceptions import NoSuchJobError
-from flask import Blueprint, g, jsonify, request
-from sqlalchemy.exc import IntegrityError, DataError
+from flask import Blueprint, current_app, g, jsonify, request
+from sqlalchemy.exc import IntegrityError, DataError, ProgrammingError
 
 from app import db
-from app.models import Admin, CheckinHistory, EmailRecipient, Enrollment, Student, Subject
+from app.models import Admin, CheckinHistory, EmailRecipient, Enrollment, Student, StudentFace512, Subject
 from app.auth import (
     ACCESS_TOKEN_EXPIRES,
     create_jwt_token,
@@ -28,7 +31,9 @@ from app.auth import (
     hash_password,
     verify_password,
 )
-from app.csv_validation import EMAIL
+from app.csv_validation import EMAIL, valid_contact
+from app.face_recognition import (MAX_UPLOAD_BYTES, FaceUnavailable, InvalidFace, avatar_jpeg,
+                                  decode_image, enrollment_dimension, get_model, matches)
 from app.repositories.sync_repository import SyncRepository, TABLE_NAME_ALIASES
 from app.tasks import process_csv_import, resolve_csv_import_type
 
@@ -491,6 +496,224 @@ def list_students():
     items = [student.to_dict() for student in query.offset(offset).limit(limit).all()]
     return jsonify({"items": items, "total": total, "limit": limit, "offset": offset,
                     "count": len(items), "students": items}), 200
+
+
+def _face_subject(subject_id):
+    admin = g.current_admin
+    if admin.role not in ("SUPER_ADMIN", "ADMIN"):
+        return None, error_response("FORBIDDEN", "Tài khoản không có quyền.", 403)
+    if not subject_id:
+        if admin.role == "SUPER_ADMIN":
+            return None, None
+        return None, error_response("FORBIDDEN", "Cần chọn môn học mình phụ trách.", 403)
+    subject = Subject.query.filter_by(subject_id=subject_id, deleted_at=None).first()
+    if subject is None:
+        return None, error_response("SUBJECT_NOT_FOUND", "Không tìm thấy môn học.", 404)
+    if admin.role != "SUPER_ADMIN" and subject.instructor_id != admin.admin_id:
+        return None, error_response("FORBIDDEN", "Chỉ được thao tác trong môn mình phụ trách.", 403)
+    return subject, None
+
+
+def _face_fields(allow_json=False):
+    if request.content_length is None:
+        raise ValueError("Thiếu kích thước yêu cầu.")
+    if request.content_length > MAX_UPLOAD_BYTES + 64 * 1024:
+        raise InvalidFace("Yêu cầu tải ảnh vượt kích thước cho phép.")
+    if request.mimetype == "multipart/form-data":
+        return request.form
+    if allow_json and request.is_json:
+        data = request.get_json(silent=True)
+        if isinstance(data, dict):
+            return data
+    raise ValueError("Định dạng yêu cầu không hợp lệ.")
+
+
+def _face_field(fields, field, limit, required=False):
+    value = fields.get(field, "")
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"Trường {field} phải là chuỗi.")
+    value = value.strip()
+    if len(value) > limit or "\x00" in value or (required and not value):
+        raise ValueError(f"Trường {field} thiếu hoặc không hợp lệ.")
+    return value
+
+
+def _face_unavailable(exc):
+    db.session.rollback()
+    current_app.logger.warning("Face service unavailable: %s",
+                               str(exc) if isinstance(exc, FaceUnavailable) else "schema migration required")
+    return error_response("FACE_SERVICE_UNAVAILABLE", "Hệ thống nhận diện tạm thời không khả dụng.", 503)
+
+
+@api_bp.route("/students", methods=["POST"])
+@require_sync_access
+def register_student():
+    multipart = request.mimetype == "multipart/form-data"
+    try:
+        fields = _face_fields(allow_json=True)
+        student_id = _face_field(fields, "student_id", 255, required=True)
+        full_name = _face_field(fields, "full_name", 255, required=True)
+        email = _face_field(fields, "email", 255)
+        phone = _face_field(fields, "phone", 50)
+        subject_id = _face_field(fields, "subject_id", 255)
+        password = _face_field(fields, "checkin_password", 128, required=multipart)
+        if not valid_contact({"email": email, "phone": phone}):
+            raise ValueError("Email hoặc số điện thoại không hợp lệ.")
+        subject, error = _face_subject(subject_id)
+        if error:
+            return error
+        if db.session.get(Student, student_id) is not None:
+            return error_response("STUDENT_EXISTS", "Mã sinh viên đã tồn tại.", 409)
+
+        student = Student(student_id=student_id, full_name=full_name, email=email or None,
+                          phone=phone or None, checkin_password=hash_password(password) if password else None)
+        face_512 = None
+        if multipart:
+            dimension = enrollment_dimension()
+            model = get_model(dimension)
+            photo = decode_image(request.files.get("photo"))
+            embedding, face = model.extract(photo)
+            student.photo_data = avatar_jpeg(face)
+            if dimension == 192:
+                student.face_embedding = embedding
+            else:
+                face_512 = StudentFace512(student_id=student_id, embedding=embedding, model_sha256=model.sha256,
+                                          photo_sha256=hashlib.sha256(student.photo_data).hexdigest())
+        db.session.add(student)
+        db.session.flush()
+        if subject:
+            db.session.add(Enrollment(student_id=student_id, subject_id=subject.subject_id,
+                                      enrollment_status="Enrolled"))
+        if face_512 is not None:
+            db.session.add(face_512)
+        db.session.commit()
+        return jsonify(student.to_dict()), 201
+    except InvalidFace as exc:
+        return error_response("INVALID_FACE_IMAGE", str(exc), 422)
+    except FaceUnavailable as exc:
+        return _face_unavailable(exc)
+    except ValueError as exc:
+        return error_response("VALIDATION_ERROR", str(exc), 400)
+    except ProgrammingError as exc:
+        if getattr(exc.orig, "pgcode", None) != "42P01":
+            raise
+        return _face_unavailable(exc)
+    except IntegrityError:
+        db.session.rollback()
+        if db.session.get(Student, student_id) is not None:
+            return error_response("STUDENT_EXISTS", "Mã sinh viên đã tồn tại.", 409)
+        raise
+
+
+def _canonical_checkin_date(value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("Ngày điểm danh phải có định dạng YYYY-MM-DD.")
+    return date.fromisoformat(value)
+
+
+def _attendance_row_date(query, day):
+    return query.filter(CheckinHistory.checkin_date.in_((day.isoformat(), day.strftime("%d/%m/%Y"))))
+
+
+@api_bp.route("/attendance/face", methods=["POST"])
+@require_sync_access
+def checkin_face():
+    try:
+        fields = _face_fields()
+        student_id = _face_field(fields, "student_id", 255, required=True)
+        subject_id = _face_field(fields, "subject_id", 255, required=True)
+        now = datetime.now(timezone(timedelta(hours=7)))
+        day = _canonical_checkin_date(_face_field(fields, "checkin_date", 10) or now.date().isoformat())
+        time = _face_field(fields, "checkin_time", 8) or now.strftime("%H:%M:%S")
+        if not re.fullmatch(r"\d{2}:\d{2}:\d{2}", time):
+            raise ValueError("Giờ điểm danh phải có định dạng HH:MM:SS.")
+        clock_time.fromisoformat(time)
+        raw_uuid = _face_field(fields, "uuid", 36)
+        checkin_uuid = str(UUID(raw_uuid)) if raw_uuid else None
+        _, error = _face_subject(subject_id)
+        if error:
+            return error
+        # Serialize check-ins for the same student and keep the reference stable during verification.
+        student = Student.query.filter_by(student_id=student_id, deleted_at=None).with_for_update().first()
+        if student is None:
+            return error_response("STUDENT_NOT_FOUND", "Không tìm thấy sinh viên.", 404)
+        enrollment = Enrollment.query.filter_by(student_id=student_id, subject_id=subject_id,
+                                                deleted_at=None).with_for_update().first()
+        if enrollment is None or enrollment.enrollment_status != "Enrolled":
+            return error_response("NOT_ENROLLED", "Sinh viên chưa ghi danh môn học.", 422)
+
+        face_512 = db.session.get(StudentFace512, student_id)
+        if face_512 is not None and (student.photo_deleted or not student.photo_data
+                                    or hashlib.sha256(student.photo_data).hexdigest() != face_512.photo_sha256):
+            if student.face_embedding is None:
+                return error_response("FACE_REFERENCE_STALE", "Cần cập nhật lại khuôn mặt đã đăng ký.", 422)
+            face_512 = None
+        dimension = 512 if face_512 is not None else 192
+        reference = face_512.embedding if face_512 is not None else student.face_embedding
+        if reference is None:
+            return error_response("FACE_NOT_ENROLLED", "Sinh viên chưa đăng ký khuôn mặt.", 422)
+        model = get_model(dimension)
+        if face_512 is not None and model.sha256 != face_512.model_sha256:
+            raise FaceUnavailable("Configured 512 model differs from the enrollment model")
+        probe, _ = model.extract(decode_image(request.files.get("image")))
+        if not matches(probe, reference, dimension):
+            return error_response("FACE_MISMATCH", "Khuôn mặt không khớp.", 422)
+
+        owner = CheckinHistory.query.filter_by(student_id=student_id, subject_id=subject_id, deleted_at=None)
+        same_day = _attendance_row_date(owner, day)
+        if checkin_uuid and CheckinHistory.query.filter_by(uuid=checkin_uuid).first() is not None:
+            if same_day.filter_by(uuid=checkin_uuid).first() is None:
+                return error_response("CHECKIN_UUID_CONFLICT", "UUID điểm danh đã được sử dụng.", 409)
+        existing = same_day.order_by(CheckinHistory.checkin_id).first()
+        status = 200
+        if existing is None:
+            existing = CheckinHistory(student_id=student_id, subject_id=subject_id,
+                                      checkin_date=day.isoformat(), checkin_time=time)
+            if checkin_uuid:
+                existing.uuid = checkin_uuid
+            db.session.add(existing)
+            db.session.commit()
+            status = 201
+        return jsonify(matched=True, student_id=student_id, student_name=student.full_name,
+                       message="Điểm danh thành công", uuid=existing.uuid), status
+    except InvalidFace as exc:
+        return error_response("INVALID_FACE_IMAGE", str(exc), 422)
+    except FaceUnavailable as exc:
+        return _face_unavailable(exc)
+    except ValueError as exc:
+        return error_response("VALIDATION_ERROR", str(exc), 400)
+    except ProgrammingError as exc:
+        if getattr(exc.orig, "pgcode", None) != "42P01":
+            raise
+        return _face_unavailable(exc)
+    except IntegrityError:
+        db.session.rollback()
+        return error_response("CHECKIN_CONFLICT", "Bản ghi điểm danh bị xung đột.", 409)
+
+
+@api_bp.route("/attendance/face", methods=["GET"])
+@require_sync_access
+def list_face_checkins():
+    subject_id = request.args.get("subject_id", "").strip()
+    query = CheckinHistory.query.filter_by(deleted_at=None)
+    if subject_id:
+        _, error = _face_subject(subject_id)
+        if error:
+            return error
+        query = query.filter_by(subject_id=subject_id)
+    elif g.current_admin.role != "SUPER_ADMIN":
+        query = SyncRepository.scoped_query(CheckinHistory, g.current_admin.admin_id).filter_by(deleted_at=None)
+    if request.args.get("date"):
+        try:
+            query = _attendance_row_date(query, _canonical_checkin_date(request.args["date"]))
+        except ValueError as exc:
+            return error_response("VALIDATION_ERROR", str(exc), 400)
+    limit = max(1, min(request.args.get("limit", 100, type=int), 500))
+    offset = max(0, request.args.get("offset", 0, type=int))
+    records = query.order_by(CheckinHistory.checkin_id.desc()).offset(offset).limit(limit).all()
+    return jsonify(items=[row.to_dict() for row in records], limit=limit, offset=offset)
 
 
 @api_bp.route("/subjects", methods=["GET"])

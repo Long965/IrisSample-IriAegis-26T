@@ -15,6 +15,7 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.cardview.widget.CardView;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.face.Face;
 import com.google.android.gms.tasks.Tasks;
@@ -26,19 +27,25 @@ import com.iritech.irissample.database.StudentEntity;
 import com.iritech.irissample.database.face.DuplicateCheckResult;
 import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class AddStudentActivity extends AppCompatActivity {
+    static final String EXTRA_ONLINE_REGISTRATION = "online_registration";
     private static final int REQUEST_IMAGE_PICK = 2001, REQUEST_CODE_FACE_CAPTURE = 2005;
+    private static final int REQUEST_ONLINE_IMAGE_PICK = 2006, REQUEST_ONLINE_FACE_CAPTURE = 2007;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private EditText edtStudentId, edtStudentName, edtStudentEmail, edtStudentPhone, edtCheckinPassword;
     private Button btnSaveStudent;
+    private CharSequence saveLabel;
     private CardView cardAvatar;
     private ImageView imgAvatar;
     private FaceDetector faceDetector;
     private FaceMatchHelper faceMatchHelper;
+    private AndroidSyncPrefs syncPrefs;
+    private ServerFaceRequest onlineRequest;
     private String subjectId, editStudentId, selectedPhotoPath;
     private float[] pendingFaceEmbedding;
     private boolean isEditMode, newPhoto, busy;
@@ -53,6 +60,7 @@ public class AddStudentActivity extends AppCompatActivity {
         edtStudentPhone = findViewById(R.id.edtStudentPhone);
         edtCheckinPassword = findViewById(R.id.edtCheckinPassword);
         btnSaveStudent = findViewById(R.id.btnSaveStudent);
+        saveLabel = btnSaveStudent.getText();
         cardAvatar = findViewById(R.id.cardAvatar);
         imgAvatar = findViewById(R.id.imgAvatar);
         subjectId = getIntent().getStringExtra("subject_id");
@@ -67,9 +75,9 @@ public class AddStudentActivity extends AppCompatActivity {
             finish();
             return;
         }
-        faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build());
-        worker.execute(() -> faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext()));
+        syncPrefs = new AndroidSyncPrefs(this);
+        onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
+        if (!isOnlineRegistration()) worker.execute(this::initializeLocalPhotoTools);
         edtCheckinPassword.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) edtCheckinPassword.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         ((android.widget.TextView) findViewById(R.id.lblStudentId)).setText(StudentFormValidation.label(this, R.string.student_id_label, true));
@@ -91,21 +99,57 @@ public class AddStudentActivity extends AppCompatActivity {
             if (busy) return;
             new AlertDialog.Builder(this).setTitle("Ảnh đại diện")
                     .setItems(new String[]{"Chụp ảnh bằng Camera", "Chọn ảnh từ thiết bị"}, (dialog, which) -> {
+                        boolean online = isOnlineRegistration();
                         if (which == 0) {
                             Intent intent = new Intent(this, FaceCaptureActivity.class);
                             intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, edtStudentId.getText().toString().trim());
                             intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_REGISTER);
                             intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
+                            intent.putExtra(FaceCaptureActivity.EXTRA_PHOTO_ONLY, online);
                             intent.putExtra("subject_id", subjectId);
-                            startActivityForResult(intent, REQUEST_CODE_FACE_CAPTURE);
+                            startActivityForResult(intent, online ? REQUEST_ONLINE_FACE_CAPTURE : REQUEST_CODE_FACE_CAPTURE);
                         } else {
                             Intent intent = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
                             intent.addCategory(Intent.CATEGORY_OPENABLE);
-                            startActivityForResult(intent, REQUEST_IMAGE_PICK);
+                            startActivityForResult(intent, online ? REQUEST_ONLINE_IMAGE_PICK : REQUEST_IMAGE_PICK);
                         }
                     }).show();
         });
         btnSaveStudent.setOnClickListener(v -> saveStudent());
+        onlineRequest.state().observe(this, this::showOnlineState);
+    }
+
+    private boolean isOnlineRegistration() {
+        return !isEditMode && onlineRequest != null && syncPrefs.isServerMode();
+    }
+
+    private void initializeLocalPhotoTools() {
+        if (faceDetector == null) {
+            faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
+                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).build());
+        }
+        if (faceMatchHelper == null) faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext());
+    }
+
+    private void showOnlineState(ServerFaceRequest.State state) {
+        if (destroyed || isFinishing() || state.phase == ServerFaceRequest.Phase.IDLE) return;
+        boolean uploading = state.phase == ServerFaceRequest.Phase.UPLOADING;
+        setBusy(uploading);
+        edtStudentId.setEnabled(!uploading);
+        edtStudentName.setEnabled(!uploading);
+        edtStudentEmail.setEnabled(!uploading);
+        edtStudentPhone.setEnabled(!uploading);
+        edtCheckinPassword.setEnabled(!uploading);
+        btnSaveStudent.setText(uploading ? "Đang gửi ảnh..." : saveLabel);
+        if (uploading) return;
+        onlineRequest.clearFeedback();
+        if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
+            saved = true;
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_ONLINE_REGISTRATION, true));
+            finish();
+        } else {
+            ServerFaceRequest.showFeedback(btnSaveStudent, state.message, false);
+        }
     }
 
     private void loadStudent() {
@@ -166,7 +210,15 @@ public class AddStudentActivity extends AppCompatActivity {
     @Override protected void onActivityResult(int request, int result, @Nullable Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) return;
-        if (request == REQUEST_CODE_FACE_CAPTURE) {
+        if (request == REQUEST_ONLINE_FACE_CAPTURE) {
+            String path = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
+            if (!ServerFaceRequest.isValidPhoto(path == null ? null : new File(path))) {
+                FacePhotoFiles.deleteTemp(path);
+                ServerFaceRequest.showFeedback(btnSaveStudent, "Không nhận được ảnh hợp lệ. Hãy chụp lại.", false);
+                return;
+            }
+            selectPhoto(path, null);
+        } else if (request == REQUEST_CODE_FACE_CAPTURE) {
             String path = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
             float[] vector = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING);
             if (path == null || !new File(path).isFile() || !FaceSimilarityCalculator.isValidEmbedding(vector)) {
@@ -175,14 +227,20 @@ public class AddStudentActivity extends AppCompatActivity {
                 return;
             }
             selectPhoto(path, vector);
-        } else if (request == REQUEST_IMAGE_PICK && data.getData() != null) {
+        } else if ((request == REQUEST_IMAGE_PICK || request == REQUEST_ONLINE_IMAGE_PICK) && data.getData() != null) {
             Uri uri = data.getData();
             String id = edtStudentId.getText().toString().trim();
+            boolean online = request == REQUEST_ONLINE_IMAGE_PICK;
             setBusy(true);
             worker.execute(() -> {
                 Bitmap raw = null, crop = null;
                 try {
                     raw = FacePhotoFiles.decode(this, uri);
+                    if (online) {
+                        stageSelectedPhoto(raw, null);
+                        return;
+                    }
+                    initializeLocalPhotoTools();
                     List<Face> faces = Tasks.await(faceDetector.process(InputImage.fromBitmap(raw, 0)));
                     if (destroyed) return;
                     if (faces.size() != 1) throw new IllegalArgumentException("Hãy chọn ảnh chỉ có một khuôn mặt");
@@ -200,12 +258,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     }
                     DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "students", id);
                     if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
-                    String path = FacePhotoFiles.stage(this, "students", crop);
-                    if (destroyed) FacePhotoFiles.deleteTemp(path);
-                    else runOnUiThread(() -> {
-                        if (destroyed || isFinishing()) FacePhotoFiles.deleteTemp(path);
-                        else selectPhoto(path, vector);
-                    });
+                    stageSelectedPhoto(crop, vector);
                 } catch (Exception e) { fail(e); }
                 finally {
                     if (crop != null && crop != raw) crop.recycle();
@@ -213,6 +266,14 @@ public class AddStudentActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private void stageSelectedPhoto(Bitmap bitmap, float[] vector) throws java.io.IOException {
+        String path = FacePhotoFiles.stage(this, "students", bitmap);
+        runOnUiThread(() -> {
+            if (destroyed || isFinishing()) FacePhotoFiles.deleteTemp(path);
+            else selectPhoto(path, vector);
+        });
     }
 
     private void selectPhoto(String path, float[] vector) {
@@ -237,7 +298,7 @@ public class AddStudentActivity extends AppCompatActivity {
                 subjectId)) return;
         if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId,
                 edtStudentId.getText().toString().trim())) return;
-        if (busy) return;
+        if (busy || isFinishing()) return;
         String id = edtStudentId.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
         String password = edtCheckinPassword.getText().toString().trim();
@@ -273,6 +334,11 @@ public class AddStudentActivity extends AppCompatActivity {
             return;
         }
         String staged = selectedPhotoPath;
+        if (isOnlineRegistration()) {
+            onlineRequest.register(id, name, email, phone, subjectId, password,
+                    newPhoto && staged != null ? new File(staged) : null);
+            return;
+        }
         float[] vector = pendingFaceEmbedding == null ? null : pendingFaceEmbedding.clone();
         boolean photoChanged = newPhoto;
         setBusy(true);
@@ -290,6 +356,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     // changing its credentials, avatar or other enrollments.
                     repo.students().enrollExisting(id, subjectId);
                 } else {
+                    if (onlineRequest != null && faceMatchHelper == null) initializeLocalPhotoTools();
                     repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                     if (photoChanged) {
                         if (!FaceSimilarityCalculator.isValidEmbedding(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
@@ -330,10 +397,11 @@ public class AddStudentActivity extends AppCompatActivity {
     @Override protected void onDestroy() {
         destroyed = true;
         boolean changing = isChangingConfigurations();
+        boolean uploadingPhoto = onlineRequest != null && onlineRequest.ownsPhoto(selectedPhotoPath);
         worker.execute(() -> {
             if (faceMatchHelper != null) faceMatchHelper.close();
             if (faceDetector != null) faceDetector.close();
-            if (!saved && !changing) FacePhotoFiles.deleteTemp(selectedPhotoPath);
+            if (!saved && !changing && !uploadingPhoto) FacePhotoFiles.deleteTemp(selectedPhotoPath);
         });
         // Cleanup runs after all in-flight image work; closing never races inference.
         worker.shutdown();

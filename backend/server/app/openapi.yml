@@ -1327,9 +1327,10 @@ paths:
       tags:
       - Students
       summary: Thêm sinh viên
-      description: Nếu gửi `subject_id`, sinh viên được ghi danh luôn vào môn đó (môn phải thuộc quyền
-        của người gọi).
-      x-status: planned
+      description: >
+        JSON tạo hồ sơ. Multipart tạo hồ sơ có ảnh và đăng ký khuôn mặt bằng model đang được cấu hình.
+        Nếu gửi subject_id, sinh viên được ghi danh vào môn thuộc quyền của người gọi.
+      x-status: implemented
       security: *id012
       requestBody:
         required: true
@@ -1337,6 +1338,25 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StudentCreate'
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student_id, full_name, photo, checkin_password]
+              properties:
+                student_id: {type: string}
+                full_name: {type: string}
+                email: {type: string}
+                phone: {type: string}
+                subject_id: {type: string}
+                photo:
+                  type: string
+                  format: binary
+                  description: Ảnh JPEG hoặc PNG, tối đa 4 MB và 4 triệu pixel
+                checkin_password:
+                  type: string
+                  format: password
+                  maxLength: 128
+                  writeOnly: true
       responses:
         '201':
           description: Đã tạo
@@ -1346,12 +1366,16 @@ paths:
                 $ref: '#/components/schemas/StudentPublic'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '400':
+          description: Dữ liệu đăng ký không hợp lệ
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/ValidationError'
+          description: Thiếu ảnh, ảnh không hợp lệ hoặc không có đúng một khuôn mặt
+        '503':
+          description: Dịch vụ nhận diện chưa sẵn sàng
   /students/{student_id}/photo:
     parameters:
     - &id014
@@ -2144,90 +2168,6 @@ paths:
                   message: Không tìm thấy tác vụ nền với id 'does-not-exist-123'.
       x-status: implemented
 
-  /students:
-    get:
-      tags: [Students]
-      summary: Lấy danh sách sinh viên phân trang và tìm kiếm (chuẩn hóa Web API)
-      parameters:
-        - name: q
-          in: query
-          required: false
-          schema:
-            type: string
-          description: "Từ khóa tìm kiếm (theo mã SV, họ tên, email, sđt)"
-        - name: sort
-          in: query
-          required: false
-          schema:
-            type: string
-          description: "Cột và chiều sắp xếp, vd: student_id:asc, full_name:desc"
-        - name: limit
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 10
-        - name: offset
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 0
-      responses:
-        '200':
-          description: Danh sách sinh viên
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/StudentRecord'
-                  total:
-                    type: integer
-                  limit:
-                    type: integer
-                  offset:
-                    type: integer
-
-    post:
-      tags: [Students]
-      summary: Thêm mới sinh viên (có thể kèm subject_id để tự ghi danh)
-      security:
-        - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - student_id
-                - full_name
-              properties:
-                student_id:
-                  type: string
-                full_name:
-                  type: string
-                email:
-                  type: string
-                phone:
-                  type: string
-                subject_id:
-                  type: string
-                  description: "Mã môn học nếu muốn tự động ghi danh sinh viên vào môn này"
-      responses:
-        '201':
-          description: Tạo sinh viên thành công
-        '403':
-          description: Giảng viên không có quyền trên môn học
-        '409':
-          description: Sinh viên đã tồn tại
-        '422':
-          description: Thiếu thông tin bắt buộc
-
   /students/{id}:
     get:
       tags: [Students]
@@ -2379,12 +2319,30 @@ paths:
       responses:
         '201':
           description: Điểm danh bằng khuôn mặt thành công
+          content: &face_checkin_success
+            application/json:
+              schema:
+                type: object
+                required: [matched, student_id, uuid]
+                properties:
+                  matched: {type: boolean, enum: [true]}
+                  student_id: {type: string}
+                  student_name: {type: string}
+                  message: {type: string}
+                  uuid: {type: string, format: uuid}
         '200':
-          description: Bản ghi điểm danh với uuid này đã tồn tại
+          description: Khuôn mặt khớp và sinh viên đã có bản ghi cho môn này trong ngày
+          content: *face_checkin_success
+        '400':
+          description: Dữ liệu điểm danh không hợp lệ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           description: Giảng viên không có quyền trên môn này
         '404':
           description: Không tìm thấy sinh viên hoặc môn học
+        '409':
+          description: UUID đã được dùng cho bản ghi khác
         '422':
           description: Khuôn mặt không khớp, chưa ghi danh, hoặc thiếu ảnh
         '503':
@@ -2393,6 +2351,8 @@ paths:
     get:
       tags: [Attendance]
       summary: Lấy danh sách lịch sử điểm danh theo môn học và ngày
+      security:
+        - BearerAuth: []
       parameters:
         - name: subject_id
           in: query

@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.DatabaseErrorHandler;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -18,8 +20,11 @@ import com.iritech.irissample.sync.api.RetrofitSyncApi;
 import com.iritech.irissample.sync.api.SyncApiFactory;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.data.SQLiteSyncRepository;
+import com.iritech.irissample.sync.data.ServerModeRepository;
 import com.iritech.irissample.sync.manager.SyncManager;
+import com.iritech.irissample.sync.model.CheckinFaceResponse;
 import com.iritech.irissample.sync.model.SyncResult;
+import com.google.gson.JsonObject;
 
 import org.junit.Assume;
 import org.junit.Test;
@@ -153,6 +158,95 @@ public class ServerConnectionTest {
             deviceA.clearPreferences();
             deviceB.clearPreferences();
         }
+    }
+
+    @Test public void registerFaceThenCheckInAgainstTheQaServer() throws Exception {
+        Bundle args = InstrumentationRegistry.getArguments();
+        String url = args.getString("server_url");
+        String email = args.getString("server_email");
+        String password = args.getString("server_password");
+        String subject = args.getString("face_subject");
+        String fixture = args.getString("face_fixture");
+        Assume.assumeTrue("Provide an isolated QA server, subject and permitted photo fixture",
+                url != null && email != null && password != null && subject != null && fixture != null);
+
+        Context base = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        IsolatedContext context = new IsolatedContext(base, UUID.randomUUID().toString());
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        prefs.setServerUrl(url);
+        prefs.setServerMode(true);
+
+        CountDownLatch loginFinished = new CountDownLatch(1);
+        AtomicReference<LoginResponse> login = new AtomicReference<>();
+        new AuthRepository(context).login(email, password, new AuthRepository.LoginCallback() {
+            @Override public void onSuccess(LoginResponse result) {
+                login.set(result);
+                loginFinished.countDown();
+            }
+            @Override public void onError(String message) { loginFinished.countDown(); }
+        });
+        assertTrue("Login timed out", loginFinished.await(30, TimeUnit.SECONDS));
+        assertNotNull("Server login failed", login.get());
+        prefs.setAuthToken(login.get().accessToken);
+        prefs.setRefreshToken(login.get().refreshToken);
+
+        Bitmap bitmap = BitmapFactory.decodeFile(new File(base.getExternalFilesDir(null), fixture).getPath());
+        assertNotNull("QA photo did not decode", bitmap);
+        String path = FacePhotoFiles.stage(context, "students", bitmap);
+        bitmap.recycle();
+        File photo = new File(path);
+        String id = "FACE_ANDROID_" + UUID.randomUUID().toString();
+        String checkinPassword = "2468";
+        ServerModeRepository repository = new ServerModeRepository(context);
+        DatabaseHelper.resetInstance();
+        DatabaseHelper local = DatabaseHelper.getInstance(context);
+        try (SQLiteSyncRepository cache = new SQLiteSyncRepository(context)) {
+            JsonObject result = awaitFace(callback -> repository.registerStudentOnline(
+                    id, "Android Face QA", "", "", subject, checkinPassword, photo, callback));
+            assertEquals(id, result.get("student_id").getAsString());
+            assertSynced(new SyncManager(new RetrofitSyncApi(prefs), cache, prefs, null));
+            assertEquals("Android Face QA", studentName(local, id));
+            assertEquals("Android Face QA", local.verifyCheckinPassword(id, checkinPassword));
+
+            String uuid = UUID.randomUUID().toString();
+            for (int attempt = 0; attempt < 2; attempt++) {
+                CheckinFaceResponse face = awaitFace(callback -> repository.checkinFaceOnline(
+                        id, subject, "08:15:00", "2026-11-30", uuid, photo, callback));
+                assertTrue(face.hasMatchResult() && face.isMatched());
+                assertEquals(id, face.getStudentId());
+            }
+            assertSynced(new SyncManager(new RetrofitSyncApi(prefs), cache, prefs, null));
+            assertEquals(1, count(local, "checkin_history", id));
+        } finally {
+            FacePhotoFiles.deleteTemp(path);
+            SyncApiFactory.clearCache();
+            DatabaseHelper.resetInstance();
+            context.deleteDatabase("attendance.db");
+            context.clearPreferences();
+        }
+    }
+
+    private interface FaceCall<T> {
+        void send(ServerModeRepository.ApiCallback<T> callback);
+    }
+
+    private static <T> T awaitFace(FaceCall<T> call) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<T> response = new AtomicReference<>();
+        AtomicReference<String> error = new AtomicReference<>();
+        call.send(new ServerModeRepository.ApiCallback<T>() {
+            @Override public void onSuccess(T value) {
+                response.set(value);
+                done.countDown();
+            }
+            @Override public void onError(String message, String code) {
+                error.set(code);
+                done.countDown();
+            }
+        });
+        assertTrue("Face API timed out", done.await(35, TimeUnit.SECONDS));
+        assertNotNull("Face API failed: " + error.get(), response.get());
+        return response.get();
     }
 
     private SyncResult assertSynced(SyncManager manager) {

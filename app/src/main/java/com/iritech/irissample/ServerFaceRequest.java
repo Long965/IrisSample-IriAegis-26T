@@ -1,0 +1,245 @@
+package com.iritech.irissample;
+
+import android.app.Application;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.View;
+import android.widget.TextView;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.AndroidViewModel;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import com.google.android.material.snackbar.Snackbar;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.data.ServerModeRepository;
+import com.iritech.irissample.sync.model.CheckinFaceResponse;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.TimeZone;
+import java.util.UUID;
+
+/** Owns the upload and its staged file across Activity recreation. */
+public final class ServerFaceRequest extends AndroidViewModel {
+    static final String OFFLINE = "Chưa có kết nối mạng, không thể xác thực online";
+    static final String MISMATCH = "Khuôn mặt không khớp";
+    static final String SERVER_BUSY = "Hệ thống nhận diện Server bận, thử lại sau";
+    static final String INVALID_RESPONSE = "Phản hồi từ máy chủ không hợp lệ. Hãy thử lại.";
+    static final String CHECKIN_SUCCESS = "Điểm danh thành công";
+    static final String REGISTRATION_SUCCESS = "Thêm sinh viên thành công";
+    private static final String INVALID_PHOTO = "Ảnh khuôn mặt không hợp lệ. Hãy chọn hoặc chụp lại.";
+    private static final String AUTH_REQUIRED = "Phiên đăng nhập máy chủ đã thay đổi. Hãy đăng nhập lại.";
+
+    enum Phase { IDLE, UPLOADING, SUCCESS, ERROR }
+
+    static final class State {
+        final Phase phase;
+        final String message;
+
+        State(Phase phase, String message) {
+            this.phase = phase;
+            this.message = message;
+        }
+    }
+
+    private interface Upload<T> {
+        void send(ServerModeRepository repository, ServerModeRepository.ApiCallback<T> callback);
+    }
+
+    private interface ResponseError<T> {
+        String get(T response);
+    }
+
+    private final MutableLiveData<State> state = new MutableLiveData<>(new State(Phase.IDLE, null));
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final AndroidSyncPrefs prefs;
+    private final ServerModeRepository repositoryOverride;
+    private File activePhoto;
+    private boolean cleared;
+
+    public ServerFaceRequest(Application application) {
+        this(application, null);
+    }
+
+    ServerFaceRequest(Application application, ServerModeRepository repository) {
+        super(application);
+        prefs = new AndroidSyncPrefs(application);
+        repositoryOverride = repository;
+    }
+
+    LiveData<State> state() { return state; }
+    boolean isUploading() { return activePhoto != null; }
+    boolean ownsPhoto(String path) { return activePhoto != null && activePhoto.getPath().equals(path); }
+
+    void clearFeedback() {
+        if (!isUploading()) state.setValue(new State(Phase.IDLE, null));
+    }
+
+    void checkIn(String studentId, String subjectId, File photo) {
+        Date now = new Date();
+        TimeZone vietnam = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
+        dateFormat.setTimeZone(vietnam);
+        timeFormat.setTimeZone(vietnam);
+        String date = dateFormat.format(now);
+        String time = timeFormat.format(now);
+        // One check-in per student, subject and day, including retries with a new photo.
+        String key = "attendance:" + studentId.length() + ":" + studentId + subjectId + ":" + date;
+        String uuid = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+        this.<CheckinFaceResponse>submit(photo, true,
+                (repository, callback) -> repository.checkinFaceOnline(
+                        studentId, subjectId, time, date, uuid, photo, callback),
+                response -> checkinError(response, studentId));
+    }
+
+    void register(String id, String name, String email, String phone, String subjectId, String password, File photo) {
+        this.<JsonObject>submit(photo, false,
+                (repository, callback) -> repository.registerStudentOnline(
+                        id, name, email, phone, subjectId, password, photo, callback),
+                response -> {
+                    JsonElement student = response == null ? null : response.get("student_id");
+                    JsonElement error = response == null ? null : response.get("error");
+                    return student != null && student.isJsonPrimitive()
+                            && student.getAsJsonPrimitive().isString() && id.equals(student.getAsString())
+                            && (error == null || error.isJsonNull())
+                            ? null : INVALID_RESPONSE;
+                });
+    }
+
+    private static String checkinError(CheckinFaceResponse response, String studentId) {
+        if (response == null || !response.hasMatchResult()) return INVALID_RESPONSE;
+        if (!response.isMatched()) return UserErrorMessages.from(null, MISMATCH);
+        if (response.hasError()
+                || (response.getStudentId() != null && !studentId.equals(response.getStudentId()))) {
+            return INVALID_RESPONSE;
+        }
+        return null;
+    }
+
+    private <T> void submit(File photo, boolean checkin, Upload<T> upload, ResponseError<T> responseError) {
+        if (isUploading() || cleared) {
+            if (checkin && photo != null && !ownsPhoto(photo.getPath())) FacePhotoFiles.deleteTemp(photo.getPath());
+            return;
+        }
+        if (!hasNetwork(getApplication())) {
+            reject(photo, checkin, checkin ? OFFLINE : "Chưa có kết nối mạng, không thể đăng ký online");
+            return;
+        }
+        if (!isValidPhoto(photo)) {
+            reject(photo, checkin, INVALID_PHOTO);
+            return;
+        }
+        String token = prefs.getAuthToken();
+        if (!prefs.isServerMode() || prefs.isScopeInvalid() || token == null || token.trim().isEmpty()) {
+            reject(photo, checkin, AUTH_REQUIRED);
+            return;
+        }
+
+        long session = prefs.getSessionGeneration();
+        String serverUrl = prefs.getServerUrl();
+        activePhoto = photo;
+        state.setValue(new State(Phase.UPLOADING, null));
+        try {
+            ServerModeRepository repository = repositoryOverride != null
+                    ? repositoryOverride : new ServerModeRepository(getApplication());
+            upload.send(repository, new ServerModeRepository.ApiCallback<T>() {
+                @Override public void onSuccess(T response) {
+                    main.post(() -> complete(photo, checkin, session, serverUrl, responseError.get(response)));
+                }
+
+                @Override public void onError(String message, String code) {
+                    main.post(() -> complete(photo, checkin, session, serverUrl, apiError(message, code, checkin)));
+                }
+            });
+        } catch (RuntimeException e) {
+            Log.w("ServerFaceRequest", "Could not start online face request");
+            complete(photo, checkin, session, serverUrl, apiError(null, "SERVICE_UNAVAILABLE", checkin));
+        }
+    }
+
+    private void reject(File photo, boolean checkin, String message) {
+        if (checkin && photo != null) FacePhotoFiles.deleteTemp(photo.getPath());
+        state.setValue(new State(Phase.ERROR, message));
+    }
+
+    private void complete(File photo, boolean checkin, long session, String serverUrl, String error) {
+        if (activePhoto != photo) return;
+        if (!prefs.isServerMode() || prefs.isScopeInvalid() || prefs.getSessionGeneration() != session
+                || !Objects.equals(serverUrl, prefs.getServerUrl())) {
+            error = AUTH_REQUIRED;
+        }
+        activePhoto = null;
+        if (checkin || error == null || cleared) FacePhotoFiles.deleteTemp(photo.getPath());
+        if (error == null) {
+            try {
+                SyncWorkScheduler.triggerSyncIfServerMode(getApplication());
+            } catch (RuntimeException e) {
+                Log.w("ServerFaceRequest", "Could not schedule sync after server confirmation");
+            }
+        }
+        if (!cleared) {
+            state.setValue(error == null
+                    ? new State(Phase.SUCCESS, checkin ? CHECKIN_SUCCESS : REGISTRATION_SUCCESS)
+                    : new State(Phase.ERROR, error));
+        }
+    }
+
+    @Override protected void onCleared() {
+        cleared = true;
+    }
+
+    static boolean isValidPhoto(File photo) {
+        return photo != null && photo.isFile() && photo.canRead() && photo.length() > 0;
+    }
+
+    private static boolean hasNetwork(Context context) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null) return false;
+        Network active = manager.getActiveNetwork();
+        if (active == null) return false;
+        NetworkCapabilities capabilities = manager.getNetworkCapabilities(active);
+        return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private static String apiError(String message, String code, boolean checkin) {
+        String fallback;
+        switch (code == null ? "" : code) {
+            case "HTTP_422": return UserErrorMessages.from(null, checkin ? MISMATCH : "Ảnh khuôn mặt không hợp lệ. Hãy thử lại với ảnh khác.");
+            case "HTTP_503": return SERVER_BUSY;
+            case "HTTP_400": fallback = checkin ? "Dữ liệu điểm danh không hợp lệ." : "Dữ liệu đăng ký không hợp lệ."; break;
+            case "HTTP_409": fallback = checkin ? "Bản ghi điểm danh đã tồn tại. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên Server."; break;
+            case "HTTP_401": fallback = AUTH_REQUIRED; break;
+            case "HTTP_403": fallback = "Tài khoản không có quyền thực hiện thao tác này trên máy chủ."; break;
+            case "HTTP_404": fallback = "Không tìm thấy dữ liệu hoặc chức năng trên máy chủ."; break;
+            case "HTTP_200":
+            case "HTTP_201":
+            case "HTTP_204": fallback = INVALID_RESPONSE; break;
+            case "INVALID_FILE":
+            case "INVALID_PHOTO": fallback = INVALID_PHOTO; break;
+            case "NETWORK_ERROR": fallback = "Không thể nhận phản hồi hợp lệ từ máy chủ. Kiểm tra kết nối và thử lại."; break;
+            default: fallback = "Không thể thực hiện thao tác với máy chủ. Kiểm tra cấu hình và thử lại.";
+        }
+        return UserErrorMessages.fromValidation(message, fallback);
+    }
+
+    static void showFeedback(View anchor, String message, boolean success) {
+        Snackbar snackbar = Snackbar.make(anchor, message, Snackbar.LENGTH_LONG);
+        View view = snackbar.getView();
+        view.setBackgroundResource(success ? R.drawable.bg_success_box : R.drawable.bg_error_box);
+        TextView text = view.findViewById(com.google.android.material.R.id.snackbar_text);
+        text.setTextColor(ContextCompat.getColor(view.getContext(), R.color.colorTextPrimary));
+        snackbar.show();
+    }
+}

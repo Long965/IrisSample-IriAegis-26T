@@ -123,9 +123,20 @@ public class ServerLoginRobolectricTest {
         assertEquals(12,db.getLastSeq());
     }
     @Test public void wrongPasswordDoesNotCreateAccountOrLeakError() throws Exception {
-        loginCode=401; failed(login()); assertNull(db.getAdminIdByEmail(EMAIL));
+        enteredPassword = "wrong-password";
+        TestLoginActivity activity = login();
+        failed(activity);
+        assertNull(db.getAdminIdByEmail(EMAIL));
+        assertEquals("Tài khoản hoặc mật khẩu không hợp lệ trên máy chủ đã chọn.",
+                ((TextView)activity.findViewById(R.id.textViewError)).getText().toString());
     }
-    @Test public void networkFailureDoesNotLeakException() throws Exception { timeout=true; failed(login()); }
+    @Test public void networkFailureDoesNotLeakException() throws Exception {
+        timeout = true;
+        TestLoginActivity activity = login();
+        failed(activity);
+        assertEquals("Máy chủ phản hồi quá chậm. Vui lòng thử lại.",
+                ((TextView)activity.findViewById(R.id.textViewError)).getText().toString());
+    }
     @Test public void cacheConflictDoesNotCreateSession() throws Exception {
         db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,full_name,role) VALUES('OTHER',?,'Existing','ADMIN')",new Object[]{EMAIL}));
         failed(login());
