@@ -36,6 +36,7 @@ final class StudentImport {
                 if (subject == null || subject.isEmpty()) {
                     if (repo.insertStudentWithoutFace(student)) result.added++; else result.existing++;
                 } else if (repo.students().getById(student.studentId) != null) {
+                    repo.students().enrollExisting(student.studentId, subject);
                     result.existing++;
                 } else {
                     repo.saveStudentWithPassword(student, subject, false, false);

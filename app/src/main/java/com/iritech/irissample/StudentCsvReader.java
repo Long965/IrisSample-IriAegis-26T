@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -26,7 +27,15 @@ final class StudentCsvReader {
                 StandardCharsets.UTF_8.newDecoder()
                         .onMalformedInput(CodingErrorAction.REPORT)
                         .onUnmappableCharacter(CodingErrorAction.REPORT)))) {
-            return StudentCsvParser.parse(reader);
+            // Decode the whole file first: a schema error near the start must not hide
+            // corrupt bytes later in the file or report them as ordinary row errors.
+            StringBuilder csv = new StringBuilder();
+            char[] buffer = new char[8192];
+            int count;
+            while ((count = reader.read(buffer)) != -1) csv.append(buffer, 0, count);
+            String contents = csv.toString();
+            requireUncorrupted(contents);
+            return StudentCsvParser.parse(new BufferedReader(new StringReader(contents)));
         } catch (CharacterCodingException invalidEncoding) {
             throw new EncodingException(invalidEncoding);
         }
