@@ -225,9 +225,9 @@ public class AddStudentActivity extends AppCompatActivity {
     }
 
     private void showPhoto() {
-        if (selectedPhotoPath == null) return;
         Bitmap bitmap = ImageCache.loadBitmapSafe(selectedPhotoPath, 256, 256);
         if (bitmap != null) imgAvatar.setImageBitmap(bitmap);
+        else imgAvatar.setImageResource(android.R.drawable.ic_menu_camera);
     }
 
     private void saveStudent() {
@@ -282,23 +282,30 @@ public class AddStudentActivity extends AppCompatActivity {
                 if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId, id))
                     throw new SecurityException("Không có quyền sửa sinh viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
-                if (!isEditMode && repo.students().getById(id) != null) {
-                    throw new IllegalArgumentException("Mã sinh viên đã tồn tại trong hệ thống");
+                boolean reenroll = !isEditMode && repo.students().getById(id) != null;
+                if (reenroll) {
+                    if (subjectId == null || subjectId.trim().isEmpty())
+                        throw new IllegalArgumentException("Mã sinh viên đã tồn tại trong hệ thống");
+                    // Removing from a subject keeps the profile. Reuse it without
+                    // changing its credentials, avatar or other enrollments.
+                    repo.students().enrollExisting(id, subjectId);
+                } else {
+                    repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                    if (photoChanged) {
+                        if (!FaceSimilarityCalculator.isValidEmbedding(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
+                        committedPhoto = FacePhotoFiles.prepareCommit(this, "students", staged);
+                    }
+                    StudentEntity student = new StudentEntity(id, name, email, phone,
+                            photoChanged ? committedPhoto : staged, password, vector);
+                    DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
+                    if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
                 }
-                repo.syncLegacyDataIfRequired(this, faceMatchHelper);
-                if (photoChanged) {
-                    if (!FaceSimilarityCalculator.isValidEmbedding(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
-                    committedPhoto = FacePhotoFiles.prepareCommit(this, "students", staged);
-                }
-                StudentEntity student = new StudentEntity(id, name, email, phone,
-                        photoChanged ? committedPhoto : staged, password, vector);
-                DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 saved = true;
                 FacePhotoFiles.deleteTemp(staged);
                 ui(() -> {
-                    toast(isEditMode ? "Cập nhật thành công" : "Thêm sinh viên thành công");
+                    toast(reenroll ? "Đã ghi danh sinh viên vào môn học; giữ nguyên hồ sơ cũ"
+                            : isEditMode ? "Cập nhật thành công" : "Thêm sinh viên thành công");
                     setResult(RESULT_OK);
                     finish();
                 });
@@ -318,7 +325,7 @@ public class AddStudentActivity extends AppCompatActivity {
     private void ui(Runnable action) { runOnUiThread(() -> { if (!destroyed && !isFinishing()) action.run(); }); }
     private void fail(Exception e) {
         Log.e("AddStudentActivity", "Student operation failed", e);
-        ui(() -> { setBusy(false); toast(e.getMessage() == null ? "Không thể lưu dữ liệu. Hãy thử lại." : e.getMessage()); });
+        ui(() -> { setBusy(false); toast(UserErrorMessages.from(e, "Không thể lưu dữ liệu. Hãy thử lại.")); });
     }
     @Override protected void onDestroy() {
         destroyed = true;

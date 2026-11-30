@@ -52,12 +52,24 @@ def _get_redis_conn():
     return redis.from_url(redis_url)
 
 
-def _rate_limited(action: str, identity: str, limit: int, window_seconds: int) -> bool:
+def _limit_key(action: str, identity: str) -> str:
     client = request.remote_addr or "unknown"
     digest = hashlib.sha256(f"{client}:{identity.lower()}".encode("utf-8")).hexdigest()
+    return f"auth_limit:{action}:{digest}"
+
+
+def _is_rate_limited(action: str, identity: str, limit: int) -> bool:
+    try:
+        raw = _get_redis_conn().get(_limit_key(action, identity))
+        return raw is not None and int(raw) > limit
+    except (redis.RedisError, ValueError):
+        return False
+
+
+def _rate_limited(action: str, identity: str, limit: int, window_seconds: int) -> bool:
     try:
         conn = _get_redis_conn()
-        key = f"auth_limit:{action}:{digest}"
+        key = _limit_key(action, identity)
         count = conn.incr(key)
         if count == 1:
             conn.expire(key, window_seconds)
@@ -68,10 +80,8 @@ def _rate_limited(action: str, identity: str, limit: int, window_seconds: int) -
 
 
 def _clear_login_limit(identity: str) -> None:
-    client = request.remote_addr or "unknown"
-    digest = hashlib.sha256(f"{client}:{identity.lower()}".encode("utf-8")).hexdigest()
     try:
-        _get_redis_conn().delete(f"auth_limit:login:{digest}")
+        _get_redis_conn().delete(_limit_key("login", identity))
     except redis.RedisError:
         pass
 
@@ -274,6 +284,9 @@ def auth_login():
             422,
         )
 
+
+    if _is_rate_limited("login", identifier, 10):
+        return error_response("RATE_LIMITED", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau.", 429)
 
     admin = (
         Admin.query.filter(

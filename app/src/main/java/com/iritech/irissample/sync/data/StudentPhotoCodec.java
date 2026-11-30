@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonNull;
 import java.io.*;
 import java.security.MessageDigest;
 import java.util.Locale;
@@ -40,7 +41,11 @@ public final class StudentPhotoCodec {
     }
 
     public static void addLocalPhoto(Context context, String path, JsonObject payload) {
-        if (path == null || path.isEmpty()) return;
+        if (path == null || path.isEmpty()) {
+            payload.add("photo_base64", JsonNull.INSTANCE);
+            payload.add("photo_sha256", JsonNull.INSTANCE);
+            return;
+        }
         File file = new File(path);
         if (!file.isFile()) return;
         try {
@@ -75,10 +80,14 @@ public final class StudentPhotoCodec {
     }
 
     public static String cacheRemotePhoto(Context context, String uuid, JsonObject payload) {
-        if (!payload.has("photo_base64") || payload.get("photo_base64").isJsonNull()) return null;
+        if (!payload.has("photo_base64") && !payload.has("photo_sha256")) return null;
+        if (!payload.has("photo_base64") || !payload.has("photo_sha256"))
+            throw new IllegalArgumentException("Thiếu dữ liệu hoặc mã kiểm tra ảnh sinh viên");
+        if (payload.get("photo_base64").isJsonNull() && payload.get("photo_sha256").isJsonNull()) return null;
         try {
             if (!payload.get("photo_base64").isJsonPrimitive() || !payload.get("photo_base64").getAsJsonPrimitive().isString()
-                    || !payload.has("photo_sha256") || payload.get("photo_sha256").isJsonNull()) throw new IOException("Ảnh không hợp lệ");
+                    || !payload.get("photo_sha256").isJsonPrimitive()
+                    || !payload.get("photo_sha256").getAsJsonPrimitive().isString()) throw new IOException("Ảnh không hợp lệ");
             String encoded = payload.get("photo_base64").getAsString();
             if (encoded.length() > 4 * ((MAX_BYTES + 2) / 3)) throw new IOException("Ảnh quá lớn");
             byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);

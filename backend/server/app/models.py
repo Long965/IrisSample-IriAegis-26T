@@ -147,6 +147,7 @@ class Student(db.Model, SyncMetadataMixin):
     face_embedding = db.Column(Vector(192), nullable=True)
 
     photo_data = db.Column(db.LargeBinary(), nullable=True)
+    photo_deleted = db.Column(db.Boolean, nullable=False, default=False, server_default=db.text("false"))
 
     def to_dict(self, include_checkin_password=False, include_face_embedding=False, include_photo=False):
         data = {
@@ -167,6 +168,7 @@ class Student(db.Model, SyncMetadataMixin):
                                       if self.face_embedding is not None else None)
         if include_photo:
             data.update(encode_photo(self.photo_data))
+            data["photo_deleted"] = bool(self.photo_deleted)
         return data
 
 

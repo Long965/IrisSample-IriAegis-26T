@@ -54,7 +54,10 @@ public class SyncWorkScheduler {
         try {
             SyncApiFactory.initialize(context);
             Response<JsonObject> response = SyncApiFactory.createService(prefs).getSyncStatus().execute();
-            if (!response.isSuccessful() || response.body() == null) return null;
+            if (response.code() == 404) return null;
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new IllegalStateException("Server /sync/status returned HTTP " + response.code());
+            }
             JsonObject status = response.body();
             if (status.has("student_face_sync_version") && status.get("student_face_sync_version").getAsInt() >= 1) {
                 FaceSyncRecovery.prepare(prefs, new SQLiteSyncRepository(context),
@@ -200,7 +203,7 @@ public class SyncWorkScheduler {
      * Chạy trên luồng nền của WorkManager bằng OneTimeWorkRequest, TUYỆT ĐỐI không block Main Thread.
      * Sử dụng ExistingWorkPolicy.APPEND_OR_REPLACE để không làm gián đoạn lượt sync đang diễn ra.
      */
-    public static void triggerImmediateSync(Context context) {
+    public static java.util.UUID triggerImmediateSync(Context context) {
         Constraints constraints = new Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
@@ -216,7 +219,7 @@ public class SyncWorkScheduler {
                 oneTimeRequest
         );
 
-        Log.d(TAG, "Đã kích hoạt yêu cầu đồng bộ ngay (OneTimeWorkRequest, APPEND_OR_REPLACE, Backoff 30s).");
+        return oneTimeRequest.getId();
     }
 
     /**
