@@ -16,6 +16,11 @@ final class StudentImport {
         }
     }
     static Result save(StudentCsvParser.Result parsed, FaceRepository repo, String subject, Permission permission) {
+        // Preflight the entire batch, including callers that bypass the byte reader/parser.
+        for (StudentEntity student : parsed.students) {
+            StudentCsvReader.requireUncorrupted(student.studentId, student.fullName, student.email,
+                    student.phone, student.photoPath, student.checkinPassword, student.uuid);
+        }
         Result result = new Result();
         result.failed = parsed.skipped;
         result.errors.addAll(parsed.errors);
