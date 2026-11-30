@@ -256,7 +256,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                             if (isFinishing() || isDestroyed()) return;
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
-                            showError("Không thể gửi email. Vui lòng thử lại sau.\n" + e.getMessage());
+                            showError("Không thể gửi email. Vui lòng kiểm tra kết nối và thử lại sau.");
                         }
                     });
                 }

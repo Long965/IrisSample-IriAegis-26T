@@ -131,11 +131,16 @@ public class ImportCsvActivityRobolectricTest {
         assertEquals(Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
     }
 
-    @Test public void headerOnlyAndUnreadableFileLeaveImportReady() throws Exception {
+    @Test public void headerOnlyReturnsAfterResultAndUnreadableFileReturnsToCaller() throws Exception {
         ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name\n"));
         assertTrue(CsvImportTestViews.chooseCsvButton(activity).isEnabled());
         assertFalse(activity.isFinishing());
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(activity.isFinishing());
+        activity = authorizedActivity();
         deliverAndWait(activity, Uri.fromFile(new File(activity.getCacheDir(), "missing_qa.csv")));
         assertTrue(CsvImportTestViews.chooseCsvButton(activity).isEnabled());
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {

@@ -27,6 +27,25 @@ public class CheckinPersistenceRobolectricTest {
     }
     private void background(Runnable action) throws Exception { worker.submit(action).get(60, TimeUnit.SECONDS); }
     private StudentEntity input(String password) { return new StudentEntity("S1", "Student", "a@example.com", "0912345678", null, password, null); }
+    @Test public void repeatedSaveAndEnrollmentDoNotMultiplyStudentRows() throws Exception {
+        background(() -> {
+            DatabaseHelper db = DatabaseHelper.getInstance(context);
+            db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('QA','QA')");
+            StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));
+            repo.saveWithPassword(input("123456"), "QA", false, false);
+            String originalUuid = repo.getById("S1").uuid;
+            repo.saveWithPassword(input("123456"), "QA", false, false);
+            repo.enrollExisting("S1", "QA");
+            repo.enrollExisting("S1", "QA");
+            assertNotNull(repo.getById("S1"));
+            assertEquals(originalUuid, repo.getById("S1").uuid);
+            try (android.database.Cursor c = db.getReadableDatabase().rawQuery(
+                    "SELECT (SELECT COUNT(*) FROM students),(SELECT COUNT(*) FROM enrollments)", null)) {
+                assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(1, c.getInt(1));
+            }
+        });
+    }
+
     @Test public void createBlankEditChangeResaveAndHashShapedPassword() throws Exception {
         background(() -> {
             StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));

@@ -15,6 +15,8 @@ import com.iritech.irissample.sync.api.SyncApiFactory;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.UUID;
+import com.iritech.irissample.sync.worker.SyncWorker;
 
 import android.widget.RadioButton;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
@@ -87,7 +89,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             Toast.makeText(
                     this,
-                    "Đã chuyển sang Server Mode",
+                    "Đã chuyển sang chế độ máy chủ",
                     Toast.LENGTH_SHORT
             ).show();
         });
@@ -102,7 +104,14 @@ public class ServerSettingsActivity extends AppCompatActivity {
         Button btnSyncNow = findViewById(R.id.btnSyncNow);
         TextView txtSyncStatus = findViewById(R.id.txtSyncStatus);
 
-        observeSyncStatus(txtSyncStatus);
+        String manualWorkId = getPreferences(MODE_PRIVATE).getString("manual_sync_id", null);
+        if (manualWorkId != null) {
+            try {
+                observeSyncStatus(UUID.fromString(manualWorkId), btnSyncNow, txtSyncStatus);
+            } catch (IllegalArgumentException ignored) {
+                getPreferences(MODE_PRIVATE).edit().remove("manual_sync_id").apply();
+            }
+        }
 
         String savedUrl = prefs.getServerUrl();
         editServerUrl.setText(savedUrl.isEmpty()
@@ -127,7 +136,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                             && prefs.isInitialImportDone()) {
                         SQLiteSyncRepository repo = new SQLiteSyncRepository(this);
                         if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) {
-                            editServerUrl.setError("Còn dữ liệu chưa gửi lên server cũ. Hãy đồng bộ trước khi đổi server.");
+                            editServerUrl.setError("Còn dữ liệu chưa gửi lên máy chủ cũ. Hãy đồng bộ trước khi đổi máy chủ.");
                             return;
                         }
                     }
@@ -162,9 +171,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
         btnSyncNow.setOnClickListener(v -> {
             if (!prefs.isServerMode()) {
-                txtSyncStatus.setText("Vui lòng bật Server Mode");
+                txtSyncStatus.setText("Vui lòng bật chế độ máy chủ");
                 Toast.makeText(this,
-                        "Chỉ đồng bộ khi sử dụng Server Mode",
+                        "Chỉ đồng bộ khi sử dụng chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -172,9 +181,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
             String token = prefs.getAuthToken();
 
             if (token == null || token.trim().isEmpty()) {
-                txtSyncStatus.setText("Chưa đăng nhập Server");
+                txtSyncStatus.setText("Chưa đăng nhập máy chủ");
                 Toast.makeText(this,
-                        "Cần đăng nhập Server trước khi đồng bộ",
+                        "Cần đăng nhập máy chủ trước khi đồng bộ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -183,17 +192,13 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             try {
                 new SQLiteSyncRepository(this).retryFailedChanges();
-                SyncWorkScheduler.triggerImmediateSync(
-                        getApplicationContext()
-                );
-
-                txtSyncStatus.setText(
-                        "Đã gửi yêu cầu đồng bộ. Đang chờ xử lý."
-                );
+                UUID workId = SyncWorkScheduler.triggerImmediateSync(getApplicationContext());
+                getPreferences(MODE_PRIVATE).edit().putString("manual_sync_id", workId.toString()).apply();
+                observeSyncStatus(workId, btnSyncNow, txtSyncStatus);
 
             } catch (Exception e) {
                 txtSyncStatus.setText(
-                        "Không thể yêu cầu đồng bộ: " + e.getMessage()
+                        "Không thể yêu cầu đồng bộ. Vui lòng thử lại."
                 );
             }
         });
@@ -221,7 +226,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Vui lòng bật Server Mode",
+                        "Vui lòng bật chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -232,7 +237,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Cần đăng nhập Server trước khi bật Auto Sync",
+                        "Cần đăng nhập máy chủ trước khi bật đồng bộ tự động",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -252,7 +257,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 switchAutoSync.setChecked(false);
 
                 Toast.makeText(this,
-                        "Không thể bật Auto Sync: " + e.getMessage(),
+                        "Không thể bật đồng bộ tự động. Vui lòng thử lại.",
                         Toast.LENGTH_LONG).show();
             }
         });
@@ -291,80 +296,59 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                     if (isRunning) {
                         txtAutoSyncStatus.setText(
-                                "Auto Sync đang thực hiện đồng bộ..."
+                                "đồng bộ tự động đang thực hiện đồng bộ..."
                         );
                     } else if (hasActiveWork) {
                         txtAutoSyncStatus.setText(
-                                "Đã lên lịch Auto Sync (chu kỳ 15 phút)"
+                                "Đã lên lịch đồng bộ tự động (chu kỳ 15 phút)"
                         );
                     } else {
                         txtAutoSyncStatus.setText(
-                                "Auto Sync hiện không có lịch hoạt động"
+                                "đồng bộ tự động hiện không có lịch hoạt động"
                         );
                     }
                 });
     }
 
 
-    private void observeSyncStatus(TextView txtSyncStatus) {
+    private LiveData<WorkInfo> manualSyncWork;
 
-        WorkManager.getInstance(getApplicationContext())
-                .getWorkInfosForUniqueWorkLiveData(
-                        SyncWorkScheduler.ONE_TIME_WORK_NAME
-                )
-                .observe(this, workInfos -> {
-
-                    if (workInfos == null || workInfos.isEmpty()) {
-                        txtSyncStatus.setText("Chưa có yêu cầu đồng bộ");
-                        return;
-                    }
-
-                    WorkInfo latestWork = workInfos.get(
-                            workInfos.size() - 1
-                    );
-
-                    WorkInfo.State state = latestWork.getState();
-
-                    switch (state) {
-                        case ENQUEUED:
-                            txtSyncStatus.setText(
-                                    "Đang chờ WorkManager xử lý..."
-                            );
-                            break;
-
-                        case RUNNING:
-                            txtSyncStatus.setText(
-                                    "Đang thực hiện đồng bộ..."
-                            );
-                            break;
-
-                        case SUCCEEDED:
-                            txtSyncStatus.setText(
-                                    "Worker đã hoàn thành thành công"
-                            );
-                            break;
-
-                        case FAILED:
-                            txtSyncStatus.setText(
-                                    "Đồng bộ thất bại. Kiểm tra Logcat."
-                            );
-                            break;
-
-                        case CANCELLED:
-                            txtSyncStatus.setText(
-                                    "Yêu cầu đồng bộ đã bị hủy"
-                            );
-                            break;
-
-                        case BLOCKED:
-                            txtSyncStatus.setText(
-                                    "Đang chờ tác vụ đồng bộ trước đó"
-                            );
-                            break;
-                    }
-                });
+    private void observeSyncStatus(UUID workId, Button button, TextView status) {
+        if (manualSyncWork != null) manualSyncWork.removeObservers(this);
+        button.setEnabled(false);
+        status.setText("Đang chờ đồng bộ...");
+        manualSyncWork = WorkManager.getInstance(this).getWorkInfoByIdLiveData(workId);
+        manualSyncWork.observe(this, work -> {
+            if (work == null) {
+                button.setEnabled(true);
+                status.setText("Không tìm thấy yêu cầu đồng bộ.");
+                getPreferences(MODE_PRIVATE).edit().remove("manual_sync_id").apply();
+                return;
+            }
+            button.setEnabled(work.getState().isFinished());
+            switch (work.getState()) {
+                case ENQUEUED:
+                    status.setText(work.getRunAttemptCount() > 0
+                            ? "Đang chờ lượt đồng bộ tiếp theo..." : "Đang chờ đồng bộ...");
+                    break;
+                case BLOCKED:
+                    status.setText("Đang chờ lượt đồng bộ trước đó...");
+                    break;
+                case RUNNING:
+                    status.setText("Đang đồng bộ...");
+                    break;
+                case SUCCEEDED:
+                case FAILED:
+                    String message = work.getOutputData().getString(SyncWorker.OUTPUT_MESSAGE);
+                    status.setText(message != null ? message : work.getState() == WorkInfo.State.SUCCEEDED
+                            ? "Đồng bộ thành công." : "Đồng bộ thất bại.");
+                    break;
+                case CANCELLED:
+                    status.setText("Yêu cầu đồng bộ đã bị hủy.");
+                    break;
+            }
+        });
     }
-
 
     private String validateUrl() {
         String raw = editServerUrl.getText().toString().trim();
@@ -407,7 +391,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                     result = "Máy chủ phản hồi HTTP " + status;
                 }
             } catch (Exception e) {
-                result = "Kết nối thất bại: " + e.getMessage();
+                result = "Kết nối thất bại. Vui lòng kiểm tra địa chỉ máy chủ và kết nối mạng.";
             } finally {
                 if (connection != null) {
                     connection.disconnect();

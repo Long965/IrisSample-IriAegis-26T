@@ -77,6 +77,34 @@ public class DatabaseOutboxTriggerRobolectricTest {
         context.deleteDatabase("attendance.db");
     }
 
+    @Test public void subjectPullHandlesInstructorNotPresentInLocalPage() {
+        JsonObject subject = new JsonObject();
+        subject.addProperty("subject_id", "MISSING_INSTRUCTOR");
+        subject.addProperty("subject_name", "Missing instructor");
+        subject.addProperty("instructor_id", "NOT_LOCAL");
+        SyncChange change = new SyncChange("subject-page", "subject-page", "subjects", "INSERT", subject, 1000L);
+        change.setSeq(1L);
+        try (SQLiteSyncRepository repo = new SQLiteSyncRepository(context)) {
+            repo.applyPulledChanges(Collections.singletonList(change), 1L);
+            assertEquals(1L, repo.getLastSeq());
+            assertEquals(0, count("SELECT COUNT(*) FROM subjects WHERE subject_id='MISSING_INSTRUCTOR'"));
+            assertEquals(1, count("SELECT COUNT(*) FROM sync_deferred"));
+            repo.applyPulledChanges(Collections.emptyList(), 1L);
+            assertEquals(1, count("SELECT COUNT(*) FROM sync_deferred"));
+            JsonObject admin = new JsonObject();
+            admin.addProperty("admin_id", "NOT_LOCAL");
+            admin.addProperty("email", "instructor@example.invalid");
+            admin.addProperty("full_name", "Instructor");
+            admin.addProperty("role", "ADMIN");
+            SyncChange parent = new SyncChange("instructor-page", "instructor-page", "admin", "INSERT", admin, 1000L);
+            parent.setSeq(2L);
+            repo.applyPulledChanges(Collections.singletonList(parent), 2L);
+            repo.applyPulledChanges(Collections.emptyList(), 2L);
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM subjects WHERE subject_id='MISSING_INSTRUCTOR' AND instructor_id='NOT_LOCAL'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sync_deferred"));
+    }
+
     private long count(String sql) {
         try (Cursor c = db.rawQuery(sql, null)) {
             assertTrue(c.moveToFirst());
@@ -462,7 +490,8 @@ public class DatabaseOutboxTriggerRobolectricTest {
             assertEquals(0, repo.getLastSeq());
             assertEquals(1, repo.getPendingCount());
             SyncChange patch = repo.getPendingChanges(10).get(0);
-            assertEquals(2, patch.getPayload().entrySet().size());
+            assertEquals(3, patch.getPayload().entrySet().size());
+            assertTrue(patch.getPayload().get("media_backfill").getAsBoolean());
             assertEquals(192, patch.getPayload().getAsJsonArray("face_embedding").size());
             assertFalse(patch.getPayload().has("full_name"));
             repo.prepareFaceRecovery(rows);

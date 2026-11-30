@@ -13,6 +13,7 @@ import com.iritech.irissample.sync.model.SyncResult;
  */
 public class SyncWorker extends Worker {
 
+    public static final String OUTPUT_MESSAGE = "sync_message";
     private static final String TAG = "SyncWorker";
     public static final int MAX_WORKER_RETRIES = 5;
 
@@ -69,16 +70,20 @@ public class SyncWorker extends Worker {
         Log.d(TAG, "SyncWorker kết quả: " + result);
 
         Outcome outcome = decideOutcome(result, getRunAttemptCount());
+        String message = result == null ? null : result.getMessage();
+        androidx.work.Data output = new androidx.work.Data.Builder()
+                .putString(OUTPUT_MESSAGE, message == null || message.length() <= 1000
+                        ? message : message.substring(0, 1000)).build();
         switch (outcome) {
             case SUCCESS:
-                return Result.success();
+                return Result.success(output);
             case RETRY:
                 Log.d(TAG, "SyncWorker yêu cầu WorkManager lên lịch thử lại (Exponential Backoff)...");
                 return Result.retry();
             case FAILURE:
             default:
                 Log.w(TAG, "SyncWorker kết thúc dạng Failure (" + result.getErrorType() + ").");
-                return Result.failure();
+                return Result.failure(output);
         }
     }
 

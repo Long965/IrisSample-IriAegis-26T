@@ -28,6 +28,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
     private static final String TAG = "SQLiteSyncRepository";
     private static final int MAX_RETRIES = 5;
+    // Deferred partial patches must retain explicit nulls (including avatar removals).
+    private static final com.google.gson.Gson SYNC_JSON = new com.google.gson.GsonBuilder().serializeNulls().create();
 
     private final DatabaseHelper dbHelper;
     private final Context context;
@@ -119,12 +121,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         missingPayloadIds.add(changeId);
                         continue;
                     }
-                    if ("students".equals(tableName) && !payload.has("photo_base64")) {
-                        try (Cursor photo = db.query("students", new String[]{"photo_path"}, "uuid=?",
-                                new String[]{uuid}, null, null, null, "1")) {
-                            if (photo.moveToFirst() && !photo.isNull(0)) StudentPhotoCodec.addLocalPhoto(context, photo.getString(0), payload);
-                        }
-                    }
+                    // Stored payloads are partial repair patches. Do not attach
+                    // unrelated local media; full row payloads already include it.
                     payload = sanitizePushPayload(tableName, payload,
                             "INSERT".equalsIgnoreCase(operation) || passwordChanged);
                 }
@@ -365,16 +363,18 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             try (Cursor deferred = db.rawQuery(
                     "SELECT seq, change_json FROM sync_deferred ORDER BY seq", null)) {
                 while (deferred.moveToNext()) {
-                    SyncChange saved = new com.google.gson.Gson().fromJson(
+                    SyncChange saved = SYNC_JSON.fromJson(
                             deferred.getString(1), SyncChange.class);
                     if (saved == null || !saved.isValidChange()) {
                         throw new IllegalStateException("Invalid deferred server change");
                     }
                     if (hasLocalPendingChange(db, saved)) continue;
-                    if (saved.isDelete()) deleteRemoteChange(db, saved);
-                    else upsertRemoteChange(db, saved);
+                    // Remove first so upsert can requeue a row whose parent is
+                    // still missing. The transaction restores it on failure.
                     db.delete("sync_deferred", "seq=?",
                             new String[]{String.valueOf(deferred.getLong(0))});
+                    if (saved.isDelete()) deleteRemoteChange(db, saved);
+                    else upsertRemoteChange(db, saved);
                 }
             }
 
@@ -395,7 +395,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 if (hasLocalPendingChange(db, change)) {
                     ContentValues deferred = new ContentValues();
                     deferred.put("seq", change.getSeq());
-                    deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                    deferred.put("change_json", SYNC_JSON.toJson(change));
                     db.insertWithOnConflict("sync_deferred", null, deferred,
                             SQLiteDatabase.CONFLICT_REPLACE);
                     continue;
@@ -514,7 +514,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         if (cursor.getColumnIndex("student_id") >= 0 && cursor.getColumnIndex("embedding") >= 0) {
             int photo = cursor.getColumnIndex("photo_path");
-            if (photo >= 0 && !cursor.isNull(photo)) StudentPhotoCodec.addLocalPhoto(context, cursor.getString(photo), json);
+            if (photo >= 0) StudentPhotoCodec.addLocalPhoto(context, cursor.isNull(photo) ? null : cursor.getString(photo), json);
         }
         return json;
     }
@@ -543,9 +543,13 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     patch.add("face_embedding", array);
                 }
                 JsonElement remotePhoto = remote.getPayload().get("photo_base64");
-                if (photos && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
+                JsonElement deletedPhoto = remote.getPayload().get("photo_deleted");
+                boolean photoDeleted = deletedPhoto != null && deletedPhoto.isJsonPrimitive()
+                        && deletedPhoto.getAsJsonPrimitive().isBoolean() && deletedPhoto.getAsBoolean();
+                if (photos && !photoDeleted && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
                     StudentPhotoCodec.addLocalPhoto(context, c.getString(3), patch);
                 if (patch.entrySet().size() == 1) continue;
+                patch.addProperty("media_backfill", true);
                 ContentValues outbox = new ContentValues();
                 outbox.put("uuid", c.getString(1));
                 outbox.put("table_name", "students");
@@ -565,17 +569,23 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 && CheckinCredential.isSyncHash(value.getAsString());
     }
 
-    private boolean hasNewerStudentWithDifferentUuid(SQLiteDatabase db, SyncChange change) {
+    private boolean hasNewerRecreatedRow(SQLiteDatabase db, SyncChange change) {
         JsonObject payload = change.getPayload();
-        if (!"students".equals(change.getTableName()) || change.getUpdatedAt() <= 0
-                || payload == null || !payload.has("student_id") || payload.get("student_id").isJsonNull()) {
+        String table = change.getTableName();
+        if ((!"students".equals(table) && !"enrollments".equals(table))
+                || change.getUpdatedAt() <= 0 || payload == null) {
             return false;
         }
-
-        try (Cursor cursor = db.query("students", new String[]{"uuid"},
-                "student_id = ? AND uuid <> ? AND updated_at > ?",
-                new String[]{payload.get("student_id").getAsString(), change.getUuid(),
-                        String.valueOf(change.getUpdatedAt())}, null, null, null, "1")) {
+        String[] naturalKey = naturalKey(table, payload);
+        if (naturalKey == null) return false;
+        List<String> args = new ArrayList<>(Arrays.asList(naturalKey).subList(1, naturalKey.length));
+        args.add(change.getUuid());
+        args.add(String.valueOf(change.getUpdatedAt()));
+        // A delayed tombstone belongs to the old UUID, not a newer re-enrollment
+        // sharing the same student/subject key, even after its outbox was sent.
+        try (Cursor cursor = db.query(table, new String[]{"uuid"},
+                naturalKey[0] + " AND uuid <> ? AND updated_at > ?",
+                args.toArray(new String[0]), null, null, null, "1")) {
             return cursor.moveToFirst();
         }
     }
@@ -584,7 +594,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             SQLiteDatabase db,
             SyncChange change
     ) {
-        if (hasNewerStudentWithDifferentUuid(db, change)) return;
+        if (hasNewerRecreatedRow(db, change)) return;
 
         JsonObject payload = change.getPayload();
         if (payload != null && "students".equals(change.getTableName())
@@ -655,7 +665,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             if (change.getSeq() != null) {
                 ContentValues deferred = new ContentValues();
                 deferred.put("seq", change.getSeq());
-                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                deferred.put("change_json", SYNC_JSON.toJson(change));
                 db.insertWithOnConflict("sync_deferred", null, deferred,
                         SQLiteDatabase.CONFLICT_REPLACE);
             }
@@ -666,7 +676,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             if (change.getSeq() != null) {
                 ContentValues deferred = new ContentValues();
                 deferred.put("seq", change.getSeq());
-                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                deferred.put("change_json", SYNC_JSON.toJson(change));
                 db.insertWithOnConflict("sync_deferred", null, deferred,
                         SQLiteDatabase.CONFLICT_REPLACE);
             }
@@ -766,6 +776,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
             String cachedPhoto = StudentPhotoCodec.cacheRemotePhoto(context, uuid, payload);
             if (cachedPhoto != null) values.put("photo_path", cachedPhoto);
+            else if (payload.has("photo_base64")) values.putNull("photo_path");
             JsonElement faceEmbedding = payload.get("face_embedding");
             if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
                 byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);
@@ -788,6 +799,23 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_CREATED_BY)},
                     null, null, null, "1")) {
                 if (!creator.moveToFirst()) values.putNull(DatabaseHelper.COL_SUBJECT_CREATED_BY);
+            }
+        }
+
+        if ("subjects".equals(table)
+                && values.getAsString(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID) != null) {
+            try (Cursor instructor = db.query("admin", new String[]{"admin_id"},
+                    "admin_id=?", new String[]{values.getAsString(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)},
+                    null, null, null, "1")) {
+                if (!instructor.moveToFirst()) {
+                    if (change.getSeq() != null) {
+                        ContentValues deferred = new ContentValues();
+                        deferred.put("seq", change.getSeq());
+                        deferred.put("change_json", SYNC_JSON.toJson(change));
+                        db.insertWithOnConflict("sync_deferred", null, deferred, SQLiteDatabase.CONFLICT_REPLACE);
+                    }
+                    return;
+                }
             }
         }
 
@@ -954,6 +982,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
 
         JsonObject sanitized = payload.deepCopy();
+        if ("students".equals(tableName)) sanitized.remove("photo_path");
 
         if (includePassword && "admin".equals(tableName) && sanitized.has("password")
                 && !sanitized.get("password").isJsonNull()) {

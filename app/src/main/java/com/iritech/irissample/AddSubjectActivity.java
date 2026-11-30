@@ -66,6 +66,15 @@ public class AddSubjectActivity extends AppCompatActivity {
         // Khởi tạo views
         edtSubjectId = findViewById(R.id.edtSubjectId);
         edtSubjectName = findViewById(R.id.edtSubjectName);
+        for (android.widget.EditText field : new android.widget.EditText[]{edtSubjectId, edtSubjectName}) {
+            field.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+                @Override public void afterTextChanged(android.text.Editable text) {
+                    if (field.getError() != null) FormValidator.clear(field);
+                }
+            });
+        }
         btnSaveSubject = findViewById(R.id.btnSaveSubject);
         layoutInstructorSection = findViewById(R.id.layoutInstructorSection);
         spinnerInstructor = findViewById(R.id.spinnerInstructor);

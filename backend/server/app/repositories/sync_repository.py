@@ -199,6 +199,16 @@ class SyncRepository(BaseRepository):
 
     @staticmethod
     def _find_existing(table_name: str, model_cls, item: dict):
+        if table_name == "students":
+            # Serialize recovery decisions with concurrent avatar edits/removals.
+            query = Student.query.populate_existing().with_for_update()
+            if item.get("uuid"):
+                found = query.filter_by(uuid=item["uuid"]).first()
+                if found is not None:
+                    return found
+            if item.get("student_id"):
+                return query.filter_by(student_id=item["student_id"]).first()
+            return None
         rec_uuid = item.get("uuid")
         if rec_uuid:
             found = model_cls.query.filter_by(uuid=rec_uuid).first()
@@ -297,6 +307,10 @@ class SyncRepository(BaseRepository):
                 merged_item["uuid"] = str(rec_uuid)
             if change.get("updated_at") is not None:
                 merged_item["updated_at"] = change.get("updated_at")
+            if operation == "INSERT":
+                # Android physically recreates enrollments with a new UUID and
+                # omits deleted_at. Revive the matched natural-key row.
+                merged_item.setdefault("deleted_at", None)
 
             now = BaseRepository.get_current_time()
             incoming_updated_at = BaseRepository.parse_datetime(merged_item.get("updated_at")) or now
@@ -500,6 +514,22 @@ class SyncRepository(BaseRepository):
         incoming_deleted_at=None,
         is_new: bool = False,
     ):
+        if table_name == "students" and item.get("media_backfill") is True:
+            if is_new:
+                raise ValueError("Media recovery requires an existing student.")
+            if getattr(obj, "deleted_at", None) is not None:
+                return
+            # Recovery only fills media still missing when the locked row is read.
+            # Ignore stale profile fields and never undo an intentional removal.
+            media = {}
+            if obj.face_embedding is None and item.get("face_embedding") is not None:
+                media["face_embedding"] = item["face_embedding"]
+            if obj.photo_data is None and not obj.photo_deleted and item.get("photo_base64") is not None:
+                media["photo_base64"] = item["photo_base64"]
+                media["photo_sha256"] = item.get("photo_sha256")
+            if not media:
+                return
+            item = media
         now = BaseRepository.get_current_time()
         if is_new or not getattr(obj, "uuid", None):
             obj.uuid = item.get("uuid") or BaseRepository.generate_uuid()
@@ -576,8 +606,15 @@ class SyncRepository(BaseRepository):
                                   "phone": item.get("phone", getattr(obj, "phone", "")) or ""}):
                 raise ValueError("Email hoặc số điện thoại sinh viên không hợp lệ.")
             obj.student_id = str(student_id)
-            if item.get("photo_base64") is not None:
-                obj.photo_data = decode_photo(item["photo_base64"], item.get("photo_sha256"))
+            if "photo_base64" in item or "photo_sha256" in item:
+                if "photo_base64" not in item or "photo_sha256" not in item:
+                    raise ValueError("Ảnh sinh viên yêu cầu cả photo_base64 và photo_sha256.")
+                if item["photo_base64"] is None and item["photo_sha256"] is None:
+                    obj.photo_data = None
+                    obj.photo_deleted = True
+                else:
+                    obj.photo_data = decode_photo(item["photo_base64"], item["photo_sha256"])
+                    obj.photo_deleted = False
             for field in (
                 "full_name",
                 "email",

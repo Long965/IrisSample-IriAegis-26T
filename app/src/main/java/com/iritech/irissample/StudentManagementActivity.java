@@ -182,6 +182,11 @@ public class StudentManagementActivity extends AppCompatActivity {
 
     private void updateEmptyState() {
         boolean empty = filteredStudents.isEmpty();
+        boolean searching = !editSearch.getText().toString().trim().isEmpty();
+        ((TextView) findViewById(R.id.textStudentEmptyTitle)).setText(searching
+                ? R.string.student_search_empty : R.string.student_list_empty);
+        ((TextView) findViewById(R.id.textStudentEmptyHint)).setText(searching
+                ? R.string.student_search_empty_hint : R.string.student_list_empty_hint);
         layoutEmptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
         recyclerStudents.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
@@ -266,9 +271,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                     return;
                 }
 
-                dialog.dismiss();
-                if (isEdit) updateStudent(id, name, email, phone, pwd);
-                else insertStudent(id, name, email, phone, pwd);
+                saveStudentMetadata(id, name, email, phone, pwd, isEdit, dialog);
             });
         });
 
@@ -286,35 +289,45 @@ public class StudentManagementActivity extends AppCompatActivity {
         return edt;
     }
 
-    private void insertStudent(String id, String name, String email, String phone, String pwd) {
-        if (pwd == null || pwd.trim().isEmpty()) {
+    private void saveStudentMetadata(String id, String name, String email, String phone, String pwd,
+                                     boolean edit, AlertDialog dialog) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
+        if (!edit && (pwd == null || pwd.trim().isEmpty())) {
             Toast.makeText(this, "Vui lòng nhập mật khẩu điểm danh", Toast.LENGTH_LONG).show();
             return;
         }
-        saveStudentMetadata(id, name, email, phone, pwd, false);
-    }
-
-    private void updateStudent(String id, String name, String email, String phone, String pwd) {
-        saveStudentMetadata(id, name, email, phone, pwd, true);
-    }
-
-    private void saveStudentMetadata(String id, String name, String email, String phone, String pwd, boolean edit) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
+        Button saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        saveButton.setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+        dialog.setCancelable(false);
         studentWorker.execute(() -> {
             try {
-                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null))
+                    throw new SecurityException("Không có quyền lưu sinh viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 StudentEntity input = new StudentEntity(id, name, email, phone, null, pwd, null);
                 if (edit) repo.saveStudentWithPassword(input, null, true, false);
                 else if (!repo.insertStudentWithoutFace(input)) throw new IllegalArgumentException("Mã sinh viên đã tồn tại");
-                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    Toast.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
-                    loadStudents();
+                    saveButton.setEnabled(true);
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+                    dialog.setCancelable(true);
+                    Toast.makeText(this, UserErrorMessages.from(e, "Không thể lưu sinh viên. Vui lòng thử lại."), Toast.LENGTH_LONG).show();
                 });
-            } catch (Exception e) {
-                runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show(); });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                dialog.dismiss();
+                Toast.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
+                loadStudents();
+            });
+            try {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            } catch (RuntimeException syncError) {
+                android.util.Log.e("StudentManagement", "Cannot schedule student sync", syncError);
             }
         });
     }
@@ -641,7 +654,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             }
 
         } catch (Exception e) {
-            runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, "Lỗi import CSV: " + e.getMessage(), Toast.LENGTH_LONG).show(); });
+            runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show(); });
         }
 
         });

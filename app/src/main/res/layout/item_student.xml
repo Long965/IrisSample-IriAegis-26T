@@ -54,6 +54,16 @@
             android:ellipsize="end" />
 
         <TextView
+            android:id="@+id/tvStudentCode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="11sp"
+            android:textColor="@color/colorPrimaryDark" />
+
+        <TextView
             android:id="@+id/tvStudentStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

@@ -395,7 +395,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                     imageViewAvatar.setImageURI(Uri.fromFile(new File(staged)));
                     setFaceBusy(false);
                 });
-            } catch (Exception e) { postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); }); }
+            } catch (Exception e) { postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); }); }
             finally {
                 if (crop != null && crop != raw) crop.recycle();
                 if (raw != null) raw.recycle();
@@ -612,7 +612,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 if (preparedPhoto != null) new File(preparedPhoto).delete();
-                postFaceUi(() -> { setFaceBusy(false); showError(e.getMessage()); });
+                postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); });
             }
         });
     }

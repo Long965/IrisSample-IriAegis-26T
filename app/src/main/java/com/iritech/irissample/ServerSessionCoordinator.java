@@ -25,11 +25,14 @@ final class ServerSessionCoordinator {
         return false;
     }
 
-    private static void drain(Context context, AndroidSyncPrefs prefs) {
+    private static void drain(Context context, AndroidSyncPrefs prefs, String failureMessage) {
         if (!needsUpload(context, prefs)) return;
-        if (prefs.getAuthToken().isEmpty() || !SyncWorkScheduler.syncNow(context).isSuccess()
+        if (prefs.getAuthToken().isEmpty()) throw new IllegalStateException(failureMessage);
+        SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
+        repo.retryFailedChanges();
+        if (!SyncWorkScheduler.syncNow(context).isSuccess()
                 || needsUpload(context, prefs)) {
-            throw new IllegalStateException("Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
+            throw new IllegalStateException(failureMessage);
         }
     }
 
@@ -41,7 +44,9 @@ final class ServerSessionCoordinator {
             String previous = prefs.getServerAccountId();
             boolean reset = previous != null && !previous.equals(admin.adminId)
                     || prefs.isScopeInvalid() || prefs.isAccountTransitionPending();
-            if (reset && !prefs.isAccountTransitionPending()) drain(context, prefs);
+            if (reset && !prefs.isAccountTransitionPending()) {
+                drain(context, prefs, "Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
+            }
             if (!current.isCurrent()) return;
             String oldScope = prefs.getScopeSignature();
             boolean oldInvalid = prefs.isScopeInvalid();
@@ -60,7 +65,7 @@ final class ServerSessionCoordinator {
                     }
                     ServerLoginCache.save(helper, prefs, admin, password);
                     if (!prefs.saveServerLogin(access, refresh, admin.adminId))
-                        throw new IllegalStateException("Session storage failed");
+                        throw new IllegalStateException("Không thể lưu phiên đăng nhập. Vui lòng thử lại.");
                     android.content.ContentValues identity = new android.content.ContentValues();
                     identity.put("meta_key", "server_account_id");
                     identity.put("meta_value", admin.adminId);
@@ -94,10 +99,17 @@ final class ServerSessionCoordinator {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
-                drain(context, prefs);
+                String token = prefs.getAuthToken();
+                boolean hasSession = token != null && !token.trim().isEmpty();
+                if (hasSession) {
+                    // Chỉ bắt đồng bộ hết khi thực sự có phiên server để gửi dữ liệu.
+                    drain(context, prefs,
+                            "Đồng bộ chưa hoàn tất; dữ liệu được giữ nguyên và bạn vẫn đang đăng nhập. Hãy thử lại sau.");
+                }
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();
                 SyncApiFactory.clearCache();
+                SyncWorkScheduler.cancelAllSync(context);
             }
             AccessPolicy.clearSession(context);
         }

@@ -86,14 +86,16 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Chưa có sinh viên nào"
+                android:id="@+id/textStudentEmptyTitle"
+                android:text="@string/student_list_empty"
                 android:textSize="16sp"
                 android:textColor="@color/colorTextSecondary"/>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nhấn + để thêm sinh viên mới"
+                android:id="@+id/textStudentEmptyHint"
+                android:text="@string/student_list_empty_hint"
                 android:textSize="13sp"
                 android:textColor="@color/colorTextHint"
                 android:layout_marginTop="8dp"/>

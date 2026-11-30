@@ -67,6 +67,35 @@ public class StudentNameFormRobolectricTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(android.app.Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
     }
+    @Test public void addingRemovedStudentReenrollsWithoutOverwritingProfile() throws Exception {
+        DatabaseHelper helper = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        helper.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('REJOIN','Rejoin')");
+        helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name,checkin_password) VALUES('S1','Original','123456')");
+        helper.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','REJOIN')");
+        assertTrue(helper.unenrollStudentFromSubject("S1", "REJOIN"));
+        AddStudentActivity activity = Robolectric.buildActivity(AddStudentActivity.class, new Intent()).get();
+        set(activity, "subjectId", "REJOIN");
+        set(activity, "edtStudentId", field(activity, "S1"));
+        set(activity, "edtStudentName", field(activity, "Replacement"));
+        set(activity, "edtStudentEmail", field(activity, ""));
+        set(activity, "edtStudentPhone", field(activity, ""));
+        set(activity, "edtCheckinPassword", field(activity, "654321"));
+        set(activity, "btnSaveStudent", new Button(activity));
+        set(activity, "cardAvatar", new CardView(activity));
+        ExecutorService worker = worker(activity, "worker");
+        java.lang.reflect.Method save = AddStudentActivity.class.getDeclaredMethod("saveStudent");
+        save.setAccessible(true); save.invoke(activity);
+        StudentEntity saved = worker.submit(() -> FaceRepository.getInstance(activity).students().getById("S1")).get(60, TimeUnit.SECONDS);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(android.app.Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
+        assertEquals("Original", saved.fullName);
+        assertEquals("123456", saved.checkinPassword);
+        try (android.database.Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM enrollments WHERE student_id='S1' AND subject_id='REJOIN'", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0));
+        }
+    }
+
     private void collectFields(View view, List<EditText> fields) {
         if (view instanceof EditText) fields.add((EditText) view);
         else if (view instanceof ViewGroup) {

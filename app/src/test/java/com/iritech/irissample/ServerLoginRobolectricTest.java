@@ -175,12 +175,14 @@ public class ServerLoginRobolectricTest {
     }
     @Test public void newServerPasswordWorksAndOldPasswordFails() throws Exception {
         successful("ADMIN");
+        AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         serverPassword="test-only-new-password"; enteredPassword=serverPassword;
         successful("ADMIN");
         assertFalse(db.verifyAdminPassword(EMAIL,SECRET));
         enteredPassword=SECRET;
         String hash;
         try(Cursor c=db.getAdminByEmail(EMAIL)) { assertTrue(c.moveToFirst()); hash=c.getString(c.getColumnIndexOrThrow("password")); }
+        AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         TestLoginActivity rejected=login();
         assertNull(AccessPolicy.email());
         assertFalse(rejected.isFinishing());

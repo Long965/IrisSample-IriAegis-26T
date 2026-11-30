@@ -223,7 +223,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         studentAdapter.addAll(studentNames);
         studentAdapter.notifyDataSetChanged();
         
-        Toast.makeText(this, "Đã load " + studentList.size() + " sinh viên", 
+        Toast.makeText(this, "Đã tải " + studentList.size() + " sinh viên",
                       Toast.LENGTH_SHORT).show();
     }
 
