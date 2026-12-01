@@ -14,7 +14,23 @@
 * **Công cụ hỗ trợ:** Pandas, Python-dotenv
 
 ### 2. Cơ sở dữ liệu & Hạ tầng
-* **Database:** PostgreSQL kèm extension `pgvector` (hỗ trợ lưu trữ và tìm kiếm vector đặc trưng khuôn mặt 192 chiều `VECTOR(192)` từ mô hình MobileFaceNet).
+* **Database:** PostgreSQL với `pgvector`. Vector MobileFaceNet 192 tiếp tục đồng bộ với Android. Vector 512 được lưu riêng trên Server cùng mã kiểm tra model.
+
+## Điểm danh khuôn mặt trong Server Mode
+
+Backend hỗ trợ `POST /api/v1/students` với JSON để tạo hồ sơ hoặc multipart để đăng ký khuôn mặt. Multipart nhận `photo` và mật khẩu điểm danh. Server băm mật khẩu trước khi lưu và gửi hash qua luồng đồng bộ Android. `POST /api/v1/attendance/face` nhận ảnh và so khớp với hồ sơ của sinh viên trong môn học. Khi thử lại cùng ngày, API trả bản ghi hiện có nếu ảnh tiếp tục khớp.
+
+Khi triển khai, sao lưu theo quy trình của môi trường rồi build image và chạy migration bổ sung trước khi đưa API mới vào sử dụng.
+
+```sh
+docker compose build api worker
+docker compose run --rm api flask --app app db upgrade
+docker compose up -d api worker
+```
+
+Mặc định hồ sơ mới dùng model MobileFaceNet 192 đã có trong repo. Để đăng ký hồ sơ mới bằng 512, đưa model TFLite được cấp phép vào `server/models/` rồi cấu hình `FACE_ENROLL_DIMENSION=512`, `FACE_MODEL_512_PATH=/app/models/<tên-model>.tflite` và `FACE_MATCH_THRESHOLD_512` theo kết quả hiệu chuẩn. Model phải nhận một ảnh RGB dạng float32 NHWC, chuẩn hóa `(pixel - 127.5) / 128`, và trả tensor float32 `[1, 512]`. Mỗi hồ sơ 512 gắn với checksum của model đăng ký. Các hồ sơ 192 tiếp tục sử dụng model 192.
+
+Backend tìm đúng một khuôn mặt hướng về camera trong ảnh JPEG hoặc PNG. Giới hạn ảnh là 4 MB và 4 triệu pixel. Kiểm thử PostgreSQL cho hai kích thước dùng `IRIS_FACE_TEST_DB_URL` trỏ đến database QA đã migrate. Đặt thêm `IRIS_FACE_TEST_IMAGE` là đường dẫn đến ảnh được phép sử dụng để chạy kiểm tra inference thật với model đang cấu hình.
 * **Containerization:** Docker & Docker Compose (`postgres`, `redis`, `api`, `worker`).
 
 ---

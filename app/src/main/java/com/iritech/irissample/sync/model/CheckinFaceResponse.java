@@ -1,5 +1,6 @@
 package com.iritech.irissample.sync.model;
 
+import com.google.gson.JsonElement;
 import com.google.gson.annotations.SerializedName;
 
 /**
@@ -7,7 +8,7 @@ import com.google.gson.annotations.SerializedName;
  */
 public class CheckinFaceResponse {
     @SerializedName("matched")
-    private boolean matched;
+    private JsonElement matched;
 
     @SerializedName("student_id")
     private String studentId;
@@ -33,7 +34,11 @@ public class CheckinFaceResponse {
     }
 
     public boolean isMatched() {
-        return matched;
+        return hasMatchResult() && matched.getAsBoolean();
+    }
+
+    public boolean hasMatchResult() {
+        return matched != null && matched.isJsonPrimitive() && matched.getAsJsonPrimitive().isBoolean();
     }
 
     public String getStudentId() {
@@ -52,5 +57,9 @@ public class CheckinFaceResponse {
 
     public String getErrorCode() {
         return error != null ? error.getCode() : null;
+    }
+
+    public boolean hasError() {
+        return error != null;
     }
 }

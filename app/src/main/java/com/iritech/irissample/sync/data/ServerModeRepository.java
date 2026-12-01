@@ -78,7 +78,8 @@ public class ServerModeRepository {
     /**
      * Đăng ký sinh viên mới trực tuyến bằng ảnh (POST /api/v1/students)
      */
-    public void registerStudentOnline(String studentId, String fullName, String email, String phone, String subjectId, File photoFile, final ApiCallback<JsonObject> callback) {
+    public void registerStudentOnline(String studentId, String fullName, String email, String phone, String subjectId,
+                                      String checkinPassword, File photoFile, final ApiCallback<JsonObject> callback) {
         if (apiService == null) {
             if (callback != null) callback.onError("Dịch vụ API chưa được khởi tạo", "SERVICE_UNAVAILABLE");
             return;
@@ -95,8 +96,9 @@ public class ServerModeRepository {
         RequestBody emailPart = MultipartHelper.createTextBody(email);
         RequestBody phonePart = MultipartHelper.createTextBody(phone);
         RequestBody subjectPart = MultipartHelper.createTextBody(subjectId);
+        RequestBody passwordPart = MultipartHelper.createTextBody(checkinPassword);
 
-        apiService.registerStudentOnline(idPart, namePart, emailPart, phonePart, subjectPart, photoPart)
+        apiService.registerStudentOnline(idPart, namePart, emailPart, phonePart, subjectPart, passwordPart, photoPart)
                 .enqueue(new Callback<JsonObject>() {
                     @Override
                     public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
