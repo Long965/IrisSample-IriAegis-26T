@@ -1,65 +1,172 @@
-# IrisSample - IriAegis 26T (Liveness Detection & Face Recognition)
+<div align="center">
 
-Repository chứa mã nguồn phát triển **Module Liveness Detection (Chống giả mạo khuôn mặt đa tầng)** cho ứng dụng Android và **API Backend (FastAPI)** cung cấp dịch vụ kiểm tra người thật/giả mạo cho hệ thống Web/Server.
+# 🛡️ IriAegis — Multilayer Liveness Detection & Face Recognition
 
----
+**Hệ thống xác thực khuôn mặt & chống giả mạo đa tầng (Android Native + FastAPI Backend)**
 
-## 1. Cấu trúc tổng quan
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Web%20API-4f46e5?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Long965/IrisSample-IriAegis-26T)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-0284c7?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115.6-059669?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![TensorFlow Lite](https://img.shields.io/badge/TFLite-MiniVision%20%2B%20MobileFaceNet-ea580c?style=for-the-badge&logo=tensorflow&logoColor=white)](https://www.tensorflow.org/lite)
+[![Status](https://img.shields.io/badge/Status-Active-16a34a?style=for-the-badge)]()
 
-- **Android App (`app/`):** Ứng dụng điểm danh sinh trắc học tích hợp luồng Liveness Detection 4 lớp trực tiếp trên thiết bị (chạy offline với ML Kit & TensorFlow Lite).
-- **Liveness Backend (`liveness_backend/`):** Máy chủ FastAPI (port 1:1 từ logic Android) cung cấp các API AI độc lập (`anti-spoof`, `face-match`, `check-duplicate`) và trang web demo kiểm thử.
+*Phát triển bởi **Nhóm 4** — Đồ án Hệ thống Điểm danh Thông minh IriAegis*
 
----
-
-## 2. Module Liveness Detection (Android)
-
-### Kiến trúc 4 lớp bảo mật (`MODE_CHECKIN`)
-1. **Định vị khuôn mặt (`WAITING_FOR_FACE`):** Kiểm tra khuôn mặt nằm gọn trong khung `FaceOverlayView` và nhìn thẳng (`|Yaw| <= 12°`).
-2. **Chớp mắt tự nhiên (`BLINK_REQUESTED`):** Dựa trên xác suất mở mắt của ML Kit (`<= 0.15f` nhắm, `>= 0.75f` mở), có kiểm tra giữ thẳng đầu và chống cắt ghép.
-3. **Lắc đầu & Thị sai 3D (`HEAD_SHAKE_REQUESTED`):** Quay trái (`<= -11.5°`), quay phải (`>= 11.5°`), kiểm tra biến thiên phối cảnh 3D Mũi–Mắt (*3D Nose-to-Eye Parallax*) rồi nhìn thẳng lại.
-4. **Flash viền ngoài + MiniVision AI (`FLASH_CHALLENGE` -> `COMPLETED`):**
-   - Khóa AE/AWB phần cứng, đẩy độ sáng màn hình 100%, nháy viền ngoài Đỏ (`#FF0000`) -> Xanh dương (`#0000FF`) để đo phản xạ RGB lõi da mặt (`redBlueShift >= 0.008f`).
-   - Chạy mô hình `minivision_anti_spoof.tflite` trên khung mặt cắt rộng 2.7x (`REAL_THRESHOLD = 0.50f`, CPU 4 luồng).
-   - Song song kiểm tra đứng hình video (Freeze Frame), nhảy khung hình (Splice/Cut) và timeout 25s.
-
-### Yêu cầu cấu hình Android
-- Sử dụng `android.hardware.Camera` + `SurfaceView`, ML Kit `face-detection:16.0.5`, TensorFlow Lite `2.14.0`.
-- Đặt file model `minivision_anti_spoof.tflite` vào thư mục `app/src/main/assets/`.
-- Khai báo `BREVO_SMTP_KEY=<your_key>` trong file `local.properties` nếu sử dụng tính năng gửi email.
+</div>
 
 ---
 
-## 3. Liveness Backend API (`liveness_backend/`)
+## 📌 Tổng quan dự án
 
-### Cài đặt & Chạy Server
-Yêu cầu Python 3.10+ (đã kiểm thử ổn định trên Python 3.13 với bộ phiên bản cố định trong `requirements.txt`):
+**IriAegis Liveness Detection** là module lõi đảm nhiệm việc xác thực người thật (**Active + Passive Liveness Detection**) và so khớp danh tính khuôn mặt (**1:1 Face Verification**), giúp ngăn chặn các hành vi gian lận điểm danh bằng ảnh in, ảnh hiển thị trên màn hình hoặc video phát lại.
 
-```bash
-cd liveness_backend
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
+Dự án bao gồm **2 thành phần đồng bộ 1:1**:
+1. **Android Native Module:** Tích hợp trực tiếp vào ứng dụng điểm danh (`FaceCaptureActivity`, `LivenessLogic`, `AntiSpoofHelper`).
+2. **FastAPI Liveness Backend (`liveness_backend/`):** Cung cấp các API AI độc lập cho Web App (Nhóm 5) & Server trung tâm (Nhóm 1), kèm giao diện Web Demo để kiểm thử trực quan.
+
+---
+
+## 🏗️ Kiến trúc bảo mật 4 tầng (Multilayer Anti-Spoofing)
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    LUỒNG XÁC THỰC LIVENESS ĐA TẦNG                      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Bước 1: Định vị khung mặt (Face Contour / Oval) & Khoảng cách <= 30cm  │
+│     ▼                                                                   │
+│  Bước 2: Chớp mắt tự nhiên (ML Kit Probability / MediaPipe EAR)         │
+│     ▼                                                                   │
+│  Bước 3: Quay đầu Trái/Phải + Kiểm tra Thị sai 3D Mũi-Mắt (3D Parallax) │
+│     ▼                                                                   │
+│  Bước 4: Phản xạ ánh sáng viền Đỏ/Xanh (Edge Flash)                     │
+│          + MiniVision Anti-Spoofing (2.7x Crop)                         │
+│          + MobileFaceNet 1:1 Face Matching (CLAHE Lighting Norm)        │
+├─────────────────────────────────────────────────────────────────────────┤
+│  🔒 Chạy song song: Chống đứng hình (Freeze Frame) | Chống cắt ghép     │
+│                     (Splice/Cut Detection) | Timeout 25 giây            │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Trang web demo:** `http://127.0.0.1:8000/`
-- **Tài liệu API (Swagger UI):** `http://127.0.0.1:8000/docs`
-- **Cơ sở dữ liệu cục bộ:** SQLite (`attendance.db` — tự động khởi tạo khi chạy server lần đầu).
+---
 
-### Các Endpoint chính
+## 📂 Cấu trúc thư mục
 
-| Nhóm | Method & Endpoint | Mô tả |
-| --- | --- | --- |
-| **Hệ thống** | `GET /health` | Kiểm tra trạng thái server, DB và 2 model TFLite. |
-| **AI độc lập (Tích hợp Web/Server)** | `POST /api/v1/ai/anti-spoof` | Chấm điểm người thật/giả mạo (`is_real`, `real_score`, `spoof_score`) từ 1 ảnh (có hỗ trợ `bbox_x, bbox_y, bbox_w, bbox_h` để crop 2.7x). |
-| | `POST /api/v1/ai/face-match` | So khớp 2 ảnh khuôn mặt bằng MobileFaceNet (`is_matched`, `similarity`). |
-| | `POST /api/v1/ai/check-duplicate` | Kiểm tra khuôn mặt có bị trùng với tài khoản đã đăng ký trong hệ thống hay không. |
-| **Đăng ký & Điểm danh (Demo)** | `POST /api/v1/register-face` | Đăng ký ảnh mẫu từ camera (kiểm tra ánh sáng, chính chủ, chống trùng). |
-| | `POST /api/v1/upload-student-photo` | Tải ảnh mẫu từ máy tính lên hệ thống. |
-| | `POST /api/v1/verify-liveness` | Điểm danh trọn gói 3 ảnh (Baseline, Red Flash, Blue Flash) + MiniVision + MobileFaceNet. |
-| **Dữ liệu & Log** | `GET /api/v1/users` | Lấy danh sách tài khoản và trạng thái ảnh mẫu (`has_photo`). |
-| | `GET /api/v1/attendance-logs` | Xem lịch sử xác thực Liveness mới nhất. |
+```text
+IrisSample-IriAegis-26T/
+├── app/                                      # Android App Module
+│   └── src/
+│       ├── main/
+│       │   ├── assets/
+│       │   │   ├── minivision_anti_spoof.tflite
+│       │   │   └── mobile_face_net.tflite
+│       │   ├── java/com/iritech/irissample/
+│       │   │   ├── FaceCaptureActivity.java  # Camera, FaceOverlayView, Edge Flash
+│       │   │   ├── LivenessLogic.java        # State Machine 4 tầng + 3D Parallax
+│       │   │   ├── AntiSpoofHelper.java      # MiniVision TFLite Wrapper (CPU 4 threads)
+│       │   │   └── FaceMatchHelper.java      # MobileFaceNet Cosine Similarity
+│       │   └── res/layout/
+│       │       └── activity_face_capture.xml
+│       └── test/java/com/iritech/irissample/
+│           └── LivenessLogicTest.java        # Unit Test (JUnit 4)
+│
+├── liveness_backend/                         # FastAPI Backend & Web Demo
+│   ├── core/
+│   │   └── tflite_models.py                  # Port 1:1 AntiSpoofHelper & FaceMatchHelper
+│   ├── models/                               # Chứa 2 file model .tflite
+│   ├── static/js/liveness.js                 # MediaPipe FaceMesh State Machine (Web)
+│   ├── templates/index.html                  # Giao diện Web Demo kiểm thử
+│   ├── main.py                               # FastAPI Server & REST APIs
+│   └── requirements.txt                      # Phiên bản thư viện cố định
+│
+├── .gitignore
+└── README.md
+```
 
 ---
 
-## 4. Lưu ý bảo mật & Triển khai
-- Không commit file `attendance.db` lên Git (đã cấu hình trong `.gitignore`).
-- Khi triển khai thực tế cho Web/Mobile gọi qua trình duyệt, cần chạy sau reverse proxy có **HTTPS** (do Nhóm Server quản lý) và hạn chế quyền truy cập công khai tới các API nội bộ.
+## ⚙️ Cài đặt & Chạy thử
+
+### 1. Chạy FastAPI Backend (`liveness_backend`)
+
+> **Yêu cầu:** Python 3.10+ (khuyến nghị cài đúng phiên bản cố định trong `requirements.txt` để tránh xung đột OpenCV 5.0 và Starlette 1.x).
+
+```bash
+# 1. Di chuyển vào thư mục backend
+cd liveness_backend
+
+# 2. Tạo và kích hoạt môi trường ảo (khuyến nghị)
+python -m venv venv
+# Windows:
+venv\Scripts\activate
+# Linux / macOS:
+source venv/bin/activate
+
+# 3. Cài đặt thư viện
+pip install -r requirements.txt
+
+# 4. Khởi chạy server
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Sau khi chạy thành công:
+* **Web Demo:** `http://127.0.0.1:8000/`
+* **Swagger UI (API Docs):** `http://127.0.0.1:8000/docs`
+* **Health Check:** `http://127.0.0.1:8000/health`
+
+*(Lưu ý: File cơ sở dữ liệu `attendance.db` sẽ tự động được khởi tạo khi chạy server lần đầu và không được đẩy lên Git để đảm bảo bảo mật).*
+
+---
+
+### 2. Tích hợp & Build Android Module
+
+1. Mở project bằng **Android Studio**.
+2. Đảm bảo 2 file model `minivision_anti_spoof.tflite` và `mobile_face_net.tflite` nằm trong thư mục `app/src/main/assets/`.
+3. Nếu sử dụng tính năng gửi email Brevo, thêm khóa vào file `local.properties`:
+   ```properties
+   BREVO_SMTP_KEY=your_brevo_smtp_key_here
+   ```
+4. Chạy Unit Test (`LivenessLogicTest.java`) hoặc build trực tiếp lên thiết bị Android thật (`minSdkVersion 19`, `compileSdkVersion 29`).
+
+---
+
+## 🔌 Danh sách REST API (`liveness_backend`)
+
+| Nhóm | Method | Endpoint | Mô tả |
+| :--- | :---: | :--- | :--- |
+| **Hệ thống** | `GET` | `/health` | Kiểm tra trạng thái server, DB và 2 model AI |
+| **AI Độc lập** | `POST` | `/api/v1/ai/anti-spoof` | **(API chính tích hợp Web)** Chấm người thật / giả mạo bằng MiniVision (hỗ trợ tự crop 2.7x theo `bbox`) |
+| **AI Độc lập** | `POST` | `/api/v1/ai/face-match` | So khớp 2 ảnh khuôn mặt bằng MobileFaceNet + CLAHE |
+| **AI Độc lập** | `POST` | `/api/v1/ai/check-duplicate` | Kiểm tra ảnh khuôn mặt có bị trùng với tài khoản khác không |
+| **Trọn gói** | `POST` | `/api/v1/verify-liveness` | Điểm danh trọn gói 3 ảnh (Baseline, Red, Blue): Flash + MiniVision + MobileFaceNet |
+| **Đăng ký** | `POST` | `/api/v1/register-face` | Đăng ký ảnh mẫu chụp từ camera (kiểm tra ánh sáng, chính chủ & trùng mặt) |
+| **Đăng ký** | `POST` | `/api/v1/upload-student-photo` | Tải ảnh mẫu có sẵn từ máy tính lên hệ thống |
+| **Dữ liệu** | `GET` | `/api/v1/users` | Lấy danh sách sinh viên / admin & trạng thái ảnh mẫu |
+| **Dữ liệu** | `GET` | `/api/v1/attendance-logs` | Lấy lịch sử xác thực Liveness gần nhất |
+
+---
+
+## 📊 Thông số kỹ thuật & Ngưỡng cấu hình
+
+| Thành phần | Android Native | Web / FastAPI Backend |
+| :--- | :--- | :--- |
+| **Camera / Landmarks** | `android.hardware.Camera` + ML Kit Face Detection | MediaPipe FaceMesh (`refineLandmarks: true`) |
+| **Chớp mắt** | ML Kit Eye Prob (`<= 0.15` nhắm / `>= 0.75` mở) | EAR (`<= 0.16` nhắm / `>= 0.22` mở) |
+| **Lắc đầu & 3D** | Yaw `±11.5°`, Eye Var `>= 0.015`, Nose Parallax `>= 0.05` | Yaw `±11.5°`, Eye Var `>= 0.015`, Nose Parallax `>= 0.05` |
+| **Flash Challenge** | `redBlueShift >= 0.008`, AE/AWB Lock, Max Brightness | `redBlueShift >= 0.008`, Edge Flash (không che mặt) |
+| **Anti-Spoofing** | MiniVision TFLite (`REAL_THRESHOLD = 0.50`, Crop 2.7x) | MiniVision TFLite (`REAL_THRESHOLD = 0.35`, Crop 2.7x) |
+| **Face Matching** | MobileFaceNet (`Cosine Similarity > 0.75`) | MobileFaceNet + CLAHE (`Cosine Similarity > 0.75`) |
+
+---
+
+## 🤝 Phân công & Tích hợp liên nhóm
+
+* **Nhóm 4 (Module Liveness & Face AI):** Phát triển lõi Android Liveness Detection và đóng gói FastAPI AI Service.
+* **Nhóm 2 (Android App):** Tích hợp `FaceCaptureActivity`, `LivenessLogic`, `AntiSpoofHelper` vào ứng dụng chính.
+* **Nhóm 5 (Web App):** Gọi API `POST /api/v1/ai/anti-spoof` sau khi thực hiện các thử thách trên trình duyệt.
+* **Nhóm 1 (Server & Hạ tầng):** Triển khai service lên server chung, cấu hình domain và chứng chỉ HTTPS.
+
+---
+
+<div align="center">
+  <sub>© 2026 IriAegis Project — Nhóm 4</sub>
+</div>
