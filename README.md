@@ -1,106 +1,65 @@
-# IrisSample — IriAegis 26T
+# IrisSample - IriAegis 26T (Liveness Detection & Face Recognition)
 
-Ứng dụng Android duy nhất nằm trong `app/`. App này có chế độ Standalone và Server Mode để kết nối backend Nhóm 1; xem [hướng dẫn tích hợp](docs/integration-backend-android.md).
+Repository chứa mã nguồn phát triển **Module Liveness Detection (Chống giả mạo khuôn mặt đa tầng)** cho ứng dụng Android và **API Backend (FastAPI)** cung cấp dịch vụ kiểm tra người thật/giả mạo cho hệ thống Web/Server.
 
-Báo cáo dễ hiểu để gửi hai nhóm: [Báo cáo chi tiết tích hợp Nhóm 1 và Nhóm 2](docs/Bao-cao-chi-tiet-tich-hop-Nhom-1-Nhom-2.docx).
+---
 
-<p align="center">
-  <strong>Ứng dụng Android hỗ trợ quản lý lớp học và điểm danh bằng nhận diện khuôn mặt.</strong>
-</p>
+## 1. Cấu trúc tổng quan
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
-  <img src="https://img.shields.io/badge/Language-Java-orange?logo=java" alt="Java">
-  <img src="https://img.shields.io/badge/Android%20SDK-23%2B-34A853" alt="Minimum Android SDK 23">
-  <img src="https://img.shields.io/badge/Version-2.1.0-5865F2" alt="Version 2.1.0">
-</p>
+- **Android App (`app/`):** Ứng dụng điểm danh sinh trắc học tích hợp luồng Liveness Detection 4 lớp trực tiếp trên thiết bị (chạy offline với ML Kit & TensorFlow Lite).
+- **Liveness Backend (`liveness_backend/`):** Máy chủ FastAPI (port 1:1 từ logic Android) cung cấp các API AI độc lập (`anti-spoof`, `face-match`, `check-duplicate`) và trang web demo kiểm thử.
 
-## Giới thiệu
+---
 
-**IrisSample** là ứng dụng Android phục vụ việc quản lý sinh viên, môn học và hoạt động điểm danh. Ứng dụng kết hợp camera, mô hình nhận diện khuôn mặt và cơ sở dữ liệu trên thiết bị để hỗ trợ ghi nhận điểm danh, kiểm tra khuôn mặt trùng khi đăng ký và quản lý thông tin lớp học.
+## 2. Module Liveness Detection (Android)
 
-## Chức năng chính
+### Kiến trúc 4 lớp bảo mật (`MODE_CHECKIN`)
+1. **Định vị khuôn mặt (`WAITING_FOR_FACE`):** Kiểm tra khuôn mặt nằm gọn trong khung `FaceOverlayView` và nhìn thẳng (`|Yaw| <= 12°`).
+2. **Chớp mắt tự nhiên (`BLINK_REQUESTED`):** Dựa trên xác suất mở mắt của ML Kit (`<= 0.15f` nhắm, `>= 0.75f` mở), có kiểm tra giữ thẳng đầu và chống cắt ghép.
+3. **Lắc đầu & Thị sai 3D (`HEAD_SHAKE_REQUESTED`):** Quay trái (`<= -11.5°`), quay phải (`>= 11.5°`), kiểm tra biến thiên phối cảnh 3D Mũi–Mắt (*3D Nose-to-Eye Parallax*) rồi nhìn thẳng lại.
+4. **Flash viền ngoài + MiniVision AI (`FLASH_CHALLENGE` -> `COMPLETED`):**
+   - Khóa AE/AWB phần cứng, đẩy độ sáng màn hình 100%, nháy viền ngoài Đỏ (`#FF0000`) -> Xanh dương (`#0000FF`) để đo phản xạ RGB lõi da mặt (`redBlueShift >= 0.008f`).
+   - Chạy mô hình `minivision_anti_spoof.tflite` trên khung mặt cắt rộng 2.7x (`REAL_THRESHOLD = 0.50f`, CPU 4 luồng).
+   - Song song kiểm tra đứng hình video (Freeze Frame), nhảy khung hình (Splice/Cut) và timeout 25s.
 
-- **Quản lý tài khoản và phân quyền:** đăng nhập, hồ sơ quản trị viên và các vai trò quản trị.
-- **Quản lý sinh viên:** thêm, sửa, tìm kiếm và nhập danh sách từ CSV.
-- **Quản lý môn học:** theo dõi môn học, lịch học và danh sách sinh viên đăng ký.
-- **Điểm danh:** hỗ trợ điểm danh bằng khuôn mặt và chế độ check-in mô phỏng.
-- **Đăng ký khuôn mặt:** chụp ảnh, tạo embedding và kiểm tra khuôn mặt trùng lặp.
-- **Báo cáo:** xem dữ liệu điểm danh, xuất CSV và gửi báo cáo qua email.
-- **Sao lưu và khôi phục:** công cụ backup/restore cơ sở dữ liệu dành cho Super Admin.
-- **Bảo vệ tài khoản:** hỗ trợ xác thực sinh trắc học của thiết bị và luồng đặt lại mật khẩu.
+### Yêu cầu cấu hình Android
+- Sử dụng `android.hardware.Camera` + `SurfaceView`, ML Kit `face-detection:16.0.5`, TensorFlow Lite `2.14.0`.
+- Đặt file model `minivision_anti_spoof.tflite` vào thư mục `app/src/main/assets/`.
+- Khai báo `BREVO_SMTP_KEY=<your_key>` trong file `local.properties` nếu sử dụng tính năng gửi email.
 
-## Công nghệ
+---
 
-| Thành phần | Công nghệ |
-| --- | --- |
-| Nền tảng | Android, Java 17 |
-| Giao diện | AndroidX, AppCompat, Material Components |
-| Dữ liệu | SQLite và Android Room |
-| Nhận diện khuôn mặt | ML Kit Face Detection, TensorFlow Lite / LiteRT |
-| Biểu đồ | MPAndroidChart |
-| Build | Gradle Wrapper, Android Gradle Plugin |
+## 3. Liveness Backend API (`liveness_backend/`)
 
-## Yêu cầu
+### Cài đặt & Chạy Server
+Yêu cầu Python 3.10+ (đã kiểm thử ổn định trên Python 3.13 với bộ phiên bản cố định trong `requirements.txt`):
 
-- Android Studio có hỗ trợ Android Gradle Plugin `9.0.1`.
-- JDK 17.
-- Android SDK 36.
-- Thiết bị hoặc emulator chạy Android 6.0 (API 23) trở lên.
-
-## Bắt đầu
-
-### Mở bằng Android Studio
-
-1. Clone repository và mở thư mục dự án bằng Android Studio.
-2. Chờ Gradle Sync hoàn tất và cài đặt các Android SDK được yêu cầu.
-3. Chọn cấu hình `app`, kết nối thiết bị Android hoặc khởi động emulator, rồi nhấn **Run**.
-4. Cấp quyền camera khi ứng dụng yêu cầu để sử dụng các chức năng chụp và nhận diện khuôn mặt.
-
-### Build APK trên Windows
-
-Mở PowerShell tại thư mục dự án và chạy:
-
-```powershell
-.\gradlew.bat assembleDebug
+```bash
+cd liveness_backend
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-APK debug được tạo tại:
+- **Trang web demo:** `http://127.0.0.1:8000/`
+- **Tài liệu API (Swagger UI):** `http://127.0.0.1:8000/docs`
+- **Cơ sở dữ liệu cục bộ:** SQLite (`attendance.db` — tự động khởi tạo khi chạy server lần đầu).
 
-```text
-app\build\outputs\apk\debug\app-debug.apk
-```
+### Các Endpoint chính
 
-## Cấu trúc dự án
+| Nhóm | Method & Endpoint | Mô tả |
+| --- | --- | --- |
+| **Hệ thống** | `GET /health` | Kiểm tra trạng thái server, DB và 2 model TFLite. |
+| **AI độc lập (Tích hợp Web/Server)** | `POST /api/v1/ai/anti-spoof` | Chấm điểm người thật/giả mạo (`is_real`, `real_score`, `spoof_score`) từ 1 ảnh (có hỗ trợ `bbox_x, bbox_y, bbox_w, bbox_h` để crop 2.7x). |
+| | `POST /api/v1/ai/face-match` | So khớp 2 ảnh khuôn mặt bằng MobileFaceNet (`is_matched`, `similarity`). |
+| | `POST /api/v1/ai/check-duplicate` | Kiểm tra khuôn mặt có bị trùng với tài khoản đã đăng ký trong hệ thống hay không. |
+| **Đăng ký & Điểm danh (Demo)** | `POST /api/v1/register-face` | Đăng ký ảnh mẫu từ camera (kiểm tra ánh sáng, chính chủ, chống trùng). |
+| | `POST /api/v1/upload-student-photo` | Tải ảnh mẫu từ máy tính lên hệ thống. |
+| | `POST /api/v1/verify-liveness` | Điểm danh trọn gói 3 ảnh (Baseline, Red Flash, Blue Flash) + MiniVision + MobileFaceNet. |
+| **Dữ liệu & Log** | `GET /api/v1/users` | Lấy danh sách tài khoản và trạng thái ảnh mẫu (`has_photo`). |
+| | `GET /api/v1/attendance-logs` | Xem lịch sử xác thực Liveness mới nhất. |
 
-```text
-app/
-├── src/
-│   ├── main/
-│   │   ├── assets/       # Mô hình và tài nguyên đi kèm
-│   │   ├── java/         # Activity, xử lý dữ liệu và nhận diện khuôn mặt
-│   │   └── res/          # Giao diện, hình ảnh và tài nguyên Android
-│   ├── test/             # Unit tests
-│   └── androidTest/      # Instrumented tests
-└── schemas/              # Room database schemas
-```
+---
 
-## Lưu ý
-
-- Ứng dụng cần quyền camera cho các luồng chụp ảnh và điểm danh bằng khuôn mặt.
-- Dữ liệu quản lý và điểm danh được lưu bằng cơ sở dữ liệu trên thiết bị. Hãy sao lưu dữ liệu phù hợp trước khi gỡ ứng dụng hoặc xóa dữ liệu ứng dụng.
-- Không đưa thông tin xác thực, khóa ký ứng dụng hoặc dữ liệu cá nhân thật vào commit hay bản build chia sẻ công khai.
-
-## Kiểm thử
-
-Chạy unit tests:
-
-```powershell
-.\gradlew.bat test
-```
-
-Chạy Android instrumented tests trên thiết bị/emulator:
-
-```powershell
-.\gradlew.bat connectedAndroidTest
-```
+## 4. Lưu ý bảo mật & Triển khai
+- Không commit file `attendance.db` lên Git (đã cấu hình trong `.gitignore`).
+- Khi triển khai thực tế cho Web/Mobile gọi qua trình duyệt, cần chạy sau reverse proxy có **HTTPS** (do Nhóm Server quản lý) và hạn chế quyền truy cập công khai tới các API nội bộ.
