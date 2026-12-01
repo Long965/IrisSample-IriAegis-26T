@@ -31,8 +31,8 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
 import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.google.mlkit.vision.common.InputImage;
@@ -47,13 +47,12 @@ import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 public class FaceCaptureActivity extends AppCompatActivity
         implements SurfaceHolder.Callback, Camera.PreviewCallback {
@@ -270,20 +269,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         btnCapture  = findViewById(R.id.btnCapture);
         btnCancel   = findViewById(R.id.btnCancel);
 
-        livenessEnabled = MODE_CHECKIN.equals(mode)
-                && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, true);
-        if (livenessEnabled) setupLiveness();
-
-        backgroundExecutor = Executors.newSingleThreadExecutor();
-        if (photoOnly) {
-            ready = true;
-        } else {
-            initializeLocalRecognition(mode);
-        }
-
-        surfaceView.getHolder().addCallback(this);
-
-        if (photoOnly || MODE_REGISTER.equals(mode)) {
+        if (MODE_REGISTER.equals(mode)) {
             isAutoCheckinMode = false;
         } else if (MODE_CHECKIN.equals(mode)) {
             isAutoCheckinMode = true;
@@ -292,6 +278,44 @@ public class FaceCaptureActivity extends AppCompatActivity
                     && !existingPhotoPath.isEmpty()
                     && new File(existingPhotoPath).exists());
         }
+
+        livenessEnabled = MODE_CHECKIN.equals(mode)
+                && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, true);
+        if (livenessEnabled) setupLiveness();
+
+        backgroundExecutor = Executors.newSingleThreadExecutor();
+        if (photoOnly) {
+            ready = true;
+            if (livenessEnabled) {
+                backgroundExecutor.execute(() -> {
+                    try {
+                        antiSpoofHelper = new AntiSpoofHelper(getApplicationContext());
+                        runOnUiThread(() -> {
+                            if (stopped) return;
+                            if (isAutoCheckinMode && livenessLogic != null) {
+                                livenessLogic.start();
+                            }
+                        });
+                    } catch (Exception e) {
+                        Log.e(TAG, "AntiSpoof initialization failed", e);
+                    }
+                });
+            }
+        } else {
+            initializeLocalRecognition(mode);
+        }
+
+        FaceDetectorOptions.Builder optionsBuilder = new FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                .setMinFaceSize(0.25f);
+        if (livenessEnabled) {
+            // Liveness cần xác suất mắt mở + landmark mũi.
+            optionsBuilder.setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
+        }
+        faceDetector = FaceDetection.getClient(optionsBuilder.build());
+
+        surfaceView.getHolder().addCallback(this);
 
         if (isAutoCheckinMode) {
             btnCapture.setVisibility(View.GONE);
@@ -357,16 +381,6 @@ public class FaceCaptureActivity extends AppCompatActivity
                 });
             }
         });
-
-        FaceDetectorOptions.Builder optionsBuilder = new FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                .setMinFaceSize(0.25f);
-        if (livenessEnabled) {
-            // Liveness cần xác suất mắt mở + landmark mũi.
-            optionsBuilder.setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-                    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
-        }
-        faceDetector = FaceDetection.getClient(optionsBuilder.build());
     }
 
     @Override
@@ -716,6 +730,20 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
         if (livenessEnabled && !passesPassiveAntiSpoof(expandedFaceCrop)) {
             currentFaceCrop.recycle();
+            return;
+        }
+        if (photoOnly) {
+            try {
+                savePhotoAndReturn(currentFaceCrop, null);
+            } catch (IOException e) {
+                Log.e(TAG, "Lỗi lưu ảnh trong photoOnly liveness mode", e);
+                runOnUiThread(() -> {
+                    tvStatus.setText("Lỗi lưu ảnh!");
+                    isProcessingFrame = false;
+                });
+            } finally {
+                currentFaceCrop.recycle();
+            }
             return;
         }
         boolean matched;
