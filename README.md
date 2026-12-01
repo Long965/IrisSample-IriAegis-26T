@@ -156,16 +156,6 @@ Sau khi chạy thành công:
 | **Anti-Spoofing** | MiniVision TFLite (`REAL_THRESHOLD = 0.50`, Crop 2.7x) | MiniVision TFLite (`REAL_THRESHOLD = 0.35`, Crop 2.7x) |
 | **Face Matching** | MobileFaceNet (`Cosine Similarity > 0.75`) | MobileFaceNet + CLAHE (`Cosine Similarity > 0.75`) |
 
----
-
-## 🤝 Phân công & Tích hợp liên nhóm
-
-* **Nhóm 4 (Module Liveness & Face AI):** Phát triển lõi Android Liveness Detection và đóng gói FastAPI AI Service.
-* **Nhóm 2 (Android App):** Tích hợp `FaceCaptureActivity`, `LivenessLogic`, `AntiSpoofHelper` vào ứng dụng chính.
-* **Nhóm 5 (Web App):** Gọi API `POST /api/v1/ai/anti-spoof` sau khi thực hiện các thử thách trên trình duyệt.
-* **Nhóm 1 (Server & Hạ tầng):** Triển khai service lên server chung, cấu hình domain và chứng chỉ HTTPS.
-
----
 
 <div align="center">
   <sub>© 2026 IriAegis Project — Nhóm 4</sub>
