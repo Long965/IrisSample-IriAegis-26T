@@ -7,12 +7,8 @@ import android.os.Bundle;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import com.iritech.irissample.database.StudentEntity;
 import com.iritech.irissample.database.face.FaceRepository;
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -68,30 +64,12 @@ public class ImportCsvActivity extends AppCompatActivity {
         }
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IllegalArgumentException("Không thể mở file CSV");
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
+            {
+                StudentCsvParser.Result parsed = StudentCsvReader.read(in);
                 FaceRepository repo = FaceRepository.getInstance(this);
                 StudentImport.Result outcome = StudentImport.save(parsed, repo, subjectId, this::canImportStudents);
-                if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                int count = 0, existing = 0, failed = parsed.skipped;
-                for (StudentEntity student : parsed.students) {
-                    try {
-                        boolean isNew = repo.students().getById(student.studentId) == null;
-                        if (!isNew) {
-                            new com.iritech.irissample.database.StudentRepository(
-                                    com.iritech.irissample.database.face.FaceDatabase.getInstance(this))
-                                    .enrollExisting(student.studentId, subjectId);
-                            existing++;
-                            continue;
-                        }
-                        repo.saveStudent(student, subjectId, false, false);
-                        count++;
-                    } catch (RuntimeException saveError) { failed++; }
-                }
-                if (count + existing > 0) {
+                if (outcome.added + outcome.existing > 0)
                     com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                }
-                final int imported = count, alreadyPresent = existing, skipped = failed;
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     dismissProgress();

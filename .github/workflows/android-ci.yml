@@ -82,6 +82,34 @@ jobs:
       - name: Chạy lint
         run: ./gradlew lintDebug
 
+      - name: Tổng kết unit test
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          failed = []
+          for report in reports:
+              suite = ET.parse(report).getroot()
+              for key in totals:
+                  totals[key] += int(suite.get(key, "0"))
+              for case in suite.findall("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed.append(f"- `{case.get('classname')}.{case.get('name')}`")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Unit tests\n\n")
+              if reports:
+                  summary.write(" | ".join(f"{key}: **{value}**" for key, value in totals.items()) + "\n\n")
+                  summary.write("\n".join(failed) + "\n")
+              else:
+                  summary.write("No unit-test XML reports were generated. Check the build log.\n")
+          PY
+
       - name: Lưu file APK
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -89,7 +117,7 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       - name: Lưu báo cáo test và lint
         if: always()
@@ -101,7 +129,7 @@ jobs:
             app/build/reports/tests/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
   release:
     name: Tạo GitHub Release

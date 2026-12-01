@@ -24,6 +24,7 @@ final class StudentCsvParser {
     static Result parse(BufferedReader reader) throws IOException {
         String header = reader.readLine();
         if (header == null) throw new IllegalArgumentException("File CSV rỗng");
+        StudentCsvReader.requireUncorrupted(header);
         if (header.startsWith("\uFEFF")) header = header.substring(1);
         List<String> columns = fields(header);
         Map<String, Integer> index = new HashMap<>();
@@ -44,6 +45,8 @@ final class StudentCsvParser {
         // shortcut: quoted newlines are not supported, use a streaming CSV reader if sample schema needs them.
         while ((line = reader.readLine()) != null) {
             lineNumber++;
+            // File-level corruption must escape the per-row validation catch below.
+            StudentCsvReader.requireUncorrupted(line);
             if (line.trim().isEmpty()) continue;
             try {
                 List<String> row = fields(line);
