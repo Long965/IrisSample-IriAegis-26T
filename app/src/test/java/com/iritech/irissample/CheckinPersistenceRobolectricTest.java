@@ -124,4 +124,18 @@ public class CheckinPersistenceRobolectricTest {
             assertTrue(CheckinCredential.verify("654321", repo.getById("S1").checkinPassword));
         });
     }
+
+    @Test public void rollbackRestoresRawCredentialSoRetrySaveSucceeds() throws Exception {
+        background(() -> {
+            StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));
+            repo.save(input("123456"), null, false, false);
+            StudentEntity replacement = input("123456");
+            replacement.fullName = "Updated After Rollback";
+            assertThrows(RuntimeException.class, () -> repo.save(replacement, "missing_subject", false, false));
+            assertEquals("123456", replacement.checkinPassword);
+            repo.save(replacement, null, true, false);
+            assertEquals("Updated After Rollback", repo.getById("S1").fullName);
+            assertTrue(CheckinCredential.verify("123456", repo.getById("S1").checkinPassword));
+        });
+    }
 }

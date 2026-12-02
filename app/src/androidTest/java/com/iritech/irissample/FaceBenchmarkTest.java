@@ -26,6 +26,7 @@ import com.iritech.irissample.database.face.FaceEmbeddingEntity;
 import com.iritech.irissample.database.face.FaceMatcher;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -327,16 +328,16 @@ public class FaceBenchmarkTest {
 
     private List<File> loadFaceFiles() {
         File dir = context.getExternalFilesDir(FACE_DIR);
-        if (dir == null || !dir.isDirectory()) {
-            throw new AssertionError("Không tìm thấy thư mục ảnh: " + FACE_DIR);
-        }
+        Assume.assumeTrue("Bỏ qua benchmark: chưa có thư mục ảnh mẫu " + FACE_DIR,
+                dir != null && dir.isDirectory());
         File[] files = dir.listFiles((directory, name) -> {
             String lower = name.toLowerCase(Locale.US);
             return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png");
         });
-        assertNotNull(files);
+        Assume.assumeTrue("Bỏ qua benchmark: cần ít nhất " + FACE_COUNT + " ảnh trong " + FACE_DIR
+                + ", hiện có " + (files == null ? 0 : files.length),
+                files != null && files.length >= FACE_COUNT);
         Arrays.sort(files);
-        assertTrue("Cần ít nhất " + FACE_COUNT + " ảnh, hiện có " + files.length, files.length >= FACE_COUNT);
         return new ArrayList<>(Arrays.asList(files).subList(0, FACE_COUNT));
     }
 

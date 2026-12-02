@@ -153,6 +153,7 @@ public class ServerConnectionTest {
             }
         } finally {
             SyncApiFactory.clearCache();
+            DatabaseHelper.resetInstance();
             deviceA.deleteDatabase("attendance.db");
             deviceB.deleteDatabase("attendance.db");
             deviceA.clearPreferences();

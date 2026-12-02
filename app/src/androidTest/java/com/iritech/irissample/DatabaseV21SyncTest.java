@@ -172,7 +172,7 @@ public class DatabaseV21SyncTest {
         }
         try (DatabaseHelper helper = new DatabaseHelper(context)) {
             SQLiteDatabase db = helper.getWritableDatabase();
-            assertEquals(23, db.getVersion());
+            assertEquals(com.iritech.irissample.database.StudentSchema.VERSION, db.getVersion());
             assertEquals(1, count(db, "SELECT COUNT(*) FROM students WHERE student_id='KEPT'"));
             assertEquals(1, count(db, "SELECT COUNT(*) FROM sync_outbox WHERE status='PENDING'"));
             assertEquals(123, helper.getLastSeq());

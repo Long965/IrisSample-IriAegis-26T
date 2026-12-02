@@ -51,35 +51,41 @@ public final class StudentRepository {
             throw new IllegalStateException("Credential đã thay đổi; hãy tải lại sinh viên");
         String replacement = keep ? null : (supplied == null || supplied.isEmpty() ? ""
                 : com.iritech.irissample.CheckinCredential.hash(supplied));
-        database.runInTransaction(() -> {
-            StudentDao dao = database.studentDao();
-            StudentEntity old = dao.getById(input.studentId);
-            if (edit && old == null) throw new IllegalStateException("Sinh viên không còn tồn tại");
-            input.checkinPassword = keep && old != null ? old.checkinPassword : replacement;
-            if (old == null) {
-                dao.insert(input);
-            } else {
-                StudentEntity saved = edit ? input : old;
-                saved.uuid = old.uuid;
-                saved.updatedAt = old.updatedAt;
-                if (newPhoto) {
-                    saved.photoPath = input.photoPath;
-                    saved.embedding = input.embedding;
+        try {
+            database.runInTransaction(() -> {
+                StudentDao dao = database.studentDao();
+                StudentEntity old = dao.getById(input.studentId);
+                if (edit && old == null) throw new IllegalStateException("Sinh viên không còn tồn tại");
+                input.checkinPassword = keep && old != null ? old.checkinPassword : replacement;
+                if (old == null) {
+                    dao.insert(input);
                 } else {
-                    saved.photoPath = old.photoPath;
-                    saved.embedding = old.embedding;
+                    StudentEntity saved = edit ? input : old;
+                    saved.uuid = old.uuid;
+                    saved.updatedAt = old.updatedAt;
+                    if (newPhoto) {
+                        saved.photoPath = input.photoPath;
+                        saved.embedding = input.embedding;
+                    } else {
+                        saved.photoPath = old.photoPath;
+                        saved.embedding = old.embedding;
+                    }
+                    if (dao.update(saved) != 1) throw new IllegalStateException("Không thể cập nhật sinh viên");
                 }
-                if (dao.update(saved) != 1) throw new IllegalStateException("Không thể cập nhật sinh viên");
-            }
-            if (!edit && subjectId != null && !subjectId.trim().isEmpty()) {
-                ContentValues values = new ContentValues();
-                values.put("student_id", input.studentId);
-                values.put("subject_id", subjectId);
-                values.put("enrollment_status", "Not Enrolled");
-                // IGNORE only an already existing enrollment; FK/other errors still fail the transaction.
-                database.getOpenHelper().getWritableDatabase().insert(
-                        "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values);
-            }
-        });
+                if (!edit && subjectId != null && !subjectId.trim().isEmpty()) {
+                    ContentValues values = new ContentValues();
+                    values.put("student_id", input.studentId);
+                    values.put("subject_id", subjectId);
+                    values.put("enrollment_status", "Not Enrolled");
+                    // IGNORE only an already existing enrollment; FK/other errors still fail the transaction.
+                    database.getOpenHelper().getWritableDatabase().insert(
+                            "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values);
+                }
+            });
+        } catch (RuntimeException failure) {
+            // Preserve the caller's raw credential when the transaction rolls back so retries do not fail.
+            input.checkinPassword = supplied;
+            throw failure;
+        }
     }
 }
