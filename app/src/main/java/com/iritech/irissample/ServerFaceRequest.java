@@ -109,8 +109,12 @@ public final class ServerFaceRequest extends AndroidViewModel {
                 (repository, callback) -> repository.registerStudentOnline(
                         id, name, email, phone, subjectId, password, photo, callback),
                 response -> {
-                    JsonElement student = response == null ? null : response.get("student_id");
-                    JsonElement error = response == null ? null : response.get("error");
+                    if (response == null) return INVALID_RESPONSE;
+                    JsonElement student = response.get("student_id");
+                    if (student == null && response.has("student") && response.get("student").isJsonObject()) {
+                        student = response.getAsJsonObject("student").get("student_id");
+                    }
+                    JsonElement error = response.get("error");
                     return student != null && student.isJsonPrimitive()
                             && student.getAsJsonPrimitive().isString() && id.equals(student.getAsString())
                             && (error == null || error.isJsonNull())

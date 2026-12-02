@@ -2,7 +2,6 @@ package com.iritech.irissample.sync.model;
 
 import com.google.gson.Gson;
 import com.iritech.irissample.sync.util.MultipartHelper;
-import java.io.File;
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
 import org.junit.Test;
@@ -21,6 +20,18 @@ public class ServerModeContractTest {
         assertTrue(response.isMatched());
         assertEquals("SV2026001", response.getStudentId());
         assertEquals("Nguyễn Văn A", response.getStudentName());
+        assertEquals("Điểm danh thành công", response.getMessage());
+        assertNull(response.getErrorCode());
+    }
+
+    @Test
+    public void testCheckinFaceResponseCreatedDeserialization() {
+        String json = "{\"created\":true,\"status\":\"created\",\"checkin\":{\"student_id\":\"SV2026001\"},\"message\":\"Điểm danh thành công\"}";
+        CheckinFaceResponse response = gson.fromJson(json, CheckinFaceResponse.class);
+
+        assertNotNull(response);
+        assertTrue(response.isMatched());
+        assertEquals("SV2026001", response.getStudentId());
         assertEquals("Điểm danh thành công", response.getMessage());
         assertNull(response.getErrorCode());
     }
