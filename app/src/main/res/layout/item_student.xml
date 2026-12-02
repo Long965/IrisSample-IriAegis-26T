@@ -79,18 +79,22 @@
         android:id="@+id/btnEdit"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@android:drawable/ic_menu_edit"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_action_edit"
+        android:background="@drawable/bg_action_edit"
+        android:padding="14dp"
+        android:scaleType="fitCenter"
         android:contentDescription="Sửa"
-        app:tint="@color/colorWarning" />
+        app:tint="@android:color/white" />
 
     <ImageButton
         android:id="@+id/btnDelete"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@android:drawable/ic_menu_delete"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_action_delete"
+        android:background="@drawable/bg_action_delete"
+        android:padding="14dp"
+        android:scaleType="fitCenter"
         android:contentDescription="Xóa"
-        app:tint="#F44336" />
+        app:tint="#EF6B73" />
 
 </LinearLayout>
