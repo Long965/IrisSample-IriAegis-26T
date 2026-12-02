@@ -5,10 +5,10 @@ import com.google.gson.annotations.SerializedName;
 
 /**
  * DTO Model cho phản hồi từ API điểm danh bằng khuôn mặt (POST /api/v1/attendance/face)
- * Hỗ trợ đồng thời cả Hợp đồng OpenAPI (matched) lẫn cấu trúc thực tế của Server (created, checkin object).
+ * Hỗ trợ đồng thời cả Hợp đồng OpenAPI legacy (matched) lẫn AttendanceResponse mới (created, status, checkin).
  */
 public class CheckinFaceResponse {
-    @SerializedName(value = "matched", alternate = {"is_matched", "match", "success"})
+    @SerializedName(value = "matched", alternate = {"is_matched", "match"})
     private JsonElement matched;
 
     @SerializedName("created")
@@ -36,7 +36,15 @@ public class CheckinFaceResponse {
         @SerializedName("student_id")
         private String studentId;
 
+        @SerializedName("subject_id")
+        private String subjectId;
+
+        @SerializedName("uuid")
+        private String uuid;
+
         public String getStudentId() { return studentId; }
+        public String getSubjectId() { return subjectId; }
+        public String getUuid() { return uuid; }
     }
 
     public static class ErrorDetail {
@@ -51,18 +59,24 @@ public class CheckinFaceResponse {
     }
 
     public boolean isMatched() {
-        // Kiểm tra theo hợp đồng (matched = true) hoặc theo thực tế server (created = true / status = created / checkin != null)
         if (matched != null && matched.isJsonPrimitive() && matched.getAsJsonPrimitive().isBoolean()) {
             return matched.getAsBoolean();
         }
-        if (created != null && created) return true;
-        if (status != null && (status.equalsIgnoreCase("created") || status.equalsIgnoreCase("ok"))) return true;
+        if ((created != null && created) || (status != null && (status.equalsIgnoreCase("created") || status.equalsIgnoreCase("already_exists") || status.equalsIgnoreCase("ok")))) {
+            return true;
+        }
         if (checkin != null) return true;
         return false;
     }
 
     public boolean hasMatchResult() {
-        return true;
+        if (matched != null && matched.isJsonPrimitive() && matched.getAsJsonPrimitive().isBoolean()) {
+            return true;
+        }
+        if (created != null || status != null || checkin != null) {
+            return true;
+        }
+        return false;
     }
 
     public String getStudentId() {
