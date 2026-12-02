@@ -343,7 +343,7 @@ public class StudentListActivity extends AppCompatActivity {
         if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
             onlineRequest.clearFeedback();
             reloadStudents(currentSubjectId);
-            ServerFaceRequest.showFeedback(btnIdentify, state.message, true);
+            showAttendanceSuccess(state.studentId, state.checkinTime, state.checkinDate);
         } else if (state.phase == ServerFaceRequest.Phase.ERROR) {
             onlineRequest.clearFeedback();
             if (ServerFaceRequest.OFFLINE.equals(state.message)) {
@@ -669,12 +669,16 @@ public class StudentListActivity extends AppCompatActivity {
             return;
         }
 
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-
         if (!AttendanceRecorder.record(this, studentId, currentSubjectId)) return;
         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
-        String studentName = "";
+        showAttendanceSuccess(studentId, currentTime, currentDate);
+        applyFilters();
+    }
+
+    private void showAttendanceSuccess(String studentId, String currentTime, String currentDate) {
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        String studentName = studentId;
         try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
                 " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
             if (cursor.moveToFirst()) studentName = cursor.getString(0);
@@ -693,8 +697,6 @@ public class StudentListActivity extends AppCompatActivity {
 
         dialog.setBestImages(null, null, null);
         dialog.setMessage("Điểm danh thành công!\n\nSinh viên: " + studentName + "\nThời gian: " + currentTime + "\nNgày: " + currentDate);
-
-        applyFilters();
     }
 
     // ==================== ACTIVITY RESULT ====================
@@ -793,6 +795,12 @@ public class StudentListActivity extends AppCompatActivity {
                 || !AccessPolicy.canEditStudent(dbHelper, currentSubjectId, studentId)
                 || (data != null && !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID)))) {
             FacePhotoFiles.deleteTemp(path);
+            return;
+        }
+        if (data != null && data.getBooleanExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, false)) {
+            FacePhotoFiles.deleteTemp(path);
+            ServerFaceRequest.showFeedback(btnIdentify,
+                    "Xác thực người thật thất bại. Vui lòng thử lại.", false);
             return;
         }
         onlineRequest.checkIn(studentId, currentSubjectId, path == null ? null : new File(path));
