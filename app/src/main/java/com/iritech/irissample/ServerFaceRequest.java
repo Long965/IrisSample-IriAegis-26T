@@ -46,10 +46,20 @@ public final class ServerFaceRequest extends AndroidViewModel {
     static final class State {
         final Phase phase;
         final String message;
+        final String studentId;
+        final String checkinTime;
+        final String checkinDate;
 
         State(Phase phase, String message) {
+            this(phase, message, null, null, null);
+        }
+
+        State(Phase phase, String message, String studentId, String checkinTime, String checkinDate) {
             this.phase = phase;
             this.message = message;
+            this.studentId = studentId;
+            this.checkinTime = checkinTime;
+            this.checkinDate = checkinDate;
         }
     }
 
@@ -91,8 +101,10 @@ public final class ServerFaceRequest extends AndroidViewModel {
         TimeZone vietnam = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
         SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
+        SimpleDateFormat displayDateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
         dateFormat.setTimeZone(vietnam);
         timeFormat.setTimeZone(vietnam);
+        displayDateFormat.setTimeZone(vietnam);
         String date = dateFormat.format(now);
         String time = timeFormat.format(now);
         // One check-in per student, subject and day, including retries with a new photo.
@@ -101,7 +113,8 @@ public final class ServerFaceRequest extends AndroidViewModel {
         this.<CheckinFaceResponse>submit(photo, true,
                 (repository, callback) -> repository.checkinFaceOnline(
                         studentId, subjectId, time, date, uuid, photo, callback),
-                response -> checkinError(response, studentId));
+                response -> checkinError(response, studentId),
+                new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, displayDateFormat.format(now)));
     }
 
     void register(String id, String name, String email, String phone, String subjectId, String password, File photo) {
@@ -119,7 +132,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
                             && student.getAsJsonPrimitive().isString() && id.equals(student.getAsString())
                             && (error == null || error.isJsonNull())
                             ? null : INVALID_RESPONSE;
-                });
+                }, new State(Phase.SUCCESS, REGISTRATION_SUCCESS));
     }
 
     private static String checkinError(CheckinFaceResponse response, String studentId) {
@@ -132,7 +145,8 @@ public final class ServerFaceRequest extends AndroidViewModel {
         return null;
     }
 
-    private <T> void submit(File photo, boolean checkin, Upload<T> upload, ResponseError<T> responseError) {
+    private <T> void submit(File photo, boolean checkin, Upload<T> upload, ResponseError<T> responseError,
+                            State success) {
         if (isUploading() || cleared) {
             if (checkin && photo != null && !ownsPhoto(photo.getPath())) FacePhotoFiles.deleteTemp(photo.getPath());
             return;
@@ -160,16 +174,16 @@ public final class ServerFaceRequest extends AndroidViewModel {
                     ? repositoryOverride : new ServerModeRepository(getApplication());
             upload.send(repository, new ServerModeRepository.ApiCallback<T>() {
                 @Override public void onSuccess(T response) {
-                    main.post(() -> complete(photo, checkin, session, serverUrl, responseError.get(response)));
+                    main.post(() -> complete(photo, checkin, session, serverUrl, responseError.get(response), success));
                 }
 
                 @Override public void onError(String message, String code) {
-                    main.post(() -> complete(photo, checkin, session, serverUrl, apiError(message, code, checkin)));
+                    main.post(() -> complete(photo, checkin, session, serverUrl, apiError(message, code, checkin), success));
                 }
             });
         } catch (RuntimeException e) {
             Log.w("ServerFaceRequest", "Could not start online face request");
-            complete(photo, checkin, session, serverUrl, apiError(null, "SERVICE_UNAVAILABLE", checkin));
+            complete(photo, checkin, session, serverUrl, apiError(null, "SERVICE_UNAVAILABLE", checkin), success);
         }
     }
 
@@ -178,7 +192,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
         state.setValue(new State(Phase.ERROR, message));
     }
 
-    private void complete(File photo, boolean checkin, long session, String serverUrl, String error) {
+    private void complete(File photo, boolean checkin, long session, String serverUrl, String error, State success) {
         if (activePhoto != photo) return;
         if (!prefs.isServerMode() || prefs.isScopeInvalid() || prefs.getSessionGeneration() != session
                 || !Objects.equals(serverUrl, prefs.getServerUrl())) {
@@ -195,7 +209,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
         }
         if (!cleared) {
             state.setValue(error == null
-                    ? new State(Phase.SUCCESS, checkin ? CHECKIN_SUCCESS : REGISTRATION_SUCCESS)
+                    ? success
                     : new State(Phase.ERROR, error));
         }
     }

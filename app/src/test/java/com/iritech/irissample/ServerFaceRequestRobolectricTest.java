@@ -5,6 +5,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.AlertDialog;
 import android.app.Application;
+import android.app.Dialog;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
@@ -14,6 +15,7 @@ import android.os.Looper;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
@@ -38,6 +40,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowNetworkCapabilities;
 
 @RunWith(RobolectricTestRunner.class)
@@ -196,6 +199,92 @@ public class ServerFaceRequestRobolectricTest {
             assertTrue(identify.isEnabled());
             assertEquals(0, countRows(db, DatabaseHelper.TABLE_CHECKIN_HISTORY));
         }
+    }
+
+    @Test public void failedLivenessWithoutPhotoShowsLivenessFeedbackAndAllowsRetry() throws Exception {
+        try (ActivityController<StudentListActivity> controller = attendanceController()) {
+            StudentListActivity screen = controller.get();
+            setPendingStudent(screen);
+            screen.onActivityResult(1003, android.app.Activity.RESULT_OK,
+                    new Intent().putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, STUDENT)
+                            .putExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, true));
+            idle();
+
+            TextView feedback = screen.findViewById(com.google.android.material.R.id.snackbar_text);
+            assertNotNull(feedback);
+            assertTrue(feedback.getText().toString().contains("Xác thực người thật thất bại"));
+            assertEquals(0, repository.calls);
+            assertEquals(ServerFaceRequest.Phase.IDLE, request.state().getValue().phase);
+            assertTrue(screen.findViewById(R.id.btnIdentify).isEnabled());
+            Field pending = StudentListActivity.class.getDeclaredField("pendingOnlineStudentId");
+            pending.setAccessible(true);
+            assertNull(pending.get(screen));
+        }
+    }
+
+    @Test public void failedLivenessRejectsEvenAnAttachedPhotoAndDeletesIt() throws Exception {
+        try (ActivityController<StudentListActivity> controller = attendanceController()) {
+            StudentListActivity screen = controller.get();
+            setPendingStudent(screen);
+            File photo = newPhoto();
+            screen.onActivityResult(1003, android.app.Activity.RESULT_OK,
+                    new Intent().putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, STUDENT)
+                            .putExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, true)
+                            .putExtra(FaceCaptureActivity.RESULT_PHOTO_PATH, photo.getAbsolutePath()));
+            idle();
+
+            assertEquals(0, repository.calls);
+            assertFalse(photo.exists());
+            assertTrue(screen.findViewById(R.id.btnIdentify).isEnabled());
+        }
+    }
+
+    @Test public void onlineSuccessShowsLocalStyleReceiptForUploadedStudentAndTime() throws Exception {
+        try (ActivityController<StudentListActivity> controller = attendanceController()) {
+            StudentListActivity screen = controller.get();
+            setPendingStudent(screen);
+            screen.onActivityResult(1003, android.app.Activity.RESULT_OK,
+                    new Intent().putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, STUDENT)
+                            .putExtra(FaceCaptureActivity.RESULT_PHOTO_PATH, newPhoto().getAbsolutePath()));
+            assertEquals(1, repository.calls);
+            // The user may select a different row while the server is replying.
+            Field selected = StudentListActivity.class.getDeclaredField("selectedStudentId");
+            selected.setAccessible(true);
+            selected.set(screen, "ANOTHER_STUDENT");
+            repository.checkin.onSuccess(GSON.fromJson("{\"matched\":true}", CheckinFaceResponse.class));
+            idle();
+
+            Dialog receipt = ShadowDialog.getLatestDialog();
+            assertTrue(receipt instanceof BestImageDialog);
+            assertTrue(receipt.isShowing());
+            String[] date = repository.date.split("-");
+            assertEquals("Điểm danh thành công!\n\nSinh viên: Sinh viên có sẵn\nThời gian: "
+                            + repository.time + "\nNgày: " + date[2] + "/" + date[1] + "/" + date[0],
+                    ((TextView) receipt.findViewById(R.id.tv_result_msg)).getText().toString());
+            assertEquals(0, countRows(screen.dbHelper, DatabaseHelper.TABLE_CHECKIN_HISTORY));
+            assertEquals(ServerFaceRequest.Phase.IDLE, request.state().getValue().phase);
+            receipt.findViewById(R.id.bt_ok).performClick();
+            assertFalse(receipt.isShowing());
+        }
+    }
+
+    private ActivityController<StudentListActivity> attendanceController() {
+        DatabaseHelper db = signedInDatabase();
+        ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_STUDENT_ID, STUDENT);
+        enrollment.put(DatabaseHelper.COL_SUBJECT_ID, SUBJECT);
+        enrollment.put(DatabaseHelper.COL_ENROLLMENT_STATUS, "Enrolled");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);
+        ActivityController<StudentListActivity> controller = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent(app, StudentListActivity.class).putExtra("subject_id", SUBJECT).putExtra("USER_EMAIL", ADMIN));
+        installRequestModel(controller.get());
+        return controller.setup();
+    }
+
+    private void setPendingStudent(StudentListActivity screen) throws Exception {
+        Field pending = StudentListActivity.class.getDeclaredField("pendingOnlineStudentId");
+        pending.setAccessible(true);
+        pending.set(screen, STUDENT);
     }
 
     @Test public void registrationKeepsFormAndExistingRowsOnErrorsAndRetries() throws Exception {
