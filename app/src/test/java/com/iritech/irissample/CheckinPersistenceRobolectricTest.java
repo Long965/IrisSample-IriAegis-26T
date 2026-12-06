@@ -21,12 +21,25 @@ public class CheckinPersistenceRobolectricTest {
     @Before public void setup() {
         context = RuntimeEnvironment.getApplication();
         FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
+        AuthorizedTestSession.start(context);
     }
     @After public void cleanup() {
+        AccessPolicy.signOut();
         worker.shutdownNow(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
     }
     private void background(Runnable action) throws Exception { worker.submit(action).get(60, TimeUnit.SECONDS); }
     private StudentEntity input(String password) { return new StudentEntity("S1", "Student", "a@example.com", "0912345678", null, password, null); }
+    @Test public void failedEnrollmentDoesNotMutateCredentialAndCanRetry() throws Exception {
+        background(() -> {
+            StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));
+            StudentEntity student = input("123456");
+            assertThrows(RuntimeException.class, () -> repo.saveWithPassword(student, "MISSING", false, false));
+            assertEquals("123456", student.checkinPassword);
+            assertNull(repo.getById("S1"));
+            repo.saveWithPassword(student, null, false, false);
+            assertTrue(CheckinCredential.verify("123456", repo.getById("S1").checkinPassword));
+        });
+    }
     @Test public void repeatedSaveAndEnrollmentDoNotMultiplyStudentRows() throws Exception {
         background(() -> {
             DatabaseHelper db = DatabaseHelper.getInstance(context);
@@ -87,7 +100,7 @@ public class CheckinPersistenceRobolectricTest {
             assertThrows(IllegalArgumentException.class, () -> repo.saveWithPassword(invalid, null, false, false));
             assertNull(repo.getById("S1")); invalid.email = "a@example.com"; invalid.phone = "123";
             assertThrows(IllegalArgumentException.class, () -> repo.saveWithPassword(invalid, null, false, false));
-            StudentEntity first = input("123456"); first.photoPath = "original.jpg"; first.embedding = new float[]{1, 2, 3};
+            StudentEntity first = input("123456"); first.photoPath = "original.jpg"; first.embedding = new float[192]; first.embedding[0] = 1;
             repo.saveWithPassword(first, null, false, true);
             StudentEntity before = repo.getById("S1");
             repo.saveWithPassword(input(""), null, true, false);

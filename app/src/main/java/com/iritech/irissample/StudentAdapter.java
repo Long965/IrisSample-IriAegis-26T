@@ -1,10 +1,6 @@
 package com.iritech.irissample;
 
 import android.content.Context;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,7 +11,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.io.File;
 import java.util.ArrayList;
 
 public class StudentAdapter extends BaseAdapter {
@@ -25,9 +20,17 @@ public class StudentAdapter extends BaseAdapter {
     private ArrayList<String> studentIds;
     private ArrayList<String> studentSubjects;
     private ArrayList<String> studentPhotoPaths;
+    private ArrayList<Integer> courseCounts;
+    private boolean countsInOwnScope;
+    private boolean batchMode;
+    private final java.util.HashSet<String> batchSelected = new java.util.HashSet<>();
+    private OnBatchSelectionListener batchListener;
     private OnStudentActionListener listener;
 
     private int selectedPosition = -1;
+    private final StudentAvatarLoader avatars = new StudentAvatarLoader();
+
+    void close() { avatars.close(); }
 
     private static final int[] AVATAR_COLORS = {
             0xFF66CFCF, 0xFF4DB6AC, 0xFFFF8A65,
@@ -39,6 +42,10 @@ public class StudentAdapter extends BaseAdapter {
         void onEditClick(String studentId);
         void onDeleteClick(String studentId); // Thêm hàm này để đồng bộ với StudentListActivity
         void onStudentSelected(String studentId);
+    }
+
+    interface OnBatchSelectionListener {
+        void onToggle(String studentId);
     }
 
     public StudentAdapter(Context context,
@@ -55,6 +62,13 @@ public class StudentAdapter extends BaseAdapter {
                           ArrayList<String> studentSubjects,
                           ArrayList<String> studentPhotoPaths,
                           OnStudentActionListener listener) {
+        this(context, studentNames, studentIds, studentSubjects, studentPhotoPaths, null, false, listener);
+    }
+
+    StudentAdapter(Context context, ArrayList<String> studentNames, ArrayList<String> studentIds,
+                   ArrayList<String> studentSubjects, ArrayList<String> studentPhotoPaths,
+                   ArrayList<Integer> courseCounts, boolean countsInOwnScope,
+                   OnStudentActionListener listener) {
 
         this.context = context;
         this.studentNames = new ArrayList<>(studentNames);
@@ -62,23 +76,41 @@ public class StudentAdapter extends BaseAdapter {
         this.studentSubjects = new ArrayList<>(studentSubjects);
         this.studentPhotoPaths = studentPhotoPaths == null ? null : new ArrayList<>(studentPhotoPaths);
         this.listener = listener;
+        this.courseCounts = courseCounts == null ? null : new ArrayList<>(courseCounts);
+        this.countsInOwnScope = countsInOwnScope;
     }
 
     public boolean updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects, ArrayList<String> photos) {
+        return updateData(names, ids, subjects, photos, null, false);
+    }
+
+    boolean updateData(ArrayList<String> names, ArrayList<String> ids, ArrayList<String> subjects,
+                       ArrayList<String> photos, ArrayList<Integer> counts, boolean ownScope) {
         if (studentNames.equals(names) && studentIds.equals(ids) && studentSubjects.equals(subjects)
-                && java.util.Objects.equals(studentPhotoPaths, photos)) return false;
+                && java.util.Objects.equals(studentPhotoPaths, photos)
+                && java.util.Objects.equals(courseCounts, counts) && countsInOwnScope == ownScope) return false;
         String selectedId = selectedPosition >= 0 && selectedPosition < studentIds.size()
                 ? studentIds.get(selectedPosition) : null;
         this.studentNames = new ArrayList<>(names);
         this.studentIds = new ArrayList<>(ids);
         this.studentSubjects = new ArrayList<>(subjects);
         this.studentPhotoPaths = photos == null ? null : new ArrayList<>(photos);
+        this.courseCounts = counts == null ? null : new ArrayList<>(counts);
+        this.countsInOwnScope = ownScope;
         selectedPosition = selectedId == null ? -1 : studentIds.indexOf(selectedId);
         notifyDataSetChanged();
         return true;
     }
 
     String getStudentId(int position) { return studentIds.get(position); }
+
+    void setBatchSelection(boolean enabled, java.util.Set<String> ids,
+                           OnBatchSelectionListener callback) {
+        batchListener = callback;
+        if (batchMode == enabled && batchSelected.equals(ids)) return;
+        batchMode = enabled; batchSelected.clear(); batchSelected.addAll(ids);
+        notifyDataSetChanged();
+    }
 
     void clearSelection() {
         if (selectedPosition < 0) return;
@@ -112,6 +144,7 @@ public class StudentAdapter extends BaseAdapter {
 
             holder = new ViewHolder();
             holder.layoutRoot = convertView.findViewById(R.id.layoutRoot);
+            holder.batchCheck = convertView.findViewById(R.id.checkStudentBatch);
             holder.tvAvatar = convertView.findViewById(R.id.tvAvatar);
 
             View avatarView = convertView.findViewById(R.id.imgStudentAvatar);
@@ -124,7 +157,9 @@ public class StudentAdapter extends BaseAdapter {
             holder.tvStudentName = convertView.findViewById(R.id.tvStudentName);
             holder.tvStudentCode = convertView.findViewById(R.id.tvStudentCode);
             holder.tvStudentStatus = convertView.findViewById(R.id.tvStudentStatus);
+            holder.tvCourseCount = convertView.findViewById(R.id.tvStudentCourseCount);
             holder.btnEdit = convertView.findViewById(R.id.btnEdit);
+            holder.btnDetail = convertView.findViewById(R.id.btnStudentDetail);
 
             // ĐÃ SỬA: Tìm thêm nút xóa btnDelete từ giao diện item_student nếu có
             View deleteView = convertView.findViewById(R.id.btnDelete);
@@ -143,44 +178,54 @@ public class StudentAdapter extends BaseAdapter {
         String studentId = studentIds.get(position);
         String subjectName = studentSubjects.get(position);
 
+        holder.batchCheck.setOnCheckedChangeListener(null);
+        holder.batchCheck.setVisibility(batchMode ? View.VISIBLE : View.GONE);
+        holder.batchCheck.setChecked(batchSelected.contains(studentId));
+        holder.batchCheck.setContentDescription(context.getString(R.string.student_batch_select_person,
+                studentName, studentId));
+        holder.batchCheck.setOnCheckedChangeListener((button, checked) -> {
+            if (batchMode && batchListener != null) batchListener.onToggle(studentId);
+        });
+
         holder.tvStudentName.setText(studentName);
         holder.tvStudentCode.setText(context.getString(R.string.student_code_label, studentId));
+        View.OnClickListener openDetail = v -> StudentDetailActivity.open(context, studentId);
+        holder.tvStudentName.setOnClickListener(openDetail);
+        holder.tvAvatar.setOnClickListener(openDetail);
+        if (holder.imgStudentAvatar != null) holder.imgStudentAvatar.setOnClickListener(openDetail);
+        holder.btnDetail.setOnClickListener(openDetail);
 
-        if (position == selectedPosition) {
+        if (batchMode ? batchSelected.contains(studentId) : position == selectedPosition) {
             holder.layoutRoot.setBackgroundResource(R.drawable.bg_student_selected);
         } else {
             holder.layoutRoot.setBackgroundResource(R.drawable.bg_student_normal);
         }
 
         holder.tvStudentStatus.setText(subjectName);
+        holder.tvCourseCount.setVisibility(courseCounts == null ? View.GONE : View.VISIBLE);
+        if (courseCounts != null) holder.tvCourseCount.setText(context.getString(countsInOwnScope
+                ? R.string.student_course_count_owned : R.string.student_course_count, courseCounts.get(position)));
 
         // ================= LOGIC LOAD ẢNH CÓ CACHE (CHỐNG LAG CUỘN) =================
         String photoPath = (studentPhotoPaths != null && position < studentPhotoPaths.size()) ? studentPhotoPaths.get(position) : null;
 
-        Bitmap cachedBmp = (photoPath != null && holder.imgStudentAvatar != null)
-                ? ImageCache.loadThumbnail(photoPath, 4) : null;
-
-        if (cachedBmp != null) {
-            holder.imgStudentAvatar.setVisibility(View.VISIBLE);
-            holder.tvAvatar.setVisibility(View.INVISIBLE);
-            holder.imgStudentAvatar.setImageBitmap(cachedBmp);
+        holder.tvAvatar.setText(getInitials(studentName));
+        GradientDrawable avatarBg = new GradientDrawable();
+        avatarBg.setShape(GradientDrawable.OVAL);
+        avatarBg.setColor(AVATAR_COLORS[Math.floorMod(
+                studentName == null ? 0 : studentName.hashCode(), AVATAR_COLORS.length)]);
+        holder.tvAvatar.setBackground(avatarBg);
+        if (holder.imgStudentAvatar != null) {
+            avatars.bind(holder.imgStudentAvatar, holder.tvAvatar, photoPath);
         } else {
-            if (holder.imgStudentAvatar != null) {
-                holder.imgStudentAvatar.setVisibility(View.GONE);
-            }
             holder.tvAvatar.setVisibility(View.VISIBLE);
-
-            String initials = getInitials(studentName);
-            holder.tvAvatar.setText(initials);
-
-            GradientDrawable avatarBg = new GradientDrawable();
-            avatarBg.setShape(GradientDrawable.OVAL);
-            avatarBg.setColor(AVATAR_COLORS[Math.floorMod(studentName.hashCode(), AVATAR_COLORS.length)]);
-            holder.tvAvatar.setBackground(avatarBg);
         }
-        // =========================================================================
 
         holder.layoutRoot.setOnClickListener(v -> {
+            if (batchMode) {
+                if (batchListener != null) batchListener.onToggle(studentId);
+                return;
+            }
             selectedPosition = position;
             if (listener != null) {
                 listener.onStudentSelected(studentId);
@@ -207,13 +252,16 @@ public class StudentAdapter extends BaseAdapter {
     }
 
     private static class ViewHolder {
+        android.widget.CheckBox batchCheck;
         LinearLayout layoutRoot;
         TextView tvAvatar;
         ImageView imgStudentAvatar;
         TextView tvStudentName;
         TextView tvStudentCode;
         TextView tvStudentStatus;
+        TextView tvCourseCount;
         ImageButton btnEdit;
+        ImageButton btnDetail;
         ImageButton btnDelete; // Thêm biến đại diện nút xóa trong ViewHolder
     }
 

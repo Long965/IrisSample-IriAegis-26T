@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="studentContactEmail" type="id" />
+    <item name="studentContactPhone" type="id" />
+    <string name="student_self_edit_contact">Sửa thông tin liên hệ</string>
+    <string name="student_self_contact_help">Chỉ sửa email liên hệ và số điện thoại. Email đăng nhập do Super Admin quản lý.</string>
+    <string name="student_self_contact_email">Email liên hệ</string>
+    <string name="student_self_contact_phone">Số điện thoại</string>
+    <string name="student_self_save_contact">Lưu thông tin liên hệ</string>
+    <string name="student_self_contact_invalid">Kiểm tra email; email tối đa 255 ký tự, số điện thoại tối đa 50 ký tự.</string>
+    <string name="student_self_contact_saving">Đang lưu…</string>
+    <string name="student_self_contact_failed">Chưa lưu được. Kiểm tra kết nối và thử lại.</string>
+</resources>

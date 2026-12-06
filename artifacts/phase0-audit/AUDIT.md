@@ -3,6 +3,7 @@
 ## 1. Phạm vi và bằng chứng
 
 - Baseline: nhánh `main`, HEAD `55bb7b74b2e9d04757bafe41409b99de7d98c0d5` **cộng thay đổi chưa commit** ghi trong [baseline.json](baseline.json).
+- Khi kết thúc, HEAD đã được thao tác bên ngoài cập nhật thành `0daffe7f181c1ddc0e92f8dc20fbb038a67e924d`. Audit không thực hiện commit/push. So sánh 324 file baseline không có thay đổi nội dung source; ba hash khác do LF→CRLF, xem [source-integrity.json](source-integrity.json). Không coi việc commit bên ngoài là duyệt kế hoạch Phase 1.
 - Kiểm kê: 117 file Java production (24.149 dòng), 28 layout XML; 12 file Python trong backend app. Đọc entry point, luồng liên quan, schema, repository, API, cấu hình và test của từng module. Không giải mã/reverse engineer binary SDK/model hay kiểm tra nội dung database chứa dữ liệu cá nhân.
 - Có 59 file unit/Robolectric, 10 file device test, 15 file backend test. Đếm tĩnh: 313 annotation `@Test` unit, 39 `@Test` device, 92 hàm pytest; đây **không phải số test đã PASS**, cũng không phải tổng số case sau parameterization.
 - Evidence trước Phase 0 còn trên đĩa: 16 test/3 suite không lỗi; phạm vi chỉ `CheckinPersistence`, `ExistingStudentEnrollment`, `StudentNavigation`. Báo cáo và hash trong [verification-evidence.json](verification-evidence.json). Build debug và cài máy ảo đã thực hiện ở yêu cầu trước, không đại diện kiểm thử cả dự án.
@@ -66,7 +67,7 @@ flowchart LR
 | Xem danh sách SV | Không | Toàn bộ danh sách; sửa có scope | Toàn bộ | Student chỉ chính mình; Admin cần chốt trường PII được xem |
 | Tạo/sửa SV | Không | Tạo trong môn mình; SV có sẵn phải thuộc scope khi sửa hồ sơ | Toàn bộ | Không tự cấp quyền sửa hồ sơ ngoài phạm vi chỉ vì biết mã |
 | Gán/gỡ khỏi môn | Không | Môn mình | Mọi môn | Giữ; gỡ không xóa lịch sử |
-| Xóa hồ sơ SV toàn hệ thống | Không | Từ chối ở UI/policy | Cho phép | Chỉ Super Admin, có retention và audit được duyệt |
+| Xóa hồ sơ SV toàn hệ thống | Không | UI/policy từ chối; API vẫn cho nếu không còn enrollment ngoài phạm vi (B05) | Cho phép | Chỉ Super Admin, có retention và audit được duyệt |
 | Tạo môn | Không | Có, gắn giảng viên theo policy | Có | Giữ, không dynamic permission |
 | Sửa/xóa môn/điểm danh | Không | Môn phụ trách | Mọi môn | Chốt archive thay xóa nếu có lịch sử |
 | Phân công/thay GV | Không | Không | Có | Giữ |
@@ -99,6 +100,8 @@ Các nhận định dưới đây dựa trên đường code; chưa chạy tấn
 | R12 | MEDIUM | Repository/helper không phải tất cả đều tự có actor/scope; `StudentRepository.java:17` nhận IDs trực tiếp | Kiểm tra UI không đủ; thêm boundary nghiệp vụ và test gọi trực tiếp, không tạo thêm cơ chế quyền động |
 | R13 | MEDIUM | `PERMISSIONS.md` lệch code: backend, phiên, demo/email | Người phát triển/test áp dụng sai hợp đồng; cập nhật cùng permission contract Phase 1 |
 | R14 | MISSING | Chưa có audit log nghiệp vụ, Student account, session, inactive account đầy đủ | Không thể hoàn thành yêu cầu bằng sửa giao diện; cần schema additive được duyệt |
+
+Các phát hiện bổ sung cần đưa vào cùng backlog: mẫu face admin orphan khi clear cache/remote delete (Android A3), xóa ảnh trước DB commit và cleanup khác nhau giữa entry point (A6), restore chưa chứng minh đồng bộ với khóa writer/sync và có requeue toàn bộ dữ liệu (A7/A8), quyền worker import có thể lỗi thời và lỗi SQL không có savepoint từng dòng (Backend B08), thời gian báo cáo qua nửa đêm không dùng cùng utility (AT-07). Phase 1 xử lý tính đúng đắn/quyền trước, phần migration chờ chốt policy.
 
 Chưa có căn cứ kết luận mọi bản ghi trùng tên là lỗi nhân bản. Evidence trước đó có tên trùng/mã khác; test PK/lặp cùng mã chỉ chứng minh phạm vi test. Không tự xóa dữ liệu test hoặc gộp người theo tên.
 

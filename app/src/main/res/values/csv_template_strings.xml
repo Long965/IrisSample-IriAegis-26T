@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="csv_template_title">CSV mẫu sinh viên</string>
+    <string name="csv_template_save">Lưu CSV mẫu</string>
+    <string name="csv_template_help">Tệp UTF-8 chỉ có hàng tiêu đề, chưa có sinh viên. Thêm dữ liệu từ dòng 2; giữ nguyên tiêu đề.\n\nstudent_id và full_name: bắt buộc. phone, email và photo_path: có thể để trống.\n\nMỗi sinh viên một dòng. Dùng dấu phẩy để ngăn cột. Nếu giá trị có dấu phẩy, đặt trong dấu ngoặc kép; viết hai dấu ngoặc kép liên tiếp để biểu diễn một dấu. Không xuống dòng trong một ô.\n\nGiới hạn: 10.000 dòng dữ liệu, 16.384 ký tự mỗi dòng, 4.194.304 ký tự mỗi tệp. Khi nhập, xem trước và xác nhận trước khi ghi. Mã đã tồn tại không ghi đè hồ sơ; nhập trong môn học sẽ thêm vào danh sách môn theo quyền hiện tại.</string>
+    <string name="csv_template_saved">Đã lưu CSV mẫu. Thêm dữ liệu rồi chọn Nhập CSV để xem trước.</string>
+    <string name="csv_template_failed">Không thể lưu CSV mẫu. Kiểm tra quyền truy cập, nơi lưu và thử lại.</string>
+    <string name="csv_template_interrupted">Lưu CSV mẫu bị gián đoạn. Kiểm tra tệp đã chọn trước khi lưu lại.</string>
+</resources>

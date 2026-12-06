@@ -82,6 +82,7 @@ public class AttendanceReferenceRobolectricTest {
                 .putExtra("USER_EMAIL", SUPER_EMAIL)
                 .putExtra("USER_ROLE", "SUPER_ADMIN");
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class, intent).setup().get();
+        StudentListTestAwait.loaded(activity);
         assertFalse(activity.isFinishing());
         return activity;
     }

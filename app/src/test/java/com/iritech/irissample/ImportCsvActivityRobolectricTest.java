@@ -46,10 +46,31 @@ public class ImportCsvActivityRobolectricTest {
 
     private void deliverAndWait(ImportCsvActivity activity, Uri uri) throws Exception {
         activity.onActivityResult(1, Activity.RESULT_OK, new Intent().setData(uri));
+        waitForWorker(activity);
+    }
+
+    private void waitForWorker(ImportCsvActivity activity) throws Exception {
         Field field = ImportCsvActivity.class.getDeclaredField("worker");
         field.setAccessible(true);
         ((ExecutorService) field.get(activity)).submit(() -> {}).get(10, TimeUnit.SECONDS);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private android.app.AlertDialog dialog() {
+        return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    }
+
+    private void confirmAndWait(ImportCsvActivity activity) throws Exception {
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        // AlertDialog posts its button callback to the main Handler before it queues worker work.
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        waitForWorker(activity);
+    }
+
+    private int countStudents() {
+        try (Cursor rows = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication()).getAllStudents()) {
+            return rows.getCount();
+        }
     }
 
     private Uri csv(String contents) throws Exception {
@@ -65,11 +86,39 @@ public class ImportCsvActivityRobolectricTest {
                         .putExtra("USER_EMAIL", SUPER_EMAIL)).setup().get();
     }
 
+    @Test public void determinateCommitProgressSurvivesRecreation() throws Exception {
+        org.robolectric.android.controller.ActivityController<ImportCsvActivity> controller =
+                Robolectric.buildActivity(ImportCsvActivity.class,
+                        new Intent(RuntimeEnvironment.getApplication(), ImportCsvActivity.class)
+                                .putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
+        CsvImportViewModel model = new androidx.lifecycle.ViewModelProvider(controller.get()).get(CsvImportViewModel.class);
+        model.started = true;
+        ((androidx.lifecycle.MutableLiveData<CsvImportViewModel.State>) model.state())
+                .setValue(new CsvImportViewModel.State(3, 8));
+        Field field = ImportCsvActivity.class.getDeclaredField("progress");
+        field.setAccessible(true);
+        android.app.ProgressDialog progress = (android.app.ProgressDialog) field.get(controller.get());
+        assertFalse(progress.isIndeterminate());
+        assertEquals(8, progress.getMax());
+        assertEquals(3, progress.getProgress());
+        controller.recreate();
+        progress = (android.app.ProgressDialog) field.get(controller.get());
+        assertTrue(progress.isShowing());
+        assertFalse(progress.isIndeterminate());
+        assertEquals(8, progress.getMax());
+        assertEquals(3, progress.getProgress());
+        assertEquals(0, countStudents());
+        controller.pause().stop().destroy();
+    }
+
     @Test public void importsQuotedVietnameseNameAndKeepsFirstDuplicate() throws Exception {
         ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name,phone,email,photo_path\n"
                 + "QA_S1,\"Nguyễn, An\",0912345678,a@example.invalid,\n"
                 + "QA_S1,Changed,0912345679,b@example.invalid,\n"));
+        assertEquals(0, countStudents());
+        assertTrue(Shadows.shadowOf(dialog()).getMessage().toString().contains("Dòng 3:"));
+        confirmAndWait(activity);
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(1, rows.getCount());
             assertTrue(rows.moveToFirst());
@@ -103,23 +152,54 @@ public class ImportCsvActivityRobolectricTest {
         ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class).setup().get();
         assertTrue(activity.isFinishing());
     }
+
+    @Test public void rotationDuringImportDeliversOneResultToNewActivity() throws Exception {
+        org.robolectric.android.controller.ActivityController<ImportCsvActivity> controller = Robolectric.buildActivity(
+                ImportCsvActivity.class, new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
+        Field field = ImportCsvActivity.class.getDeclaredField("worker"); field.setAccessible(true);
+        ExecutorService worker = (ExecutorService) field.get(controller.get());
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        worker.submit(() -> { try { release.await(10, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+        controller.get().onActivityResult(1, Activity.RESULT_OK,
+                new Intent().setData(csv("student_id,full_name\nROTATE,Rotate\n")));
+        ImportCsvActivity old = controller.get();
+        controller.recreate();
+        assertNotSame(old, controller.get());
+        release.countDown();
+        worker.submit(() -> {}).get(20, TimeUnit.SECONDS);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        android.app.AlertDialog result = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(result.isShowing());
+        assertTrue(Shadows.shadowOf(result).getMessage().toString().contains("Dòng hợp lệ: 1"));
+        assertEquals(0, countStudents());
+        // Recreation while waiting for confirmation must retain the same preview without writing.
+        controller.recreate();
+        assertEquals(0, countStudents());
+        confirmAndWait(controller.get());
+        assertTrue(Shadows.shadowOf(dialog()).getMessage().toString().contains("Thêm mới: 1"));
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Activity.RESULT_OK, Shadows.shadowOf(controller.get()).getResultCode());
+        assertTrue(controller.get().isFinishing());
+        try (Cursor rows = DatabaseHelper.getInstance(controller.get()).getAllStudents()) { assertEquals(1, rows.getCount()); }
+        controller.pause().stop().destroy();
+    }
     @Test public void managementEntryPointKeepsValidRowsAndReportsPhysicalErrors() throws Exception {
-        StudentManagementActivity activity = Robolectric.buildActivity(StudentManagementActivity.class,
-                new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).get();
-        // Exercise the real import entry point without inflating the pre-existing incompatible Material FAB.
-        Field db = StudentManagementActivity.class.getDeclaredField("dbHelper"); db.setAccessible(true);
-        db.set(activity, DatabaseHelper.getInstance(activity));
-        Field email = StudentManagementActivity.class.getDeclaredField("currentUserEmail"); email.setAccessible(true);
-        email.set(activity, SUPER_EMAIL);
-        java.lang.reflect.Method method = StudentManagementActivity.class.getDeclaredMethod("importFromCsv", Uri.class);
-        method.setAccessible(true);
-        method.invoke(activity, csv("student_id,full_name,phone,email\n"
+        org.robolectric.android.controller.ActivityController<StudentManagementActivity> management =
+                Robolectric.buildActivity(StudentManagementActivity.class,
+                        new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
+        management.get().findViewById(R.id.btnImportCsv).performClick();
+        Intent intent = Shadows.shadowOf(management.get()).getNextStartedActivityForResult().intent;
+        assertEquals(ImportCsvActivity.class.getName(), intent.getComponent().getClassName());
+        assertEquals(SUPER_EMAIL, intent.getStringExtra("USER_EMAIL"));
+        ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class, intent).setup().get();
+        deliverAndWait(activity, csv("student_id,full_name,phone,email\n"
                 + "SV300,\"Nguyễn, Văn An\",0912345678,an@gmail.com\n"
                 + "BAD,Invalid,abc123xyz,test@\n"
                 + "SV301,\"Lê \"\"Minh\"\", Khoa\",0912345679,khoa@gmail.com\n"));
-        Field field = StudentManagementActivity.class.getDeclaredField("studentWorker"); field.setAccessible(true);
-        ((ExecutorService) field.get(activity)).submit(() -> {}).get(30, TimeUnit.SECONDS);
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, countStudents());
+        assertTrue(Shadows.shadowOf(dialog()).getMessage().toString().contains("Dòng 3:"));
+        confirmAndWait(activity);
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(2, rows.getCount());
             java.util.Map<String, String[]> actual = new java.util.HashMap<>();
@@ -132,5 +212,64 @@ public class ImportCsvActivityRobolectricTest {
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         String message = Shadows.shadowOf(dialog).getMessage().toString();
         assertTrue(message.contains("Dòng 3:")); assertTrue(message.contains("Thêm mới: 2"));
+        management.pause().stop().destroy();
+    }
+
+    @Test public void cancellingPreviewNeverWritesOrDisplaysCredentials() throws Exception {
+        ImportCsvActivity activity = authorizedActivity();
+        deliverAndWait(activity, csv("student_id,full_name,checkin_password\nCANCEL,Cancel,synthetic-secret\n"));
+        assertEquals(0, countStudents());
+        assertFalse(Shadows.shadowOf(dialog()).getMessage().toString().contains("synthetic-secret"));
+        dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(activity.isFinishing());
+        assertEquals(Activity.RESULT_CANCELED, Shadows.shadowOf(activity).getResultCode());
+        assertEquals(0, countStudents());
+    }
+
+    @Test public void changedPrincipalOrRevokedRoleCannotConfirmPreview() throws Exception {
+        ImportCsvActivity activity = authorizedActivity();
+        deliverAndWait(activity, csv("student_id,full_name\nDENIED,Denied\n"));
+        AccessPolicy.signOut();
+        confirmAndWait(activity);
+        assertTrue(activity.isFinishing());
+        assertEquals(0, countStudents());
+
+        AccessPolicy.signIn(SUPER_EMAIL);
+        activity = authorizedActivity();
+        deliverAndWait(activity, csv("student_id,full_name\nREVOKED,Revoked\n"));
+        android.content.ContentValues values = new android.content.ContentValues();
+        values.put("role", "ADMIN");
+        DatabaseHelper.getInstance(activity).getWritableDatabase().update("admin", values,
+                "email=?", new String[]{SUPER_EMAIL});
+        confirmAndWait(activity);
+        assertEquals(0, countStudents());
+    }
+
+    @Test public void confirmationUsesPreviewOnceEvenIfFileChanges() throws Exception {
+        ImportCsvActivity activity = authorizedActivity();
+        Uri source = csv("student_id,full_name\nORIGINAL,Original\n");
+        deliverAndWait(activity, source);
+        Files.write(new File(source.getPath()).toPath(),
+                "student_id,full_name\nREPLACEMENT,Replacement\n".getBytes(StandardCharsets.UTF_8));
+        CsvImportViewModel model = new androidx.lifecycle.ViewModelProvider(activity).get(CsvImportViewModel.class);
+        confirmAndWait(activity);
+        model.confirm(activity); // Repeated callback must not enqueue another import.
+        waitForWorker(activity);
+        assertEquals(1, countStudents());
+        try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
+            assertTrue(rows.moveToFirst());
+            assertEquals("ORIGINAL", rows.getString(rows.getColumnIndexOrThrow("student_id")));
+        }
+    }
+
+    @Test public void oversizedFileRejectsWholePreviewWithoutWritingEarlierValidRows() throws Exception {
+        ImportCsvActivity activity = authorizedActivity();
+        String oversized = new String(new char[StudentCsvParser.MAX_LINE_CHARS + 1]).replace('\0', 'x');
+        deliverAndWait(activity, csv("student_id,full_name\nVALID,Valid\n" + oversized));
+        assertTrue(activity.isFinishing());
+        assertEquals(0, countStudents());
+        assertEquals(StudentCsvParser.LINE_TOO_LONG,
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
 }

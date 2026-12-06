@@ -115,6 +115,15 @@
                 android:ellipsize="end" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/txtStudentCount"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/colorTextHint"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <!-- Đường kẻ phân cách -->
         <View
             android:layout_width="match_parent"

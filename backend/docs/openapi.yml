@@ -3,6 +3,12 @@ info:
   title: API Hệ thống Điểm danh Sinh trắc học (Project_HKDN)
   version: 1.0.0
   description: |
+    HTTP request bodies (including multipart framing) are limited to 40 MiB by default.
+    Operators can set MAX_REQUEST_BYTES; exceeding it returns HTTP 413 with
+    error.code PAYLOAD_TOO_LARGE. This applies to both root and /api/v1 routes.
+    Clients should split larger CSV imports or sync batches. A lower server limit
+    may require smaller batches; the current Android sync batch is 100 records.
+
     Tài liệu đặc tả RESTful API cho hệ thống Điểm danh Sinh trắc học Khuôn mặt (Project_HKDN).
 
     ### Quy ước chung
@@ -50,6 +56,15 @@ components:
       description: "Nhập JWT token theo cú pháp: `Bearer <token>`"
 
   schemas:
+    StudentIdentity:
+      type: object
+      required: [account_id, student_id, email, full_name, role]
+      properties:
+        account_id: {type: string}
+        student_id: {type: string}
+        email: {type: string}
+        full_name: {type: string, nullable: true}
+        role: {type: string, enum: [STUDENT]}
     ErrorResponse:
       type: object
       required:
@@ -395,6 +410,55 @@ components:
           example: 6
 
 paths:
+  /student/me:
+    get:
+      tags: [Student]
+      summary: Hồ sơ của chính Student trong access token
+      security: [{BearerAuth: []}]
+      description: |
+        Chỉ Student đang hoạt động. Không nhận student_id để chọn người khác.
+        Trả student gồm student_id, full_name, email, phone, login_email, iris_status.
+        iris_status hiện là UNAVAILABLE vì server chưa có metadata Iris.
+        Không trả mật khẩu, mã reset, vector, ảnh nhị phân hoặc đường dẫn file nội bộ.
+      responses:
+        '200': {description: Hồ sơ cá nhân trong object student}
+        '401': {description: Token thiếu hoặc phiên hết hiệu lực}
+        '403': {description: Không phải Student}
+  /student/me/courses:
+    get:
+      tags: [Student]
+      summary: Môn học và lịch của chính Student
+      security: [{BearerAuth: []}]
+      description: |
+        Chỉ membership và môn chưa xóa mềm. Sắp theo subject_id.
+        Trả items, total, limit, offset, has_more. Mỗi item gồm subject_id, subject_name,
+        time_slot, subject_status, semester_start_date, semester_end_date.
+        time_slot là lịch legacy, không khẳng định các buổi đã diễn ra.
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Danh sách môn cá nhân có phân trang}
+        '401': {description: Token thiếu hoặc phiên hết hiệu lực}
+        '403': {description: Không phải Student}
+  /student/me/history:
+    get:
+      tags: [Student]
+      summary: Lịch sử điểm danh của chính Student
+      security: [{BearerAuth: []}]
+      description: |
+        Chỉ lịch sử chưa xóa mềm của Student trong phiên, kể cả sau khi rút môn.
+        Trả items, total, limit, offset, has_more. Item gồm checkin_id, subject_id,
+        checkin_date, checkin_time. Ngày/giờ legacy giữ nguyên, không suy ra method IRIS.
+        Thứ tự checkin_id giảm dần (thứ tự ghi nhận, không phải thứ tự ngày học).
+      parameters:
+        - {in: query, name: subject_id, schema: {type: string}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Lịch sử cá nhân có phân trang}
+        '401': {description: Token thiếu hoặc phiên hết hiệu lực}
+        '403': {description: Không phải Student}
   /health:
     get:
       tags: [System]
@@ -416,10 +480,12 @@ paths:
   /auth/login:
     post:
       tags: [Authentication]
-      summary: Đăng nhập tài khoản Admin / Giảng viên để nhận JWT Token
+      summary: Đăng nhập Admin / Giảng viên / Student để nhận JWT Token
       description: |
         Xác thực bằng `email` (hoặc `username` / `admin_id`) và `password`.
-        Mật khẩu lưu trong bảng `admin` được băm bằng `SHA-256` (đồng bộ với `DatabaseHelper.java` trên Android).
+        Student dùng email và mật khẩu riêng của tài khoản liên kết, không dùng mật khẩu điểm danh.
+        Identifier của staff được ưu tiên nếu trùng. Mật khẩu legacy hợp lệ được nâng cấp sang PBKDF2.
+        Phản hồi có `admin` cho staff hoặc `student` (StudentIdentity) cho Student, không có cả hai.
       requestBody:
         required: true
         content:
@@ -487,10 +553,15 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [admin]
-                properties:
-                  admin: {"$ref": "#/components/schemas/AdminRecord"}
+                oneOf:
+                  - type: object
+                    required: [admin]
+                    properties:
+                      admin: {"$ref": "#/components/schemas/AdminRecord"}
+                  - type: object
+                    required: [student]
+                    properties:
+                      student: {"$ref": "#/components/schemas/StudentIdentity"}
         '401':
           description: Thiếu hoặc hết hạn access token
           content:
@@ -501,7 +572,7 @@ paths:
     post:
       tags: [Authentication]
       summary: Gửi mã đặt lại mật khẩu qua email
-      description: Yêu cầu cấu hình BREVO_SMTP_LOGIN, BREVO_SMTP_KEY và BREVO_SENDER_EMAIL trên server. Phản hồi không tiết lộ email có tồn tại hay không.
+      description: Áp dụng cho staff hoặc Student liên kết đang hoạt động; staff email được ưu tiên nếu trùng. Yêu cầu cấu hình BREVO_SMTP_LOGIN, BREVO_SMTP_KEY và BREVO_SENDER_EMAIL trên server. Phản hồi không tiết lộ email có tồn tại hay không.
       requestBody:
         required: true
         content:
@@ -745,6 +816,7 @@ paths:
                   error:
                     type: string
                     nullable: true
+                    description: Safe failure summary only; worker tracebacks and internal exception details are never returned.
               example:
                 job_id: "c7a8d9e0-1234-4567-89ab-cdef01234567"
                 status: "finished"
@@ -768,6 +840,62 @@ paths:
                 error:
                   code: "JOB_NOT_FOUND"
                   message: "Không tìm thấy tác vụ nền với id 'does-not-exist-123'."
+
+  /audit-events:
+    get:
+      tags: [Administration]
+      summary: Read committed audit metadata (Super Admin only)
+      description: >-
+        Exact-match filters, newest UTC timestamp first with descending event_id
+        tie-breaker. Inclusive UTC calendar dates. Unknown/repeated parameters
+        are rejected. Contains only metadata; credentials and operation payloads
+        are never returned. Covers operations recorded in audit_events; legacy
+        lifecycle and session history remain separate until reconciled.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 100, minimum: 1, maximum: 100}}
+        - {name: offset, in: query, schema: {type: integer, default: 0, minimum: 0, maximum: 2147483647}}
+        - {name: actor_type, in: query, schema: {type: string, minLength: 1, maxLength: 16}}
+        - {name: actor_id, in: query, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: action, in: query, schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: target_type, in: query, schema: {type: string, minLength: 1, maxLength: 32}}
+        - {name: target_id, in: query, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: result, in: query, schema: {type: string, minLength: 1, maxLength: 16}}
+        - {name: request_id, in: query, schema: {type: string, minLength: 1, maxLength: 36}}
+        - {name: date_from, in: query, schema: {type: string, format: date}}
+        - {name: date_to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Paginated audit metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, count, limit, offset, has_more]
+                properties:
+                  total: {type: integer, minimum: 0}
+                  count: {type: integer, minimum: 0}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [event_id, request_id, actor_type, actor_id, action, target_type, target_id, result, occurred_at]
+                      properties:
+                        event_id: {type: string}
+                        request_id: {type: string}
+                        actor_type: {type: string}
+                        actor_id: {type: string}
+                        action: {type: string}
+                        target_type: {type: string}
+                        target_id: {type: string}
+                        result: {type: string}
+                        occurred_at: {type: string, format: date-time}
+        '401': {description: Missing or revoked session}
+        '403': {description: Super Admin required}
+        '422': {description: Invalid filters or pagination}
 
   /admins:
     get:

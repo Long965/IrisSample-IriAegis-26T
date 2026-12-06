@@ -1,146 +1,214 @@
 package com.iritech.irissample;
 
-import android.app.Activity;
 import android.app.AlertDialog;
-import android.database.Cursor;
+import android.app.Dialog;
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
-import com.iritech.irissample.database.StudentRepository;
-import com.iritech.irissample.database.face.FaceDatabase;
+import androidx.annotation.NonNull;
+import androidx.fragment.app.DialogFragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.ViewModelProvider;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Locale;
 
-/** Adds memberships while preserving each existing student's profile. */
-final class ExistingStudentEnrollmentDialog {
-    private ExistingStudentEnrollmentDialog() { }
+/** Adds memberships only; restored by FragmentManager through Activity recreation. */
+public final class ExistingStudentEnrollmentDialog extends DialogFragment {
+    static final String TAG = "existing-student-enrollment";
+    static final String RESULT = "existing-student-enrollment-saved";
+    private static final int PAGE_SIZE = 20;
+    private final HashSet<String> selected = new HashSet<>();
+    private final ArrayList<String> visibleIds = new ArrayList<>();
+    private final ArrayList<Integer> matches = new ArrayList<>();
+    private ExistingStudentEnrollmentViewModel model;
+    private ExistingStudentEnrollmentViewModel.State state;
+    private ArrayAdapter<String> adapter;
+    private ListView list;
+    private EditText search;
+    private TextView empty, pageSummary;
+    private Button previous, next;
+    private int page;
+    private String query = "";
 
-    static void show(Activity activity, String subjectId, Runnable onSaved) {
-        DatabaseHelper db = DatabaseHelper.getInstance(activity);
-        if (!AccessPolicy.can(db, AccessPolicy.Action.STUDENT_EDIT, subjectId)) return;
-        String signedInEmail = AccessPolicy.email();
-        ArrayList<String> ids = new ArrayList<>();
-        ArrayList<String> labels = new ArrayList<>();
-        try (Cursor rows = db.getReadableDatabase().rawQuery(
-                "SELECT s.student_id,s.full_name FROM students s WHERE NOT EXISTS "
-                        + "(SELECT 1 FROM enrollments e WHERE e.student_id=s.student_id AND e.subject_id=?) "
-                        + "ORDER BY s.full_name,s.student_id", new String[]{subjectId})) {
-            while (rows.moveToNext()) {
-                ids.add(rows.getString(0));
-                labels.add(rows.getString(1) + "\n" + activity.getString(R.string.student_code_label, rows.getString(0)));
-            }
+    public ExistingStudentEnrollmentDialog() { }
+
+    static void show(FragmentActivity activity, String subjectId) {
+        if (!AccessPolicy.can(DatabaseHelper.getInstance(activity), AccessPolicy.Action.STUDENT_EDIT, subjectId)
+                || activity.getSupportFragmentManager().isStateSaved()
+                || activity.getSupportFragmentManager().findFragmentByTag(TAG) != null) return;
+        Bundle arguments = new Bundle();
+        arguments.putString("subject", subjectId);
+        arguments.putBundle("identity", ExistingStudentEnrollmentRepository.identity(activity));
+        ExistingStudentEnrollmentDialog fragment = new ExistingStudentEnrollmentDialog();
+        fragment.setArguments(arguments);
+        fragment.showNow(activity.getSupportFragmentManager(), TAG);
+    }
+
+    @Override public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            query = savedInstanceState.getString("query", "");
+            page = savedInstanceState.getInt("page", 0);
+            ArrayList<String> ids = savedInstanceState.getStringArrayList("selected");
+            if (ids != null) selected.addAll(ids);
         }
-        if (ids.isEmpty()) {
-            new AlertDialog.Builder(activity).setTitle(R.string.student_choose_existing)
-                    .setMessage(R.string.student_existing_none)
-                    .setPositiveButton(android.R.string.ok, null).show();
-            return;
-        }
+        model = new ViewModelProvider(this).get(ExistingStudentEnrollmentViewModel.class);
+        model.initialize(requireContext(), requireArguments().getString("subject"),
+                requireArguments().getBundle("identity"));
+    }
 
-        int padding = Math.round(20 * activity.getResources().getDisplayMetrics().density);
-        LinearLayout content = new LinearLayout(activity);
+    @NonNull @Override public Dialog onCreateDialog(Bundle savedInstanceState) {
+        android.content.Context context = requireContext();
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(padding, 0, padding, 0);
-        EditText search = new EditText(activity);
+        search = new EditText(context);
         search.setId(android.R.id.input);
+        search.setSaveEnabled(false);
         search.setSingleLine(true);
         search.setHint(R.string.student_existing_search);
+        search.setText(query);
         content.addView(search, new LinearLayout.LayoutParams(-1, -2));
-        TextView empty = new TextView(activity);
-        empty.setText(R.string.student_existing_no_match);
+        empty = new TextView(context);
         empty.setPadding(0, padding, 0, padding);
-        ListView list = new ListView(activity);
+        list = new ListView(context);
         list.setId(android.R.id.list);
+        list.setSaveEnabled(false);
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         content.addView(list, new LinearLayout.LayoutParams(-1,
-                Math.round(300 * activity.getResources().getDisplayMetrics().density), 1f));
+                Math.round(300 * getResources().getDisplayMetrics().density), 1f));
         list.setEmptyView(empty);
-        ArrayList<String> visibleIds = new ArrayList<>();
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity,
-                android.R.layout.simple_list_item_multiple_choice, new ArrayList<>());
+        pageSummary = new TextView(context);
+        pageSummary.setId(R.id.enrollmentPageSummary);
+        content.addView(pageSummary, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout pager = new LinearLayout(context);
+        previous = new Button(context);
+        previous.setId(R.id.enrollmentPrevious);
+        previous.setText(R.string.student_page_previous);
+        next = new Button(context);
+        next.setId(R.id.enrollmentNext);
+        next.setText(R.string.student_page_next);
+        pager.addView(previous, new LinearLayout.LayoutParams(0, -2, 1f));
+        pager.addView(next, new LinearLayout.LayoutParams(0, -2, 1f));
+        content.addView(pager, new LinearLayout.LayoutParams(-1, -2));
+        adapter = new ArrayAdapter<>(context, android.R.layout.simple_list_item_multiple_choice,
+                new ArrayList<>());
         list.setAdapter(adapter);
-        HashSet<String> selected = new HashSet<>();
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.student_choose_existing).setView(content)
-                .setPositiveButton(R.string.subject_add_students, null)
-                .setNegativeButton(android.R.string.cancel, null).create();
-        dialog.show();
-        android.widget.Button add = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        add.setEnabled(false);
-
-        Runnable filter = () -> {
-            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-            visibleIds.clear();
-            adapter.clear();
-            list.clearChoices();
-            for (int i = 0; i < ids.size(); i++) {
-                if (labels.get(i).toLowerCase(Locale.ROOT).contains(query)) {
-                    visibleIds.add(ids.get(i));
-                    adapter.add(labels.get(i));
-                }
-            }
-            adapter.notifyDataSetChanged();
-            for (int i = 0; i < visibleIds.size(); i++) {
-                list.setItemChecked(i, selected.contains(visibleIds.get(i)));
-            }
-        };
+        previous.setOnClickListener(view -> { page--; render(); });
+        next.setOnClickListener(view -> { page++; render(); });
         list.setOnItemClickListener((parent, view, position, rowId) -> {
+            if (state == null || state.loading || state.saving || position >= visibleIds.size()) return;
             String id = visibleIds.get(position);
             if (!selected.add(id)) selected.remove(id);
-            list.setItemChecked(position, selected.contains(id));
-            add.setEnabled(!selected.isEmpty());
-            add.setText(activity.getString(R.string.student_existing_add_count, selected.size()));
+            render();
         });
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) { filter.run(); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query = s.toString(); page = 0; render();
+            }
             public void afterTextChanged(Editable s) { }
         });
-        filter.run();
-        add.setOnClickListener(view -> {
-            ArrayList<String> toEnroll = new ArrayList<>(selected);
-            add.setEnabled(false);
-            add.setText(R.string.student_existing_saving);
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-            dialog.setCancelable(false);
-            search.setEnabled(false);
-            list.setEnabled(false);
-            new Thread(() -> {
-                try {
-                    FaceDatabase database = FaceDatabase.getInstance(activity);
-                    StudentRepository students = new StudentRepository(database);
-                    // Check the legacy connection before Room takes its write lock.
-                    if (!signedInEmail.equals(AccessPolicy.email())
-                            || !AccessPolicy.can(db, AccessPolicy.Action.STUDENT_EDIT, subjectId))
-                        throw new SecurityException();
-                    database.runInTransaction(() -> {
-                        if (!signedInEmail.equals(AccessPolicy.email()))
-                            throw new SecurityException();
-                        for (String id : toEnroll) students.enrollExisting(id, subjectId);
-                    });
-                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(activity);
-                    activity.runOnUiThread(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        dialog.dismiss();
-                        onSaved.run();
-                        Toast.makeText(activity, activity.getString(R.string.student_existing_added,
-                                toEnroll.size()), Toast.LENGTH_SHORT).show();
-                    });
-                } catch (Exception error) {
-                    activity.runOnUiThread(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        dialog.dismiss();
-                        Toast.makeText(activity, R.string.student_existing_failed, Toast.LENGTH_LONG).show();
-                    });
-                }
-            }, "enroll-existing-students").start();
+        return new AlertDialog.Builder(context).setTitle(R.string.student_choose_existing)
+                .setView(content).setPositiveButton(R.string.subject_add_students, null)
+                .setNegativeButton(android.R.string.cancel, null).create();
+    }
+
+    @Override public void onStart() {
+        super.onStart();
+        AlertDialog dialog = (AlertDialog) requireDialog();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
+                view -> model.save(new ArrayList<>(selected)));
+        // Observe this Fragment's lifecycle; observers are removed before old dialog views die.
+        model.state().removeObservers(this);
+        model.state().observe(this, value -> {
+            state = value;
+            if (state.failed || !model.authorized()) {
+                Toast.makeText(requireContext(), R.string.student_existing_failed, Toast.LENGTH_LONG).show();
+                dismissAllowingStateLoss();
+            } else if (state.saved) {
+                Bundle result = new Bundle();
+                result.putString("subject", requireArguments().getString("subject"));
+                getParentFragmentManager().setFragmentResult(RESULT, result);
+                Toast.makeText(requireContext(), getString(R.string.student_existing_added, state.added),
+                        Toast.LENGTH_SHORT).show();
+                dismissAllowingStateLoss();
+            } else render();
         });
+    }
+
+    private void render() {
+        if (state == null || getDialog() == null || adapter == null) return;
+        matches.clear();
+        for (int i = 0; i < state.rows.size(); i++) {
+            if (VietnameseStringUtils.containsIgnoreCaseAndAccents(state.rows.get(i).label, query.trim()))
+                matches.add(i);
+        }
+        if (!state.loading) {
+            HashSet<String> available = new HashSet<>();
+            for (ExistingStudentEnrollmentRepository.Row row : state.rows) available.add(row.id);
+            selected.retainAll(available);
+        }
+        int pages = Math.max(1, (matches.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        // Preserve the saved page while the initial query is in flight.
+        if (!state.loading) page = Math.max(0, Math.min(page, pages - 1));
+        int start = state.loading ? 0 : page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, matches.size());
+        adapter.clear();
+        visibleIds.clear();
+        list.clearChoices();
+        for (int position = start; position < end; position++) {
+            ExistingStudentEnrollmentRepository.Row row = state.rows.get(matches.get(position));
+            visibleIds.add(row.id);
+            adapter.add(row.label);
+        }
+        adapter.notifyDataSetChanged();
+        for (int i = 0; i < visibleIds.size(); i++) list.setItemChecked(i, selected.contains(visibleIds.get(i)));
+        boolean enabled = !state.loading && !state.saving;
+        search.setEnabled(enabled);
+        list.setEnabled(enabled);
+        previous.setEnabled(enabled && page > 0);
+        next.setEnabled(enabled && page + 1 < pages);
+        empty.setText(state.loading ? R.string.student_existing_loading
+                : state.rows.isEmpty() ? R.string.student_existing_none : R.string.student_existing_no_match);
+        pageSummary.setText(state.loading ? "" : getString(R.string.student_page_summary, page + 1, pages)
+                + " · " + getString(R.string.student_page_range,
+                matches.isEmpty() ? 0 : start + 1, end, matches.size()));
+        AlertDialog dialog = (AlertDialog) getDialog();
+        Button add = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (add != null) {
+            add.setEnabled(enabled && !selected.isEmpty());
+            add.setText(state.saving ? getString(R.string.student_existing_saving)
+                    : getString(R.string.student_existing_add_count, selected.size()));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!state.saving);
+        }
+        setCancelable(!state.saving);
+    }
+
+    @Override public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("query", query);
+        outState.putInt("page", page);
+        outState.putStringArrayList("selected", new ArrayList<>(selected));
+    }
+
+    @Override public void onStop() {
+        model.state().removeObservers(this);
+        super.onStop();
+    }
+
+    @Override public void onDestroyView() {
+        adapter = null; list = null; search = null; empty = null;
+        pageSummary = null; previous = null; next = null;
+        super.onDestroyView();
     }
 }

@@ -28,10 +28,12 @@ public class AccessPolicyRobolectricTest {
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertSuperAdmin(SUPER, "test-only-password", "Super", "", "", "", null, ""));
+        AccessPolicy.signIn(SUPER);
         assertTrue(db.insertAdmin(TEACHER, "test-only-password", "Teacher", null, null, null, null, null, "GV-QA"));
         String teacherId = db.getAdminIdByEmail(TEACHER);
         assertTrue(db.createSubject("OWN", "Owned", null, teacherId, teacherId) != -1);
         assertTrue(db.createSubject("OTHER", "Other", null, db.getAdminIdByEmail(SUPER), null) != -1);
+        AccessPolicy.signOut();
     }
 
     @After public void tearDown() {
@@ -70,11 +72,20 @@ public class AccessPolicyRobolectricTest {
         AccessPolicy.signIn(TEACHER);
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+        StudentListTestAwait.loaded(activity);
 
         activity.findViewById(R.id.btnAddStudent).performClick();
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
+        assertEquals(1, dialog.getListView().getCount());
         dialog.getListView().performItemClick(null, 0, 0);
+
+        // After choosing an owned course, choose manual creation in the shared add menu.
+        android.app.AlertDialog options = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotSame(dialog, options);
+        assertEquals(activity.getString(R.string.student_create_manual),
+                options.getListView().getAdapter().getItem(0));
+        options.getListView().performItemClick(null, 0, 0);
 
         Intent next = org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity();
         assertNotNull(next);
@@ -94,6 +105,7 @@ public class AccessPolicyRobolectricTest {
         AccessPolicy.signIn(TEACHER);
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+        StudentListTestAwait.loaded(activity);
 
         android.widget.ListView list = activity.findViewById(R.id.listViewStudents);
         android.view.View row = list.getAdapter().getView(0, null, list);
@@ -121,6 +133,7 @@ public class AccessPolicyRobolectricTest {
         AccessPolicy.signIn(TEACHER);
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", TEACHER)).setup().get();
+        StudentListTestAwait.loaded(activity);
 
         android.widget.ListView list = activity.findViewById(R.id.listViewStudents);
         android.view.View row = list.getAdapter().getView(0, null, list);
@@ -184,6 +197,7 @@ public class AccessPolicyRobolectricTest {
         AccessPolicy.signIn(SUPER);
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", SUPER)).setup().get();
+        StudentListTestAwait.loaded(activity);
 
         java.lang.reflect.Method markAttendance = StudentListActivity.class
                 .getDeclaredMethod("markAttendance", String.class);

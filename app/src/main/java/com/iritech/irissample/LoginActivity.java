@@ -492,6 +492,16 @@ protected void onCreate(Bundle savedInstanceState) {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // A new login destination supersedes any in-flight identity verification.
+        serverLoginAttempt++;
+        if (pendingServerRepository != null) pendingServerRepository.discard();
+        pendingServerRepository = null;
+        if (buttonLogin != null) {
+            buttonLogin.setEnabled(true);
+            buttonLogin.setText("Đăng nhập");
+        }
+        if (editTextPassword != null) editTextPassword.setText("");
+        setIntent(intent);
         handleDeepLink(intent);
     }
 
@@ -787,7 +797,13 @@ protected void onCreate(Bundle savedInstanceState) {
         repository.login(email, password, new AuthRepository.LoginCallback() {
             @Override public void onSuccess(LoginResponse response) {
                 if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
+                if (response != null && response.student != null && response.admin == null
+                        && response.student.isValid()) {
+                    completeStudentLogin(attempt, repository, response.student);
+                    return;
+                }
                 if (response == null || response.admin == null
+                        || response.student != null
                         || !validAccount(response.admin.adminId, response.admin.email,
                                 response.admin.fullName, response.admin.role)) {
                     serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
@@ -796,7 +812,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 repository.getCurrentUser(new AuthRepository.MeCallback() {
                     @Override public void onSuccess(MeResponse me) {
                         if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
-                        if (me == null || me.admin == null
+                        if (me == null || me.admin == null || me.student != null
                                 || !validAccount(me.admin.adminId, me.admin.email, me.admin.fullName, me.admin.role)
                                 || !response.admin.adminId.equals(me.admin.adminId)) {
                             serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
@@ -845,6 +861,39 @@ protected void onCreate(Bundle savedInstanceState) {
 
     private boolean isCurrentServerAttempt(int attempt) {
         return attempt == serverLoginAttempt && !isFinishing() && !isDestroyed();
+    }
+
+    private void completeStudentLogin(int attempt, AuthRepository repository,
+                                      com.iritech.irissample.auth.StudentIdentity identity) {
+        repository.getCurrentUser(new AuthRepository.MeCallback() {
+            @Override public void onSuccess(MeResponse me) {
+                if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
+                if (me == null || me.admin != null || !identity.matches(me.student)) {
+                    serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ."); return;
+                }
+                new Thread(() -> {
+                    try {
+                        StudentSession.login(getApplicationContext(), me.student,
+                                repository.getAccessToken(), repository.getRefreshToken(),
+                                () -> isCurrentServerAttempt(attempt));
+                    } catch (RuntimeException failure) {
+                        runOnUiThread(() -> serverLoginError(attempt,
+                                "Chưa thể chuyển tài khoản. Hãy đăng nhập tài khoản cũ và đồng bộ hết thay đổi; dữ liệu chưa gửi được giữ nguyên."));
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        if (!isCurrentServerAttempt(attempt)) return;
+                        repository.discard(); pendingServerRepository = null;
+                        editTextPassword.setText("");
+                        startActivity(new Intent(LoginActivity.this, StudentSelfActivity.class));
+                        finish();
+                    });
+                }, "student-session-login").start();
+            }
+            @Override public void onError(String ignored) {
+                serverLoginError(attempt, "Không thể xác thực phiên với máy chủ. Vui lòng thử lại.");
+            }
+        });
     }
 
     private void serverLoginError(int attempt, String message) {

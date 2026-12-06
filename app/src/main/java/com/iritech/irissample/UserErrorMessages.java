@@ -26,6 +26,9 @@ final class UserErrorMessages {
             case "Thiếu cột student_id hoặc full_name":
             case "CSV sai định dạng":
             case "CSV thiếu dấu ngoặc kép":
+            case StudentCsvParser.TOO_MANY_ROWS:
+            case StudentCsvParser.LINE_TOO_LONG:
+            case StudentCsvParser.DOCUMENT_TOO_LARGE:
                 return message;
             default:
                 return fallback;

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subject_csv_policy">Xác nhận để thêm môn học theo phân công đã chọn. Mã đã tồn tại được bỏ qua, không ghi đè. Chưa ghi dữ liệu trước khi xác nhận. Kết quả ghi rõ số môn thực tế đã lưu nếu nhập bị gián đoạn.</string>
+    <string name="subject_csv_failure">Không thể nhập CSV môn học. Vui lòng kiểm tra tệp và thử lại.</string>
+    <string name="subject_csv_interrupted">Nhập CSV bị gián đoạn. Hãy kiểm tra danh sách môn học trước khi nhập lại.</string>
+    <string name="subject_csv_result">Kết quả nhập CSV môn học</string>
+    <string name="subject_csv_assignment_title">Chọn phân công môn học</string>
+    <string name="subject_csv_assignment_choice">Dòng %1$d có giảng viên khác mã tài khoản hiện tại. Bạn có thể gán môn cho mình hoặc bỏ qua dòng này. Lựa chọn chưa ghi dữ liệu; cần xác nhận nhập ở bước cuối.</string>
+    <string name="subject_csv_assign_self">Gán cho tôi</string>
+    <string name="subject_csv_skip">Bỏ qua dòng</string>
+    <string name="subject_csv_skipped_counts">Đã tồn tại: %1$d; bỏ qua theo lựa chọn: %2$d.</string>
+    <string name="teacher_csv_policy">Xác nhận để thêm giảng viên từ các dòng hợp lệ. Email hoặc mã giảng viên đã tồn tại sẽ được bỏ qua, không ghi đè hồ sơ. Dòng lỗi được bỏ qua; kết quả ghi rõ số tài khoản thực tế đã lưu nếu nhập bị gián đoạn.</string>
+    <string name="teacher_csv_failure">Không thể nhập CSV giảng viên. Vui lòng kiểm tra tệp và thử lại.</string>
+    <string name="teacher_csv_interrupted">Nhập CSV bị gián đoạn. Hãy kiểm tra danh sách giảng viên trước khi nhập lại.</string>
+    <string name="teacher_csv_result">Kết quả nhập CSV giảng viên</string>
+    <string name="csv_preview_title">Xem trước nhập CSV</string>
+    <string name="csv_preview_counts">Dòng hợp lệ: %1$d; dòng lỗi: %2$d. Chưa ghi dữ liệu.</string>
+    <string name="csv_preview_global_policy">Xác nhận để thêm các dòng hợp lệ. Mã sinh viên đã tồn tại sẽ được giữ nguyên, không ghi đè hồ sơ.</string>
+    <string name="csv_preview_course_policy">Xác nhận để thêm các dòng hợp lệ vào môn học. Mã đã tồn tại chỉ được ghi danh, không ghi đè hồ sơ. Dòng lỗi được bỏ qua.</string>
+    <string name="csv_preview_valid_row">Dòng %1$d: hợp lệ</string>
+    <string name="csv_preview_truncated">Chỉ hiển thị một phần danh sách dòng; tổng số ở trên gồm toàn bộ tệp.</string>
+    <string name="csv_preview_confirm">Xác nhận nhập</string>
+    <string name="csv_preview_cancel">Hủy</string>
+    <string name="csv_preview_close">Đóng</string>
+    <string name="csv_import_permission_changed">Quyền hoặc phiên đăng nhập đã thay đổi. Hãy kiểm tra danh sách trước khi nhập lại.</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <androidx.appcompat.widget.Toolbar android:id="@+id/studentSelfToolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:background="@color/colorPrimaryDark" app:title="@string/student_self_title"
+        app:titleTextColor="@android:color/white" />
+    <com.google.android.material.tabs.TabLayout android:id="@+id/studentSelfTabs"
+        android:layout_width="match_parent" android:layout_height="wrap_content" app:tabMode="scrollable" />
+    <ProgressBar android:id="@+id/studentSelfLoading" android:layout_width="48dp"
+        android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_margin="16dp" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/studentSelfContent" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="20dp" />
+    </ScrollView>
+    <Button android:id="@+id/studentSelfLogout" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="@string/student_self_logout" />
+</LinearLayout>

@@ -17,6 +17,8 @@ Ngày: **27/11/2026**. Trạng thái: **chỉ audit và đề xuất; chưa đư
 
 Đây là audit source và cấu trúc kiểm thử, không phải chứng nhận toàn ứng dụng đã PASS. Không chạy thao tác ghi lên database/API trong Phase 0. Không thay source, SDK, migration, tài khoản, ngưỡng nhận diện; không commit/push.
 
-Các sửa đổi CSV, biểu đồ và chọn sinh viên có sẵn từ các yêu cầu trước vẫn được giữ nguyên, chưa commit. Baseline là **working tree**, không chỉ commit `55bb7b74`.
+Các sửa đổi CSV, biểu đồ và chọn sinh viên có sẵn từ các yêu cầu trước vẫn được giữ nguyên. Baseline ban đầu là **working tree**, không chỉ commit `55bb7b74`. Trong audit có thao tác bên ngoài commit/merge thành `0daffe7f`; tác vụ audit không commit/push. Đối chiếu 324 file cho thấy không đổi nội dung source; ba file mới chỉ chuyển LF sang CRLF. Xem [source-integrity.json](source-integrity.json).
+
+Thứ tự phase chuẩn nằm trong `IMPLEMENTATION-PLAN.md`. Các nhóm ưu tiên/giai đoạn trong báo cáo chuyên đề là đầu vào đã được ánh xạ vào kế hoạch tổng hợp này.
 
 Không tìm thấy skill cài sẵn mang tên “Harness Engineering”. Các cơ chế yêu cầu được thể hiện bằng checklist, baseline hash, evidence, checkpoint và handoff trong thư mục này; không cài plugin hay tạo framework mới.

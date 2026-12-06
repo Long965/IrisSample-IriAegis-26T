@@ -26,11 +26,13 @@ public class AccountPasswordSyncRobolectricTest {
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         helper = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
         repo = new SQLiteSyncRepository(RuntimeEnvironment.getApplication());
         assertTrue(helper.insertAdmin(EMAIL, "test-only-old", "TV5", "", "", "", null, "", "TV5"));
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         repo.close();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");

@@ -1,0 +1,7 @@
+<resources>
+    <string name="session_roster_filter">Tìm, lọc và sắp xếp sinh viên trong buổi</string>
+    <string name="session_roster_status">Trạng thái điểm danh</string>
+    <string name="session_roster_all">Tất cả trạng thái</string>
+    <string name="session_roster_clear">Xóa bộ lọc</string>
+    <string name="session_roster_filtered">Trang %1$d · %2$d / %3$d sinh viên phù hợp</string>
+</resources>

@@ -119,7 +119,15 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         missingPayloadIds.add(changeId);
                         continue;
                     }
-                    if ("students".equals(tableName) && !payload.has("photo_base64")) {
+                    if ("students".equals(tableName) && payload.has("deleted_at")
+                            && !payload.get("deleted_at").isJsonNull()) {
+                        JsonObject tombstone = new JsonObject();
+                        tombstone.add("student_id", payload.get("student_id"));
+                        tombstone.add("deleted_at", payload.get("deleted_at"));
+                        payload = tombstone;
+                        operation = "DELETE";
+                    }
+                    if (!"DELETE".equals(operation) && "students".equals(tableName) && !payload.has("photo_base64")) {
                         try (Cursor photo = db.query("students", new String[]{"photo_path"}, "uuid=?",
                                 new String[]{uuid}, null, null, null, "1")) {
                             if (photo.moveToFirst() && !photo.isNull(0)) StudentPhotoCodec.addLocalPhoto(context, photo.getString(0), payload);
@@ -287,155 +295,157 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             List<SyncChange> changes,
             long newSeq
     ) {
-        if (changes == null) {
-            throw new IllegalArgumentException(
-                    "changes cannot be null"
-            );
-        }
-
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        db.beginTransaction();
-
-        try {
-            long currentSeq = 0;
-
-            try (Cursor cursor = db.rawQuery(
-                    "SELECT meta_value FROM sync_meta " +
-                            "WHERE meta_key = 'last_seq'",
-                    null
-            )) {
-                if (cursor.moveToFirst()) {
-                    currentSeq = Long.parseLong(cursor.getString(0));
-                }
-            }
-
-            if (newSeq < currentSeq) {
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (changes == null) {
                 throw new IllegalArgumentException(
-                        "newSeq cannot be smaller than currentSeq"
+                        "changes cannot be null"
                 );
             }
 
-            long previousSeq = currentSeq;
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
+            db.beginTransaction();
 
-            // Kiểm tra thứ tự các thay đổi trước khi ghi SQLite
-            for (SyncChange change : changes) {
-                if (change == null || !change.isValidChange()) {
-                    throw new IllegalArgumentException(
-                            "Invalid pulled change"
-                    );
-                }
+            try {
+                long currentSeq = 0;
 
-                Long seq = change.getSeq();
-
-                if (seq == null ||
-                        seq <= previousSeq ||
-                        seq > newSeq) {
-                    throw new IllegalArgumentException(
-                            "Invalid pull sequence: " + seq
-                    );
-                }
-
-                previousSeq = seq;
-            }
-
-            if (!changes.isEmpty() && previousSeq != newSeq) {
-                throw new IllegalArgumentException(
-                        "newSeq does not match last change seq"
-                );
-            }
-
-            // Chặn trigger tạo outbox khi Pull
-            ContentValues suppression = new ContentValues();
-            suppression.put("is_suppressed", 1);
-
-            int affected = db.update(
-                    "sync_state",
-                    suppression,
-                    "id = 1",
-                    null
-            );
-
-            if (affected != 1) {
-                throw new IllegalStateException(
-                        "sync_state is not initialized"
-                );
-            }
-
-            // Apply server changes held while the same row had a local outbox entry.
-            try (Cursor deferred = db.rawQuery(
-                    "SELECT seq, change_json FROM sync_deferred ORDER BY seq", null)) {
-                while (deferred.moveToNext()) {
-                    SyncChange saved = new com.google.gson.Gson().fromJson(
-                            deferred.getString(1), SyncChange.class);
-                    if (saved == null || !saved.isValidChange()) {
-                        throw new IllegalStateException("Invalid deferred server change");
+                try (Cursor cursor = db.rawQuery(
+                        "SELECT meta_value FROM sync_meta " +
+                                "WHERE meta_key = 'last_seq'",
+                        null
+                )) {
+                    if (cursor.moveToFirst()) {
+                        currentSeq = Long.parseLong(cursor.getString(0));
                     }
-                    if (hasLocalPendingChange(db, saved)) continue;
-                    // Remove first so upsert can requeue a row whose parent is
-                    // still missing. The transaction restores it on failure.
-                    db.delete("sync_deferred", "seq=?",
-                            new String[]{String.valueOf(deferred.getLong(0))});
-                    if (saved.isDelete()) deleteRemoteChange(db, saved);
-                    else upsertRemoteChange(db, saved);
                 }
-            }
 
-            // Áp dụng các thay đổi theo thứ tự ưu tiên bảng cha trước, bảng con sau
-            List<SyncChange> sortedChanges = new java.util.ArrayList<>(changes);
-            java.util.Collections.sort(sortedChanges, (c1, c2) ->
-                    Integer.compare(getTablePriority(c1.getTableName()), getTablePriority(c2.getTableName())));
-
-            for (SyncChange change : sortedChanges) {
-                String table = change.getTableName();
-
-                if (!SYNC_TABLES.contains(table)) {
+                if (newSeq < currentSeq) {
                     throw new IllegalArgumentException(
-                            "Unsupported table: " + table
+                            "newSeq cannot be smaller than currentSeq"
                     );
                 }
 
-                if (hasLocalPendingChange(db, change)) {
-                    ContentValues deferred = new ContentValues();
-                    deferred.put("seq", change.getSeq());
-                    deferred.put("change_json", new com.google.gson.Gson().toJson(change));
-                    db.insertWithOnConflict("sync_deferred", null, deferred,
-                            SQLiteDatabase.CONFLICT_REPLACE);
-                    continue;
+                long previousSeq = currentSeq;
+
+                // Kiểm tra thứ tự các thay đổi trước khi ghi SQLite
+                for (SyncChange change : changes) {
+                    if (change == null || !change.isValidChange()) {
+                        throw new IllegalArgumentException(
+                                "Invalid pulled change"
+                        );
+                    }
+
+                    Long seq = change.getSeq();
+
+                    if (seq == null ||
+                            seq <= previousSeq ||
+                            seq > newSeq) {
+                        throw new IllegalArgumentException(
+                                "Invalid pull sequence: " + seq
+                        );
+                    }
+
+                    previousSeq = seq;
                 }
 
-                if (change.isDelete()) {
-                    deleteRemoteChange(db, change);
-                } else {
-                    upsertRemoteChange(db, change);
+                if (!changes.isEmpty() && previousSeq != newSeq) {
+                    throw new IllegalArgumentException(
+                            "newSeq does not match last change seq"
+                    );
                 }
+
+                // Chặn trigger tạo outbox khi Pull
+                ContentValues suppression = new ContentValues();
+                suppression.put("is_suppressed", 1);
+
+                int affected = db.update(
+                        "sync_state",
+                        suppression,
+                        "id = 1",
+                        null
+                );
+
+                if (affected != 1) {
+                    throw new IllegalStateException(
+                            "sync_state is not initialized"
+                    );
+                }
+
+                // Apply server changes held while the same row had a local outbox entry.
+                try (Cursor deferred = db.rawQuery(
+                        "SELECT seq, change_json FROM sync_deferred ORDER BY seq", null)) {
+                    while (deferred.moveToNext()) {
+                        SyncChange saved = new com.google.gson.Gson().fromJson(
+                                deferred.getString(1), SyncChange.class);
+                        if (saved == null || !saved.isValidChange()) {
+                            throw new IllegalStateException("Invalid deferred server change");
+                        }
+                        if (hasLocalPendingChange(db, saved)) continue;
+                        // Remove first so upsert can requeue a row whose parent is
+                        // still missing. The transaction restores it on failure.
+                        db.delete("sync_deferred", "seq=?",
+                                new String[]{String.valueOf(deferred.getLong(0))});
+                        if (saved.isDelete()) deleteRemoteChange(db, saved);
+                        else upsertRemoteChange(db, saved);
+                    }
+                }
+
+                // Áp dụng các thay đổi theo thứ tự ưu tiên bảng cha trước, bảng con sau
+                List<SyncChange> sortedChanges = new java.util.ArrayList<>(changes);
+                java.util.Collections.sort(sortedChanges, (c1, c2) ->
+                        Integer.compare(getTablePriority(c1.getTableName()), getTablePriority(c2.getTableName())));
+
+                for (SyncChange change : sortedChanges) {
+                    String table = change.getTableName();
+
+                    if (!SYNC_TABLES.contains(table)) {
+                        throw new IllegalArgumentException(
+                                "Unsupported table: " + table
+                        );
+                    }
+
+                    if (hasLocalPendingChange(db, change)) {
+                        ContentValues deferred = new ContentValues();
+                        deferred.put("seq", change.getSeq());
+                        deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                        db.insertWithOnConflict("sync_deferred", null, deferred,
+                                SQLiteDatabase.CONFLICT_REPLACE);
+                        continue;
+                    }
+
+                    if (change.isDelete()) {
+                        deleteRemoteChange(db, change);
+                    } else {
+                        upsertRemoteChange(db, change);
+                    }
+                }
+
+                // Lưu last_seq trong cùng transaction
+                ContentValues meta = new ContentValues();
+                meta.put("meta_key", "last_seq");
+                meta.put("meta_value", String.valueOf(newSeq));
+
+                db.insertWithOnConflict(
+                        "sync_meta",
+                        null,
+                        meta,
+                        SQLiteDatabase.CONFLICT_REPLACE
+                );
+
+                // Bật lại trigger
+                suppression.put("is_suppressed", 0);
+
+                db.update(
+                        "sync_state",
+                        suppression,
+                        "id = 1",
+                        null
+                );
+
+                db.setTransactionSuccessful();
+
+            } finally {
+                db.endTransaction();
             }
-
-            // Lưu last_seq trong cùng transaction
-            ContentValues meta = new ContentValues();
-            meta.put("meta_key", "last_seq");
-            meta.put("meta_value", String.valueOf(newSeq));
-
-            db.insertWithOnConflict(
-                    "sync_meta",
-                    null,
-                    meta,
-                    SQLiteDatabase.CONFLICT_REPLACE
-            );
-
-            // Bật lại trigger
-            suppression.put("is_suppressed", 0);
-
-            db.update(
-                    "sync_state",
-                    suppression,
-                    "id = 1",
-                    null
-            );
-
-            db.setTransactionSuccessful();
-
-        } finally {
-            db.endTransaction();
         }
     }
 
@@ -528,37 +538,39 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
 
     public void prepareMediaRecovery(java.util.Map<String, SyncChange> remoteStudents, boolean faces, boolean photos) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        db.beginTransaction();
-        try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding,photo_path FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL", null)) {
-            while (c.moveToNext()) {
-                SyncChange remote = remoteStudents.get(c.getString(1));
-                if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote)) continue;
-                JsonObject patch = new JsonObject();
-                patch.addProperty("student_id", c.getString(0));
-                JsonElement stored = remote.getPayload().get("face_embedding");
-                if (faces && !c.isNull(2) && (stored == null || stored.isJsonNull())) {
-                    float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
-                    if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
-                    JsonArray array = new JsonArray();
-                    for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
-                    patch.add("face_embedding", array);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
+            db.beginTransaction();
+            try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding,photo_path FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL", null)) {
+                while (c.moveToNext()) {
+                    SyncChange remote = remoteStudents.get(c.getString(1));
+                    if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote)) continue;
+                    JsonObject patch = new JsonObject();
+                    patch.addProperty("student_id", c.getString(0));
+                    JsonElement stored = remote.getPayload().get("face_embedding");
+                    if (faces && !c.isNull(2) && (stored == null || stored.isJsonNull())) {
+                        float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
+                        if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
+                        JsonArray array = new JsonArray();
+                        for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
+                        patch.add("face_embedding", array);
+                    }
+                    JsonElement remotePhoto = remote.getPayload().get("photo_base64");
+                    if (photos && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
+                        StudentPhotoCodec.addLocalPhoto(context, c.getString(3), patch);
+                    if (patch.entrySet().size() == 1) continue;
+                    ContentValues outbox = new ContentValues();
+                    outbox.put("uuid", c.getString(1));
+                    outbox.put("table_name", "students");
+                    outbox.put("operation", "UPDATE");
+                    outbox.put("payload", patch.toString());
+                    outbox.put("updated_at", Math.max(System.currentTimeMillis(), remote.getUpdatedAt() + 1));
+                    db.insertOrThrow("sync_outbox", null, outbox);
                 }
-                JsonElement remotePhoto = remote.getPayload().get("photo_base64");
-                if (photos && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
-                    StudentPhotoCodec.addLocalPhoto(context, c.getString(3), patch);
-                if (patch.entrySet().size() == 1) continue;
-                ContentValues outbox = new ContentValues();
-                outbox.put("uuid", c.getString(1));
-                outbox.put("table_name", "students");
-                outbox.put("operation", "UPDATE");
-                outbox.put("payload", patch.toString());
-                outbox.put("updated_at", Math.max(System.currentTimeMillis(), remote.getUpdatedAt() + 1));
-                db.insertOrThrow("sync_outbox", null, outbox);
-            }
-            dbHelper.setLastSeq(0);
-            db.setTransactionSuccessful();
-        } finally { db.endTransaction(); }
+                dbHelper.setLastSeq(0);
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+        }
     }
 
     private boolean isCheckinHash(String table, JsonElement value) {
@@ -595,11 +607,26 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if (hasNewerRecreatedRow(db, change)) return;
 
         JsonObject payload = change.getPayload();
-        if (payload != null && "students".equals(change.getTableName())
-                && payload.has("student_id")) {
-            String id = payload.get("student_id").getAsString();
-            db.delete("checkin_history", "student_id = ?", new String[]{id});
-            db.delete("enrollments", "student_id = ?", new String[]{id});
+        if ("admin".equals(change.getTableName())) {
+            // A tombstone may contain only its UUID. Resolve before removing the account.
+            String[] key = payload == null ? null : naturalKey("admin", payload);
+            String where = "uuid = ?" + (key == null ? "" : " OR " + key[0]);
+            List<String> args = new ArrayList<>();
+            args.add(change.getUuid());
+            if (key != null) args.addAll(Arrays.asList(key).subList(1, key.length));
+            db.delete("face_embeddings", "user_type = 'admins' AND entity_id IN (SELECT admin_id FROM admin WHERE " + where + ")",
+                    args.toArray(new String[0]));
+        }
+        if ("students".equals(change.getTableName())) {
+            ContentValues disabled = new ContentValues();
+            disabled.put("deleted_at", change.getUpdatedAt());
+            disabled.put("updated_at", change.getUpdatedAt());
+            int affected = db.update("students", disabled, "uuid = ?", new String[]{change.getUuid()});
+            if (affected == 0 && payload != null) {
+                String[] key = naturalKey("students", payload);
+                if (key != null) db.update("students", disabled, key[0], Arrays.copyOfRange(key, 1, key.length));
+            }
+            return;
         }
         if (payload != null && "subjects".equals(change.getTableName())
                 && payload.has("subject_id")) {
@@ -898,6 +925,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if ("subjects".equals(table)) return key(payload, "subject_id");
         if ("students".equals(table)) return key(payload, "student_id");
         if ("enrollments".equals(table)) return key(payload, "student_id", "subject_id");
+        if ("checkin_history".equals(table)) return key(payload, "student_id", "subject_id", "checkin_date");
         if ("email_recipients".equals(table)) return key(payload, "subject_id", "email_address");
         return null;
     }
@@ -979,6 +1007,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
 
         JsonObject sanitized = payload.deepCopy();
+        sanitized.remove("expire_at");
 
         if (includePassword && "admin".equals(tableName) && sanitized.has("password")
                 && !sanitized.get("password").isJsonNull()) {

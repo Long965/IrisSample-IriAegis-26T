@@ -17,6 +17,23 @@
         <item name="android:statusBarColor">@color/colorPrimaryDark</item>
     </style>
 
+    <!-- This screen creates Material buttons and tabs at runtime. -->
+    <style name="AppTheme.StudentDetail" parent="Theme.MaterialComponents.Light.NoActionBar.Bridge">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="android:textColorPrimary">@color/colorTextPrimary</item>
+        <item name="android:textColorSecondary">@color/colorTextSecondary</item>
+        <item name="android:windowBackground">@color/colorBackground</item>
+        <item name="android:statusBarColor">@color/colorPrimaryDark</item>
+    </style>
+
+    <!-- Recovery forms use Material TextInputLayout, including its outlined style. -->
+    <style name="AppTheme.PasswordRecovery" parent="AppTheme.StudentDetail" />
+
+    <!-- Login uses the same outlined Material text fields as recovery. -->
+    <style name="AppTheme.Login" parent="AppTheme.StudentDetail" />
+
     <style name="AppTheme.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>

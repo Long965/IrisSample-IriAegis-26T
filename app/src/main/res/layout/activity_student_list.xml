@@ -55,6 +55,7 @@
 
             <EditText
                 android:id="@+id/edtSearch"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
@@ -70,14 +71,33 @@
 
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/switchFilterAttendance"
+                android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Lọc theo điểm danh"
+                android:text="@string/student_filter_not_attended_today"
                 android:textSize="14sp"
                 android:textColor="@color/colorTextSecondary"
                 android:layout_marginTop="8dp"
                 android:paddingStart="4dp"
                 android:paddingEnd="4dp" />
+
+            <Spinner
+                android:id="@+id/spinnerStudentCourse"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:saveEnabled="false"
+                android:visibility="gone"
+                android:contentDescription="@string/student_course_filter_label" />
+
+            <Spinner
+                android:id="@+id/spinnerStudentSort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:saveEnabled="false"
+                android:contentDescription="@string/student_sort_label"
+                android:entries="@array/student_sort_options" />
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 
@@ -261,6 +281,46 @@
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
                     android:layout_marginStart="6dp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnExportRoster"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:enabled="false"
+                android:text="@string/student_roster_export_title" />
+
+            <Button
+                android:id="@+id/btnCsvTemplate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/csv_template_save" />
+
+            <LinearLayout
+                android:id="@+id/layoutStudentBatch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+                <Button
+                    android:id="@+id/btnStudentBatchSelect"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:textAllCaps="false"
+                    android:text="@string/student_batch_select" />
+                <Button
+                    android:id="@+id/btnStudentBatchAssign"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:textAllCaps="false"
+                    android:text="@string/student_batch_assign"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout

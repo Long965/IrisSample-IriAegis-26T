@@ -25,15 +25,23 @@ public class Cv1DatabaseTest {
                 "/no/photo.jpg", "123456", vector(axis));
     }
     @Before public void setup() {
+        AccessPolicy.signOut();
+        DatabaseHelper.resetInstance();
         context = new Cv1TestContext(InstrumentationRegistry.getInstrumentation().getTargetContext());
         assertTrue(context.getDatabasePath("attendance.db").getPath().contains("cv1-instrumentation"));
         FaceDatabase.closeInstance();
         context.deleteDatabase("attendance.db");
         context.deleteDatabase("face_biometrics.db");
+        try (DatabaseHelper helper = new DatabaseHelper(context)) {
+            assertTrue(helper.insertSuperAdmin("cv1-super@example.invalid", "test-password", "QA", "", "", "", null, ""));
+        }
+        AccessPolicy.signIn("cv1-super@example.invalid");
         repo = FaceRepository.getInstance(context);
     }
     @After public void cleanup() {
+        AccessPolicy.signOut();
         FaceDatabase.closeInstance();
+        DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         context.deleteDatabase("face_biometrics.db");
     }
@@ -102,6 +110,11 @@ public class Cv1DatabaseTest {
     }
     @Test public void encryptedBackupRestoreKeepsVectorsAndRollsBackBadPassword() {
         repo.saveStudent(student("S1", 0), null, false, true);
+        assertEquals("cv1-super@example.invalid", AccessPolicy.email());
+        assertEquals("Backup must use the fixture database, not the application's singleton",
+                context.getDatabasePath("attendance.db").getAbsolutePath(),
+                DatabaseHelper.getInstance(context).getReadableDatabase().getPath());
+        assertEquals("SUPER_ADMIN", DatabaseHelper.getInstance(context).getAdminRole(AccessPolicy.email()));
         BackupRestoreHelper backup = new BackupRestoreHelper(context);
         java.io.File file = backup.backupDatabase("test-password");
         assertNotNull(file);

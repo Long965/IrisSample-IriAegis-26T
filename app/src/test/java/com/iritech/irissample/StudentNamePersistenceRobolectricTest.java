@@ -24,8 +24,10 @@ public class StudentNamePersistenceRobolectricTest {
     @Before public void setup() {
         context = RuntimeEnvironment.getApplication();
         FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
+        AuthorizedTestSession.start(context);
     }
     @After public void cleanup() {
+        AccessPolicy.signOut();
         worker.shutdownNow(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
     }
     private StudentEntity student(String id, String name, String password) {
@@ -37,7 +39,7 @@ public class StudentNamePersistenceRobolectricTest {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('M1','Math')");
             StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));
             StudentEntity original = student("S1", "Nguyễn, Văn An", "123456");
-            original.photoPath = "original.jpg"; original.embedding = new float[]{1, 2, 3};
+            original.photoPath = "original.jpg"; original.embedding = new float[192]; original.embedding[0] = 1;
             repo.saveWithPassword(original, "M1", false, true);
             StudentEntity before = repo.getById("S1");
             assertEquals("Nguyễn Văn An", before.fullName);

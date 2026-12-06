@@ -102,25 +102,29 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static volatile DatabaseHelper INSTANCE;
 
     public static DatabaseHelper getInstance(Context context) {
-        if (context == null) {
-            throw new IllegalArgumentException("Context must not be null");
-        }
-        if (INSTANCE == null) {
-            synchronized (DatabaseHelper.class) {
-                if (INSTANCE == null) {
-                    INSTANCE = new DatabaseHelper(context.getApplicationContext());
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (context == null) {
+                throw new IllegalArgumentException("Context must not be null");
+            }
+            if (INSTANCE == null) {
+                synchronized (DatabaseHelper.class) {
+                    if (INSTANCE == null) {
+                        INSTANCE = new DatabaseHelper(context.getApplicationContext());
+                    }
                 }
             }
+            return INSTANCE;
         }
-        return INSTANCE;
     }
 
-    public static synchronized void resetInstance() {
-        if (INSTANCE != null) {
-            try {
-                INSTANCE.close();
-            } catch (Exception ignored) {}
-            INSTANCE = null;
+    public static void resetInstance() {
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (INSTANCE != null) {
+                try {
+                    INSTANCE.close();
+                } catch (Exception ignored) {}
+                INSTANCE = null;
+            }
         }
     }
 
@@ -237,12 +241,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.execSQL("DROP TRIGGER IF EXISTS trg_admin_update");
                 createAdminSyncTriggers(db);
             }
+            TransactionalOperationAudit.install(db);
         }
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 20 || newVersion != 24) {
+        if (oldVersion < 20 || newVersion != com.iritech.irissample.database.StudentSchema.VERSION) {
             throw new android.database.sqlite.SQLiteException(
                     "Unsupported database migration " + oldVersion + " -> " + newVersion);
         }
@@ -251,6 +256,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (!hasColumn(db, TABLE_STUDENTS, "embedding")) {
             db.execSQL("ALTER TABLE students ADD COLUMN embedding BLOB");
+        }
+        if (!hasColumn(db, TABLE_STUDENTS, "deleted_at")) {
+            db.execSQL("ALTER TABLE students ADD COLUMN deleted_at INTEGER");
         }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
@@ -264,8 +272,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         applySyncSchema(db);
         // Room shares attendance.db. Its schema identity must match the schema
         // produced by StudentEntity and FaceEmbeddingEntity after this upgrade.
-        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'27fd7b5128ae64eb622151e2bdbdebb9')");
+        // Room validates the migrated business tables and regenerates its metadata.
+        db.execSQL("DROP TABLE IF EXISTS room_master_table");
         try (Cursor violations = db.rawQuery("PRAGMA foreign_key_check", null)) {
             if (violations.moveToFirst()) {
                 throw new android.database.sqlite.SQLiteException("Foreign key violation during CV1 migration");
@@ -368,25 +376,27 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      */
 
     public void applyRemote(Runnable work) {
-        SQLiteDatabase db = getWritableDatabase();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = getWritableDatabase();
 
-        db.beginTransaction();
-        try {
-            db.execSQL(
-                    "UPDATE sync_state " +
-                            "SET is_suppressed = 1 WHERE id = 1"
-            );
+            db.beginTransaction();
+            try {
+                db.execSQL(
+                        "UPDATE sync_state " +
+                                "SET is_suppressed = 1 WHERE id = 1"
+                );
 
-            work.run();
+                work.run();
 
-            db.execSQL(
-                    "UPDATE sync_state " +
-                            "SET is_suppressed = 0 WHERE id = 1"
-            );
+                db.execSQL(
+                        "UPDATE sync_state " +
+                                "SET is_suppressed = 0 WHERE id = 1"
+                );
 
-            db.setTransactionSuccessful();
-        } finally {
-            db.endTransaction();
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 
@@ -396,12 +406,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * Gọi khi chuyển Standalone -> Server lần đầu, hoặc sau khi restore backup.
      */
     public void enqueueAllForSync() {
-        SQLiteDatabase db = getWritableDatabase();
-        for (String t : SYNC_TABLES) {
-            db.execSQL("INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
-                    "SELECT uuid,'" + t + "','INSERT',COALESCE(updated_at," + NOW_SQL + ") FROM " + t +
-                    " WHERE uuid IS NOT NULL AND uuid NOT IN (SELECT uuid FROM " + TABLE_SYNC_OUTBOX +
-                    " WHERE table_name='" + t + "' AND status='PENDING')");
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = getWritableDatabase();
+            for (String t : SYNC_TABLES) {
+                db.execSQL("INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +
+                        "SELECT uuid,'" + t + "','INSERT',COALESCE(updated_at," + NOW_SQL + ") FROM " + t +
+                        " WHERE uuid IS NOT NULL AND uuid NOT IN (SELECT uuid FROM " + TABLE_SYNC_OUTBOX +
+                        " WHERE table_name='" + t + "' AND status='PENDING')");
+            }
         }
     }
 
@@ -418,8 +430,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     /** Ghi last_seq sau khi kéo dữ liệu thành công. */
     public void setLastSeq(long seq) {
-        getWritableDatabase().execSQL("INSERT OR REPLACE INTO " + TABLE_SYNC_META +
-                "(meta_key,meta_value) VALUES('last_seq', ?)", new Object[]{String.valueOf(seq)});
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            getWritableDatabase().execSQL("INSERT OR REPLACE INTO " + TABLE_SYNC_META +
+                    "(meta_key,meta_value) VALUES('last_seq', ?)", new Object[]{String.valueOf(seq)});
+        }
     }
 
     /**
@@ -427,30 +441,37 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * vào outbox để đẩy lại lên server (gửi lặp vẫn an toàn vì server nhận theo uuid).
      */
     public void resetSyncAfterRestore() {
-        setLastSeq(0);
-        getWritableDatabase().delete("sync_deferred", null, null);
-        enqueueAllForSync();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            setLastSeq(0);
+            getWritableDatabase().delete("sync_deferred", null, null);
+            enqueueAllForSync();
+        }
     }
 
     /** Drop the cache and cursor belonging to the previous PostgreSQL server. */
     public void clearServerCache() {
-        SQLiteDatabase db = getWritableDatabase();
-        db.beginTransaction();
-        try {
-            db.execSQL("UPDATE sync_state SET is_suppressed=1 WHERE id=1");
-            for (String table : new String[]{
-                    TABLE_EMAIL_RECIPIENTS, TABLE_CHECKIN_HISTORY, TABLE_ENROLLMENTS,
-                    TABLE_STUDENTS, TABLE_SUBJECTS, TABLE_ADMIN}) {
-                db.delete(table, null, null);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            ImageCache.clear();
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                db.execSQL("UPDATE sync_state SET is_suppressed=1 WHERE id=1");
+                for (String table : new String[]{
+                        TABLE_EMAIL_RECIPIENTS, TABLE_CHECKIN_HISTORY, TABLE_ENROLLMENTS,
+                        TABLE_STUDENTS, TABLE_SUBJECTS, TABLE_ADMIN}) {
+                    db.delete(table, null, null);
+                }
+                db.delete("face_embeddings", null, null);
+                db.delete(TABLE_SYNC_OUTBOX, null, null);
+                db.delete("sync_deferred", null, null);
+                db.execSQL("INSERT OR REPLACE INTO sync_meta(meta_key,meta_value) " +
+                        "VALUES('last_seq','0')");
+                db.execSQL("UPDATE sync_state SET is_suppressed=0 WHERE id=1");
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+                ImageCache.clear();
             }
-            db.delete(TABLE_SYNC_OUTBOX, null, null);
-            db.delete("sync_deferred", null, null);
-            db.execSQL("INSERT OR REPLACE INTO sync_meta(meta_key,meta_value) " +
-                    "VALUES('last_seq','0')");
-            db.execSQL("UPDATE sync_state SET is_suppressed=0 WHERE id=1");
-            db.setTransactionSuccessful();
-        } finally {
-            db.endTransaction();
         }
     }
 
@@ -588,9 +609,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public void onConfigure(SQLiteDatabase db) {
         super.onConfigure(db);
 
-        // Tắt FK trước transaction nâng cấp v21 -> v22.
-        // Các database đã ở v22 vẫn bật FK bình thường.
-        db.setForeignKeyConstraintsEnabled(db.getVersion() >= 22);
+        // Legacy upgrades rebuild parent tables. Foreign keys must be disabled
+        // before the helper starts its transaction to avoid ON DELETE actions
+        // when replacing those tables. onOpen enables them after validation.
+        db.setForeignKeyConstraintsEnabled(
+                db.getVersion() >= com.iritech.irissample.database.StudentSchema.VERSION);
     }
 
 
@@ -656,22 +679,24 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean verifyAdminPassword(String email, String password) {
-        if (email == null || password == null) return false;
-        String stored;
-        try (Cursor cursor = getReadableDatabase().rawQuery(
-                "SELECT " + COL_ADMIN_PASSWORD + " FROM " + TABLE_ADMIN +
-                        " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email})) {
-            if (!cursor.moveToFirst()) return false;
-            stored = cursor.getString(0);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (email == null || password == null) return false;
+            String stored;
+            try (Cursor cursor = getReadableDatabase().rawQuery(
+                    "SELECT " + COL_ADMIN_PASSWORD + " FROM " + TABLE_ADMIN +
+                            " WHERE " + COL_ADMIN_EMAIL + " = ?", new String[]{email})) {
+                if (!cursor.moveToFirst()) return false;
+                stored = cursor.getString(0);
+            }
+            if (!PasswordHash.isHash(stored) || !PasswordHash.verify(password, stored)) return false;
+            if (!stored.startsWith("pbkdf2_sha256$")) {
+                ContentValues values = new ContentValues();
+                values.put(COL_ADMIN_PASSWORD, hashPassword(password));
+                getWritableDatabase().update(TABLE_ADMIN, values,
+                        COL_ADMIN_EMAIL + " = ?", new String[]{email});
+            }
+            return true;
         }
-        if (!PasswordHash.isHash(stored) || !PasswordHash.verify(password, stored)) return false;
-        if (!stored.startsWith("pbkdf2_sha256$")) {
-            ContentValues values = new ContentValues();
-            values.put(COL_ADMIN_PASSWORD, hashPassword(password));
-            getWritableDatabase().update(TABLE_ADMIN, values,
-                    COL_ADMIN_EMAIL + " = ?", new String[]{email});
-        }
-        return true;
     }
     public boolean insertSuperAdmin(String email, String password,
                                     String fullName, String dob, String phone,
@@ -698,8 +723,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COL_ADMIN_DESC, description);
         values.put(COL_ADMIN_ROLE, "SUPER_ADMIN");
 
-        long result = db.insert(TABLE_ADMIN, null, values);
-        return result != -1;
+        return insertAuthorizedAdmin(values, true);
     }
 
     public boolean insertAdmin(String email, String password,
@@ -731,8 +755,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COL_ADMIN_ROLE, "ADMIN");
         values.put(COL_ADMIN_CODE, adminCode);
 
-        long result = db.insert(TABLE_ADMIN, null, values);
-        return result != -1;
+        return insertAuthorizedAdmin(values, false);
+    }
+
+    private boolean insertAuthorizedAdmin(ContentValues values, boolean bootstrap) {
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                boolean empty;
+                try (Cursor accounts = db.rawQuery("SELECT COUNT(*) FROM admin", null)) {
+                    empty = accounts.moveToFirst() && accounts.getInt(0) == 0;
+                }
+                if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null)
+                        && !(bootstrap && empty && !new com.iritech.irissample.sync.data.AndroidSyncPrefs(context).isServerMode()))
+                    throw new SecurityException("Chỉ Super Admin được tạo tài khoản giảng viên");
+                long result = db.insert(TABLE_ADMIN, null, values);
+                // The unsigned first local bootstrap has no authenticated actor to attribute.
+                if (result != -1 && !(bootstrap && empty))
+                    TransactionalOperationAudit.record(context, db, TransactionalOperationAudit.Action.ADMIN_CREATE,
+                            values.getAsString(COL_ADMIN_ID), null);
+                db.setTransactionSuccessful();
+                return result != -1;
+            } finally { db.endTransaction(); }
+        }
     }
 
     public boolean isAdminCodeExists(String adminCode) {
@@ -745,26 +791,46 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean deleteAdmin(String adminId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        db.beginTransaction();
-        try {
-            ContentValues subjectValues = new ContentValues();
-            subjectValues.putNull(COL_SUBJECT_INSTRUCTOR_ID);
-            subjectValues.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
-            db.update(TABLE_SUBJECTS, subjectValues, COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{adminId});
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
+                throw new SecurityException("Chỉ Super Admin được quản lý tài khoản giảng viên");
+            SQLiteDatabase db = this.getWritableDatabase();
+            db.beginTransaction();
+            try {
+                try (Cursor target = db.rawQuery("SELECT role FROM admin WHERE admin_id=?", new String[]{adminId})) {
+                    if (!target.moveToFirst()) return false;
+                    if ("SUPER_ADMIN".equals(target.getString(0))) {
+                        try (Cursor remaining = db.rawQuery("SELECT COUNT(*) FROM admin WHERE role='SUPER_ADMIN'", null)) {
+                            if (!remaining.moveToFirst() || remaining.getInt(0) <= 1) return false;
+                        }
+                    }
+                }
+                // Preserve the authenticated actor even when deleting its own account.
+                TransactionalOperationAudit.record(context, db, TransactionalOperationAudit.Action.ADMIN_DELETE,
+                        adminId, null);
+                ContentValues subjectValues = new ContentValues();
+                subjectValues.putNull(COL_SUBJECT_INSTRUCTOR_ID);
+                subjectValues.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+                db.update(TABLE_SUBJECTS, subjectValues, COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{adminId});
 
-            int rowsDeleted = db.delete(TABLE_ADMIN, COL_ADMIN_ID + " = ?", new String[]{adminId});
-            db.delete("face_embeddings", "entity_id = ? AND user_type = 'admins'", new String[]{adminId});
-            db.setTransactionSuccessful();
-            return rowsDeleted > 0;
-        } finally {
-            db.endTransaction();
+                int rowsDeleted = db.delete(TABLE_ADMIN, COL_ADMIN_ID + " = ?", new String[]{adminId});
+                if (rowsDeleted != 1) throw new IllegalStateException("Account deletion did not affect one row");
+                db.delete("face_embeddings", "entity_id = ? AND user_type = 'admins'", new String[]{adminId});
+                db.setTransactionSuccessful();
+                return rowsDeleted > 0;
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 
     public Cursor getAllAdmins() {
+        if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null)) throw new SecurityException();
         SQLiteDatabase db = this.getReadableDatabase();
-        String query = "SELECT * FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_ROLE + " = 'ADMIN'";
+        String query = "SELECT " + COL_ADMIN_ID + "," + COL_ADMIN_EMAIL + "," + COL_ADMIN_FULL_NAME
+                + "," + COL_ADMIN_PHONE + "," + COL_ADMIN_CODE + "," + COL_ADMIN_PHOTO
+                + " FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_ROLE + " = 'ADMIN'"
+                + " ORDER BY " + COL_ADMIN_FULL_NAME + " COLLATE NOCASE," + COL_ADMIN_ID;
         return db.rawQuery(query, null);
     }
 
@@ -776,9 +842,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return db.rawQuery(query, null);
     }
 
+    private static final String SUBJECT_STUDENT_COUNT =
+            "(SELECT COUNT(DISTINCT e.student_id) FROM enrollments e " +
+            "JOIN students st ON st.student_id=e.student_id " +
+            "WHERE e.subject_id=s.subject_id AND st.deleted_at IS NULL) AS student_count";
+
     public Cursor getAllSubjectsWithInstructor() {
         SQLiteDatabase db = this.getReadableDatabase();
-        String query = "SELECT s.*, a." + COL_ADMIN_FULL_NAME + " AS instructor_name " +
+        String query = "SELECT s.*, a." + COL_ADMIN_FULL_NAME + " AS instructor_name, " + SUBJECT_STUDENT_COUNT + " " +
                 "FROM " + TABLE_SUBJECTS + " s " +
                 "LEFT JOIN " + TABLE_ADMIN + " a ON s." + COL_SUBJECT_INSTRUCTOR_ID + " = a." + COL_ADMIN_ID + " " +
                 "ORDER BY s." + COL_SUBJECT_STATUS + " DESC, s." + COL_SUBJECT_NAME + " ASC";
@@ -787,7 +858,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public Cursor getSubjectsByInstructor(String adminId) {
         SQLiteDatabase db = this.getReadableDatabase();
-        String query = "SELECT s.*, a." + COL_ADMIN_FULL_NAME + " AS instructor_name " +
+        String query = "SELECT s.*, a." + COL_ADMIN_FULL_NAME + " AS instructor_name, " + SUBJECT_STUDENT_COUNT + " " +
                 "FROM " + TABLE_SUBJECTS + " s " +
                 "LEFT JOIN " + TABLE_ADMIN + " a ON s." + COL_SUBJECT_INSTRUCTOR_ID + " = a." + COL_ADMIN_ID + " " +
                 "WHERE s." + COL_SUBJECT_INSTRUCTOR_ID + " = ? " +
@@ -804,26 +875,44 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public boolean updateAdmin(String email, String password,
                                String fullName, String dob, String phone,
                                String gender, String photoPath, String description) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        if (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$")) return false;
-        ContentValues values = new ContentValues();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null)
+                    && !(java.util.Objects.equals(email, AccessPolicy.email())
+                    && AccessPolicy.can(this, AccessPolicy.Action.PROFILE, null)))
+                throw new SecurityException("Không có quyền cập nhật tài khoản này");
+            SQLiteDatabase db = this.getWritableDatabase();
+            if (phone != null && !phone.isEmpty() && !phone.matches("^0\\d{9}$")) return false;
+            ContentValues values = new ContentValues();
 
-        if (password != null && !password.isEmpty()) {
-            String hashedPassword = hashPassword(password);
-            if (hashedPassword == null) return false;
-            values.put(COL_ADMIN_PASSWORD, hashedPassword);
-        }
-        values.put(COL_ADMIN_FULL_NAME, fullName);
-        values.put(COL_ADMIN_DOB, dob);
-        values.put(COL_ADMIN_PHONE, phone);
-        values.put(COL_ADMIN_GENDER, gender);
-        if (photoPath != null) {
-            values.put(COL_ADMIN_PHOTO, photoPath);
-        }
-        values.put(COL_ADMIN_DESC, description);
+            if (password != null && !password.isEmpty()) {
+                String hashedPassword = hashPassword(password);
+                if (hashedPassword == null) return false;
+                values.put(COL_ADMIN_PASSWORD, hashedPassword);
+            }
+            values.put(COL_ADMIN_FULL_NAME, fullName);
+            values.put(COL_ADMIN_DOB, dob);
+            values.put(COL_ADMIN_PHONE, phone);
+            values.put(COL_ADMIN_GENDER, gender);
+            if (photoPath != null) {
+                values.put(COL_ADMIN_PHOTO, photoPath);
+            }
+            values.put(COL_ADMIN_DESC, description);
 
-        int rowsAffected = db.update(TABLE_ADMIN, values, COL_ADMIN_EMAIL + " = ?", new String[]{email});
-        return rowsAffected > 0;
+            db.beginTransaction();
+            try {
+                String adminId;
+                try (Cursor target = db.rawQuery("SELECT admin_id FROM admin WHERE email=?", new String[]{email})) {
+                    if (!target.moveToFirst()) return false;
+                    adminId = target.getString(0);
+                }
+                int rowsAffected = db.update(TABLE_ADMIN, values, COL_ADMIN_ID + " = ?", new String[]{adminId});
+                if (rowsAffected != 1) return false;
+                TransactionalOperationAudit.record(context, db, TransactionalOperationAudit.Action.ADMIN_UPDATE,
+                        adminId, null);
+                db.setTransactionSuccessful();
+                return true;
+            } finally { db.endTransaction(); }
+        }
     }
 
     public boolean isFirstLogin(String email) {
@@ -843,11 +932,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean markFirstLoginComplete(String email) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_ADMIN_IS_FIRST_LOGIN, 0);
-        int rowsAffected = db.update(TABLE_ADMIN, values, COL_ADMIN_EMAIL + " = ?", new String[]{email});
-        return rowsAffected > 0;
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = this.getWritableDatabase();
+            ContentValues values = new ContentValues();
+            values.put(COL_ADMIN_IS_FIRST_LOGIN, 0);
+            int rowsAffected = db.update(TABLE_ADMIN, values, COL_ADMIN_EMAIL + " = ?", new String[]{email});
+            return rowsAffected > 0;
+        }
     }
 
     public String getAdminIdByEmail(String email) {
@@ -967,31 +1058,47 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public long createSubject(String subjectId, String subjectName, String timeSlot,
                               String createdById, String instructorId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_SUBJECT_ID, subjectId);
-        values.put(COL_SUBJECT_NAME, subjectName);
-        values.put(COL_TIME_SLOT, timeSlot);
-        values.put(COL_SUBJECT_CREATED_BY, createdById);
-        if (instructorId != null) {
-            values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
-            values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
-        } else {
-            values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
-            values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_CREATE, null))
+                throw new SecurityException("Không có quyền tạo môn học");
+            if (!"SUPER_ADMIN".equals(getAdminRole(AccessPolicy.email()))) {
+                String actorId = getAdminIdByEmail(AccessPolicy.email());
+                if (!java.util.Objects.equals(actorId, createdById) || !java.util.Objects.equals(actorId, instructorId))
+                    throw new SecurityException("Admin chỉ được tạo môn học do mình phụ trách");
+            }
+            SQLiteDatabase db = this.getWritableDatabase();
+            ContentValues values = new ContentValues();
+            values.put(COL_SUBJECT_ID, subjectId);
+            values.put(COL_SUBJECT_NAME, subjectName);
+            values.put(COL_TIME_SLOT, timeSlot);
+            values.put(COL_SUBJECT_CREATED_BY, createdById);
+            if (instructorId != null) {
+                values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
+                values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
+            } else {
+                values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
+                values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+            }
+            values.put(COL_SUBJECT_CREATED_AT, new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date()));
+
+            java.text.SimpleDateFormat semesterSdf = new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault());
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            String semesterStart = semesterSdf.format(cal.getTime());
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 90);
+            String semesterEnd = semesterSdf.format(cal.getTime());
+
+            values.put(COL_SUBJECT_SEMESTER_START, semesterStart);
+            values.put(COL_SUBJECT_SEMESTER_END, semesterEnd);
+
+            db.beginTransaction();
+            try {
+                long row = db.insert(TABLE_SUBJECTS, null, values);
+                if (row != -1) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_CREATE, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return row;
+            } finally { db.endTransaction(); }
         }
-        values.put(COL_SUBJECT_CREATED_AT, new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date()));
-
-        java.text.SimpleDateFormat semesterSdf = new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault());
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        String semesterStart = semesterSdf.format(cal.getTime());
-        cal.add(java.util.Calendar.DAY_OF_YEAR, 90);
-        String semesterEnd = semesterSdf.format(cal.getTime());
-
-        values.put(COL_SUBJECT_SEMESTER_START, semesterStart);
-        values.put(COL_SUBJECT_SEMESTER_END, semesterEnd);
-
-        return db.insert(TABLE_SUBJECTS, null, values);
     }
 
     public String[] getSubjectSemesterRange(String subjectId) {
@@ -1008,17 +1115,27 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean assignInstructor(String subjectId, String instructorId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        if (instructorId != null) {
-            values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
-            values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
-        } else {
-            values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
-            values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
+                throw new SecurityException("Chỉ Super Admin được phân công giảng viên");
+            SQLiteDatabase db = this.getWritableDatabase();
+            ContentValues values = new ContentValues();
+            if (instructorId != null) {
+                values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
+                values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
+            } else {
+                values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
+                values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+            }
+            db.beginTransaction();
+            try {
+                int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
+                if (rows > 0) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_ASSIGN, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return rows > 0;
+            } finally { db.endTransaction(); }
         }
-        int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
-        return rows > 0;
     }
 
     public boolean isSubjectOwnedByAdmin(String subjectId, String adminId) {
@@ -1039,32 +1156,76 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public boolean updateSubjectBySuperAdmin(String subjectId, String subjectName,
                                              String timeSlot, String instructorId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_SUBJECT_NAME, subjectName);
-        values.put(COL_TIME_SLOT, timeSlot);
-        if (instructorId != null) {
-            values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
-            values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
-        } else {
-            values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
-            values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
+                throw new SecurityException("Chỉ Super Admin được phân công giảng viên");
+            SQLiteDatabase db = this.getWritableDatabase();
+            ContentValues values = new ContentValues();
+            values.put(COL_SUBJECT_NAME, subjectName);
+            values.put(COL_TIME_SLOT, timeSlot);
+            if (instructorId != null) {
+                values.put(COL_SUBJECT_INSTRUCTOR_ID, instructorId);
+                values.put(COL_SUBJECT_STATUS, STATUS_ASSIGNED);
+            } else {
+                values.putNull(COL_SUBJECT_INSTRUCTOR_ID);
+                values.put(COL_SUBJECT_STATUS, STATUS_UNASSIGNED);
+            }
+            db.beginTransaction();
+            try {
+                int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
+                if (rows > 0) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_UPDATE, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return rows > 0;
+            } finally { db.endTransaction(); }
         }
-        int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
-        return rows > 0;
+    }
+
+    /** Deletes the subject and its legacy children atomically with committed history. */
+    public boolean deleteSubject(String subjectId) {
+        synchronized (DatabaseWriteLock.class) {
+            if (subjectId == null || !AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, subjectId))
+                return false;
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                try (Cursor subject = getSubjectById(subjectId)) {
+                    if (subject == null || !subject.moveToFirst()) return false;
+                }
+                String[] args = {subjectId};
+                db.delete(TABLE_ENROLLMENTS, COL_SUBJECT_ID + " = ?", args);
+                db.delete(TABLE_CHECKIN_HISTORY, COL_SUBJECT_ID + " = ?", args);
+                if (db.delete(TABLE_SUBJECTS, COL_SUBJECT_ID + " = ?", args) != 1)
+                    throw new IllegalStateException("Subject deletion did not complete");
+                TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_DELETE, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return true;
+            } finally { db.endTransaction(); }
+        }
     }
 
     public boolean updateSubjectByAdmin(String subjectId, String adminId,
                                         String subjectName, String timeSlot) {
-        if (!isSubjectOwnedByAdmin(subjectId, adminId)) {
-            return false;
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, subjectId)
+                    || !java.util.Objects.equals(adminId, getAdminIdByEmail(AccessPolicy.email()))
+                    || !isSubjectOwnedByAdmin(subjectId, adminId)) {
+                return false;
+            }
+            SQLiteDatabase db = this.getWritableDatabase();
+            ContentValues values = new ContentValues();
+            values.put(COL_SUBJECT_NAME, subjectName);
+            values.put(COL_TIME_SLOT, timeSlot);
+            db.beginTransaction();
+            try {
+                int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ? AND " + COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{subjectId, adminId});
+                if (rows > 0) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_UPDATE, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return rows > 0;
+            } finally { db.endTransaction(); }
         }
-        SQLiteDatabase db = this.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_SUBJECT_NAME, subjectName);
-        values.put(COL_TIME_SLOT, timeSlot);
-        int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ? AND " + COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{subjectId, adminId});
-        return rows > 0;
     }
 
     /**
@@ -1097,35 +1258,37 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @androidx.annotation.WorkerThread
     public String verifyCheckinPassword(String studentId, String password) {
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
-            throw new IllegalStateException("Password verification requires a worker thread");
-        SQLiteDatabase db = getWritableDatabase();
-        for (int attempt = 0; attempt < 3; attempt++) {
-            String stored, name;
-            try (Cursor cursor = db.rawQuery("SELECT full_name, checkin_password FROM students WHERE student_id=?", new String[]{studentId})) {
-                if (!cursor.moveToFirst()) return null;
-                name = cursor.getString(0);
-                stored = cursor.getString(1);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                throw new IllegalStateException("Password verification requires a worker thread");
+            SQLiteDatabase db = getWritableDatabase();
+            for (int attempt = 0; attempt < 3; attempt++) {
+                String stored, name;
+                try (Cursor cursor = db.rawQuery("SELECT full_name, checkin_password FROM students WHERE student_id=? AND deleted_at IS NULL", new String[]{studentId})) {
+                    if (!cursor.moveToFirst()) return null;
+                    name = cursor.getString(0);
+                    stored = cursor.getString(1);
+                }
+                boolean legacyHash = PasswordHash.isHash(stored);
+                if (!(legacyHash ? PasswordHash.verify(password, stored)
+                        : CheckinCredential.verify(password, stored))) return null;
+                if (CheckinCredential.encoded(stored)) return name;
+                ContentValues values = new ContentValues();
+                values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(password));
+                if (db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", new String[]{studentId, stored}) == 1) return name;
             }
-            boolean legacyHash = PasswordHash.isHash(stored);
-            if (!(legacyHash ? PasswordHash.verify(password, stored)
-                    : CheckinCredential.verify(password, stored))) return null;
-            if (CheckinCredential.encoded(stored)) return name;
-            ContentValues values = new ContentValues();
-            values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(password));
-            if (db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", new String[]{studentId, stored}) == 1) return name;
+            return null;
         }
-        return null;
     }
     public Cursor getAllStudents() {
         SQLiteDatabase db = this.getReadableDatabase();
-        return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " ORDER BY " + COL_FULL_NAME, null);
+        return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " WHERE deleted_at IS NULL ORDER BY " + COL_FULL_NAME, null);
     }
 
     public boolean hasFaceEmbedding(String id, String type) {
         String sql;
         if ("students".equals(type)) {
-            sql = "SELECT 1 FROM students WHERE student_id = ? AND embedding IS NOT NULL";
+            sql = "SELECT 1 FROM students WHERE student_id = ? AND embedding IS NOT NULL AND deleted_at IS NULL";
         } else if ("admins".equals(type)) {
             sql = "SELECT 1 FROM face_embeddings WHERE entity_id = ? AND user_type = 'admins' AND embedding_blob IS NOT NULL";
         } else throw new IllegalArgumentException("Unknown face user type");
@@ -1134,56 +1297,55 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
-    /**
-     * XÓA VĨNH VIỄN sinh viên khỏi toàn bộ hệ thống.
-     * Sẽ xóa luôn dữ liệu ghi danh (enrollments) và lịch sử điểm danh
-     * (checkin_history) của sinh viên này ở TẤT CẢ các môn học.
-     *
-     * CHỈ dùng cho màn hình "Tất cả sinh viên" (isAllStudentsMode = true).
-     * Nếu muốn xóa sinh viên khỏi MỘT môn học cụ thể (mà vẫn giữ ở các
-     * môn khác), hãy dùng {@link #unenrollStudentFromSubject(String, String)}.
-     */
+    /** Super Admin disables a profile; enrollment, photos and history remain available to reports. */
     public boolean deleteStudent(String studentId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        db.beginTransaction();
-        try {
-            db.delete(TABLE_CHECKIN_HISTORY, COL_STUDENT_ID + " = ?", new String[]{studentId});
-            db.delete(TABLE_ENROLLMENTS, COL_STUDENT_ID + " = ?", new String[]{studentId});
-            int rows = db.delete(TABLE_STUDENTS, COL_STUDENT_ID + " = ?", new String[]{studentId});
-            db.setTransactionSuccessful();
-            return rows > 0;
-        } finally {
-            db.endTransaction();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null))
+                throw new SecurityException("Chỉ Super Admin được vô hiệu hóa hồ sơ sinh viên");
+            SQLiteDatabase db = this.getWritableDatabase();
+            db.beginTransaction();
+            try {
+                ContentValues values = new ContentValues();
+                values.put("deleted_at", System.currentTimeMillis());
+                int rows = db.update(TABLE_STUDENTS, values, COL_STUDENT_ID + " = ? AND deleted_at IS NULL", new String[]{studentId});
+                if (rows > 0) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.STUDENT_DISABLE, studentId, null);
+                db.setTransactionSuccessful();
+                return rows > 0;
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 
     /**
      * Hủy ghi danh sinh viên khỏi MỘT môn học cụ thể.
-     * Chỉ xóa bản ghi trong enrollments và lịch sử điểm danh (checkin_history)
-     * ứng với môn học đó — KHÔNG động tới các môn học khác và KHÔNG xóa
+     * Chỉ xóa bản ghi trong enrollments; giữ lịch sử điểm danh đã ghi nhận.
+     * KHÔNG động tới các môn học khác và KHÔNG xóa
      * bản ghi sinh viên khỏi bảng students.
      *
      * Đây là hàm nên dùng khi bấm nút "Xóa" sinh viên từ danh sách của
      * một môn học cụ thể (subject_id != null).
      */
     public boolean unenrollStudentFromSubject(String studentId, String subjectId) {
-        SQLiteDatabase db = this.getWritableDatabase();
-        db.beginTransaction();
-        try {
-            // Xóa lịch sử điểm danh của sinh viên CHỈ trong môn học này
-            db.delete(TABLE_CHECKIN_HISTORY,
-                    COL_STUDENT_ID + " = ? AND " + COL_SUBJECT_ID + " = ?",
-                    new String[]{studentId, subjectId});
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.STUDENT_UNENROLL, subjectId))
+                throw new SecurityException("Không có quyền gỡ sinh viên khỏi môn học này");
+            SQLiteDatabase db = this.getWritableDatabase();
+            db.beginTransaction();
+            try {
+                // Xóa ghi danh của sinh viên CHỈ trong môn học này
+                int rows = db.delete(TABLE_ENROLLMENTS,
+                        COL_STUDENT_ID + " = ? AND " + COL_SUBJECT_ID + " = ?",
+                        new String[]{studentId, subjectId});
 
-            // Xóa ghi danh của sinh viên CHỈ trong môn học này
-            int rows = db.delete(TABLE_ENROLLMENTS,
-                    COL_STUDENT_ID + " = ? AND " + COL_SUBJECT_ID + " = ?",
-                    new String[]{studentId, subjectId});
-
-            db.setTransactionSuccessful();
-            return rows > 0;
-        } finally {
-            db.endTransaction();
+                if (rows > 0) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.STUDENT_UNENROLL, studentId, subjectId);
+                db.setTransactionSuccessful();
+                return rows > 0;
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 

@@ -1,0 +1,69 @@
+# Kiểm thử sau bàn giao IriAegis 26T
+
+Status: **READY_FOR_USER_DEVICE_TEST** (2026-12-06). All device checklist items remain **NOT RUN / DEFERRED_TO_USER**. Real Iris remains **MISSING/BLOCKED**. Codex has not operated an emulator/device.
+
+Actual permitted results: Android853 tests,0 failures/errors/skips; debug build/lint exit0 (660 warnings). Backend189 tests +33 subtests PASS, SQLite/mock. [Final evidence and APK SHA256](../../artifacts/phase1/p6-final-verification-handoff.md).
+Đối chiếu triển khai và bằng chứng: [ma trận yêu cầu](../../artifacts/phase1/p6-final-acceptance-reconciliation.md), [checkpoint](HANDOFF.md), [ledger](../../artifacts/phase1/EXECUTION-LEDGER.md). Không cộng số test ở các lượt chạy chồng nhau thành tổng số ca riêng biệt.
+
+## Chuẩn bị môi trường của anh
+
+- Dùng máy ảo/thiết bị thử và backend/database thử riêng; dữ liệu sinh viên giả lập, ba tài khoản thử do Super Admin cấp theo luồng hiện có. Không đưa dữ liệu thật vào báo cáo lỗi.
+- APK debug dự kiến ở `app/build/outputs/apk/debug/app-debug.apk`; chỉ dùng bản sau lượt build đã xác nhận. Khi báo lỗi, ghi build/hash, Android/API, ABI, màn hình/font, vai trò, bước tái hiện, kết quả mong đợi/thực tế. Che tên/email, token, mật khẩu, ảnh và dữ liệu sinh trắc trong ảnh/log.
+- Tách chế độ local và server. Tài khoản Student dùng email/mật khẩu, không có đăng nhập Student offline. Chạy kiểm tra server với endpoint thử đúng cấu hình; mạng nội bộ debug không chứng minh TLS release.
+- Trước thử nâng cấp/restore, giữ bản sao mã hóa của dữ liệu thử và xác nhận khả năng phục hồi. Không reset dữ liệu để che lỗi migration.
+
+## Đăng nhập, tài khoản và phân quyền
+
+- [ ] Student: đăng nhập, xem/sửa thông tin liên hệ; không sửa mã SV, lớp/môn, quyền, kết quả hay sinh trắc. Không mở được hồ sơ/lịch sử của Student khác bằng đường dẫn hoặc request đổi ID.
+- [ ] Super Admin cấp/reset tài khoản Student; mật khẩu cũ/token cũ bị xử lý đúng sau reset/vô hiệu hóa. Kiểm tra lỗi email, mã trùng, mật khẩu không hợp lệ và đường gửi reset với SMTP thử.
+- [ ] Giáo viên chỉ xem/sửa môn và sinh viên trong phạm vi phụ trách. Thử truy cập trực tiếp màn hình/API ngoài quyền, đổi phân công khi màn hình đang mở, gỡ liên kết cuối rồi quay lại hồ sơ.
+- [ ] Giáo viên không quản lý tài khoản giảng viên, xóa toàn bộ hồ sơ SV, đổi cấu hình hệ thống hoặc sao lưu/khôi phục toàn hệ thống.
+- [ ] Super Admin tìm/lọc/thêm/sửa/kích hoạt/vô hiệu hóa giảng viên, phân công/đổi giảng viên. Chặn xóa/vô hiệu hóa Super Admin hoạt động cuối cùng.
+- [ ] Chuyển tài khoản/server/chế độ trong khi tải dữ liệu, refresh token, xem ảnh, export/restore: kết quả cũ không xuất hiện trong phiên mới. Logout lúc offline có dữ liệu chưa đồng bộ phải báo lỗi và giữ dữ liệu/phiên để xử lý tiếp.
+
+## Danh sách, hồ sơ, môn học và Dashboard
+
+- [ ] Tìm tên tiếng Việt có/không dấu và mã SV; kết hợp lọc môn, sắp xếp, phân trang, tổng số kết quả. Hai môn trùng tên vẫn chọn đúng ID. Thử danh sách rỗng và môn bị xóa khi đang chọn.
+- [ ] Nhấn tên/avatar/nút chi tiết phải đúng SV; tab thông tin, môn, điểm danh, Iris hiển thị đúng. Thêm/gỡ môn, chọn nhiều SV và gán hàng loạt không tạo trùng hoặc xóa hồ sơ.
+- [ ] Môn học: tìm kiếm, lọc giảng viên/đã-chưa phân công, số SV, lịch, card chi tiết, roster, CSV, buổi học và báo cáo đi đúng màn hình/phạm vi.
+- [ ] Student thấy môn/lịch/lịch sử/thống kê của mình; lịch sử legacy và buổi thực tế được phân biệt. Gỡ khỏi môn không làm mất lịch sử buổi đã tham gia.
+- [ ] Ba Dashboard dùng dữ liệu thử có thể tính đối chiếu: 0/1/nhiều môn, SV rút môn, buổi tương lai. Số liệu phải đúng scope; không coi Face là Iris hay trạng thái chưa có dữ liệu là số 0 đã xác minh.
+- [ ] Xoay màn hình, trở về, tải chậm/lỗi/offline/retry khi đang tìm, chọn, đổi trang/tab. Không mất lựa chọn hợp lệ, hiển thị dữ liệu lẫn SV hay mở nhiều màn khi nhấn liên tiếp.
+
+## Buổi học, Face và báo cáo
+
+- [ ] Tạo nhiều buổi cùng môn/ngày; mở, đóng rồi **mở lại buổi đã đóng**. Mở lại giữ đúng buổi/roster/kết quả, không tạo thêm buổi hay làm tăng mẫu số.
+- [ ] Roster được chốt ở lần mở đầu. Thêm/gỡ SV sau đó không đổi roster/thống kê buổi cũ. SV ngoài roster không được ghi kết quả; buổi tương lai không được tự tính vắng.
+- [ ] Face tự động theo luồng cũ, chọn đúng môn/buổi đang mở trước khi nhận diện. Chỉ tài khoản GV có quyền/Super Admin gửi được kết quả; server đang tin xác nhận của ứng dụng GV theo quyết định đã duyệt, không tự xác minh sinh trắc.
+- [ ] Nhận diện thất bại/sai người/ngoài roster, buổi đóng, đổi quyền hoặc đổi phiên giữa chừng: không ghi kết quả sai. Thử nhấn liên tục, gửi lại cùng sự kiện, timeout/mất mạng rồi thử lại: không tạo trùng kết quả.
+- [ ] Đúng giờ/đi muộn theo quy tắc cũ. Sửa kết quả cần lý do, lưu actor/thời gian/lịch sử, không sửa âm thầm. Demo không ghi vào điểm danh/báo cáo chính thức.
+- [ ] Lọc roster theo tên/mã/trạng thái, sắp xếp, chuyển trang với hơn 20 SV; tổng hợp toàn buổi không đổi theo bộ lọc. Xoay màn hình và xóa lọc trả đúng danh sách.
+- [ ] Báo cáo theo SV/môn/GV (Super Admin)/buổi/khoảng ngày; chỉ buổi đủ điều kiện, mẫu số theo roster chốt; có mặt = đúng giờ + muộn; chưa ghi nhận khác vắng; roster rỗng không tạo tỷ lệ giả.
+- [ ] Hồ sơ SV → báo cáo môn hiện tại/legacy và “Tra cứu báo cáo ở môn khác”. Với SV đã rút môn, kết quả buổi cũ vẫn truy cập được trong quyền hợp lệ. Danh mục môn tra cứu không phải bằng chứng SV từng học môn đó. GV bị gỡ phạm vi phải bị chặn.
+- [ ] CSV báo cáo khớp bộ lọc và số liệu hiển thị; giữ tiếng Việt, dấu phẩy/ngoặc kép và không biến giá trị thành công thức bảng tính.
+
+## CSV, audit, backup và nâng cấp dữ liệu
+
+- [ ] Tải mẫu/chọn tệp/preview/xác nhận/progress/kết quả thực commit: UTF-8/BOM, ô thiếu, mã trùng, dữ liệu sai, tệp quá lớn, lỗi từng dòng. Bản ghi cũ không bị tự ghi đè; số đã commit khớp báo cáo tiến độ.
+- [ ] Hủy/chọn tệp khác/xoay màn hình/đổi tài khoản khi preview hoặc import/export; không commit hai lần, lẫn phiên hoặc ghi audit thành công khi chưa hoàn tất.
+- [ ] Document provider: lưu CSV, chia sẻ, hủy, lỗi quyền/bộ nhớ, quay lại sau xoay. Chuẩn bị được attachment không đồng nghĩa người nhận đã nhận tệp.
+- [ ] Audit thêm/sửa/xóa/import/export/correction/backup/restore đúng actor/action/target/time/result; chỉ người có quyền xem. Nhật ký local được phân biệt với audit server; bản ghi STARTED không tự coi là thành công.
+- [ ] Backup mã hóa thủ công và restore bản sao: sai mật khẩu, tệp hỏng, khác server/account, pending sync, gián đoạn/provider cancellation. Kiểm tra số lượng/ID/UUID/quan hệ/lịch sử/outbox trước-sau; không rò ảnh/cache của phiên cũ.
+- [ ] Nâng cấp fixture SQLite thật từ 20/21/22/23/24 lên 25 trên thiết bị: giữ chủ sở hữu/phân công, enrollment, legacy attendance, outbox/cursor/UUID và dữ liệu Room. Lỗi migration phải rollback, không xóa/reset. Headless fixture đã chạy riêng không thay bước thiết bị này.
+- [ ] OS cloud backup/device transfer không chuyển dữ liệu private ngoài luồng backup mã hóa được phép. Kiểm tra trên OS/provider thực tế; không suy từ XML rules ra thành công thực tế.
+
+## Giao diện và hiệu năng
+
+- [ ] 320/360/411dp, font 1.0/1.3/2.0, xoay nếu màn hỗ trợ, bàn phím mở, nội dung tiếng Việt dài: chữ/nút/dialog không bị cắt hoặc chồng, thao tác cuộn và quay lại được, trạng thái loading/empty/error/success rõ ràng.
+- [ ] TalkBack/focus/content description, độ tương phản và vùng chạm; không dùng màu làm tín hiệu duy nhất.
+- [ ] Đo cùng thiết bị/build/dataset được phép với 100/1.000/10.000 SV: tải/tìm/lọc/trang, avatar, import, truy vấn và Face. Ghi p50/p95, bộ nhớ, crash/ANR/leak, số dòng, điều kiện mạng; không công bố phần trăm cải thiện khi chưa có baseline so sánh.
+
+## Cần môi trường riêng ngoài máy ảo Android
+
+- [ ] **NOT RUN:** Linux container Python3.12/Gunicorn/gevent/RQ, Redis và PostgreSQL thật. Thử Alembic migration trên bản sao, rollback/backup, concurrent session/result retry và last-Super invariant qua API; SQLite/mock không chứng minh lock PostgreSQL. Không có bảo đảm last-Super khi sửa SQL trực tiếp ngoài service.
+- [ ] **NOT RUN:** TLS/proxy/release transport, Redis ACL/internal access, CI trên runner thật. Release hiện chủ động chặn build đến khi có cấu hình khóa ký release riêng; APK debug chưa phải bản phát hành.
+- [ ] **MISSING / BLOCKED:** Iris thật cần SDK/license/phần cứng hợp lệ và phần tích hợp còn thiếu. Sau khi có: enrollment/re-enrollment, đồng ý/xác nhận danh tính, mắt trái/phải, chất lượng, trùng, matching thành công/thất bại, USB/ABI/hotplug, offline/gián đoạn, bảo vệ template và audit. Máy ảo và Face không chứng minh các yêu cầu này.
+
+## Ghi kết quả
+
+Đánh từng mục PASS/FAIL/BLOCKED/NOT RUN với bằng chứng thực tế; khi FAIL ghi bước tái hiện và log đã che thông tin. Chỉ đánh PASS sau khi chạy trên đúng bản build. Bàn giao code và headless checks không phải nghiệm thu thiết bị hoặc xác nhận sẵn sàng production.

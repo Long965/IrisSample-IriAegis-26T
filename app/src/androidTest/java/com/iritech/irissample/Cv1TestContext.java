@@ -15,6 +15,9 @@ final class Cv1TestContext extends ContextWrapper {
         root.mkdirs();
     }
     @Override public Context getApplicationContext() { return this; }
+    @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+        return super.getSharedPreferences("cv1_instrumentation_" + name, mode);
+    }
     @Override public File getDatabasePath(String name) { return new File(getFilesDir(), name); }
     @Override public File getFilesDir() { File dir = new File(root, "files"); dir.mkdirs(); return dir; }
     @Override public File getCacheDir() { return root; }

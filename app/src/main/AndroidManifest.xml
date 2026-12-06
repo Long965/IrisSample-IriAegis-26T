@@ -11,7 +11,7 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="${allowCleartextTraffic}">
 
         <activity android:name=".ServerSettingsActivity" android:exported="false"
             android:label="Cấu hình máy chủ"
@@ -30,6 +30,7 @@
         <activity
             android:name="com.iritech.irissample.LoginActivity"
             android:exported="true"
+            android:theme="@style/AppTheme.Login"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask">
             <!-- Launcher intent -->
@@ -54,20 +55,42 @@
         <activity android:name=".RegisterAdminActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminListActivity" />
+        <activity android:name=".LocalAuditActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".AuditLogActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AdminStatusActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminDetailActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SubjectListActivity" />
         <activity android:name=".StudentListActivity" />
+        <activity android:name=".AttendanceSessionActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize" android:label="@string/session_title" />
+        <activity android:name=".StudentAccountActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_account_title" />
+        <activity android:name=".StudentDetailActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail"
+            android:windowSoftInputMode="adjustResize" android:label="@string/student_detail_title" />
+        <activity android:name=".StudentSelfActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_self_title" />
         <activity android:name=".AddSubjectActivity"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CsvTemplateActivity" android:exported="false"
+            android:theme="@style/AppTheme.CsvImport" />
+        <activity android:name=".SubjectCsvImportActivity" android:exported="false"
+            android:theme="@style/AppTheme.CsvImport" />
+        <activity android:name=".TeacherCsvImportActivity" android:exported="false"
+            android:theme="@style/AppTheme.CsvImport" />
         <activity android:name=".ImportCsvActivity"
             android:theme="@style/AppTheme.CsvImport"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AddStudentActivity"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ForgotPasswordActivity"
+            android:theme="@style/AppTheme.PasswordRecovery"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MockCheckinActivity"
             android:label="Mock Checkin - DEMO Mode"
@@ -86,6 +109,7 @@
             android:label="Backup &amp; Restore Database" />
         
         <activity android:name=".ResetPasswordActivity"
+            android:theme="@style/AppTheme.PasswordRecovery"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 

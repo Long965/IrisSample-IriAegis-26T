@@ -10,8 +10,8 @@ info:
     2. **Xác thực (Authentication):**
        - Đăng nhập qua `POST /api/v1/auth/login` bằng `email` và `password` để nhận `access_token` và `refresh_token`.
        - Gửi kèm header `Authorization: Bearer <access_token>` cho các request cần xác thực.
-       - Tạo sẵn tài khoản Admin mẫu để test bằng lệnh:
-         `docker compose exec api python seed_admin.py` (Tài khoản: `admin@hkdn.edu.vn` / `admin123` hoặc `lecturer@hkdn.edu.vn` / `lecturer123`).
+       - Application accounts must be provisioned through the authorized account-management workflow.
+       - Fixed sample seeding is restricted to the isolated PostgreSQL target `iris-upgrade-test-db/iris_phase1_test` and never updates existing accounts.
     3. **Cơ chế Đồng bộ 2 chiều (`/sync/push` & `/sync/pull`):**
        - **6 bảng chuẩn:** `admin`, `subjects`, `students`, `enrollments`, `checkin_history`, `email_recipients`.
        - **Nhận diện bản ghi (Identity):** Tất cả 6 bảng đều có cột `uuid` (`UNIQUE NOT NULL`). Khi `push`, Server ưu tiên khớp theo `uuid`, nếu chưa có sẽ khớp theo khóa tự nhiên của từng bảng:
@@ -118,6 +118,10 @@ components:
           type: string
           nullable: true
           example: "GV001"
+        is_active:
+          type: boolean
+          readOnly: true
+          description: Server account status. Change through the dedicated status endpoint; generic sync rejects this field and auth_version.
         is_first_login:
           type: integer
           default: 1
@@ -395,6 +399,410 @@ components:
           example: 6
 
 paths:
+  /audit-events:
+    get:
+      summary: Read paginated audit metadata (Super Admin only)
+      description: Exact filters only. Unknown, repeated, blank, oversized or control-character parameters return 422. Dates are inclusive UTC calendar days. Ordered by occurred_at and event_id descending. No operation payloads or reasons in the directory. Both root and /api/v1 aliases use current-session revocation checks.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 100}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}}
+        - {name: actor_type, in: query, schema: {type: string, minLength: 1, maxLength: 16}}
+        - {name: actor_id, in: query, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: action, in: query, schema: {type: string, minLength: 1, maxLength: 64}}
+        - {name: target_type, in: query, schema: {type: string, minLength: 1, maxLength: 32}}
+        - {name: target_id, in: query, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: result, in: query, schema: {type: string, minLength: 1, maxLength: 16}}
+        - {name: request_id, in: query, schema: {type: string, minLength: 1, maxLength: 36}}
+        - {name: date_from, in: query, schema: {type: string, format: date}}
+        - {name: date_to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200': {description: 'Cache-Control no-store. Object with items, total, limit, offset, count and has_more. Each item contains event_id, request_id, actor_type, actor_id, action, target_type, target_id, result and occurred_at (UTC).'}
+        '401': {description: Missing or revoked session.}
+        '403': {description: Super Admin required.}
+        '422': {description: Invalid filters or pagination.}
+  /audit-events/{event_id}:
+    get:
+      summary: Resolve immutable audit history (Super Admin only)
+      description: 'Returns event metadata plus detail. Detail is null for unsupported, missing or mismatched history. Staff detail contains admin_id, is_active and reason; session state detail contains session_id, from_state, to_state and version; session result detail contains session_id, student_id, reason, before_status, before_method, after_status, after_method and version. Actor and action must match the linked history; staff request ID must also match. No historical backfill or biometric verification is implied. No query parameters accepted.'
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: event_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 'Cache-Control no-store. Object with event and detail; reasons read from existing immutable history only.'}
+        '401': {description: Missing or revoked session.}
+        '403': {description: Super Admin required.}
+        '404': {description: Audit event not found.}
+        '422': {description: Unsupported query parameters.}
+  /dashboard/session-summary:
+    get:
+      summary: Authoritative session aggregates for the current staff scope
+      description: |
+        Super Admin sees all non-deleted courses; teachers see only currently assigned
+        non-deleted courses. No query parameters are accepted. Draft/future sessions
+        are counted separately; only first-opening roster entries form the attendance
+        denominator. Withdrawal does not remove historical entries; reopening does not
+        duplicate them. UNRECORDED is separate from ABSENT. Legacy daily history is
+        excluded. Results are trusted session projections, not proof of server biometric
+        verification. Response uses Cache-Control no-store.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Scoped aggregate from a single SQL statement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, actor_id, total_sessions, opened_sessions, states, denominator, eligible_entries, counts, present_entries, present_percent]
+                properties:
+                  scope:
+                    type: string
+                    enum: [GLOBAL, OWNED]
+                  actor_id:
+                    type: string
+                  total_sessions:
+                    type: integer
+                    minimum: 0
+                  opened_sessions:
+                    type: integer
+                    minimum: 0
+                  states:
+                    type: object
+                    description: Counts keyed by DRAFT, OPEN and CLOSED
+                    additionalProperties:
+                      type: integer
+                      minimum: 0
+                  denominator:
+                    type: string
+                    enum: [FIRST_OPEN_ROSTER_ALL_STATUSES]
+                  eligible_entries:
+                    type: integer
+                    minimum: 0
+                  counts:
+                    type: object
+                    description: Counts keyed by ON_TIME, LATE, ABSENT, EXCUSED and UNRECORDED
+                    additionalProperties:
+                      type: integer
+                      minimum: 0
+                  present_entries:
+                    type: integer
+                    minimum: 0
+                  present_percent:
+                    type: number
+                    nullable: true
+                    description: Rounded ON_TIME plus LATE divided by eligible_entries; null when denominator is zero
+        '401':
+          description: Missing, expired or revoked staff session
+        '403':
+          description: Staff role required
+        '422':
+          description: Query parameters are not accepted
+  /student/me:
+    get:
+      summary: Read own Student profile
+      description: Student identity comes exclusively from the validated token. Contact
+        email is distinct from login_email. Iris metadata is unavailable; face data
+        does not establish Iris enrollment.
+      security: &id001
+      - BearerAuth: []
+      responses:
+        '200':
+          description: Own data only; no credential or biometric payload
+          content:
+            application/json:
+              schema: &id002
+                type: object
+                required:
+                - student
+                properties:
+                  student:
+                    type: object
+                    required:
+                    - student_id
+                    - full_name
+                    - email
+                    - phone
+                    - login_email
+                    - iris_status
+                    properties:
+                      student_id:
+                        type: string
+                      full_name:
+                        type: string
+                        nullable: true
+                      email:
+                        type: string
+                        nullable: true
+                      phone:
+                        type: string
+                        nullable: true
+                      login_email:
+                        type: string
+                      iris_status:
+                        type: string
+                        enum:
+                        - UNAVAILABLE
+        '401': &id003
+          description: Missing, expired or revoked Student session
+        '403': &id004
+          description: Requires Student principal; staff tokens are rejected
+    patch:
+      summary: Edit own Student contact fields only
+      description: Nonempty JSON object containing email and/or phone. Values are trimmed;
+        null or empty clears a contact field. Email is a contact address, not a login
+        identifier. Credentials, student code, class, membership, role and biometrics
+        cannot be changed. Session is revalidated under row locks before commit.
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                  description: Valid contact email or empty/null; does not change login
+                    email
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 50
+                  description: No control characters
+      responses:
+        '200':
+          description: Own data only; no credential or biometric payload
+          content:
+            application/json:
+              schema: *id002
+        '400':
+          description: Body must be a JSON object
+        '401': *id003
+        '403': *id004
+        '422':
+          description: Empty body, forbidden fields, invalid contact type/length/format
+  /student/me/courses:
+    get:
+      summary: List own active enrolled courses
+      description: Excludes withdrawn enrollments and deleted courses; stable subject_id
+        order. Schedule is existing course time_slot, not session attendance statistics.
+      security: *id001
+      parameters:
+      - &id005
+        name: limit
+        in: query
+        description: Clamped to 1..100; default 50
+        schema:
+          type: integer
+          default: 50
+      - &id006
+        name: offset
+        in: query
+        description: Clamped to >=0; default 0
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Own data only; no credential or biometric payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - total
+                - limit
+                - offset
+                - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        subject_id:
+                          type: string
+                          nullable: true
+                        subject_name:
+                          type: string
+                          nullable: true
+                        time_slot:
+                          type: string
+                          nullable: true
+                        subject_status:
+                          type: string
+                          nullable: true
+                        semester_start_date:
+                          type: string
+                          nullable: true
+                        semester_end_date:
+                          type: string
+                          nullable: true
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                  has_more:
+                    type: boolean
+        '401': *id003
+        '403': *id004
+  /student/me/history:
+    get:
+      summary: List own legacy attendance history
+      description: Own history remains visible after withdrawal. Stable descending checkin_id;
+        legacy date/time strings are preserved. This is not session-based attendance
+        or a denominator for attendance percentages.
+      security: *id001
+      parameters:
+      - *id005
+      - *id006
+      - name: subject_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Own data only; no credential or biometric payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - total
+                - limit
+                - offset
+                - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        checkin_id:
+                          type: integer
+                        subject_id:
+                          type: string
+                          nullable: true
+                        checkin_date:
+                          type: string
+                          nullable: true
+                        checkin_time:
+                          type: string
+                          nullable: true
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                  has_more:
+                    type: boolean
+        '401': *id003
+        '403': *id004
+  /students/{student_id}/account:
+    parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Inspect Student login account (Super Admin only)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Account projection containing student_id, email and status (NONE, ACTIVE or DISABLED). No credentials returned.
+        '401':
+          description: Missing or revoked staff session
+        '403':
+          description: Requires Super Admin
+        '404':
+          description: Student missing or disabled
+    post:
+      summary: Provision an online Student account (Super Admin only)
+      description: Does not overwrite or reactivate an existing account, change contact details, or send credentials by email. Staff login identifiers and existing Student emails are reserved.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                password:
+                  type: string
+                  minLength: 6
+                  writeOnly: true
+      responses:
+        '201':
+          description: Account projection containing student_id, email and ACTIVE status
+        '400':
+          description: Body must be a JSON object
+        '401':
+          description: Missing or revoked staff session
+        '403':
+          description: Requires Super Admin
+        '404':
+          description: Student missing or disabled
+        '409':
+          description: Student or login identifier already has an account; existing data unchanged
+        '422':
+          description: Invalid fields, email or password
+  /students/{student_id}/account/reset-password:
+    post:
+      summary: Reset an active Student password (Super Admin only)
+      description: Revokes previous Student access/refresh tokens and clears pending reset codes. Does not change login email, contact details, role or biometric data. No automatic retry after an uncertain write.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  minLength: 6
+                  writeOnly: true
+      responses:
+        '200':
+          description: Account projection containing student_id, email and ACTIVE status
+        '400':
+          description: Body must be a JSON object
+        '401':
+          description: Missing or revoked staff session
+        '403':
+          description: Requires Super Admin
+        '404':
+          description: No active Student and account
+        '422':
+          description: Invalid fields or password
   /health:
     get:
       tags: [System]
@@ -798,7 +1206,15 @@ paths:
     get:
       tags: [Synchronization]
       summary: Danh sách giảng viên trong phạm vi tài khoản
+      description: Search and role filters apply within the authenticated scope before counting and pagination. Deleted accounts are excluded. Results use ascending admin_id order and exclude credentials and biometric data.
       parameters:
+        - name: q
+          in: query
+          description: Literal case-insensitive match on staff ID, code, name or email. Whitespace is trimmed; control characters and repeated parameters are rejected.
+          schema: {type: string, maxLength: 255}
+        - name: role
+          in: query
+          schema: {type: string, enum: [ADMIN, SUPER_ADMIN]}
         - name: limit
           in: query
           schema: {type: integer, default: 100, minimum: 1, maximum: 500}
@@ -823,6 +1239,68 @@ paths:
           content:
             application/json:
               schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+        '422':
+          description: Invalid or repeated search or role filter
+          content:
+            application/json:
+              schema: {"$ref": "#/components/schemas/ErrorResponse"}
+
+  /admins/{admin_id}/status:
+    post:
+      tags: [Accounts]
+      summary: Activate or deactivate a staff account
+      description: >-
+        Super Admin only. Requires a non-deleted target. An actual transition revokes
+        existing access/refresh sessions, clears pending password resets and saves a
+        server-authored lifecycle event in the same transaction. Re-enabling requires
+        fresh login and never restores old sessions. The last active Super Admin
+        cannot be disabled. Repeating the current status returns changed=false
+        without another event. Generic sync cannot write account status or auth_version.
+      security: [{BearerAuth: []}]
+      parameters:
+        - name: admin_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [is_active, reason]
+              properties:
+                is_active: {type: boolean}
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Nonblank reason; control characters rejected and surrounding whitespace trimmed.
+      responses:
+        '200':
+          description: Current persisted status; credentials and biometric data excluded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admin, changed]
+                properties:
+                  admin: {$ref: '#/components/schemas/AdminRecord'}
+                  changed: {type: boolean}
+        '401':
+          description: Missing, expired, disabled or revoked session
+        '403':
+          description: Super Admin required
+        '404':
+          description: Target missing or deleted
+        '409':
+          description: Cannot disable the last active Super Admin
+        '422':
+          description: Strict boolean status and valid reason required; extra fields rejected
+        '500':
+          description: Transaction could not be saved
 
   /students:
     get:
@@ -920,6 +1398,9 @@ paths:
         `operation` is `INSERT`, `UPDATE`, or `DELETE`; `payload` may be omitted for DELETE.
         Outbox responses include `synced_change_ids`, `failed_change_ids`, `success`, and `error_message`.
         Only IDs in `synced_change_ids` may be removed from the local outbox.
+        New or changed `subjects.instructor_id` must reference an active, undeleted ADMIN or SUPER_ADMIN.
+        Only SUPER_ADMIN may reassign an existing course; null removes the assignment.
+        Unchanged historical assignments remain valid when editing course details.
         - Server tự động xử lý các bảng theo thứ tự từ bảng cha đến bảng con:
           `admin` -> `subjects` -> `students` -> `enrollments` -> `checkin_history` -> `email_recipients`.
         - **Thêm mới (Insert):** Bản ghi có `uuid` / khóa chính chưa tồn tại trên Server, `deleted_at: null`.
@@ -1150,3 +1631,54 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+
+  # M3 approved session API; Face is a trusted teacher-device assertion.
+  "/subjects/{subject_id}/sessions":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}}, {"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}]
+    get: {"tags": ["Attendance sessions"], "summary": "List course sessions", "description": "Ordered by starts_at descending and session ID. Returns sessions, total, page and page_size.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+    post: {"tags": ["Attendance sessions"], "summary": "Create a draft session", "description": "Multiple sessions per day allowed. Offset-aware timestamps; end must follow start by at most 24 hours. Client UUID provides content-checked idempotency.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "201": {"description": "Created with immutable audit event where applicable."}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["session_id", "title", "starts_at", "ends_at"], "properties": {"session_id": {"type": "string", "format": "uuid"}, "title": {"type": "string", "minLength": 1, "maxLength": 200}, "starts_at": {"type": "string", "format": "date-time"}, "ends_at": {"type": "string", "format": "date-time"}}}}}}}
+  "/subjects/{subject_id}/sessions/{session_id}/state":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    post: {"tags": ["Attendance sessions"], "summary": "Open, close or reopen a session", "description": "DRAFT to OPEN, OPEN to CLOSED, CLOSED to OPEN. First opening freezes even an empty roster. Reopening preserves that snapshot and does not extend the Face time window. Optimistic version required.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["state", "expected_version"], "properties": {"state": {"type": "string", "enum": ["OPEN", "CLOSED"]}, "expected_version": {"type": "integer", "minimum": 0}}}}}}}
+  "/subjects/{subject_id}/sessions/{session_id}/roster":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Read frozen roster", "description": "Returns session and roster entries with student_id and saved full_name; later enrollment edits do not change the snapshot.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/subjects/{subject_id}/sessions/{session_id}/results":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Read session results", "description": "Returns session, frozen roster results and summary roster_count/counts. UNRECORDED differs from explicit ABSENT.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/subjects/{subject_id}/sessions/{session_id}/results/{student_id}/corrections":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "student_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    post: {"tags": ["Attendance sessions"], "summary": "Record a reasoned manual correction", "description": "Requires a previously opened session and frozen roster membership; closed sessions may be corrected. Result version 0 means no existing result. Atomic MANUAL result and immutable actor/reason/before/after event. Same event UUID and content retries return current projection; FACE UUID reuse conflicts.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "201": {"description": "Created with immutable audit event where applicable."}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["event_id", "status", "reason", "expected_version"], "properties": {"event_id": {"type": "string", "format": "uuid"}, "status": {"type": "string", "enum": ["ON_TIME", "LATE", "ABSENT", "EXCUSED"]}, "reason": {"type": "string", "minLength": 1, "maxLength": 1000}, "expected_version": {"type": "integer", "minimum": 0}}}}}}}
+  "/subjects/{subject_id}/sessions/{session_id}/results/{student_id}/face":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "student_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    post: {"tags": ["Attendance sessions"], "summary": "Accept trusted teacher app Face success", "description": "Server trusts local automatic Face on the authorized teacher app; it does not independently verify biometrics. Only a new result in an OPEN session and original roster is accepted. Current session version required. Server UTC determines legacy ON_TIME/LATE window; no client status/time/score/template allowed. Duplicate attendance conflicts. Same UUID/actor/student returns saved event and current result without overwriting a later manual correction. No Iris claim or offline replay.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "201": {"description": "Created with immutable audit event where applicable."}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["event_id", "expected_session_version"], "properties": {"event_id": {"type": "string", "format": "uuid"}, "expected_session_version": {"type": "integer", "minimum": 0}}}}}}}
+  "/subjects/{subject_id}/sessions/{session_id}/results/{student_id}/history":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "student_id", "in": "path", "required": true, "schema": {"type": "string"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Read immutable result history", "description": "Returns history in version order including actor, reason, UTC time, method and before/after status.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/subjects/{subject_id}/session-report":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}}, {"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}, {"name": "date_from", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "date_to", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "student_id", "in": "query", "description": "Exact frozen-roster student ID; nonblank, no control characters. Filters rows only; opened_sessions remains the course/date/session count.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}}, {"name": "session_id", "in": "query", "description": "Canonical lowercase hyphenated UUID. Missing or foreign-course session returns 404 after course authorization. Draft sessions produce no report rows.", "schema": {"type": "string", "format": "uuid"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Read paginated session report", "description": "Returns subject_id, opened_sessions, total, page, page_size, denominator FIRST_OPEN_ROSTER_ALL_STATUSES and students. Eligibility counts first-open roster membership in actually opened sessions, including reopened/closed sessions, excluding drafts. Present means ON_TIME or LATE. Every status including UNRECORDED contributes to eligibility. Optional date_from/date_to filter scheduled starts_at by inclusive UTC calendar dates; filters metadata echoes applied bounds, timezone UTC and field starts_at. Unknown/repeated parameters rejected. Optional student_id and session_id use the same predicates for JSON and CSV. JSON filters echoes provided identity filters. Unknown or repeated parameters return 422 after authorization.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Success; current scoped projection or idempotent retry.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/student/me/sessions":
+    get:
+      tags: [Student self-service]
+      summary: Read own session history and attendance summary
+      description: Own identity comes exclusively from the active Student token. Includes first-open roster membership even after withdrawal or course deletion; drafts excluded and reopened sessions counted once. Summary spans all pages, with ON_TIME plus LATE as present and every status in eligibility. Legacy history remains separate. No other student identity, audit actor or credential is exposed.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Own student_id, items, total, offset, limit, has_more, denominator FIRST_OPEN_ROSTER_ALL_STATUSES and summary. Each item contains session_id, subject_id, subject_name, title, starts_at, ends_at, state, status and method. Summary contains student_id, eligible_sessions, five status counts, present_sessions and present_percent (null when no eligible sessions).
+        '401': {description: Missing, expired or revoked Student identity.}
+        '403': {description: Student role required.}
+        '422': {description: Unsupported filter or invalid pagination.}
+  "/subjects/{subject_id}/session-report.csv":
+    parameters: [{"name": "subject_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "date_from", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "date_to", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "student_id", "in": "query", "description": "Exact frozen-roster student ID; nonblank, no control characters. Filters rows only; opened_sessions remains the course/date/session count.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}}, {"name": "session_id", "in": "query", "description": "Canonical lowercase hyphenated UUID. Missing or foreign-course session returns 404 after course authorization. Draft sessions produce no report rows.", "schema": {"type": "string", "format": "uuid"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Export complete session report CSV", "description": "Same scoped dataset and denominator as JSON, without pagination; student_id, eligible_sessions, status counts, present_sessions and present_percent. Optional student_id and session_id use the same predicates for JSON and CSV. JSON filters echoes provided identity filters. Unknown or repeated parameters return 422 after authorization.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "All scoped report rows, UTF-8 BOM; formula-safe student IDs. Optional date_from/date_to uses the same inclusive UTC starts_at range as JSON. No pagination. Cache-Control no-store.", "content": {"text/csv": {"schema": {"type": "string"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Requires assigned teacher or Super Admin."}, "404": {"description": "Course, session or roster entry not found."}, "409": {"description": "State, version, roster, attendance window or reused UUID conflict."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/teachers/{teacher_id}/session-report":
+    parameters: [{"name": "teacher_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}}, {"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}, {"name": "date_from", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "date_to", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "student_id", "in": "query", "description": "Exact frozen-roster student ID. Filters rows only; opened_sessions remains the current teacher course/date/session count.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}}, {"name": "session_id", "in": "query", "description": "Canonical lowercase hyphenated UUID. Session outside the teacher current nondeleted courses returns 404. Drafts contribute no rows.", "schema": {"type": "string", "format": "uuid"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Read paginated teacher session report", "description": "Super Admin only. Scope is CURRENT_COURSE_ASSIGNMENT: nondeleted courses currently assigned to teacher_id, including previously opened sessions in those courses. This is not historical instructor attribution. Reassignment changes report scope. First-open frozen roster, all five statuses in eligibility; ON_TIME plus LATE are present. JSON and CSV share date_from/date_to (inclusive UTC scheduled starts_at), student_id and session_id predicates. Unknown/repeated parameters rejected. Cache-Control no-store. JSON returns teacher_id, assignment_scope, opened_sessions, filters, total, page, page_size, denominator FIRST_OPEN_ROSTER_ALL_STATUSES and students ordered by student_id. Pagination defaults 1/20, page_size maximum100.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Scoped teacher report JSON with CURRENT_COURSE_ASSIGNMENT.", "content": {"application/json": {"schema": {"type": "object"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Super Admin required."}, "404": {"description": "Teacher missing or invalid role, or requested session outside current assigned courses."}, "422": {"description": "Malformed or unsupported request content."}}}
+  "/teachers/{teacher_id}/session-report.csv":
+    parameters: [{"name": "teacher_id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "date_from", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "date_to", "in": "query", "description": "Inclusive UTC calendar date of scheduled starts_at; YYYY-MM-DD. Repeated parameters rejected.", "schema": {"type": "string", "format": "date"}}, {"name": "student_id", "in": "query", "description": "Exact frozen-roster student ID. Filters rows only; opened_sessions remains the current teacher course/date/session count.", "schema": {"type": "string", "minLength": 1, "maxLength": 255}}, {"name": "session_id", "in": "query", "description": "Canonical lowercase hyphenated UUID. Session outside the teacher current nondeleted courses returns 404. Drafts contribute no rows.", "schema": {"type": "string", "format": "uuid"}}]
+    get: {"tags": ["Attendance sessions"], "summary": "Export teacher session report CSV", "description": "Super Admin only. Scope is CURRENT_COURSE_ASSIGNMENT: nondeleted courses currently assigned to teacher_id, including previously opened sessions in those courses. This is not historical instructor attribution. Reassignment changes report scope. First-open frozen roster, all five statuses in eligibility; ON_TIME plus LATE are present. JSON and CSV share date_from/date_to (inclusive UTC scheduled starts_at), student_id and session_id predicates. Unknown/repeated parameters rejected. Cache-Control no-store. CSV includes every matching row without pagination, UTF-8 BOM and formula-safe student IDs. TEACHER_REPORT_CSV_PREPARE audit is committed before returning; records server preparation, not client delivery or storage. Audit failure prevents response.", "security": [{"BearerAuth": []}], "responses": {"200": {"description": "Scoped teacher report CSV.", "content": {"text/csv": {"schema": {"type": "string"}}}}, "401": {"description": "Missing, expired or revoked identity."}, "403": {"description": "Super Admin required."}, "404": {"description": "Teacher missing or invalid role, or requested session outside current assigned courses."}, "422": {"description": "Malformed or unsupported request content."}}}

@@ -17,12 +17,17 @@ from rq.job import Job
 from rq.exceptions import NoSuchJobError
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy.exc import IntegrityError, DataError
+from sqlalchemy import or_
 
 from app import db
-from app.models import Admin, CheckinHistory, EmailRecipient, Enrollment, Student, Subject
+from app.models import Admin, CheckinHistory, EmailRecipient, Enrollment, Student, StudentAccount, Subject
 from app.auth import (
     ACCESS_TOKEN_EXPIRES,
-    create_jwt_token,
+    _credential_stamp,
+    create_admin_token,
+    valid_admin_session,
+    create_student_token,
+    valid_student_session,
     decode_jwt_token,
     extract_bearer_token,
     hash_password,
@@ -211,6 +216,16 @@ def _valid_reset_token(admin, code):
     return hmac.compare_digest(digest, admin.reset_token)
 
 
+def _password_reset_account(email):
+    # Match login precedence; never reset a different principal on a collision.
+    admin = Admin.query.filter_by(email=email, deleted_at=None).first()
+    if admin is not None:
+        return admin if admin.is_active else None
+    return StudentAccount.query.join(Student).filter(
+        StudentAccount.email == email, StudentAccount.deleted_at.is_(None),
+        Student.deleted_at.is_(None)).first()
+
+
 def _sync_change_rows(payload):
     changes = payload.get("changes", payload)
     if isinstance(changes, list):
@@ -242,10 +257,20 @@ def require_sync_access(view):
             payload = decode_jwt_token(token, expected_type="access")
         except ValueError as exc:
             return error_response("INVALID_TOKEN", str(exc), 401)
+        if payload.get("principal_type") == "student":
+            account = db.session.get(StudentAccount, payload.get("sub")) if payload.get("sub") else None
+            if not valid_student_session(payload, account):
+                return error_response("INVALID_TOKEN", "Student session is no longer valid.", 401)
+            return error_response("FORBIDDEN", "Staff access required.", 403)
         admin = Admin.query.filter_by(admin_id=payload.get("sub"), deleted_at=None).first()
         if admin is None:
             return error_response("INVALID_TOKEN", "Tài khoản không còn hoạt động.", 401)
+        if admin.role not in {"ADMIN", "SUPER_ADMIN"}:
+            return error_response("FORBIDDEN", "Vai trò không được hỗ trợ.", 403)
+        if not valid_admin_session(payload, admin):
+            return error_response("INVALID_TOKEN", "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.", 401)
         g.current_admin = admin
+        g.current_admin_token_payload = payload
         return view(*args, **kwargs)
     return wrapped
 
@@ -297,7 +322,13 @@ def auth_login():
         ).first()
     )
 
-    if not admin or not verify_password(password, admin.password):
+    # Existing staff identifiers retain precedence; a failed staff password must
+    # never fall through to a different principal sharing that identifier.
+    account = None if admin else StudentAccount.query.join(Student).filter(
+        StudentAccount.email == identifier, StudentAccount.deleted_at.is_(None),
+        Student.deleted_at.is_(None)).first()
+    principal = admin or account
+    if not principal or (admin is not None and not admin.is_active) or not verify_password(password, principal.password):
         if _rate_limited("login", identifier, 10, 900):
             return error_response("RATE_LIMITED", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau.", 429)
         return error_response(
@@ -308,22 +339,20 @@ def auth_login():
 
     _clear_login_limit(identifier)
 
-    if not admin.password.startswith("pbkdf2_sha256$"):
-        admin.password = hash_password(password)
+    if not principal.password.startswith("pbkdf2_sha256$"):
+        principal.password = hash_password(password)
         db.session.commit()
 
-    access_token = create_jwt_token(
-        admin_id=admin.admin_id,
-        email=admin.email,
-        role=admin.role,
-        token_type="access",
-    )
-    refresh_token = create_jwt_token(
-        admin_id=admin.admin_id,
-        email=admin.email,
-        role=admin.role,
-        token_type="refresh",
-    )
+    if account is not None:
+        return jsonify({"access_token": create_student_token(account),
+                        "refresh_token": create_student_token(account, token_type="refresh"),
+                        "token_type": "Bearer", "expires_in": ACCESS_TOKEN_EXPIRES,
+                        "student": account.to_dict()}), 200
+
+    if admin.role not in {"ADMIN", "SUPER_ADMIN"}:
+        return error_response("FORBIDDEN", "Vai trò không được hỗ trợ.", 403)
+    access_token = create_admin_token(admin)
+    refresh_token = create_admin_token(admin, token_type="refresh")
 
     return (
         jsonify(
@@ -359,7 +388,7 @@ def password_reset_request():
         return error_response("EMAIL_NOT_CONFIGURED", "Máy chủ chưa cấu hình gửi email.", 503)
 
     response = (jsonify({"message": "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi."}), 200)
-    admin = Admin.query.filter_by(email=email, deleted_at=None).first()
+    admin = _password_reset_account(email)
     if admin is None or admin.reset_token and admin.expire_at and admin.expire_at > int(time.time() * 1000):
         return response
 
@@ -387,7 +416,7 @@ def password_reset_verify():
         return error_response("VALIDATION_ERROR", "Email hoặc mã không hợp lệ.", 422)
     if _rate_limited("reset_verify", email, 10, 900):
         return error_response("RATE_LIMITED", "Quá nhiều lần thử mã. Vui lòng thử lại sau.", 429)
-    admin = Admin.query.filter_by(email=email.strip(), deleted_at=None).first()
+    admin = _password_reset_account(email.strip())
     if not _valid_reset_token(admin, code.strip()):
         return error_response("INVALID_RESET_CODE", "Mã không hợp lệ hoặc đã hết hạn.", 400)
     return jsonify({"valid": True}), 200
@@ -403,7 +432,7 @@ def password_reset_confirm():
         return error_response("VALIDATION_ERROR", "Email, mã hoặc mật khẩu không hợp lệ.", 422)
     if _rate_limited("reset_confirm", email, 10, 900):
         return error_response("RATE_LIMITED", "Quá nhiều lần thử mã. Vui lòng thử lại sau.", 429)
-    admin = Admin.query.filter_by(email=email.strip(), deleted_at=None).first()
+    admin = _password_reset_account(email.strip())
     if not _valid_reset_token(admin, code.strip()):
         return error_response("INVALID_RESET_CODE", "Mã không hợp lệ hoặc đã hết hạn.", 400)
     admin.password = hash_password(password)
@@ -433,16 +462,19 @@ def auth_refresh():
     except ValueError as exc:
         return error_response("INVALID_TOKEN", str(exc), 401)
 
+    if payload.get("principal_type") == "student":
+        account = db.session.get(StudentAccount, payload.get("sub"))
+        if not valid_student_session(payload, account):
+            return error_response("INVALID_TOKEN", "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.", 401)
+        return jsonify({"access_token": create_student_token(account), "token_type": "Bearer",
+                        "expires_in": ACCESS_TOKEN_EXPIRES}), 200
+
     admin = Admin.query.filter_by(admin_id=payload.get("sub"), deleted_at=None).first()
     if admin is None:
         return error_response("INVALID_TOKEN", "Tài khoản không còn hoạt động.", 401)
-
-    new_access_token = create_jwt_token(
-        admin_id=admin.admin_id,
-        email=admin.email,
-        role=admin.role,
-        token_type="access",
-    )
+    if not valid_admin_session(payload, admin):
+        return error_response("INVALID_TOKEN", "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.", 401)
+    new_access_token = create_admin_token(admin)
 
     return (
         jsonify(
@@ -471,9 +503,17 @@ def auth_me():
         return error_response("INVALID_TOKEN", str(exc), 401)
 
     admin_id = payload.get("sub")
+    if payload.get("principal_type") == "student":
+        account = db.session.get(StudentAccount, admin_id)
+        if not valid_student_session(payload, account):
+            return error_response("INVALID_TOKEN", "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.", 401)
+        return jsonify({"student": account.to_dict()}), 200
+
     admin = Admin.query.filter_by(admin_id=admin_id, deleted_at=None).first()
     if not admin:
         return error_response("ADMIN_NOT_FOUND", "Không tìm thấy tài khoản quản trị viên.", 404)
+    if not valid_admin_session(payload, admin):
+        return error_response("INVALID_TOKEN", "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.", 401)
 
     return jsonify({"admin": admin.to_dict(include_password=False)}), 200
 
@@ -516,6 +556,15 @@ def list_subjects():
 @api_bp.route("/admins", methods=["GET"])
 @require_sync_access
 def list_admins():
+    # Search remains inside the authenticated directory scope, including counts.
+    if any(len(request.args.getlist(key)) > 1 for key in ("q", "role")):
+        return error_response("INVALID_FILTER", "Search filters must not be repeated.", 422)
+    search = request.args.get("q", "")
+    role = request.args.get("role")
+    if len(search) > 255 or any(ord(char) < 32 or ord(char) == 127 for char in search):
+        return error_response("INVALID_FILTER", "Invalid search text.", 422)
+    if role is not None and role not in {"ADMIN", "SUPER_ADMIN"}:
+        return error_response("INVALID_FILTER", "Invalid staff role.", 422)
     limit = max(1, min(request.args.get("limit", 100, type=int), 500))
     offset = max(0, request.args.get("offset", 0, type=int))
     query = SyncRepository.scoped_query(
@@ -523,8 +572,17 @@ def list_admins():
         None if g.current_admin.role == "SUPER_ADMIN" else g.current_admin.admin_id,
     )
     query = query.filter(Admin.deleted_at.is_(None))
+    search = search.strip()
+    if search:
+        # LIKE wildcards in user input are literal characters, not match-all.
+        pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.filter(or_(*(field.ilike(pattern, escape="\\") for field in
+                                  (Admin.admin_id, Admin.admin_code, Admin.full_name, Admin.email))))
+    if role is not None:
+        query = query.filter(Admin.role == role)
     total = query.count()
-    items = [admin.to_dict(include_password=False) for admin in query.offset(offset).limit(limit).all()]
+    items = [admin.to_dict(include_password=False) for admin in
+             query.order_by(Admin.admin_id.asc()).offset(offset).limit(limit).all()]
     return jsonify({"items": items, "total": total, "limit": limit, "offset": offset,
                     "count": len(items), "admins": items}), 200
 
@@ -584,6 +642,8 @@ def import_csv():
         csv_content,
         import_type,
         subject_id,
+        actor_id=g.current_admin.admin_id,
+        actor_stamp=_credential_stamp(g.current_admin),
         job_timeout=300,
         result_ttl=86400,
     )
@@ -614,10 +674,10 @@ def get_job_status(job_id: str):
             f"Không tìm thấy tác vụ nền với id '{job_id}'.",
             404,
         )
-    except Exception as exc:
+    except Exception:
         return error_response(
             "JOB_FETCH_ERROR",
-            f"Không thể truy vấn trạng thái job: {str(exc)}",
+            "Không thể truy vấn trạng thái tác vụ nền. Vui lòng thử lại sau.",
             404,
         )
 
@@ -636,7 +696,8 @@ def get_job_status(job_id: str):
                 "created_at": job.created_at.strftime("%Y-%m-%dT%H:%M:%SZ") if job.created_at else None,
                 "ended_at": job.ended_at.strftime("%Y-%m-%dT%H:%M:%SZ") if job.ended_at else None,
                 "result": job.result if status_str == "finished" else None,
-                "error": job.exc_info if status_str == "failed" else None,
+                "error": "Tác vụ xử lý thất bại. Vui lòng kiểm tra dữ liệu và thử lại."
+                if status_str == "failed" else None,
             }
         ),
         200,
@@ -654,111 +715,28 @@ def sync_push():
             400,
         )
 
-    if g.current_admin.role != "SUPER_ADMIN":
-        changes = payload.get("changes", payload)
-        if isinstance(changes, list):
-            admin_changes = [change for change in changes if isinstance(change, dict)
-                             and str(change.get("table_name", "")).lower() in {"admin", "admins"}]
-        elif isinstance(changes, dict):
-            admin_changes = changes.get("admin", [])
-        else:
-            admin_changes = []
-        for change in admin_changes:
-            if not isinstance(change, dict):
-                return error_response("FORBIDDEN", "Không có quyền thay đổi tài khoản.", 403)
-            operation = str(change.get("operation", "UPDATE")).upper()
-            record = change.get("payload", {}) if isinstance(changes, list) else change
-            target_uuid = change.get("uuid") if isinstance(changes, list) else record.get("uuid")
-            uuid_owner = Admin.query.filter_by(uuid=target_uuid).first() if target_uuid else None
-            if (operation == "DELETE" or not isinstance(record, dict)
-                    or record.get("admin_id") != g.current_admin.admin_id
-                    or record.get("role", g.current_admin.role) != g.current_admin.role
-                    or record.get("deleted_at") is not None
-                    or (uuid_owner is not None and uuid_owner.admin_id != g.current_admin.admin_id)):
-                return error_response("FORBIDDEN", "Admin chỉ được đồng bộ hồ sơ của chính mình.", 403)
-
-        if isinstance(changes, list):
-            subject_changes = [change for change in changes if isinstance(change, dict)
-                               and str(change.get("table_name", "")).lower() in {"subject", "subjects"}]
-        elif isinstance(changes, dict):
-            subject_changes = changes.get("subjects", [])
-        else:
-            subject_changes = []
-        for change in subject_changes:
-            if not isinstance(change, dict):
-                return error_response("FORBIDDEN", "Không có quyền thay đổi môn học.", 403)
-            operation = str(change.get("operation", "UPDATE")).upper()
-            record = change.get("payload", {}) if isinstance(changes, list) else change
-            if not isinstance(record, dict):
-                return error_response("FORBIDDEN", "Không có quyền thay đổi môn học.", 403)
-            target_uuid = change.get("uuid") if isinstance(changes, list) else record.get("uuid")
-            existing = Subject.query.filter_by(uuid=target_uuid).first() if target_uuid else None
-            if existing is None and record.get("subject_id"):
-                existing = Subject.query.filter_by(subject_id=record["subject_id"]).first()
-            if ((existing is not None and existing.instructor_id != g.current_admin.admin_id)
-                    or (operation != "DELETE" and record.get("instructor_id") != g.current_admin.admin_id)):
-                return error_response("FORBIDDEN", "Admin chỉ được sửa môn mình phụ trách.", 403)
-
-        requested = list(_sync_change_rows(payload))
-        assigned = {row.subject_id for row in Subject.query.filter_by(
-            instructor_id=g.current_admin.admin_id, deleted_at=None
-        ).all()}
-        assigned.update(record.get("subject_id") for table, operation, record, _ in requested
-                        if table == "subjects" and operation != "DELETE"
-                        and record.get("instructor_id") == g.current_admin.admin_id)
-        pending_students = {record.get("student_id") for table, operation, record, _ in requested
-                            if table == "enrollments" and operation != "DELETE"
-                            and record.get("subject_id") in assigned}
-        scoped_models = {
-            "students": Student,
-            "enrollments": Enrollment,
-            "checkin_history": CheckinHistory,
-            "email_recipients": EmailRecipient,
-        }
-        for table, operation, record, record_uuid in requested:
-            model = scoped_models.get(table)
-            if model is None:
-                continue
-            existing = model.query.filter_by(uuid=record_uuid).first() if record_uuid else None
-            if table == "students":
-                student_id = record.get("student_id") or getattr(existing, "student_id", None)
-                if (not student_id or (existing and record.get("student_id")
-                                       and record["student_id"] != existing.student_id)):
-                    return error_response("FORBIDDEN", "Không có quyền sửa sinh viên này.", 403)
-                has_assigned_enrollment = Enrollment.query.filter(
-                    Enrollment.student_id == student_id,
-                    Enrollment.subject_id.in_(assigned),
-                    Enrollment.deleted_at.is_(None),
-                ).first() is not None
-                if not has_assigned_enrollment and student_id not in pending_students:
-                    return error_response("FORBIDDEN", "Sinh viên không thuộc môn được phân công.", 403)
-                if operation == "DELETE" and Enrollment.query.filter(
-                    Enrollment.student_id == student_id,
-                    Enrollment.subject_id.notin_(assigned),
-                    Enrollment.deleted_at.is_(None),
-                ).first() is not None:
-                    return error_response("FORBIDDEN", "Sinh viên còn thuộc môn của giảng viên khác.", 403)
-            else:
-                subject_id = record.get("subject_id") or getattr(existing, "subject_id", None)
-                if (subject_id not in assigned or (existing is not None
-                        and existing.subject_id not in assigned)):
-                    return error_response("FORBIDDEN", "Bản ghi ngoài môn được phân công.", 403)
-                if existing is not None and record.get("subject_id") not in (None, existing.subject_id):
-                    return error_response("FORBIDDEN", "Không được chuyển bản ghi sang môn khác.", 403)
-
     try:
-        result = SyncRepository.push_changes(payload)
+        result = SyncRepository.push_changes(payload, actor=g.current_admin)
         return jsonify(result), 200
-    except IntegrityError as exc:
+    except PermissionError as exc:
         db.session.rollback()
-        orig_msg = str(getattr(exc, "orig", exc))
+        return error_response("FORBIDDEN", str(exc), 403)
+    except IntegrityError:
+        db.session.rollback()
         return error_response(
             "INTEGRITY_CONFLICT",
             "Vi phạm ràng buộc khóa ngoại (Foreign Key) hoặc tính duy nhất (Unique) khi đồng bộ.",
             409,
-            details={"db_error": orig_msg},
+            details={"db_error": "Dữ liệu không đáp ứng ràng buộc cơ sở dữ liệu."},
         )
-    except (ValueError, DataError) as exc:
+    except DataError:
+        db.session.rollback()
+        return error_response(
+            "VALIDATION_ERROR",
+            "Dữ liệu không đúng kiểu hoặc vượt giới hạn cho phép.",
+            422,
+        )
+    except ValueError as exc:
         db.session.rollback()
         return error_response(
             "VALIDATION_ERROR",

@@ -22,6 +22,7 @@ public class NavigationStateRobolectricTest {
     @Before public void setUp() {
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
         assertTrue(DatabaseHelper.getInstance(RuntimeEnvironment.getApplication()).insertAdmin(
                 "qa@example.invalid", "test-only-password", "QA Teacher", null, null, null, null, null, "GV-QA"));
         AccessPolicy.signIn("qa@example.invalid");
@@ -189,6 +190,7 @@ public class NavigationStateRobolectricTest {
     }
 
     @Test public void allStudentsImportDoesNotInventSubjectId() {
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
         String email = "all_students_super_qa@example.invalid";
         DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         if (db.getAdminRole(email) == null) {
@@ -198,6 +200,7 @@ public class NavigationStateRobolectricTest {
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent(RuntimeEnvironment.getApplication(), StudentListActivity.class)
                         .putExtra("USER_EMAIL", email)).setup().get();
+        StudentListTestAwait.loaded(activity);
         assertTrue(activity.findViewById(R.id.btnImportCsv).performClick());
         Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(ImportCsvActivity.class.getName(), opened.getComponent().getClassName());

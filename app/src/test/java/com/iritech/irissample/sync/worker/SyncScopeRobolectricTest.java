@@ -37,8 +37,8 @@ public class SyncScopeRobolectricTest {
         repo = new SQLiteSyncRepository(context);
         prefs.setServerMode(true);
         prefs.setScopeSignature("old-scope");
-        assertTrue(db.insertAdmin(EMAIL, "test-only-password", "Teacher",
-                null, null, null, null, null, "GV-SCOPE"));
+        db.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,password,full_name,admin_code) VALUES('scope-fixture',?,'fixture-only','Teacher','GV-SCOPE')",
+                new Object[]{EMAIL});
         db.setLastSeq(42);
         prefs.setLastSeq(42);
     }

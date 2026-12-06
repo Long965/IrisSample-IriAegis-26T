@@ -1,88 +1,120 @@
-# Hướng dẫn chạy và kiểm thử Project_HKDN (Server)
+﻿# Chạy backend và kiểm tra trong môi trường cô lập
 
-Lệnh bên dưới viết cho **Windows PowerShell**, chạy ở thư mục gốc repo (nơi có `docker-compose.yml`), trừ khi có ghi chú khác.
+Các lệnh PowerShell dưới đây chạy tại `backend`, trừ khi ghi khác. Đọc
+[SECURITY-DEPLOYMENT.md](SECURITY-DEPLOYMENT.md) trước khi triển khai.
+Trong đợt nâng cấp này chưa khởi động container hoặc migration bằng các lệnh
+bên dưới. Không dùng chúng thay đổi database thật khi chưa có kế hoạch triển khai.
 
-## 1. Yêu cầu
-- Docker Desktop (Engine running; trên Windows cần WSL: `wsl --install` rồi khởi động lại máy)
-- Git, Python 3.10+ (để chạy pytest từ máy host)
+## Chuẩn bị
 
-## 2. Cấu hình môi trường
+Cần Docker Engine và Docker Compose 2.24.4+ nếu dùng overlay phát triển
+(`!override`). Kiểm tra phiên bản bằng `docker compose version`.
+Để chạy unit test trên host, dùng Python 3.12 và môi trường ảo riêng với dependency
+trong `server/requirements.txt` và `server/requirements-dev.txt`.
+Dockerfile cũng dùng Python 3.12. CI backend chỉ chạy `tests/unit` trên SQLite/mock;
+không kết nối database thật hoặc thay thế kiểm thử PostgreSQL/Redis.
+
 ```powershell
-copy .env.example .env
+Copy-Item .env.example .env
 ```
-Mở `.env` và đặt `POSTGRES_PASSWORD`; phần mật khẩu trong `DATABASE_URL` và `TEST_DATABASE_URL` phải **giống hệt**. Không commit `.env`.
 
-> docker-compose.yml có mật khẩu mặc định dự phòng; nếu không tạo `.env`, hệ thống vẫn chạy với mật khẩu mặc định đó, nên hãy luôn tạo `.env`.
+Thay các placeholder trong `.env`, giữ file ngoài Git và hạn chế quyền đọc.
+Compose yêu cầu `POSTGRES_PASSWORD`, `DATABASE_URL`, `SECRET_KEY`,
+`REDIS_PASSWORD`, `REDIS_URL`. Mật khẩu trong `DATABASE_URL` phải khớp database
+được chỉ định. Tạo mật khẩu Redis riêng bằng `secrets.token_hex(32)`; đặt cùng
+trong `REDIS_PASSWORD` và phần mật khẩu của
+`redis://attendance:<password>@redis:6379/0`. Không in secret ra log/chụp màn hình.
+`TEST_*` chỉ dành cho môi trường test cô lập, không trỏ tới dịch vụ thật.
 
-## 3. Khởi động hệ thống
+## Cấu hình mặc định
+
+Kiểm tra cú pháp mà không cần Engine và không in cấu hình đã nội suy secret:
+
 ```powershell
-docker compose up -d --build
-docker compose ps
+docker compose --env-file .env.example -f docker-compose.yml config --quiet
 ```
-Phải thấy 4 container `hkdn_postgres`, `hkdn_redis`, `hkdn_api`, `hkdn_worker` ở trạng thái Up. (Cảnh báo `version is obsolete` bỏ qua được.)
 
-Kiểm tra API:
+File mặc định không bật reload, không mount mã nguồn và không mở cổng PostgreSQL
+hoặc Redis ra host. API HTTP chỉ bind `127.0.0.1:5000`; triển khai truy cập từ xa
+cần HTTPS reverse proxy trên host tin cậy. Đây là cấu hình nền, chưa phải chứng nhận
+production: TLS, dependency, migrations, Redis/RQ và tải thực tế cần được xác minh.
+
+Chỉ trong deployment được phép, sau khi xem các dịch vụ đang chạy và ảnh hưởng
+đến dữ liệu hiện có:
+
 ```powershell
-curl.exe http://localhost:5000/health
+docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml ps
+curl.exe http://127.0.0.1:5000/health
 ```
 
-## 4. Migration (tạo bảng) & Tạo tài khoản Admin mẫu
-DB chạy thật:
+HTTP health thành công chỉ chứng minh route phản hồi; không xác nhận đầy đủ
+PostgreSQL, Redis, worker hoặc khả năng xử lý nghiệp vụ.
+
+## Phát triển cục bộ
+
+Chọn overlay rõ ràng trong mọi lệnh. Overlay bật source mount/reload và mở
+PostgreSQL tại `127.0.0.1:5432`; Redis vẫn riêng tư.
+
 ```powershell
-docker compose exec api flask --app "app:create_app()" db upgrade
-docker compose exec api python seed_admin.py
+docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml ps
 ```
-Tài khoản Admin mẫu được tạo sẵn:
-- **Super Admin:** `admin@hkdn.edu.vn` / `admin123` (`admin_id`: `SADM_001`)
-- **Giảng viên (Admin):** `lecturer@hkdn.edu.vn` / `lecturer123` (`admin_id`: `ADM_001`)
 
-DB test (thay `MATKHAU` bằng mật khẩu trong `.env`):
+API mặc định vẫn ở localhost. Nếu cần ứng dụng debug/QA trên mạng phát triển truy
+cập, đặt `DEV_API_BIND` thành địa chỉ giao diện host cụ thể và giới hạn firewall
+cho mạng tin cậy. Thay đổi này chỉ có tác dụng khi chọn overlay dev; không dùng
+để bỏ HTTPS cho bản release. Không dùng overlay dev trong production.
+
+## Migration và tài khoản
+
+Migration chỉ thực hiện sau khi xác minh đích `DATABASE_URL`, bản backup có thể
+khôi phục và kế hoạch nâng cấp. Trên database cô lập đã được phép:
+
 ```powershell
-docker compose exec postgres psql -U postgres -c "DROP DATABASE IF EXISTS attendance_test;"
-docker compose exec postgres psql -U postgres -c "CREATE DATABASE attendance_test;"
-docker compose exec -e DATABASE_URL=postgresql://postgres:MATKHAU@postgres:5432/attendance_test api flask --app "app:create_app()" db upgrade
-docker compose exec postgres psql -U postgres -d attendance_test -c "\dt"
+docker compose -f docker-compose.yml exec api flask --app "app:create_app()" db upgrade
+docker compose -f docker-compose.yml exec api flask --app "app:create_app()" db current
 ```
-Kết quả đúng: 6 bảng nghiệp vụ (`admin`, `students`, `subjects`, `enrollments`, `checkin_history`, `email_recipients`) và `alembic_version`.
 
-## 5. Chạy test
-Chạy trong thư mục `server` (không chạy ở thư mục gốc repo, vì pytest sẽ quét nhầm cả file `test_check.py` của nhóm).
+Không dùng số bảng cũ làm tiêu chí thành công; đối chiếu revision/schema với
+`server/migrations`. `seed_admin.py` chỉ chấp nhận database PostgreSQL test
+chuyên biệt dưới đây; tài khoản đã tồn tại được giữ nguyên. Không dùng script
+này để cấp tài khoản thật. Bộ kiểm tra PostgreSQL nâng cấp có fixture riêng.
+
+## Kiểm tra
+
+`server/run_phase2_setup.py` đã ngừng hoạt động và luôn thoát lỗi trước mọi
+migration, seed hoặc kết nối. Luồng cũ từng migration database chính trước khi
+tách môi trường test. Dùng các lệnh bên dưới với đúng phạm vi tương ứng.
+
+Unit test không cần dịch vụ ngoài, chạy từ `backend/server`:
+
 ```powershell
-cd server
-python -m pip install -r requirements-dev.txt
-python -m pytest              # tất cả
-python -m pytest -m db        # schema DB (dùng DB test)
-python -m pytest -m api       # API, đồng bộ, bảo mật (dùng DB chạy thật qua server)
+python -m pytest tests/unit -q
 ```
-- Test API tự skip nếu server không phản hồi; test DB tự skip nếu thiếu `TEST_DATABASE_URL`.
-- Test API/đồng bộ/bảo mật dùng tài khoản seed: chạy `docker compose exec api python seed_admin.py` trước. Mặc định đăng nhập bằng `admin@hkdn.edu.vn` / `admin123`; đổi bằng `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD` trong `.env`. `TEST_API_PREFIX` mặc định là `/api/v1`.
-- **xfailed**: chỗ đã ghi nhận đang chờ Lead/nhóm Server quyết định, không phải lỗi của người chạy test. Nếu được sửa đúng, pytest báo **XPASS**.
-- **failed** trong `test_security.py` và `test_sync_edge_cases.py` là lỗi/lỗ hổng thật của server đang chờ sửa (không phải lỗi môi trường của bạn); xem danh sách trong Pull Request.
-- Các test API ghi dữ liệu mẫu (mã bắt đầu bằng `T`, và `TEST0001`, `TEST0002` của test import CSV) vào DB chạy thật; dọn bằng `docker compose down -v` khi cần.
 
-## 6. Dừng / dọn dẹp
-```powershell
-docker compose down        # dừng, giữ dữ liệu
-docker compose down -v     # dừng và XÓA dữ liệu Postgres (volume pgdata)
-```
-Nếu đổi `POSTGRES_PASSWORD` sau khi Postgres đã khởi tạo, phải dùng `down -v`.
+Một số kiểm tra cấu hình deployment cần Compose CLI hoặc Git shell; nếu thiếu
+chúng, skip là NOT RUN. SQLite/mock không thay thế PostgreSQL, Redis hoặc thiết bị.
 
-## 7. Xử lý lỗi thường gặp
-| Triệu chứng | Nguyên nhân / cách xử lý |
-|---|---|
-| `ports are not available ... 5432 ... forbidden by its access permissions` | Windows giữ riêng dải cổng chứa 5432 (kiểm tra: `netsh int ipv4 show excludedportrange protocol=tcp`). Tạo `docker-compose.override.yml` (lưu UTF-8, **không commit**: thêm vào `.git/info/exclude`) với nội dung bên dưới, rồi đặt `TEST_DATABASE_URL` dùng cổng 15432 |
-| `go-yaml load error ... L1:C1` | File override bị sai mã hóa; tạo lại bằng VS Code, chọn UTF-8 |
-| `password authentication failed` | Mật khẩu trong `.env` khác mật khẩu volume đã khởi tạo: `docker compose down -v` rồi `up` lại |
-| `Could not locate a Flask application` | Thêm `--app "app:create_app()"` vào lệnh `flask` |
-| `ModuleNotFoundError: flask_sqlalchemy` khi chạy pytest | Đang chạy ở thư mục gốc repo; `cd server` rồi chạy lại |
-| `404` ở mọi API | Route chưa được viết: `docker compose exec api flask --app "app:create_app()" routes` |
-| Job `/jobs/{id}` luôn `queued` | Container `worker` không chạy hoặc `REDIS_URL` sai: `docker compose logs worker` |
-| `connection refused` khi chạy pytest | Container chưa Up (`docker compose ps`) hoặc `TEST_*` trỏ sai cổng |
+Không chạy `pytest` toàn bộ mặc định vào API/DB đang dùng: các bộ test tích hợp
+có ghi dữ liệu. Trước khi chạy cần tách database, API, Redis và tài khoản test khỏi
+môi trường thật; xác minh mọi URL/credential, không dùng dữ liệu cá nhân.
+`server/tests/phase1/conftest.py` và `run_regression.py` giới hạn hostname
+`iris-upgrade-test-db`, database `iris_phase1_test`; fixture có xóa dữ liệu test.
+Chỉ chạy những bộ này trong môi trường dùng một lần đúng đích đã được chuẩn bị.
+Không bỏ guard để dùng database có sẵn. Migration/concurrency và API HTTP tích hợp
+vẫn cần bằng chứng riêng; API không phản hồi hoặc thiếu cấu hình là NOT RUN.
 
-`docker-compose.override.yml` (đổi cổng Postgres ra máy host sang 15432):
-```yaml
-services:
-  postgres:
-    ports: !override
-      - "15432:5432"
-```
+## Vận hành và lỗi thường gặp
+
+- Kiểm tra dịch vụ hiện có trước khi khởi động hay dừng; không dừng tác vụ của
+  người khác. Dùng cùng danh sách `-f` và project đã dùng khi khởi động.
+- Mật khẩu PostgreSQL trong biến môi trường không đổi mật khẩu role đã lưu trong
+  volume. Dùng quy trình đổi credential có kiểm soát; không xóa volume để chữa lỗi.
+- Nếu cổng dev 5432 bận, đổi host port trong overlay cục bộ và cập nhật URL test
+  tương ứng; giữ bind localhost. Không mở Redis để xử lý lỗi kết nối nội bộ.
+- Job kẹt: kiểm tra worker và cấu hình Redis đồng bộ, không đưa log chứa secret
+  vào báo cáo. Không suy ra worker hoạt động chỉ từ health API.
+- Không chạy lệnh xóa volume/database trong hướng dẫn này. Giữ backup và kiểm tra
+  khôi phục trước mọi kế hoạch dọn dữ liệu.

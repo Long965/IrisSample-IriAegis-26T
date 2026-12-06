@@ -27,10 +27,12 @@ public class SubjectInstructorAssignmentRobolectricTest {
         dbHelper = DatabaseHelper.getInstance(context);
 
         assertTrue(dbHelper.insertSuperAdmin("super@example.com", "password123", "Super User", "01/01/1990", "0912345678", "Nam", null, ""));
+        AccessPolicy.signIn("super@example.com");
     }
 
     @After
     public void tearDown() {
+        AccessPolicy.signOut();
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
     }

@@ -71,7 +71,8 @@ def verify_password(plain_password: str, stored_hash: str) -> bool:
     return False
 
 
-def create_jwt_token(admin_id: str, email: str, role: str, token_type: str = "access", expires_in: int = None) -> str:
+def create_jwt_token(admin_id: str, email: str, role: str, token_type: str = "access", expires_in: int = None,
+                     credential_stamp: str = None, principal_type: str = None) -> str:
     if expires_in is None:
         expires_in = ACCESS_TOKEN_EXPIRES if token_type == "access" else REFRESH_TOKEN_EXPIRES
 
@@ -85,6 +86,10 @@ def create_jwt_token(admin_id: str, email: str, role: str, token_type: str = "ac
         "iat": now,
         "exp": now + expires_in,
     }
+    if credential_stamp is not None:
+        payload["auth_stamp"] = credential_stamp
+    if principal_type is not None:
+        payload["principal_type"] = principal_type
 
     header_b64 = _b64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
@@ -92,6 +97,54 @@ def create_jwt_token(admin_id: str, email: str, role: str, token_type: str = "ac
     signature = hmac.new(_get_secret(), signing_input, hashlib.sha256).digest()
     sig_b64 = _b64url_encode(signature)
     return f"{header_b64}.{payload_b64}.{sig_b64}"
+
+
+def _credential_stamp(admin) -> str:
+    # Bind sessions to the current credential and principal without exposing its
+    # password hash or adding a second database to track revocation.
+    fields = [admin.admin_id, admin.uuid, admin.email, admin.role, admin.password]
+    # Preserve existing sessions for the initial additive migration only.
+    if getattr(admin, "auth_version", 0):
+        fields.append(admin.auth_version)
+    identity = json.dumps(fields,
+                          separators=(",", ":")).encode("utf-8")
+    return hmac.new(_get_secret(), identity, hashlib.sha256).hexdigest()
+
+
+def create_admin_token(admin, token_type="access") -> str:
+    return create_jwt_token(admin.admin_id, admin.email, admin.role, token_type=token_type,
+                            credential_stamp=_credential_stamp(admin), principal_type="admin")
+
+
+def valid_admin_session(payload, admin) -> bool:
+    stamp = payload.get("auth_stamp")
+    return (admin is not None and admin.deleted_at is None
+            and getattr(admin, "is_active", True)
+            and admin.role in {"ADMIN", "SUPER_ADMIN"}
+            and payload.get("principal_type") in {None, "admin"}
+            and payload.get("sub") == admin.admin_id and payload.get("role") == admin.role
+            and isinstance(stamp, str) and hmac.compare_digest(stamp, _credential_stamp(admin)))
+
+
+def _student_credential_stamp(account) -> str:
+    identity = json.dumps(["student", account.account_id, account.student_id,
+                           account.student.uuid, account.email, account.password],
+                          separators=(",", ":")).encode("utf-8")
+    return hmac.new(_get_secret(), identity, hashlib.sha256).hexdigest()
+
+
+def create_student_token(account, token_type="access") -> str:
+    return create_jwt_token(account.account_id, account.email, "STUDENT", token_type=token_type,
+                            credential_stamp=_student_credential_stamp(account), principal_type="student")
+
+
+def valid_student_session(payload, account) -> bool:
+    stamp = payload.get("auth_stamp")
+    return (account is not None and account.deleted_at is None
+            and account.student is not None and account.student.deleted_at is None
+            and payload.get("principal_type") == "student" and payload.get("role") == "STUDENT"
+            and payload.get("sub") == account.account_id
+            and isinstance(stamp, str) and hmac.compare_digest(stamp, _student_credential_stamp(account)))
 
 
 def decode_jwt_token(token: str, expected_type: str = None) -> dict:

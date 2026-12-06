@@ -1,13 +1,8 @@
-"""
-Script tạo sẵn tài khoản Admin / Super Admin mẫu để test API đăng nhập và đồng bộ.
+"""Legacy sample fixtures for the dedicated isolated PostgreSQL test database only.
 
-Cách chạy:
-  Trong container:
-    docker compose exec api python seed_admin.py
-  Hoặc qua Flask CLI:
-    docker compose exec api flask --app "app:create_app()" seed-admin
-  Hoặc trên máy host (đã cấu hình DATABASE_URL):
-    cd server && python seed_admin.py
+Never use this script to provision application accounts. The bound engine must
+target iris-upgrade-test-db/iris_phase1_test; existing accounts are preserved.
+The isolated regression runner invokes this helper without printing credentials.
 """
 import os
 import sys
@@ -47,36 +42,40 @@ DEFAULT_ADMINS = [
 ]
 
 
+def _require_isolated_test_database():
+    """Fixed sample credentials belong only in the dedicated test database."""
+    target = db.engine.url
+    if (target.get_backend_name() != "postgresql"
+            or target.host != "iris-upgrade-test-db"
+            or target.database != "iris_phase1_test"):
+        raise RuntimeError("Sample seeding requires the dedicated test database")
+
+
 def seed_default_admins():
+    _require_isolated_test_database()
     now = BaseRepository.get_current_time()
     for item in DEFAULT_ADMINS:
         admin = Admin.query.filter(
             (Admin.admin_id == item["admin_id"]) | (Admin.email == item["email"])
         ).first()
-        if not admin:
-            admin = Admin(
-                admin_id=item["admin_id"],
-                uuid=item["uuid"],
-                email=item["email"],
-                password=hash_password(item["raw_password"]),
-                full_name=item["full_name"],
-                phone=item["phone"],
-                gender=item["gender"],
-                role=item["role"],
-                admin_code=item["admin_code"],
-                is_first_login=item["is_first_login"],
-                updated_at=now,
-                deleted_at=None,
-            )
-            db.session.add(admin)
-            print(f"[+] Đã tạo tài khoản: {item['email']} / Mật khẩu: {item['raw_password']} ({item['role']})")
-        else:
-            admin.password = hash_password(item["raw_password"])
-            admin.full_name = item["full_name"]
-            admin.role = item["role"]
-            admin.deleted_at = None
-            admin.updated_at = now
-            print(f"[~] Đã cập nhật tài khoản: {item['email']} / Mật khẩu: {item['raw_password']} ({item['role']})")
+        if admin is not None:
+            # Never reset, promote, activate or revive an existing account.
+            continue
+        admin = Admin(
+            admin_id=item["admin_id"],
+            uuid=item["uuid"],
+            email=item["email"],
+            password=hash_password(item["raw_password"]),
+            full_name=item["full_name"],
+            phone=item["phone"],
+            gender=item["gender"],
+            role=item["role"],
+            admin_code=item["admin_code"],
+            is_first_login=item["is_first_login"],
+            updated_at=now,
+            deleted_at=None,
+        )
+        db.session.add(admin)
     db.session.commit()
 
 

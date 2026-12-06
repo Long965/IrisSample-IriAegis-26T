@@ -53,6 +53,8 @@ import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 public class AdminDetailActivity extends AppCompatActivity {
+    static final String IDENTITY = "admin_detail_identity";
+    private Bundle screenIdentity;
     private final ExecutorService faceWorker = Executors.newSingleThreadExecutor();
     private volatile boolean faceDestroyed;
     private float[] pendingFaceEmbedding;
@@ -94,9 +96,15 @@ public class AdminDetailActivity extends AppCompatActivity {
         dbHelper = DatabaseHelper.getInstance(this);
 
         currentSuperAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
-        targetAdminEmail       = getIntent().getStringExtra("TARGET_ADMIN_EMAIL");
-        if (!java.util.Objects.equals(AccessPolicy.email(), currentSuperAdminEmail)
-                || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) {
+        targetAdminEmail = savedInstanceState == null
+                ? getIntent().getStringExtra("TARGET_ADMIN_EMAIL")
+                : savedInstanceState.getString("admin_detail_target");
+        screenIdentity = savedInstanceState != null ? savedInstanceState.getBundle(IDENTITY)
+                : getIntent().getBundleExtra(IDENTITY);
+        if (screenIdentity == null && savedInstanceState == null) {
+            screenIdentity = ExistingStudentEnrollmentRepository.identity(this);
+        }
+        if (!hasScreenAccess()) {
             finish();
             return;
         }
@@ -124,10 +132,53 @@ public class AdminDetailActivity extends AppCompatActivity {
         loadAdminData();
         setViewMode();
         setupListeners();
+        if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+            android.widget.Button report = new android.widget.Button(this);
+            report.setText(R.string.teacher_report_title);
+            layoutViewButtons.addView(report);
+            report.setOnClickListener(view -> {
+                if (!requireScreenAccess()) return;
+                String teacher = dbHelper.getAdminIdByEmail(targetAdminEmail);
+                if (teacher != null) startActivity(AttendanceSessionActivity.teacherReportIntent(this, teacher));
+            });
+        }
         if (savedInstanceState != null && savedInstanceState.getFloatArray("pending_face") != null) {
             photoPath = savedInstanceState.getString("pending_photo");
             pendingFaceEmbedding = savedInstanceState.getFloatArray("pending_face");
             if (photoPath != null) imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
+        }
+    }
+
+    private boolean hasScreenAccess() {
+        return !faceDestroyed && screenIdentity != null
+                && java.util.Objects.equals(AccessPolicy.email(), currentSuperAdminEmail)
+                && new ExistingStudentEnrollmentRepository(this, null, screenIdentity).sameIdentity()
+                && AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
+    }
+
+    private boolean requireScreenAccess() {
+        if (hasScreenAccess()) return true;
+        denyScreen();
+        return false;
+    }
+
+    private void denyScreen() {
+        faceDestroyed = true;
+        pendingFaceEmbedding = null;
+        FacePhotoFiles.deleteTemp(photoPath);
+        for (EditText field : new EditText[]{editTextEmail, editTextFullName, editTextDob,
+                editTextPhone, editTextDescription, editTextPassword, editTextConfirmPassword}) {
+            if (field != null) field.setText("");
+        }
+        if (imageViewAvatar != null) imageViewAvatar.setImageDrawable(null);
+        finish();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (!isFinishing() && (!requireScreenAccess()
+                || !"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail)))) {
+            denyScreen();
         }
     }
 
@@ -228,6 +279,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void loadAdminData() {
+        if (!requireScreenAccess()) return;
         FacePhotoFiles.deleteTemp(photoPath);
         pendingFaceEmbedding = null;
         Cursor cursor = dbHelper.getAdminByEmail(targetAdminEmail);
@@ -321,6 +373,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void openFaceCapture() {
+        if (!requireScreenAccess()) return;
         String adminId = dbHelper.getAdminIdByEmail(targetAdminEmail);
         Intent intent  = new Intent(this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID,     adminId);
@@ -334,6 +387,7 @@ public class AdminDetailActivity extends AppCompatActivity {
 
 
     private void openGallery() {
+        if (!requireScreenAccess()) return;
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(pick, REQUEST_GALLERY_PICK);
     }
@@ -341,6 +395,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (!requireScreenAccess()) return;
 
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
@@ -364,31 +419,41 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void readGalleryFace(Uri uri) {
+        if (!requireScreenAccess()) return;
         String adminId = dbHelper.getAdminIdByEmail(targetAdminEmail);
         setFaceBusy(true);
         faceWorker.execute(() -> {
             Bitmap raw = null, crop = null;
             try {
+                if (!hasScreenAccess()) throw new SecurityException();
                 raw = FacePhotoFiles.decode(this, uri);
                 List<Face> faces = Tasks.await(faceDetector.process(InputImage.fromBitmap(raw, 0)));
-                if (faceDestroyed) return;
+                if (!hasScreenAccess()) { postFaceUi(() -> {}); return; }
                 if (faces.size() != 1) throw new IllegalArgumentException("Hãy chọn ảnh chỉ có một khuôn mặt");
                 Rect bounds = new Rect(faces.get(0).getBoundingBox());
                 if (!bounds.intersect(0, 0, raw.getWidth(), raw.getHeight())) throw new IllegalArgumentException("Vùng mặt không hợp lệ");
                 crop = Bitmap.createBitmap(raw, bounds.left, bounds.top, bounds.width(), bounds.height());
-                FaceRepository repo = FaceRepository.getInstance(this);
-                repo.syncLegacyDataIfRequired(this, faceMatchHelper);
-                float[] vector = faceMatchHelper.getFaceEmbedding(crop);
-                float[] previous = repo.getEmbedding(adminId, "admins");
-                if (previous != null && !FaceSimilarityCalculator.isMatch(previous, vector)) {
-                    throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
+                float[] vector;
+                String staged;
+                synchronized (DatabaseWriteLock.class) {
+                    if (!hasScreenAccess()) throw new SecurityException();
+                    FaceRepository repo = FaceRepository.getInstance(this);
+                    repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                    vector = faceMatchHelper.getFaceEmbedding(crop);
+                    float[] previous = repo.getEmbedding(adminId, "admins");
+                    if (previous != null && !FaceSimilarityCalculator.isMatch(previous, vector)) {
+                        throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
+                    }
+                    DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
+                    if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                    if (!hasScreenAccess()) throw new SecurityException();
+                    staged = FacePhotoFiles.stage(this, "admins", crop);
                 }
-                DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
-                String staged = FacePhotoFiles.stage(this, "admins", crop);
                 if (faceDestroyed) FacePhotoFiles.deleteTemp(staged);
                 else runOnUiThread(() -> {
-                    if (faceDestroyed || isFinishing()) { FacePhotoFiles.deleteTemp(staged); return; }
+                    if (faceDestroyed || isFinishing() || !requireScreenAccess()) {
+                        FacePhotoFiles.deleteTemp(staged); return;
+                    }
                     FacePhotoFiles.deleteTemp(photoPath);
                     photoPath = staged;
                     pendingFaceEmbedding = vector;
@@ -404,7 +469,9 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void postFaceUi(Runnable action) {
-        runOnUiThread(() -> { if (!faceDestroyed && !isFinishing()) action.run(); });
+        runOnUiThread(() -> {
+            if (!faceDestroyed && !isFinishing() && requireScreenAccess()) action.run();
+        });
     }
     private void setFaceBusy(boolean busy) {
         faceBusy = busy;
@@ -436,6 +503,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void setEditMode() {
+        if (!requireScreenAccess()) return;
         isEditMode = true;
         layoutViewButtons.setVisibility(View.GONE);
         layoutActionButtons.setVisibility(View.VISIBLE);
@@ -455,6 +523,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void showBiometricAuthForDelete() {
+        if (!requireScreenAccess()) return;
         BiometricAuthHelper.showBiometricPrompt(
                 this, "Xác thực Super Admin", "Xác thực để xóa Admin này",
                 currentSuperAdminEmail, dbHelper,
@@ -467,26 +536,37 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void performDelete() {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+        if (!requireScreenAccess()) return;
+        synchronized (DatabaseWriteLock.class) {
+        if (!requireScreenAccess()) return;
         if (!"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail))) return;
         String adminFullName = editTextFullName.getText().toString().trim();
         Cursor cursor = dbHelper.getAdminByEmail(targetAdminEmail);
         if (cursor != null && cursor.moveToFirst()) {
             String adminId = cursor.getString(cursor.getColumnIndexOrThrow("admin_id"));
             cursor.close();
-            deleteAdminPhotoFiles(adminId);
             boolean success = dbHelper.deleteAdmin(adminId);
             if (success) {
-                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                deleteAdminPhotoFiles(adminId);
+                try {
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                } catch (RuntimeException schedulingFailure) {
+                    android.util.Log.w("AdminDetailActivity", "Account deleted; sync scheduling unavailable");
+                }
                 Toast.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
-                EmailService.sendAccountNotification(this, "account_deleted",
-                        targetAdminEmail, adminFullName, "");
+                try {
+                    EmailService.sendAccountNotification(this, "account_deleted",
+                            targetAdminEmail, adminFullName, "");
+                } catch (RuntimeException notificationFailure) {
+                    android.util.Log.w("AdminDetailActivity", "Account deleted; notification unavailable");
+                }
                 finish();
             } else {
                 Toast.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
             }
         } else if (cursor != null) {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
+        }
         }
     }
 
@@ -500,6 +580,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void showBiometricAuthentication() {
+        if (!requireScreenAccess()) return;
         BiometricAuthHelper.showBiometricPrompt(
                 this, "Xác thực Super Admin", "Xác thực để lưu thay đổi",
                 currentSuperAdminEmail, dbHelper,
@@ -512,7 +593,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     }
 
     private void attemptSave() {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+        if (!requireScreenAccess()) return;
         textViewError.setVisibility(View.GONE);
 
         String password        = editTextPassword.getText().toString().trim();
@@ -570,19 +651,33 @@ public class AdminDetailActivity extends AppCompatActivity {
         setFaceBusy(true);
         faceWorker.execute(() -> {
             String preparedPhoto = null;
+            final String finalPhoto;
             try {
-                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
+                synchronized (DatabaseWriteLock.class) {
+                if (!hasScreenAccess()
                         || !"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail)))
                     throw new SecurityException("Không có quyền sửa giáo viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
-                String finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
+                finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
+                if (!hasScreenAccess()) throw new SecurityException();
                 DuplicateCheckResult duplicate = repo.updateAdmin(targetAdminEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                }
+            } catch (Exception e) {
+                if (preparedPhoto != null) new File(preparedPhoto).delete();
+                postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); });
+                return;
+            }
+            // The committed photo belongs to the database now; ancillary failures must not delete it.
+            try {
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            } catch (RuntimeException e) {
+                android.util.Log.w("AdminDetailActivity", "Unable to schedule sync after committed admin update");
+            }
                 FacePhotoFiles.deleteTemp(stagedPhoto);
                 postFaceUi(() -> {
                     photoPath = finalPhoto;
@@ -601,8 +696,12 @@ public class AdminDetailActivity extends AppCompatActivity {
 
             if (!newEmail.equals(targetAdminEmail)) changes.append("- Email: ").append(targetAdminEmail).append(" → ").append(newEmail).append("\n");
             if (changes.length() > 0) {
-                EmailService.sendAccountNotification(this, "account_updated",
-                        newEmail, fullName, changes.toString());
+                try {
+                    EmailService.sendAccountNotification(this, "account_updated",
+                            newEmail, fullName, changes.toString());
+                } catch (RuntimeException e) {
+                    android.util.Log.w("AdminDetailActivity", "Unable to start notification after committed admin update");
+                }
             }
 
             targetAdminEmail = newEmail;
@@ -610,10 +709,6 @@ public class AdminDetailActivity extends AppCompatActivity {
             setViewMode();
 
                 });
-            } catch (Exception e) {
-                if (preparedPhoto != null) new File(preparedPhoto).delete();
-                postFaceUi(() -> { setFaceBusy(false); showError(UserErrorMessages.from(e, "Không thể xử lý hoặc lưu thông tin tài khoản. Vui lòng thử lại.")); });
-            }
         });
     }
 
@@ -634,6 +729,8 @@ public class AdminDetailActivity extends AppCompatActivity {
         }
     }
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBundle(IDENTITY, screenIdentity);
+        state.putString("admin_detail_target", targetAdminEmail);
         state.putString("pending_photo", photoPath);
         state.putFloatArray("pending_face", pendingFaceEmbedding);
         super.onSaveInstanceState(state);

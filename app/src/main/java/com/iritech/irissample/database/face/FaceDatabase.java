@@ -18,39 +18,48 @@ public abstract class FaceDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "attendance.db";
     private static volatile FaceDatabase INSTANCE;
+    private Context appContext;
+
+    public Context context() { return appContext; }
 
     public abstract FaceEmbeddingDao faceEmbeddingDao();
     public abstract StudentDao studentDao();
 
     public static FaceDatabase getInstance(Context context) {
-        if (INSTANCE == null) {
-            synchronized (FaceDatabase.class) {
-                if (INSTANCE == null) {
-                    // Bootstrap/upgrade legacy business tables before Room validates its two tables.
-                    // Both APIs use the same physical database; there is no student mirror to drift.
-                    try (DatabaseHelper legacy = new DatabaseHelper(context.getApplicationContext())) {
-                        legacy.getWritableDatabase();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (INSTANCE == null) {
+                synchronized (FaceDatabase.class) {
+                    if (INSTANCE == null) {
+                        // Bootstrap/upgrade legacy business tables before Room validates its two tables.
+                        // Both APIs use the same physical database; there is no student mirror to drift.
+                        try (DatabaseHelper legacy = new DatabaseHelper(context.getApplicationContext())) {
+                            legacy.getWritableDatabase();
+                        }
+                        FaceDatabase created = Room.databaseBuilder(
+                                context.getApplicationContext(),
+                                FaceDatabase.class,
+                                DATABASE_NAME
+                        ).setJournalMode(JournalMode.TRUNCATE)
+                                .addCallback(new Callback() {
+                                    @Override public void onOpen(SupportSQLiteDatabase db) {
+                                        db.execSQL("PRAGMA foreign_keys = ON");
+                                    }
+                                }).build();
+                        created.appContext = context.getApplicationContext();
+                        INSTANCE = created;
                     }
-                    INSTANCE = Room.databaseBuilder(
-                            context.getApplicationContext(),
-                            FaceDatabase.class,
-                            DATABASE_NAME
-                    ).setJournalMode(JournalMode.TRUNCATE)
-                            .addCallback(new Callback() {
-                                @Override public void onOpen(SupportSQLiteDatabase db) {
-                                    db.execSQL("PRAGMA foreign_keys = ON");
-                                }
-                            }).build();
                 }
             }
+            return INSTANCE;
         }
-        return INSTANCE;
     }
 
     /** Backup/restore must release the Room connection before replacing attendance.db. */
-    public static synchronized void closeInstance() {
-        if (INSTANCE != null) INSTANCE.close();
-        INSTANCE = null;
-        FaceRepository.resetInstance();
+    public static void closeInstance() {
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (INSTANCE != null) INSTANCE.close();
+            INSTANCE = null;
+            FaceRepository.resetInstance();
+        }
     }
 }

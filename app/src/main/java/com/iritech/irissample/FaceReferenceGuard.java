@@ -21,7 +21,7 @@ public final class FaceReferenceGuard {
 
         String photoPath = null;
         try (Cursor cursor = db.getReadableDatabase().rawQuery(
-                "SELECT embedding, photo_path FROM students WHERE student_id = ? LIMIT 1",
+                "SELECT embedding, photo_path FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",
                 new String[]{studentId})) {
             if (!cursor.moveToFirst()) return false;
             byte[] blob = cursor.isNull(0) ? null : cursor.getBlob(0);

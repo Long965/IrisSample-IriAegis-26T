@@ -59,6 +59,7 @@ public class StandaloneRegressionRobolectricTest {
 
     @After
     public void tearDown() {
+        com.iritech.irissample.AccessPolicy.signOut();
         if (dbHelper != null) dbHelper.close();
         context.deleteDatabase("attendance.db");
     }
@@ -88,6 +89,7 @@ public class StandaloneRegressionRobolectricTest {
         String adminId = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ID));
         assertEquals("SUPER_ADMIN", cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ROLE)));
         cursor.close();
+        com.iritech.irissample.AccessPolicy.signIn("admin@local.com");
 
         // 2. Thêm môn học offline
         long subResult = dbHelper.createSubject("MH01", "Co so du lieu", "Thu 3 - 7:00 den 9:00", adminId, adminId);

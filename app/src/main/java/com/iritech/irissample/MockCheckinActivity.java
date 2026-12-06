@@ -32,6 +32,7 @@ import java.util.Locale;
 public class MockCheckinActivity extends AppCompatActivity {
 
     private DatabaseHelper dbHelper;
+    private DemoAttendanceStore demoStore;
     private Spinner spinnerSubject;
     private ListView listViewStudents;
     private Button btnCheckinAll;
@@ -95,6 +96,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         setContentView(R.layout.activity_mock_checkin);
 
         dbHelper = DatabaseHelper.getInstance(this);
+        demoStore = new DemoAttendanceStore(this);
         if (!AccessPolicy.matchesIntentEmail(getIntent())
                 || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.DEMO, null)) {
             finish();
@@ -102,7 +104,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Xác nhận điểm danh demo")
-                .setMessage("Chế độ demo có thể ghi hoặc xóa dữ liệu điểm danh thật. Bạn muốn tiếp tục?")
+                .setMessage("Dữ liệu demo được lưu riêng trên thiết bị, không ảnh hưởng điểm danh thật và không đồng bộ lên máy chủ.")
                 .setPositiveButton("Tiếp tục", (dialog, which) -> initializeDemo())
                 .setNegativeButton("Hủy", (dialog, which) -> finish())
                 .setCancelable(false)
@@ -205,7 +207,7 @@ public class MockCheckinActivity extends AppCompatActivity {
                       " FROM " + DatabaseHelper.TABLE_STUDENTS + " s " +
                       "INNER JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e " +
                       "ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID + 
-                      " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
+                      " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?";
         
         Cursor cursor = db.rawQuery(query, new String[]{selectedSubjectId});
         
@@ -214,6 +216,8 @@ public class MockCheckinActivity extends AppCompatActivity {
             String studentId = cursor.getString(0);
             String fullName = cursor.getString(1);
             StudentInfo student = new StudentInfo(studentId, fullName);
+            student.checkinTime = demoStore.time(studentId, selectedSubjectId, dateFormat.format(new Date()));
+            student.checkedIn = student.checkinTime != null;
             studentList.add(student);
             studentNames.add(student.toString());
         }
@@ -242,18 +246,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             return;
         }
         
-        // Insert vào database đơn giản
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        android.content.ContentValues values = new android.content.ContentValues();
-        values.put(DatabaseHelper.COL_STUDENT_ID, studentId);
-        values.put(DatabaseHelper.COL_SUBJECT_ID, selectedSubjectId);
-        values.put(DatabaseHelper.COL_CHECKIN_TIME, currentTime);
-        values.put(DatabaseHelper.COL_CHECKIN_DATE, currentDate);
-        
-        long rowId = db.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, values);
-        
-        if (rowId != -1) {
-            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+        if (demoStore.record(studentId, selectedSubjectId, currentDate, currentTime)) {
             Toast.makeText(this, studentName + " - Điểm danh lúc: " + currentTime, 
                           Toast.LENGTH_SHORT).show();
         } else {
@@ -323,24 +316,13 @@ public class MockCheckinActivity extends AppCompatActivity {
         }
         String currentDate = dateFormat.format(new Date());
         
-        // Insert vào database đơn giản
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        android.content.ContentValues values = new android.content.ContentValues();
-        values.put(DatabaseHelper.COL_STUDENT_ID, student.studentId);
-        values.put(DatabaseHelper.COL_SUBJECT_ID, selectedSubjectId);
-        values.put(DatabaseHelper.COL_CHECKIN_TIME, time);
-        values.put(DatabaseHelper.COL_CHECKIN_DATE, currentDate);
-        
-        long rowId = db.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, values);
-        
-        if (rowId != -1) {
-            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+        if (demoStore.record(student.studentId, selectedSubjectId, currentDate, time)) {
             // Update student info
             student.checkedIn = true;
             student.checkinTime = time;
             
             // Refresh ListView
-            studentAdapter.notifyDataSetChanged();
+            refreshDemoRows();
             
             Toast.makeText(this, student.fullName + " - Điểm danh lúc: " + time, 
                           Toast.LENGTH_SHORT).show();
@@ -438,27 +420,33 @@ public class MockCheckinActivity extends AppCompatActivity {
     private void clearTodayCheckins() {
         new AlertDialog.Builder(this)
             .setTitle("Xác nhận xóa")
-            .setMessage("Xóa tất cả dữ liệu điểm danh hôm nay của môn này?")
+            .setMessage("Xóa dữ liệu demo hôm nay của môn này? Điểm danh thật được giữ nguyên.")
             .setPositiveButton("Xóa", (dialog, which) -> {
                 if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return;
                 String today = dateFormat.format(new Date());
-                SQLiteDatabase db = dbHelper.getWritableDatabase();
-                int deleted = db.delete(DatabaseHelper.TABLE_CHECKIN_HISTORY,
-                    DatabaseHelper.COL_CHECKIN_DATE + " = ? AND " +
-                    DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                    new String[]{today, selectedSubjectId});
+                int deleted = demoStore.clear(selectedSubjectId, today);
                 
                 // Reset student status
                 for (StudentInfo student : studentList) {
                     student.checkedIn = false;
                     student.checkinTime = null;
                 }
-                studentAdapter.notifyDataSetChanged();
+                refreshDemoRows();
                 
                 Toast.makeText(this, "Đã xóa " + deleted + " bản ghi", 
                               Toast.LENGTH_SHORT).show();
             })
             .setNegativeButton("Hủy", null)
             .show();
+    }
+    private void refreshDemoRows() {
+        studentAdapter.clear();
+        for (StudentInfo student : studentList) studentAdapter.add(student.toString());
+        studentAdapter.notifyDataSetChanged();
+    }
+
+    @Override protected void onDestroy() {
+        if (demoStore != null) demoStore.close();
+        super.onDestroy();
     }
 }

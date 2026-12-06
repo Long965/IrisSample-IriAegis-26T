@@ -74,6 +74,34 @@
         </LinearLayout>
 
         <!-- Danh sách môn học -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@id/filterSubjectInstructor"
+                android:text="@string/subject_filter_instructor" />
+            <Spinner
+                android:id="@+id/filterSubjectInstructor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:saveEnabled="false" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@id/filterSubjectAssignment"
+                android:text="@string/subject_filter_assignment" />
+            <Spinner
+                android:id="@+id/filterSubjectAssignment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:saveEnabled="false" />
+        </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerSubjects"
             android:layout_width="match_parent"

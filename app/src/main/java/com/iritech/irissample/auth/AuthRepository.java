@@ -20,6 +20,7 @@ public class AuthRepository {
 
     private final AuthApi authApi;
     private final AuthTokenStore tokens = new AuthTokenStore.Memory();
+    private LoginResponse pendingIdentity;
 
     public AuthRepository(Context context) {
 
@@ -82,13 +83,15 @@ public class AuthRepository {
                         && body != null
                         && body.accessToken != null
                         && !body.accessToken.trim().isEmpty()
-                        && body.admin != null) {
+                        && validIdentity(body)) {
 
+                    pendingIdentity = body;
                     tokens.setAuthToken(body.accessToken);
                     tokens.setRefreshToken(body.refreshToken);
                     callback.onSuccess(body);
 
                 } else {
+                    discard();
                     callback.onError(httpError(response.code()));
                 }
             }
@@ -130,11 +133,12 @@ public class AuthRepository {
                     ) {
                         if (response.isSuccessful()
                                 && response.body() != null
-                                && response.body().admin != null) {
+                                && matchesLogin(response.body())) {
 
                             callback.onSuccess(response.body());
 
                         } else {
+                            discard();
                             callback.onError(httpError(response.code()));
                         }
                     }
@@ -153,7 +157,30 @@ public class AuthRepository {
 
     public String getAccessToken() { return tokens.getAuthToken(); }
     public String getRefreshToken() { return tokens.getRefreshToken(); }
-    public void discard() { tokens.clearAuthSession(); }
+    public void discard() { pendingIdentity = null; tokens.clearAuthSession(); }
+
+    private static boolean validIdentity(LoginResponse body) {
+        if (body.student != null) return body.admin == null && body.student.isValid();
+        return body.admin != null && validStaff(body.admin.adminId, body.admin.email,
+                body.admin.fullName, body.admin.role);
+    }
+
+    private boolean matchesLogin(MeResponse me) {
+        LoginResponse login = pendingIdentity;
+        if (login == null) return false;
+        if (login.student != null) return me.admin == null && login.student.matches(me.student);
+        return me.student == null && me.admin != null
+                && validStaff(me.admin.adminId, me.admin.email, me.admin.fullName, me.admin.role)
+                && login.admin.adminId.equals(me.admin.adminId)
+                && login.admin.email.equals(me.admin.email)
+                && login.admin.role.equals(me.admin.role);
+    }
+
+    private static boolean validStaff(String id, String email, String name, String role) {
+        return id != null && !id.trim().isEmpty() && email != null && !email.trim().isEmpty()
+                && name != null && !name.trim().isEmpty()
+                && ("ADMIN".equals(role) || "SUPER_ADMIN".equals(role));
+    }
 
     private static String httpError(int code) {
         if (code == 401 || code == 403) return "Thông tin đăng nhập không hợp lệ hoặc đã hết hạn.";

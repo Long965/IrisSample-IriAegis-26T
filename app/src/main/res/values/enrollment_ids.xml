@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="enrollmentPageSummary" type="id" />
+    <item name="enrollmentPrevious" type="id" />
+    <item name="enrollmentNext" type="id" />
+</resources>

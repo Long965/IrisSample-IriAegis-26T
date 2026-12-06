@@ -76,7 +76,8 @@ public class SyncStabilityAndConflictRobolectricTest {
         oldInsert.setSeq(1L);
         repository.applyPulledChanges(Collections.singletonList(oldInsert), 1L);
 
-        assertTrue(dbHelper.deleteStudent(studentId));
+        // Simulate a pre-upgrade client that physically removed/recreated the profile.
+        assertEquals(1, db.delete("students", "student_id=?", new String[]{studentId}));
         db.execSQL("INSERT INTO students(student_id, full_name, uuid) VALUES (?, ?, ?)",
                 new String[]{studentId, "Recreated", "new-uuid"});
         for (SyncChange pending : repository.getPendingChanges(10)) {
@@ -96,7 +97,8 @@ public class SyncStabilityAndConflictRobolectricTest {
                 oldStudent, System.currentTimeMillis());
         currentDelete.setSeq(3L);
         repository.applyPulledChanges(Collections.singletonList(currentDelete), 3L);
-        assertEquals(0, count("SELECT COUNT(*) FROM students WHERE student_id = ?", studentId));
+        assertEquals(0, count("SELECT COUNT(*) FROM students WHERE student_id = ? AND deleted_at IS NULL", studentId));
+        assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id = ? AND deleted_at IS NOT NULL", studentId));
     }
 
     @Test
@@ -115,7 +117,9 @@ public class SyncStabilityAndConflictRobolectricTest {
             db.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid,updated_at) VALUES('COURSE','Course','subject-uuid',1000)");
             db.execSQL("INSERT INTO enrollments(student_id,subject_id,uuid,updated_at) VALUES('REJOIN','COURSE','old-enrollment',1000)");
         });
-        assertTrue(dbHelper.unenrollStudentFromSubject("REJOIN", "COURSE"));
+        // Exercise the sync tombstone and re-enrollment race independently of UI authorization.
+        assertEquals(1, db.delete("enrollments", "student_id=? AND subject_id=?",
+                new String[]{"REJOIN", "COURSE"}));
         db.execSQL("INSERT INTO enrollments(student_id,subject_id,uuid) VALUES('REJOIN','COURSE','new-enrollment')");
         JsonObject payload = new JsonObject();
         payload.addProperty("student_id", "REJOIN");

@@ -54,6 +54,28 @@
             android:layout_marginTop="4dp" />
     </LinearLayout>
 
+    <EditText
+        android:id="@+id/editSearchAdmin"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:minHeight="48dp"
+        android:inputType="text"
+        android:importantForAutofill="no"
+        android:singleLine="true"
+        android:imeOptions="actionSearch"
+        android:hint="@string/admin_search_hint" />
+
+    <TextView
+        android:id="@+id/textAdminCount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="4dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/colorTextHint" />
+
     <!-- Danh sách -->
     <FrameLayout
         android:layout_width="match_parent"
@@ -95,7 +117,16 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp">
+            android:padding="16dp" android:orientation="vertical">
+
+            <Button android:id="@+id/buttonAuditLog"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:textAllCaps="false" android:text="@string/audit_title" />
+
+            <Button android:id="@+id/buttonAdminStatus"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:textAllCaps="false"
+                android:text="@string/admin_status_title" />
 
             <Button
                 android:id="@+id/buttonAddAdmin"

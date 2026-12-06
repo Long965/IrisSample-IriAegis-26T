@@ -37,20 +37,20 @@ public class MockCheckinAccessRobolectricTest {
         assertTrue(activity.isFinishing());
     }
 
-    @Test public void superAdminMustConfirmRealAttendanceChanges() {
+    @Test public void superAdminCanCancelIsolatedDemo() {
         Intent intent = new Intent().putExtra("USER_EMAIL", ADMIN_EMAIL);
         MockCheckinActivity activity = Robolectric.buildActivity(MockCheckinActivity.class, intent).setup().get();
         AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
         assertTrue(((android.widget.TextView) dialog.findViewById(android.R.id.message))
-                .getText().toString().contains("dữ liệu điểm danh thật"));
+                .getText().toString().contains("Dữ liệu demo được lưu riêng"));
         assertFalse(activity.isFinishing());
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertTrue(activity.isFinishing());
     }
 
-    @Test public void adminCanOpenDemoAfterConfirmingRealAttendanceChanges() {
+    @Test public void adminCanOpenIsolatedDemo() {
         String email = "demo_regular@example.invalid";
         assertTrue(DatabaseHelper.getInstance(RuntimeEnvironment.getApplication())
                 .insertAdmin(email, "test-only-password", "QA Teacher", null, null, null, null, null, "GV-DEMO"));

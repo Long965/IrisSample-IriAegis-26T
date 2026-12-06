@@ -2,6 +2,8 @@ package com.iritech.irissample;
 
 import android.content.Intent;
 import android.net.Uri;
+import android.view.View;
+import android.widget.TextView;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -40,5 +42,31 @@ public class PasswordResetLinkRobolectricTest {
         Robolectric.buildActivity(ResetPasswordActivity.class, invalidLink).setup();
 
         assertTrue(resetHelper.isResetTokenValid(EMAIL, validToken));
+    }
+
+    @Test public void unavailableIrisResetExplainsLimitationWithoutReplacingEmailToken() {
+        String validToken = resetHelper.createPasswordResetToken(EMAIL);
+        ForgotPasswordActivity activity = Robolectric.buildActivity(ForgotPasswordActivity.class).setup().get();
+
+        activity.findViewById(R.id.buttonResetWithIris).performClick();
+
+        TextView error = activity.findViewById(R.id.textViewError);
+        assertEquals(View.VISIBLE, error.getVisibility());
+        assertTrue(error.getText().toString().contains("chưa khả dụng"));
+        assertTrue(resetHelper.isResetTokenValid(EMAIL, validToken));
+        assertNull(org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity());
+        assertNull(org.robolectric.Shadows.shadowOf(activity).getLastRequestedPermission());
+    }
+
+    @Test public void localEmailUnavailableDoesNotAdvertiseWorkingIrisReset() {
+        ForgotPasswordActivity activity = Robolectric.buildActivity(ForgotPasswordActivity.class).setup().get();
+        ((android.widget.EditText) activity.findViewById(R.id.editTextEmail)).setText(EMAIL);
+
+        activity.findViewById(R.id.buttonSendResetLink).performClick();
+
+        TextView error = activity.findViewById(R.id.textViewError);
+        assertEquals(View.VISIBLE, error.getVisibility());
+        assertTrue(error.getText().toString().contains("chưa khả dụng"));
+        assertFalse(error.getText().toString().contains("đã đăng ký"));
     }
 }

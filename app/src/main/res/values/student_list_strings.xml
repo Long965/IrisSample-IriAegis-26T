@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="student_course_count">Số môn học: %1$d</string>
+    <string name="student_course_count_owned">Số môn đang phụ trách: %1$d</string>
+    <string name="student_row_iris_unknown">Iris: Chưa có dữ liệu được xác nhận</string>
+    <string name="student_course_filter_label">Lọc theo môn học</string>
+    <string name="student_course_filter_all">Tất cả môn học</string>
+    <string name="student_sort_label">Sắp xếp sinh viên</string>
+    <string-array name="student_sort_options">
+        <item>Tên: A → Z</item>
+        <item>Tên: Z → A</item>
+        <item>Mã sinh viên: A → Z</item>
+        <item>Mã sinh viên: Z → A</item>
+    </string-array>
+    <string name="student_filter_not_attended_today">Chưa điểm danh hôm nay (lịch sử cũ)</string>
+    <string name="student_list_loading">Đang tải danh sách sinh viên…</string>
+    <string name="student_list_load_error">Không thể tải danh sách sinh viên</string>
+    <string name="student_list_retry_hint">Mở lại màn hình để thử lại.</string>
+    <string name="student_batch_select">Chọn nhiều</string>
+    <string name="student_batch_cancel">Hủy chọn (%1$d)</string>
+    <string name="student_batch_assign">Gán vào môn học</string>
+    <string name="student_batch_select_person">Chọn %1$s, mã %2$s</string>
+    <string name="student_batch_choose_course">Chọn môn học cho các sinh viên đã chọn. Ghi danh đã có được giữ nguyên.</string>
+    <string name="student_batch_no_courses">Không có môn học bạn được phép gán sinh viên.</string>
+    <string name="student_batch_saving">Đang lưu ghi danh…</string>
+    <string name="student_batch_failed">Không thể hoàn tất. Hãy tải lại danh sách và kiểm tra quyền truy cập.</string>
+</resources>

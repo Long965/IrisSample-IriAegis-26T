@@ -23,6 +23,7 @@ public class ImportPermissionsRobolectricTest {
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertSuperAdmin(SUPER_EMAIL, "test-only-password", "Super", "", "", "", null, ""));
+        AccessPolicy.signIn(SUPER_EMAIL);
         assertTrue(db.insertAdmin(TEACHER_EMAIL, "test-only-password", "Teacher", null, null, null, null, null, "GV-QA"));
         String teacherId = db.getAdminIdByEmail(TEACHER_EMAIL);
         assertTrue(db.createSubject("OWN-101", "Owned", null, teacherId, teacherId) != -1);
@@ -30,6 +31,7 @@ public class ImportPermissionsRobolectricTest {
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
     }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subject_assignment_queued">Đã lưu phân công trên máy, đang chờ máy chủ xác nhận. Kiểm tra trạng thái đồng bộ để biết kết quả.</string>
+    <string name="subject_assignment_saved">Đã lưu phân công giảng viên trên máy.</string>
+</resources>

@@ -53,6 +53,13 @@
 
         <!-- Nút Điểm danh bằng mật khẩu -->
         <Button
+            android:id="@+id/btnCsvTemplate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/csv_template_save" />
+
+        <Button
             android:id="@+id/btnCheckinByPassword"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

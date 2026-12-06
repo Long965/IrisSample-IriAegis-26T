@@ -37,12 +37,14 @@ public final class FaceRepository {
     }
 
     public static FaceRepository getInstance(Context context) {
-        if (INSTANCE == null) {
-            synchronized (FaceRepository.class) {
-                if (INSTANCE == null) INSTANCE = new FaceRepository(context);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (INSTANCE == null) {
+                synchronized (FaceRepository.class) {
+                    if (INSTANCE == null) INSTANCE = new FaceRepository(context);
+                }
             }
+            return INSTANCE;
         }
-        return INSTANCE;
     }
 
     static void resetInstance() { INSTANCE = null; }
@@ -75,7 +77,7 @@ public final class FaceRepository {
         validateType(type);
         if ("students".equals(type)) {
             StudentEntity student = students.getById(id);
-            return student == null ? null : student.embedding;
+            return student == null || student.deletedAt != null ? null : student.embedding;
         }
         FaceEmbeddingEntity face = database.faceEmbeddingDao().getByEntityId(id, type);
         return face == null ? null : FaceEmbeddingConverter.toFloatArray(face.getEmbeddingBlob());
@@ -83,15 +85,22 @@ public final class FaceRepository {
 
     /** Check + student/embedding + enrollment commit share a registration lock and Room transaction. */
     @WorkerThread public boolean insertStudentWithoutFace(StudentEntity student) {
-        if (student.studentId.trim().isEmpty()) throw new IllegalArgumentException("Mã sinh viên trống");
-        if (student.embedding != null) throw new IllegalArgumentException("Use face registration to save an embedding");
-        registrationLock.lock();
-        try {
-            if (students.getById(student.studentId) != null) return false;
-            students.saveWithPassword(student, null, false, false);
-            if (student.photoPath != null) legacySynced = false;
-            return true;
-        } finally { registrationLock.unlock(); }
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (student.studentId.trim().isEmpty()) throw new IllegalArgumentException("Mã sinh viên trống");
+            if (student.embedding != null) throw new IllegalArgumentException("Use face registration to save an embedding");
+            registrationLock.lock();
+            try {
+                boolean inserted = database.runInTransaction(() -> {
+                    com.iritech.irissample.AccessPolicy.requireStudentWrite(context,
+                            database.getOpenHelper().getWritableDatabase(), student.studentId, null, false);
+                    if (students.getById(student.studentId) != null) return false;
+                    students.saveWithPassword(student, null, false, false);
+                    return true;
+                });
+                if (inserted && student.photoPath != null) legacySynced = false;
+                return inserted;
+            } finally { registrationLock.unlock(); }
+        }
     }
 
     @WorkerThread public DuplicateCheckResult saveStudent(StudentEntity student, String subjectId,
@@ -106,113 +115,143 @@ public final class FaceRepository {
 
     private DuplicateCheckResult saveStudentInternal(StudentEntity student, String subjectId,
                                                      boolean edit, boolean newPhoto, boolean rawPassword) {
-        registrationLock.lock();
-        try {
-            if (student.studentId.trim().isEmpty()) throw new IllegalArgumentException("Mã sinh viên trống");
-            StudentEntity original = students.getById(student.studentId);
-            String originalPhoto = original == null ? null : original.photoPath;
-            if (newPhoto || (students.getById(student.studentId) == null && student.embedding != null)) {
-                float[] previous = getEmbedding(student.studentId, "students");
-                if (previous != null && !FaceSimilarityCalculator.isMatch(previous, student.embedding)) {
-                    throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            registrationLock.lock();
+            try {
+                if (student.studentId.trim().isEmpty()) throw new IllegalArgumentException("Mã sinh viên trống");
+                String[] originalPhoto = {null};
+                DuplicateCheckResult result = database.runInTransaction(() -> {
+                    com.iritech.irissample.AccessPolicy.requireStudentWrite(context,
+                            database.getOpenHelper().getWritableDatabase(), student.studentId, subjectId, false);
+                    StudentEntity original = students.getById(student.studentId);
+                    originalPhoto[0] = original == null ? null : original.photoPath;
+                    if (newPhoto || (original == null && student.embedding != null)) {
+                        float[] previous = getEmbedding(student.studentId, "students");
+                        if (previous != null && !FaceSimilarityCalculator.isMatch(previous, student.embedding))
+                            throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
+                        DuplicateCheckResult duplicate = checkDuplicateFace(student.embedding, "students", student.studentId);
+                        if (duplicate.isDuplicate()) return duplicate;
+                    }
+                    if (rawPassword) students.saveWithPassword(student, subjectId, edit, newPhoto);
+                    else students.save(student, subjectId, edit, newPhoto);
+                    return DuplicateCheckResult.noDuplicate();
+                });
+                if (!result.isDuplicate()) {
+                    deleteUnreferencedPhoto(originalPhoto[0]);
+                    if (student.embedding == null && student.photoPath != null) legacySynced = false;
                 }
-                DuplicateCheckResult duplicate = checkDuplicateFace(student.embedding, "students", student.studentId);
-                if (duplicate.isDuplicate()) return duplicate;
-            }
-            if (rawPassword) students.saveWithPassword(student, subjectId, edit, newPhoto);
-            else students.save(student, subjectId, edit, newPhoto);
-            deleteUnreferencedPhoto(originalPhoto);
-            if (student.embedding == null && student.photoPath != null) legacySynced = false;
-            return DuplicateCheckResult.noDuplicate();
-        } finally { registrationLock.unlock(); }
+                return result;
+            } finally { registrationLock.unlock(); }
+        }
     }
 
     @WorkerThread public boolean saveFaceEmbedding(String id, String type, String name, String path, float[] embedding) {
-        validateType(type);
-        byte[] blob = FaceEmbeddingConverter.fromFloatArray(embedding);
-        if (id == null || id.trim().isEmpty() || blob == null) {
-            throw new IllegalArgumentException("Invalid face identity or embedding");
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            validateType(type);
+            byte[] blob = FaceEmbeddingConverter.fromFloatArray(embedding);
+            if (id == null || id.trim().isEmpty() || blob == null) {
+                throw new IllegalArgumentException("Invalid face identity or embedding");
+            }
+            registrationLock.lock();
+            try {
+                return database.runInTransaction(() -> {
+                    com.iritech.irissample.AccessPolicy.requireFaceWrite(context,
+                            database.getOpenHelper().getWritableDatabase(), id, type);
+                    boolean saved = storeEmbedding(id, type, name, path, blob);
+                    if (saved) auditFace(id, type, false);
+                    return saved;
+                });
+            } finally { registrationLock.unlock(); }
         }
-        registrationLock.lock();
-        try {
-            if ("students".equals(type)) return database.studentDao().updateEmbedding(id, blob) == 1;
-            database.faceEmbeddingDao().insertOrUpdate(new FaceEmbeddingEntity(
-                    id, type, name, path, blob, System.currentTimeMillis()));
-            return true;
-        } finally { registrationLock.unlock(); }
+    }
+
+    private boolean storeEmbedding(String id, String type, String name, String path, byte[] blob) {
+        if ("students".equals(type)) return database.studentDao().updateEmbedding(id, blob) == 1;
+        database.faceEmbeddingDao().insertOrUpdate(new FaceEmbeddingEntity(
+                id, type, name, path, blob, System.currentTimeMillis()));
+        return true;
     }
 
     @WorkerThread public DuplicateCheckResult registerFaceIfNoDuplicate(String id, String type, String name,
                                                                         String path, float[] embedding) {
-        registrationLock.lock();
-        try {
-            DuplicateCheckResult duplicate = checkDuplicateFace(embedding, type, id);
-            if (duplicate.isDuplicate()) return duplicate;
-            if (!saveFaceEmbedding(id, type, name, path, embedding)) {
-                throw new IllegalStateException("Face owner does not exist");
-            }
-            return DuplicateCheckResult.noDuplicate();
-        } finally { registrationLock.unlock(); }
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            registrationLock.lock();
+            try {
+                DuplicateCheckResult duplicate = checkDuplicateFace(embedding, type, id);
+                if (duplicate.isDuplicate()) return duplicate;
+                if (!saveFaceEmbedding(id, type, name, path, embedding)) {
+                    throw new IllegalStateException("Face owner does not exist");
+                }
+                return DuplicateCheckResult.noDuplicate();
+            } finally { registrationLock.unlock(); }
+        }
     }
 
     /** Admin profile and its new embedding commit in the same physical database. */
     @WorkerThread public DuplicateCheckResult updateAdmin(String email, String newEmail, String password,
             String name, String dob, String phone, String gender, String path, String description, float[] embedding) {
-        registrationLock.lock();
-        try {
-            String[] originalPhoto = {null};
-            DuplicateCheckResult result = database.runInTransaction(() -> {
-                SupportSQLiteDatabase db = database.getOpenHelper().getWritableDatabase();
-                String id;
-                try (Cursor cursor = db.query("SELECT admin_id,photo_path FROM admin WHERE email = ?", new Object[]{email})) {
-                    if (!cursor.moveToFirst()) throw new IllegalStateException("Admin không còn tồn tại");
-                    id = cursor.getString(0);
-                    originalPhoto[0] = cursor.getString(1);
-                }
-                if (newEmail == null || !android.util.Patterns.EMAIL_ADDRESS.matcher(newEmail).matches()) {
-                    throw new IllegalArgumentException("Email không hợp lệ");
-                }
-                try (Cursor duplicateEmail = db.query("SELECT admin_id FROM admin WHERE email = ? COLLATE NOCASE AND admin_id != ?",
-                        new Object[]{newEmail, id})) {
-                    if (duplicateEmail.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
-                }
-                try (Cursor duplicateStudent = db.query("SELECT student_id FROM students WHERE email = ? COLLATE NOCASE",
-                        new Object[]{newEmail})) {
-                    if (duplicateStudent.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
-                }
-                if (embedding != null) {
-                    float[] previous = getEmbedding(id, "admins");
-                    if (previous != null && !FaceSimilarityCalculator.isMatch(previous, embedding)) {
-                        throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            registrationLock.lock();
+            try {
+                String[] originalPhoto = {null};
+                DuplicateCheckResult result = database.runInTransaction(() -> {
+                    SupportSQLiteDatabase db = database.getOpenHelper().getWritableDatabase();
+                    com.iritech.irissample.AccessPolicy.requireAdminProfileWrite(context, db, email);
+                    String id;
+                    try (Cursor cursor = db.query("SELECT admin_id,photo_path FROM admin WHERE email = ?", new Object[]{email})) {
+                        if (!cursor.moveToFirst()) throw new IllegalStateException("Admin không còn tồn tại");
+                        id = cursor.getString(0);
+                        originalPhoto[0] = cursor.getString(1);
                     }
-                    DuplicateCheckResult duplicate = checkDuplicateFace(embedding, "admins", id);
-                    if (duplicate.isDuplicate()) return duplicate;
-                }
-                ContentValues values = new ContentValues();
-                values.put("email", newEmail);
-                values.put("full_name", name);
-                values.put("date_of_birth", dob);
-                values.put("phone", phone);
-                values.put("gender", gender);
-                values.put("description", description);
-                if (path != null) values.put("photo_path", path);
-                if (password != null && !password.isEmpty()) values.put("password", hashPassword(password));
-                if (db.update("admin", SQLiteDatabase.CONFLICT_ABORT, values, "admin_id = ?", new Object[]{id}) != 1) {
-                    throw new IllegalStateException("Không thể cập nhật Admin");
-                }
-                if (embedding != null) saveFaceEmbedding(id, "admins", name, path, embedding);
-                else {
-                    FaceEmbeddingEntity stored = database.faceEmbeddingDao().getByEntityId(id, "admins");
-                    if (stored != null) {
-                        stored.setFullName(name);
-                        database.faceEmbeddingDao().insertOrUpdate(stored);
+                    if (newEmail == null || !android.util.Patterns.EMAIL_ADDRESS.matcher(newEmail).matches()) {
+                        throw new IllegalArgumentException("Email không hợp lệ");
                     }
-                }
-                return DuplicateCheckResult.noDuplicate();
-            });
-            if (!result.isDuplicate()) deleteUnreferencedPhoto(originalPhoto[0]);
-            return result;
-        } finally { registrationLock.unlock(); }
+                    try (Cursor duplicateEmail = db.query("SELECT admin_id FROM admin WHERE email = ? COLLATE NOCASE AND admin_id != ?",
+                            new Object[]{newEmail, id})) {
+                        if (duplicateEmail.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
+                    }
+                    try (Cursor duplicateStudent = db.query("SELECT student_id FROM students WHERE email = ? COLLATE NOCASE",
+                            new Object[]{newEmail})) {
+                        if (duplicateStudent.moveToFirst()) throw new IllegalArgumentException("Email đã được sử dụng");
+                    }
+                    if (embedding != null) {
+                        float[] previous = getEmbedding(id, "admins");
+                        if (previous != null && !FaceSimilarityCalculator.isMatch(previous, embedding)) {
+                            throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
+                        }
+                        DuplicateCheckResult duplicate = checkDuplicateFace(embedding, "admins", id);
+                        if (duplicate.isDuplicate()) return duplicate;
+                    }
+                    // Capture the authorized actor before an email rename changes its lookup.
+                    com.iritech.irissample.TransactionalOperationAudit.record(context, db,
+                            com.iritech.irissample.TransactionalOperationAudit.Action.ADMIN_UPDATE, id, null);
+                    if (embedding != null) auditFace(id, "admins", false);
+                    ContentValues values = new ContentValues();
+                    values.put("email", newEmail);
+                    values.put("full_name", name);
+                    values.put("date_of_birth", dob);
+                    values.put("phone", phone);
+                    values.put("gender", gender);
+                    values.put("description", description);
+                    if (path != null) values.put("photo_path", path);
+                    if (password != null && !password.isEmpty()) values.put("password", hashPassword(password));
+                    if (db.update("admin", SQLiteDatabase.CONFLICT_ABORT, values, "admin_id = ?", new Object[]{id}) != 1) {
+                        throw new IllegalStateException("Không thể cập nhật Admin");
+                    }
+                    if (embedding != null) storeEmbedding(id, "admins", name, path, FaceEmbeddingConverter.fromFloatArray(embedding));
+                    else {
+                        FaceEmbeddingEntity stored = database.faceEmbeddingDao().getByEntityId(id, "admins");
+                        if (stored != null) {
+                            stored.setFullName(name);
+                            database.faceEmbeddingDao().insertOrUpdate(stored);
+                        }
+                    }
+                    return DuplicateCheckResult.noDuplicate();
+                });
+                if (!result.isDuplicate()) deleteUnreferencedPhoto(originalPhoto[0]);
+                return result;
+            } finally { registrationLock.unlock(); }
+        }
     }
 
     private void deleteUnreferencedPhoto(String path) {
@@ -237,36 +276,61 @@ public final class FaceRepository {
         return com.iritech.irissample.PasswordHash.create(password);
     }
     @WorkerThread public void deleteFaceEmbedding(String id, String type) {
-        validateType(type);
-        registrationLock.lock();
-        try {
-            if ("students".equals(type)) database.studentDao().updateEmbedding(id, null);
-            else database.faceEmbeddingDao().deleteByEntityId(id, type);
-        } finally { registrationLock.unlock(); }
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            validateType(type);
+            registrationLock.lock();
+            try {
+                database.runInTransaction(() -> {
+                    com.iritech.irissample.AccessPolicy.requireFaceWrite(context,
+                            database.getOpenHelper().getWritableDatabase(), id, type);
+                    boolean changed;
+                    if ("students".equals(type)) {
+                        StudentEntity owner = database.studentDao().getById(id);
+                        changed = owner != null && owner.embedding != null
+                                && database.studentDao().updateEmbedding(id, null) == 1;
+                    } else changed = database.faceEmbeddingDao().deleteByEntityId(id, type) == 1;
+                    if (changed) auditFace(id, type, true);
+                });
+            } finally { registrationLock.unlock(); }
+        }
+    }
+
+    private void auditFace(String id, String type, boolean deleted) {
+        com.iritech.irissample.TransactionalOperationAudit.Action action;
+        if ("students".equals(type)) action = deleted
+                ? com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_FACE_DELETE
+                : com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_FACE_SAVE;
+        else action = deleted
+                ? com.iritech.irissample.TransactionalOperationAudit.Action.ADMIN_FACE_DELETE
+                : com.iritech.irissample.TransactionalOperationAudit.Action.ADMIN_FACE_SAVE;
+        com.iritech.irissample.TransactionalOperationAudit.record(context,
+                database.getOpenHelper().getWritableDatabase(), action, id, null);
     }
 
     /** Import the first CV1 database, then derive only missing legacy vectors. */
     @WorkerThread public void syncLegacyDataIfRequired(Context ignored, FaceMatchHelper helper) {
-        registrationLock.lock();
-        try {
-            if (legacySynced) return;
-            importPreviousFaceDatabase();
-            for (StudentEntity student : database.studentDao().getAll()) {
-                if (!FaceSimilarityCalculator.isValidEmbedding(student.embedding)) {
-                    indexLegacyPhoto(student.studentId, "students", student.fullName, student.photoPath, helper);
-                }
-            }
-            try (Cursor cursor = database.getOpenHelper().getReadableDatabase().query(
-                    "SELECT admin_id,full_name,photo_path FROM admin")) {
-                while (cursor.moveToNext()) {
-                    String id = cursor.getString(0);
-                    if (!FaceSimilarityCalculator.isValidEmbedding(getEmbedding(id, "admins"))) {
-                        indexLegacyPhoto(id, "admins", cursor.getString(1), cursor.getString(2), helper);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            registrationLock.lock();
+            try {
+                if (legacySynced) return;
+                importPreviousFaceDatabase();
+                for (StudentEntity student : database.studentDao().getAll()) {
+                    if (!FaceSimilarityCalculator.isValidEmbedding(student.embedding)) {
+                        indexLegacyPhoto(student.studentId, "students", student.fullName, student.photoPath, helper);
                     }
                 }
-            }
-            legacySynced = true;
-        } finally { registrationLock.unlock(); }
+                try (Cursor cursor = database.getOpenHelper().getReadableDatabase().query(
+                        "SELECT admin_id,full_name,photo_path FROM admin")) {
+                    while (cursor.moveToNext()) {
+                        String id = cursor.getString(0);
+                        if (!FaceSimilarityCalculator.isValidEmbedding(getEmbedding(id, "admins"))) {
+                            indexLegacyPhoto(id, "admins", cursor.getString(1), cursor.getString(2), helper);
+                        }
+                    }
+                }
+                legacySynced = true;
+            } finally { registrationLock.unlock(); }
+        }
     }
 
     private void importPreviousFaceDatabase() {
@@ -288,7 +352,7 @@ public final class FaceRepository {
                         try (Cursor owner = db.query("SELECT 1 FROM " + ("students".equals(type) ? "students WHERE student_id" : "admin WHERE admin_id")
                                 + " = ?", new Object[]{id})) { ownerExists = owner.moveToFirst(); }
                         if (ownerExists && !FaceSimilarityCalculator.isValidEmbedding(getEmbedding(id, type))) {
-                            saveFaceEmbedding(id, type, cursor.getString(2), cursor.getString(3), vector);
+                            storeEmbedding(id, type, cursor.getString(2), cursor.getString(3), FaceEmbeddingConverter.fromFloatArray(vector));
                         }
                     }
                 }
@@ -320,7 +384,7 @@ public final class FaceRepository {
             if (!FaceSimilarityCalculator.isValidEmbedding(vector)) {
                 throw new IllegalStateException("Không thể chuyển vector cũ: " + id);
             }
-            saveFaceEmbedding(id, type, name, file.getPath(), vector);
+            storeEmbedding(id, type, name, file.getPath(), FaceEmbeddingConverter.fromFloatArray(vector));
         } finally { if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle(); }
     }
 }

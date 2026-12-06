@@ -49,7 +49,7 @@ import com.iritech.irissample.model.AttendanceRecord;
 import com.iritech.irissample.model.EmailRecipient;
 
 import java.io.BufferedReader;
-import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -111,6 +111,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private AttendanceRecordAdapter attendanceAdapter;
 
     private DatabaseHelper dbHelper;
+    private Bundle reportIdentity;
     private String currentSubjectId;
     private String currentSubjectName = "";
     private String subjectTimeSlotStr = "";
@@ -136,7 +137,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         dbHelper = DatabaseHelper.getInstance(this);
         currentSubjectId = getIntent().getStringExtra("subject_id");
-        if (!AccessPolicy.require(this, dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        reportIdentity = savedInstanceState == null
+                ? ExistingStudentEnrollmentRepository.identity(this)
+                : savedInstanceState.getBundle("report_identity");
+        if (!ensureReportAccess()) return;
 
         if (currentSubjectId == null) {
             Toast.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
@@ -201,6 +205,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBundle("report_identity", reportIdentity);
         if (layoutEmailTab == null || layoutViewTab == null) return;
         state.putString("report_date", singleDaySelectedDate);
         state.putBoolean("report_semester", isSemesterMode);
@@ -502,6 +507,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         });
 
         btnSendEmail.setOnClickListener(v -> {
+            if (!ensureReportAccess()) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
                 Toast.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
@@ -539,13 +545,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
             }
-            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempCsvFile)) {
-                if (EXPORT_MODE_SEMESTER.equals(exportMode)) {
-                    writeSemesterModeCsv(fos);
-                } else {
-                    writeDayModeCsv(fos);
-                }
-            } catch (java.io.IOException e) {
+            try {
+                writeAttachmentCsv(tempCsvFile);
+            } catch (java.io.IOException | SecurityException e) {
                 tempCsvFile.delete();
                 Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
@@ -676,38 +678,29 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
     }
 
+    private AttendanceTimeUtils.TimeWindow reportTimeWindow;
+
     private String[] computeStartTimeWindow() {
-        String startTimeStart = "08:00:00";
-        String startTimeLimit = "08:15:00";
-
-        if (subjectTimeSlotStr != null && subjectTimeSlotStr.contains("-") && subjectTimeSlotStr.contains("đến")) {
-            try {
-                String timePart = subjectTimeSlotStr.split("-")[1].trim();
-                String startHourStr = timePart.split("đến")[0].trim();
-
-                String[] hourMin = startHourStr.split(":");
-                int hour = Integer.parseInt(hourMin[0].trim());
-                int min = Integer.parseInt(hourMin[1].trim());
-
-                startTimeStart = String.format(Locale.getDefault(), "%02d:%02d:00", hour, min);
-
-                min += 15;
-                if (min >= 60) {
-                    hour += 1;
-                    min -= 60;
-                }
-                startTimeLimit = String.format(Locale.getDefault(), "%02d:%02d:00", hour, min);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+        reportTimeWindow = null;
+        if (AttendanceTimeUtils.isValidTimeSlot(subjectTimeSlotStr)) {
+            reportTimeWindow = AttendanceTimeUtils.parseTimeSlot(subjectTimeSlotStr);
+            return new String[]{reportTimeWindow.startTime, reportTimeWindow.onTimeLimit};
         }
-
-        return new String[]{startTimeStart, startTimeLimit};
+        // Preserve the legacy reporting fallback for subjects without a schedule.
+        return new String[]{"08:00:00", "08:15:00"};
     }
 
     private String classifyCheckinStatus(String checkinTime, String startTimeStart, String startTimeLimit) {
         if (checkinTime == null) {
             return AttendanceRecord.STATUS_ON_TIME;
+        }
+        if (reportTimeWindow != null) {
+            try {
+                return AttendanceTimeUtils.isLateRecordedCheckin(checkinTime, reportTimeWindow)
+                        ? AttendanceRecord.STATUS_LATE : AttendanceRecord.STATUS_ON_TIME;
+            } catch (RuntimeException invalidLegacyTime) {
+                // Existing malformed legacy rows remain readable until session migration.
+            }
         }
         if (checkinTime.compareTo(startTimeLimit) > 0) {
             return AttendanceRecord.STATUS_LATE;
@@ -719,10 +712,16 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         if (dateStr == null) return false;
         if (startStr == null || endStr == null) return true;
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-            java.util.Date d = sdf.parse(dateStr);
-            java.util.Date start = sdf.parse(startStr);
-            java.util.Date end = sdf.parse(endStr);
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
+            sdf.setLenient(false);
+            String dateKey = DatabaseHelper.dateKey(dateStr);
+            String startKey = DatabaseHelper.dateKey(startStr);
+            String endKey = DatabaseHelper.dateKey(endStr);
+            if (!dateKey.matches("[0-9]{8}") || !startKey.matches("[0-9]{8}")
+                    || !endKey.matches("[0-9]{8}")) return false;
+            java.util.Date d = sdf.parse(dateKey);
+            java.util.Date start = sdf.parse(startKey);
+            java.util.Date end = sdf.parse(endKey);
             if (d == null || start == null || end == null) return false;
             return !d.before(start) && !d.after(end);
         } catch (Exception e) {
@@ -819,7 +818,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
-        List<String> sessionDates = new ArrayList<>();
+        Set<String> sessionDates = new HashSet<>();
         try (Cursor dateCursor = db.rawQuery(
                 "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -830,7 +829,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 do {
                     String d = dateCursor.getString(0);
                     if (isDateInRange(d, filterStartDate, filterEndDate)) {
-                        sessionDates.add(d);
+                        sessionDates.add(DatabaseHelper.dateKey(d));
                     }
                 } while (dateCursor.moveToNext());
             }
@@ -901,7 +900,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         List<String> sessionDates = new ArrayList<>();
         StringBuilder sessionsSql = new StringBuilder(
-                "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
+                "SELECT DISTINCT " + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
                         " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?"
         );
@@ -959,7 +958,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             try (Cursor checkinCursor = db.rawQuery(
                     "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_CHECKIN_TIME +
                             " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND " + DatabaseHelper.COL_CHECKIN_DATE + " = ?",
+                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND " + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
                     new String[]{currentSubjectId, dateStr}
             )) {
                 if (checkinCursor != null && checkinCursor.moveToFirst()) {
@@ -1165,9 +1164,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         }
                         String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
                         if (AttendanceRecord.STATUS_LATE.equals(status)) {
-                            lateDates.add(checkinDate);
+                            lateDates.add(DatabaseHelper.dateKey(checkinDate));
                         } else {
-                            onTimeDates.add(checkinDate);
+                            onTimeDates.add(DatabaseHelper.dateKey(checkinDate));
                         }
                     } while (cursor.moveToNext());
                 }
@@ -1176,7 +1175,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             onTimeCount = onTimeDates.size();
             lateCount = lateDates.size();
 
-            List<String> sessionDates = new ArrayList<>();
+            Set<String> sessionDates = new HashSet<>();
             try (Cursor dateCursor = dbHelper.getReadableDatabase().rawQuery(
                     "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
                             " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -1187,7 +1186,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     do {
                         String d = dateCursor.getString(0);
                         if (isDateInRange(d, semStart, semEnd)) {
-                            sessionDates.add(d);
+                            sessionDates.add(DatabaseHelper.dateKey(d));
                         }
                     } while (dateCursor.moveToNext());
                 }
@@ -1219,6 +1218,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void showExportModeDialog() {
+        if (!ensureReportAccess()) return;
         String todayOrSelectedDate = (singleDaySelectedDate != null) ? singleDaySelectedDate :
                 new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
 
@@ -1247,6 +1247,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void openCreateDocumentPicker() {
+        if (!ensureReportAccess()) return;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("text/csv");
@@ -1268,24 +1269,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         startActivityForResult(intent, REQUEST_CODE_CREATE_CSV_DOCUMENT);
     }
 
-    private String csvEscape(String value) {
-        if (value == null) value = "";
-        boolean needsQuote = value.contains(CSV_DELIMITER) || value.contains("\"")
-                || value.contains("\n") || value.contains("\r");
-        String escaped = value.replace("\"", "\"\"");
-        return needsQuote ? "\"" + escaped + "\"" : escaped;
-    }
-
     private String joinCsv(String... fields) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < fields.length; i++) {
-            if (i > 0) sb.append(CSV_DELIMITER);
-            sb.append(csvEscape(fields[i]));
-        }
-        return sb.toString();
+        return CsvReportCells.join(CSV_DELIMITER, fields);
     }
 
-    private void writeLine(FileOutputStream fos, String line) throws IOException {
+    private void writeLine(OutputStream fos, String line) throws IOException {
         fos.write((line + "\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
@@ -1304,18 +1292,23 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         return email;
     }
 
+    private boolean ensureReportAccess() {
+        boolean allowed = LegacyAttendanceCsvTransfer.allowed(this, getIntent(), currentSubjectId,
+                reportIdentity, false);
+        if (!allowed) {
+            isFileExported = false;
+            Toast.makeText(this, "Phiên làm việc hoặc quyền truy cập đã thay đổi", Toast.LENGTH_SHORT).show();
+            finish();
+        }
+        return allowed;
+    }
+
     private void writeCsvToUri(Uri uri) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        if (!ensureReportAccess()) return;
         isFileExported = false;
-        try (FileOutputStream fos = (FileOutputStream) getContentResolver().openOutputStream(uri)) {
-            if (fos == null) throw new IOException("Không thể mở tệp để ghi");
-            if (EXPORT_MODE_SEMESTER.equals(exportMode)) {
-                writeSemesterModeCsv(fos);
-            } else {
-                writeDayModeCsv(fos);
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
+        try {
+            writeGuardedCsv(false, () -> getContentResolver().openOutputStream(uri, "wt"));
+        } catch (IOException | SecurityException e) {
             Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1323,7 +1316,19 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         Toast.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
     }
 
-    private void writeDayModeCsv(FileOutputStream fos) throws IOException {
+    private void writeAttachmentCsv(java.io.File file) throws IOException {
+        writeGuardedCsv(true, () -> new java.io.FileOutputStream(file));
+    }
+
+    private void writeGuardedCsv(boolean attachment, CsvDocumentTransfer.Output output) throws IOException {
+        LegacyAttendanceCsvTransfer.write(this, getIntent(), currentSubjectId, reportIdentity, attachment,
+                () -> !isFinishing() && !isDestroyed(), output, fos -> {
+                    if (EXPORT_MODE_SEMESTER.equals(exportMode)) writeSemesterModeCsv(fos);
+                    else writeDayModeCsv(fos);
+                });
+    }
+
+    private void writeDayModeCsv(OutputStream fos) throws IOException {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String exportDate = (singleDaySelectedDate != null) ? singleDaySelectedDate :
                 new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
@@ -1338,8 +1343,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         ", s." + DatabaseHelper.COL_EMAIL + ", h." + DatabaseHelper.COL_CHECKIN_TIME +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
                         " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON h." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE h." + DatabaseHelper.COL_SUBJECT_ID + " = ? AND h." + DatabaseHelper.COL_CHECKIN_DATE + " = ?",
-                new String[]{currentSubjectId, exportDate}
+                        " WHERE h." + DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
+                        DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
+                new String[]{currentSubjectId, DatabaseHelper.dateKey(exportDate)}
         )) {
             if (checkinCursor.moveToFirst()) {
                 do {
@@ -1375,10 +1381,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         fos.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
 
         writeLine(fos, "THÔNG TIN MÔN HỌC");
-        writeLine(fos, "Mã môn học: " + currentSubjectId);
-        writeLine(fos, "Tên môn học: " + currentSubjectName);
-        writeLine(fos, "Giảng viên phụ trách: " + currentInstructorName);
-        writeLine(fos, "Ngày điểm danh: " + exportDate);
+        writeLine(fos, joinCsv("Mã môn học: " + currentSubjectId));
+        writeLine(fos, joinCsv("Tên môn học: " + currentSubjectName));
+        writeLine(fos, joinCsv("Giảng viên phụ trách: " + currentInstructorName));
+        writeLine(fos, joinCsv("Ngày điểm danh: " + exportDate));
         writeLine(fos, "");
 
         writeLine(fos, joinCsv("Mã Sinh Viên", "Họ Tên", "Email", "Trạng Thái", "Giờ Điểm Danh"));
@@ -1404,7 +1410,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
     }
 
-    private void writeSemesterModeCsv(FileOutputStream fos) throws IOException {
+    private void writeSemesterModeCsv(OutputStream fos) throws IOException {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String[] range = dbHelper.getSubjectSemesterRange(currentSubjectId);
         String semStart = (range != null) ? range[0] : null;
@@ -1437,33 +1443,27 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 do {
                     String d = dateCursor.getString(0);
                     if (isDateInRange(d, semStart, semEnd)) {
-                        sessionDates.add(d);
+                        String key = DatabaseHelper.dateKey(d);
+                        if (!sessionDates.contains(key)) sessionDates.add(key);
                     }
                 } while (dateCursor.moveToNext());
             }
         }
 
-        final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        Collections.sort(sessionDates, (a, b) -> {
-            try {
-                return sdf.parse(a).compareTo(sdf.parse(b));
-            } catch (Exception e) {
-                return a.compareTo(b);
-            }
-        });
+        Collections.sort(sessionDates);
 
         String[] timeWindow = computeStartTimeWindow();
 
         fos.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
 
         writeLine(fos, "THÔNG TIN MÔN HỌC");
-        writeLine(fos, "Mã môn học: " + currentSubjectId);
-        writeLine(fos, "Tên môn học: " + currentSubjectName);
-        writeLine(fos, "Giảng viên phụ trách: " + currentInstructorName);
+        writeLine(fos, joinCsv("Mã môn học: " + currentSubjectId));
+        writeLine(fos, joinCsv("Tên môn học: " + currentSubjectName));
+        writeLine(fos, joinCsv("Giảng viên phụ trách: " + currentInstructorName));
         String semesterLabel = (semStart != null && semEnd != null)
                 ? ("Thời gian kì học: " + semStart + " đến " + semEnd)
                 : "Thời gian kì học: Không xác định";
-        writeLine(fos, semesterLabel);
+        writeLine(fos, joinCsv(semesterLabel));
         writeLine(fos, "");
 
         if (sessionDates.isEmpty()) {
@@ -1478,7 +1478,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         headerCols.add("Mã Sinh Viên");
         headerCols.add("Họ Tên");
         headerCols.add("Email");
-        headerCols.addAll(sessionDates);
+        for (String key : sessionDates) {
+            headerCols.add(key.matches("[0-9]{8}")
+                    ? key.substring(6, 8) + "/" + key.substring(4, 6) + "/" + key.substring(0, 4)
+                    : key);
+        }
         writeLine(fos, joinCsv(headerCols.toArray(new String[0])));
 
         for (String[] st : enrolledStudents) {
@@ -1498,7 +1502,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         String d = checkinCursor.getString(0);
                         String t = checkinCursor.getString(1);
                         if (isDateInRange(d, semStart, semEnd)) {
-                            dateToTime.put(d, t);
+                            dateToTime.put(DatabaseHelper.dateKey(d), t);
                         }
                     } while (checkinCursor.moveToNext());
                 }

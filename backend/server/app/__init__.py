@@ -1,10 +1,10 @@
 import os
 from pathlib import Path
 import yaml
-from flask import Flask, Response, jsonify
+from flask import Flask, Response, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 db = SQLAlchemy()
 migrate = Migrate()
@@ -66,6 +66,29 @@ def create_app():
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["SECRET_KEY"] = secret_key
 
+    # 100 sync records can each contain a base64-encoded 256 KiB photo.
+    try:
+        request_limit = int(os.environ.get("MAX_REQUEST_BYTES", 40 * 1024 * 1024))
+        if request_limit <= 0:
+            raise ValueError
+    except ValueError as exc:
+        raise RuntimeError("MAX_REQUEST_BYTES must be a positive integer") from exc
+    app.config["MAX_CONTENT_LENGTH"] = request_limit
+
+    @app.before_request
+    def reject_oversized_request():
+        # Reject declared oversize bodies before authentication/DB/queue work.
+        # MAX_CONTENT_LENGTH also bounds reads performed by Werkzeug parsers.
+        if request.content_length is not None and request.content_length > request_limit:
+            raise RequestEntityTooLarge()
+
+    @app.errorhandler(413)
+    def handle_413(err):
+        return jsonify({"error": {
+            "code": "PAYLOAD_TOO_LARGE",
+            "message": "Request body exceeds the configured size limit.",
+        }}), 413
+
     db.init_app(app)
 
     migrate.init_app(app, db)   
@@ -77,6 +100,15 @@ def create_app():
     # Đăng ký blueprint ở cả /api/v1 (chuẩn có version) và gốc / (tương thích ngược)
     app.register_blueprint(api_bp, url_prefix="/api/v1")
     app.register_blueprint(api_bp, name="api_root", url_prefix="")
+    from app.student_routes import student_bp
+    app.register_blueprint(student_bp, url_prefix="/api/v1")
+    app.register_blueprint(student_bp, name="student_self_root", url_prefix="")
+    from app.session_routes import session_bp
+    app.register_blueprint(session_bp, url_prefix="/api/v1")
+    app.register_blueprint(session_bp, name="attendance_sessions_root", url_prefix="")
+    from app.admin_routes import admin_bp
+    app.register_blueprint(admin_bp, url_prefix="/api/v1")
+    app.register_blueprint(admin_bp, name="admin_lifecycle_root", url_prefix="")
 
     @app.route("/openapi.yml", methods=["GET"])
     @app.route("/api/v1/openapi.yml", methods=["GET"])
@@ -169,7 +201,7 @@ def create_app():
 
     @app.cli.command("seed-admin")
     def seed_admin_command():
-        """Tạo sẵn tài khoản Super Admin và Admin mẫu phục vụ kiểm thử."""
+        """Seed samples only on the dedicated isolated test database."""
         from seed_admin import seed_default_admins
 
         seed_default_admins()
@@ -211,16 +243,6 @@ def create_app():
             )
         ).scalar()
         print(f"[3] Kiểu dữ liệu face_embedding: {vec_type}")
-
-    # API kiểm tra Flask Server
-        @app.get("/health")
-        def health():
-            return {
-                "status": "ok",
-                "service": "attendance-server"
-            }, 200
-        
-         
 
     return app
 

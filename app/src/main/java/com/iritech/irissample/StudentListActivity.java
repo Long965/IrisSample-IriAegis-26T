@@ -14,6 +14,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
+import android.widget.AdapterView;
+import android.widget.Spinner;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ListView;
@@ -79,10 +81,26 @@ public class StudentListActivity extends AppCompatActivity {
     ArrayList<String> filteredStudentPhotos = new ArrayList<>();
 
     StudentAdapter adapter;
+    StudentListViewModel listModel;
+    StudentRosterExportModel rosterExport;
+    private static final int SAVE_ROSTER = 1201;
+    private final HashSet<String> attended = new HashSet<>();
+    private boolean listLoaded, listFailed;
     private static final int STUDENTS_PER_PAGE = 20;
     private int studentPage;
     private String lastSearchText;
     private boolean lastAttendanceFilter;
+    private int studentSort;
+    private int lastSort;
+    private Spinner courseFilter;
+    private String courseId = "", lastCourseId = "";
+    private final ArrayList<String> courseIds = new ArrayList<>();
+    private final java.util.Map<String, java.util.Set<String>> coursesByStudent = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> courseCounts = new java.util.HashMap<>();
+    private boolean countsInOwnScope;
+    private boolean batchMode;
+    private final HashSet<String> batchSelected = new HashSet<>();
+    private Bundle batchIdentity;
     private Button btnPreviousStudentPage, btnNextStudentPage;
     private TextView tvStudentPage;
 
@@ -142,7 +160,36 @@ public class StudentListActivity extends AppCompatActivity {
         }
         edtSearch              = findViewById(R.id.edtSearch);
         switchFilterAttendance = findViewById(R.id.switchFilterAttendance);
+        if (savedInstanceState != null) {
+            edtSearch.setText(savedInstanceState.getString("studentSearch", ""));
+            switchFilterAttendance.setChecked(savedInstanceState.getBoolean("studentAttendanceFilter"));
+            studentSort = Math.max(0, Math.min(3, savedInstanceState.getInt("studentSort", 0)));
+            courseId = savedInstanceState.getString("studentCourse", "");
+        }
+        Spinner sort = findViewById(R.id.spinnerStudentSort);
+        sort.setSelection(studentSort);
         dbHelper               = DatabaseHelper.getInstance(this);
+        batchIdentity = savedInstanceState == null ? ExistingStudentEnrollmentRepository.identity(this)
+                : savedInstanceState.getBundle("batchIdentity");
+        if (batchIdentity == null) batchIdentity = ExistingStudentEnrollmentRepository.identity(this);
+        if (savedInstanceState != null) {
+            batchMode = savedInstanceState.getBoolean("batchMode");
+            ArrayList<String> restored = savedInstanceState.getStringArrayList("batchSelected");
+            if (restored != null) batchSelected.addAll(restored);
+        }
+        if (!new ExistingStudentEnrollmentRepository(this, null, batchIdentity).sameIdentity()) {
+            batchMode = false;
+            batchSelected.clear();
+            batchIdentity = ExistingStudentEnrollmentRepository.identity(this);
+        }
+        getSupportFragmentManager().setFragmentResultListener(StudentBatchEnrollmentDialog.RESULT, this,
+                (requestKey, result) -> {
+                    batchSelected.clear(); batchMode = false; updateBatchSelection();
+                    reloadStudents(currentSubjectId);
+                });
+        getSupportFragmentManager().setFragmentResultListener(
+                ExistingStudentEnrollmentDialog.RESULT, this,
+                (requestKey, result) -> reloadStudents(currentSubjectId));
         btnPreviousStudentPage = findViewById(R.id.btnPreviousStudentPage);
         btnNextStudentPage = findViewById(R.id.btnNextStudentPage);
         tvStudentPage = findViewById(R.id.tvStudentPage);
@@ -168,14 +215,102 @@ public class StudentListActivity extends AppCompatActivity {
             layoutAttendanceActions.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
         }
 
-        if (isAllStudentsMode) {
-            loadAllStudents();
-        } else {
-            loadStudentsForSubject(currentSubjectId);
+        if (isAllStudentsMode) currentSubjectId = null;
+        if (!isAllStudentsMode) { batchMode = false; batchSelected.clear(); }
+        findViewById(R.id.layoutStudentBatch).setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnStudentBatchSelect).setOnClickListener(v -> {
+            batchMode = !batchMode; batchSelected.clear(); updateBatchSelection();
+            if (batchMode) batchIdentity = ExistingStudentEnrollmentRepository.identity(this);
+        });
+        findViewById(R.id.btnStudentBatchAssign).setOnClickListener(v -> {
+            if (batchMode && !batchSelected.isEmpty()) StudentBatchEnrollmentDialog.show(this, batchSelected, batchIdentity);
+        });
+        updateBatchSelection();
+        if (!isAllStudentsMode) courseId = "";
+        courseFilter = findViewById(R.id.spinnerStudentCourse);
+        courseFilter.setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
+        courseFilter.setEnabled(false);
+        lastCourseId = courseId;
+        lastSearchText = edtSearch.getText().toString();
+        lastAttendanceFilter = !isAllStudentsMode && switchFilterAttendance.isChecked();
+        lastSort = studentSort;
+        btnPreviousStudentPage.setEnabled(false);
+        btnNextStudentPage.setEnabled(false);
+        ((TextView) findViewById(R.id.tvEmptyMessage)).setText(R.string.student_list_loading);
+        ((TextView) findViewById(R.id.tvEmptySubMessage)).setText("");
+        listModel = new androidx.lifecycle.ViewModelProvider(this).get(StudentListViewModel.class);
+        listModel.initialize(getApplicationContext(), currentSubjectId);
+        rosterExport = new androidx.lifecycle.ViewModelProvider(this).get(StudentRosterExportModel.class);
+        rosterExport.initialize(this, currentSubjectId);
+        rosterExport.result.observe(this, success -> {
+            if (success == null) return;
+            rosterExport.consumeResult();
+            Toast.makeText(this, success ? R.string.student_roster_saved : R.string.student_roster_failed,
+                    Toast.LENGTH_LONG).show();
+            updateRosterExport();
+        });
+        if (savedInstanceState != null && savedInstanceState.getBoolean("roster_busy") && !rosterExport.busy()) {
+            Toast.makeText(this, R.string.student_roster_interrupted, Toast.LENGTH_LONG).show();
         }
+        findViewById(R.id.btnExportRoster).setOnClickListener(v -> {
+            if (!listLoaded || listFailed || !AccessPolicy.matchesIntentEmail(getIntent())
+                    || !listModel.authorized() || !rosterExport.prepare(filteredStudentIds)) return;
+            updateRosterExport();
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
+                        .putExtra(Intent.EXTRA_TITLE, "students.csv"), SAVE_ROSTER);
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                rosterExport.cancelPicker();
+                updateRosterExport();
+                Toast.makeText(this, R.string.student_roster_failed, Toast.LENGTH_LONG).show();
+            }
+        });
+        updateRosterExport();
+        listModel.state().observe(this, state -> {
+            studentList.clear(); studentIds.clear(); studentSubs.clear(); studentPhotos.clear();
+            attended.clear();
+            coursesByStudent.clear();
+            courseCounts.clear();
+            boolean allowed = listModel.authorized();
+            listFailed = state.failed || !allowed;
+            listLoaded = true;
+            if (!listFailed) {
+                studentList.addAll(state.data.names); studentIds.addAll(state.data.ids);
+                studentSubs.addAll(state.data.subjects); studentPhotos.addAll(state.data.photos);
+                attended.addAll(state.data.attended);
+                coursesByStudent.putAll(state.data.coursesByStudent);
+                courseCounts.putAll(state.data.courseCounts);
+                countsInOwnScope = state.data.countsInOwnScope;
+            }
+            batchSelected.retainAll(studentIds);
+            updateCourseFilter(listFailed ? new StudentListRepository.Snapshot() : state.data);
+            applyFilters();
+            if (!allowed) finish();
+        });
 
         setupSearch();
         setupAttendanceFilter();
+        switchFilterAttendance.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
+        sort.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (studentSort == position) return;
+                studentSort = position;
+                applyFilters();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        courseFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                // Ignore obsolete callbacks queued before a refreshed adapter/selection.
+                if (position != courseFilter.getSelectedItemPosition() || position >= courseIds.size()) return;
+                String selected = courseIds.get(position);
+                if (courseId.equals(selected)) return;
+                courseId = selected;
+                applyFilters();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
 
         Button btnAddStudent = findViewById(R.id.btnAddStudent);
         if (!isAllStudentsMode) btnAddStudent.setText(R.string.subject_add_students);
@@ -206,6 +341,16 @@ public class StudentListActivity extends AppCompatActivity {
             startActivityForResult(intent, 1001);
         });
 
+        View template = findViewById(R.id.btnCsvTemplate);
+        template.setVisibility(btnImportCsv.getVisibility());
+        template.setOnClickListener(v -> {
+            if (!AccessPolicy.matchesIntentEmail(getIntent())
+                    || !ImportPermissions.canImportStudents(dbHelper, currentUserEmail, currentSubjectId)) return;
+            Intent intent = new Intent(this, CsvTemplateActivity.class).putExtra("USER_EMAIL", currentUserEmail);
+            if (!isAllStudentsMode) intent.putExtra("subject_id", currentSubjectId);
+            startActivity(intent);
+        });
+
         Button btnIdentify = findViewById(R.id.btnIdentify);
         btnIdentify.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
@@ -221,7 +366,7 @@ public class StudentListActivity extends AppCompatActivity {
             // FIX: Chặn điểm danh lần 2 trong cùng buổi học để không làm sai lệch thống kê
             if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()) {
                 Calendar nowCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-                SimpleDateFormat todayFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+                SimpleDateFormat todayFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
                 todayFormat.setTimeZone(nowCal.getTimeZone());
                 String todayStr = todayFormat.format(nowCal.getTime());
 
@@ -299,7 +444,8 @@ public class StudentListActivity extends AppCompatActivity {
 
         Button btnExport = findViewById(R.id.btnExport);
         btnExport.setOnClickListener(v -> {
-            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+            if (!AccessPolicy.matchesIntentEmail(getIntent())
+                    || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
             if (isAllStudentsMode || currentSubjectId == null || currentSubjectId.isEmpty()) {
                 Toast.makeText(StudentListActivity.this, "Vui lòng vào một môn học cụ thể trước khi xuất dữ liệu điểm danh!", Toast.LENGTH_LONG).show();
                 return;
@@ -309,6 +455,7 @@ public class StudentListActivity extends AppCompatActivity {
 
             // Đổi về "subject_id" viết thường để khớp với trang nhận
             intent.putExtra("subject_id", currentSubjectId);
+            intent.putExtra("USER_EMAIL", currentUserEmail);
 
             startActivity(intent);
         });
@@ -327,8 +474,7 @@ public class StudentListActivity extends AppCompatActivity {
                 .setItems(new String[]{getString(R.string.student_create_manual),
                         getString(R.string.student_choose_existing)}, (dialog, which) -> {
                     if (which == 0) openAddStudent(subjectId);
-                    else ExistingStudentEnrollmentDialog.show(this, subjectId,
-                            () -> reloadStudents(currentSubjectId));
+                    else ExistingStudentEnrollmentDialog.show(this, subjectId);
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -374,84 +520,18 @@ public class StudentListActivity extends AppCompatActivity {
 
     // ==================== LOAD DATA ====================
 
-    private void loadAllStudents() {
-        studentList.clear();
-        studentIds.clear();
-        studentSubs.clear();
-        studentPhotos.clear();
-
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        String query = "SELECT st." + DatabaseHelper.COL_STUDENT_ID + ", st." + DatabaseHelper.COL_FULL_NAME
-                + ", st." + DatabaseHelper.COL_PHOTO_PATH + ", GROUP_CONCAT(s."
-                + DatabaseHelper.COL_SUBJECT_NAME + ", ', ') FROM " + DatabaseHelper.TABLE_STUDENTS + " st"
-                + " LEFT JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON e." + DatabaseHelper.COL_STUDENT_ID
-                + " = st." + DatabaseHelper.COL_STUDENT_ID
-                + " LEFT JOIN " + DatabaseHelper.TABLE_SUBJECTS + " s ON s." + DatabaseHelper.COL_SUBJECT_ID
-                + " = e." + DatabaseHelper.COL_SUBJECT_ID
-                + " GROUP BY st." + DatabaseHelper.COL_STUDENT_ID
-                + " ORDER BY st." + DatabaseHelper.COL_FULL_NAME + ", st." + DatabaseHelper.COL_STUDENT_ID;
-
-        try (Cursor cursor = db.rawQuery(query, null)) {
-            if (cursor.moveToFirst()) {
-                do {
-                    String studentId = cursor.getString(0);
-                    String fullName  = cursor.getString(1);
-                    studentIds.add(studentId);
-                    studentList.add(fullName);
-                    studentPhotos.add(cursor.getString(2));
-
-                    String subjects = cursor.getString(3);
-                    studentSubs.add(subjects == null ? "Chưa có môn học" : subjects);
-                } while (cursor.moveToNext());
-            }
-        }
-
-        applyFilters();
-    }
-
-    private void loadStudentsForSubject(String subjectId) {
-        studentList.clear();
-        studentIds.clear();
-        studentSubs.clear();
-        studentPhotos.clear();
-
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        String query = "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_PHOTO_PATH +
-                " FROM " + DatabaseHelper.TABLE_STUDENTS + " s " +
-                " JOIN " + DatabaseHelper.TABLE_ENROLLMENTS + " e ON s." + DatabaseHelper.COL_STUDENT_ID + " = e." + DatabaseHelper.COL_STUDENT_ID +
-                " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?" +
-                " ORDER BY s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_STUDENT_ID;
-
-        try (Cursor cursor = db.rawQuery(query, new String[]{subjectId})) {
-            if (cursor.moveToFirst()) {
-                do {
-                    studentIds.add(cursor.getString(0));
-                    studentList.add(cursor.getString(1));
-                    studentSubs.add("");
-                    studentPhotos.add(cursor.getString(2));
-                } while (cursor.moveToNext());
-            }
-        }
-
-        applyFilters();
-    }
-
     private void reloadStudents(String subjectId) {
-        studentList.clear();
-        studentIds.clear();
-        studentSubs.clear();
-        studentPhotos.clear();
-        filteredStudentList.clear();
-        filteredStudentIds.clear();
-        filteredStudentSubs.clear();
-        filteredStudentPhotos.clear();
-        if (isAllStudentsMode) {
-            loadAllStudents();
-        } else {
-            loadStudentsForSubject(subjectId);
+        if (listModel == null) return;
+        if (!listModel.authorized()) {
+            studentList.clear(); studentIds.clear(); studentSubs.clear(); studentPhotos.clear();
+            attended.clear();
+            listLoaded = true;
+            listFailed = true;
+            applyFilters();
+            finish();
+            return;
         }
+        listModel.refresh();
     }
 
     // ==================== SEARCH & FILTER ====================
@@ -468,7 +548,29 @@ public class StudentListActivity extends AppCompatActivity {
         switchFilterAttendance.setOnCheckedChangeListener((buttonView, isChecked) -> applyFilters());
     }
 
+    private void updateCourseFilter(StudentListRepository.Snapshot snapshot) {
+        if (!isAllStudentsMode) return;
+        ArrayList<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.student_course_filter_all));
+        labels.addAll(snapshot.courseLabels);
+        courseIds.clear(); courseIds.add(""); courseIds.addAll(snapshot.courseIds);
+        int selected = courseIds.indexOf(courseId);
+        if (selected < 0) { courseId = ""; selected = 0; }
+        android.widget.ArrayAdapter<String> options = new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, labels);
+        options.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        courseFilter.setAdapter(options);
+        courseFilter.setSelection(selected);
+        courseFilter.setEnabled(!listFailed);
+    }
+
     private void applyFilters() {
+        if (!listLoaded) {
+            if (!edtSearch.getText().toString().equals(lastSearchText)
+                    || (!isAllStudentsMode && switchFilterAttendance.isChecked()) != lastAttendanceFilter
+                    || studentSort != lastSort || !courseId.equals(lastCourseId)) studentPage = 0;
+            return;
+        }
         filteredStudentList.clear();
         filteredStudentIds.clear();
         filteredStudentSubs.clear();
@@ -477,26 +579,15 @@ public class StudentListActivity extends AppCompatActivity {
         String searchText        = edtSearch.getText().toString();
         boolean filterNotAttended = !isAllStudentsMode && switchFilterAttendance.isChecked();
         boolean filtersChanged = lastSearchText != null && (!lastSearchText.equals(searchText)
-                || lastAttendanceFilter != filterNotAttended);
+                || lastAttendanceFilter != filterNotAttended || lastSort != studentSort
+                || !courseId.equals(lastCourseId));
         if (filtersChanged) studentPage = 0;
         lastSearchText = searchText;
         lastAttendanceFilter = filterNotAttended;
+        lastSort = studentSort;
+        lastCourseId = courseId;
 
-        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        dateFormat.setTimeZone(calendar.getTimeZone());
-        String today = dateFormat.format(calendar.getTime());
-        HashSet<String> attended = new HashSet<>();
-        if (filterNotAttended) {
-            SQLiteDatabase db = dbHelper.getReadableDatabase();
-            try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_STUDENT_ID + " FROM "
-                    + DatabaseHelper.TABLE_CHECKIN_HISTORY + " WHERE " + DatabaseHelper.COL_SUBJECT_ID
-                    + " = ? AND " + DatabaseHelper.COL_CHECKIN_DATE + " = ?", new String[]{currentSubjectId, today})) {
-                while (cursor.moveToNext()) attended.add(cursor.getString(0));
-            }
-        }
-
-        for (int i = 0; i < studentList.size(); i++) {
+        for (int i : StudentListOrder.indices(studentList, studentIds, studentSort)) {
             String studentName = studentList.get(i);
             String studentId   = studentIds.get(i);
             String studentSub  = studentSubs.get(i);
@@ -506,6 +597,10 @@ public class StudentListActivity extends AppCompatActivity {
                     || VietnameseStringUtils.containsIgnoreCaseAndAccents(studentId, searchText);
 
             if (!matchesSearch) continue;
+            if (!courseId.isEmpty()) {
+                java.util.Set<String> courses = coursesByStudent.get(studentId);
+                if (courses == null || !courses.contains(courseId)) continue;
+            }
 
             if (filterNotAttended) {
                 if (!attended.contains(studentId)) {
@@ -525,7 +620,10 @@ public class StudentListActivity extends AppCompatActivity {
         TextView tvEmptyMessage = findViewById(R.id.tvEmptyMessage);
         TextView tvEmptySubMessage = findViewById(R.id.tvEmptySubMessage);
         if (tvEmptyMessage != null) {
-            if (!searchText.trim().isEmpty() || switchFilterAttendance.isChecked()) {
+            if (listFailed) {
+                tvEmptyMessage.setText(R.string.student_list_load_error);
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText(R.string.student_list_retry_hint);
+            } else if (!searchText.trim().isEmpty() || switchFilterAttendance.isChecked() || !courseId.isEmpty()) {
                 tvEmptyMessage.setText("Không tìm thấy sinh viên nào phù hợp");
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
             } else {
@@ -535,6 +633,27 @@ public class StudentListActivity extends AppCompatActivity {
         }
 
         renderStudentPage(filtersChanged);
+        updateRosterExport();
+    }
+
+    private void updateRosterExport() {
+        Button button = findViewById(R.id.btnExportRoster);
+        boolean busy = rosterExport != null && rosterExport.busy();
+        button.setText(busy ? getString(R.string.student_roster_busy)
+                : getString(R.string.student_roster_export, filteredStudentIds.size()));
+        button.setEnabled(listLoaded && !listFailed && !filteredStudentIds.isEmpty() && !busy);
+    }
+
+    private void updateBatchSelection() {
+        ((Button) findViewById(R.id.btnStudentBatchSelect)).setText(batchMode
+                ? getString(R.string.student_batch_cancel, batchSelected.size()) : getString(R.string.student_batch_select));
+        View assign = findViewById(R.id.btnStudentBatchAssign);
+        assign.setVisibility(batchMode ? View.VISIBLE : View.GONE);
+        assign.setEnabled(batchMode && !batchSelected.isEmpty() && !listFailed);
+        if (adapter != null) adapter.setBatchSelection(batchMode, batchSelected, id -> {
+            if (!batchSelected.remove(id)) batchSelected.add(id);
+            updateBatchSelection();
+        });
     }
 
     private void changeStudentPage(int delta) {
@@ -560,19 +679,25 @@ public class StudentListActivity extends AppCompatActivity {
         ArrayList<String> ids = new ArrayList<>(filteredStudentIds.subList(start, end));
         ArrayList<String> subjects = new ArrayList<>(filteredStudentSubs.subList(start, end));
         ArrayList<String> photos = new ArrayList<>(filteredStudentPhotos.subList(start, end));
+        ArrayList<Integer> counts = new ArrayList<>();
+        for (String id : ids) {
+            Integer count = courseCounts.get(id);
+            counts.add(count == null ? 0 : count);
+        }
         boolean changed;
         if (adapter == null) {
-            adapter = new StudentAdapter(this, names, ids, subjects, photos, mStudentActionListener);
+            adapter = new StudentAdapter(this, names, ids, subjects, photos, counts, countsInOwnScope, mStudentActionListener);
             listViewStudents.setAdapter(adapter);
             changed = true;
         } else {
-            changed = adapter.updateData(names, ids, subjects, photos);
+            changed = adapter.updateData(names, ids, subjects, photos, counts, countsInOwnScope);
         }
         btnPreviousStudentPage.setEnabled(studentPage > 0);
         btnNextStudentPage.setEnabled(studentPage < pages - 1);
         tvStudentPage.setText(getString(R.string.student_page_summary, studentPage + 1, pages));
         ((TextView) findViewById(R.id.tvStudentPageRange)).setText(
                 getString(R.string.student_page_range, total == 0 ? 0 : start + 1, end, total));
+        updateBatchSelection();
         if (resetScroll) {
             selectedStudentId = null;
             adapter.clearSelection();
@@ -587,9 +712,9 @@ public class StudentListActivity extends AppCompatActivity {
         String query = "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
                 " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " +
                 DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
-                DatabaseHelper.COL_CHECKIN_DATE + " = ?";
+                DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) + " = ?";
         boolean hasCheckedIn = false;
-        try (Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, today})) {
+        try (Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, DatabaseHelper.dateKey(today)})) {
             if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
         }
         return hasCheckedIn;
@@ -600,7 +725,7 @@ public class StudentListActivity extends AppCompatActivity {
         if (currentSubjectId == null || currentSubjectId.isEmpty()) return;
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
-        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
         timeFormat.setTimeZone(calendar.getTimeZone());
         dateFormat.setTimeZone(calendar.getTimeZone());
         String currentTime = timeFormat.format(calendar.getTime());
@@ -645,7 +770,7 @@ public class StudentListActivity extends AppCompatActivity {
         dialog.setBestImages(null, null, null);
         dialog.setMessage("Điểm danh thành công!\n\nSinh viên: " + studentName + "\nThời gian: " + currentTime + "\nNgày: " + currentDate);
 
-        applyFilters();
+        reloadStudents(currentSubjectId);
     }
 
     // ==================== ACTIVITY RESULT ====================
@@ -655,11 +780,32 @@ public class StudentListActivity extends AppCompatActivity {
         super.onSaveInstanceState(outState);
         outState.putString("selectedStudentId", selectedStudentId);
         outState.putInt("studentPage", studentPage);
+        outState.putString("studentSearch", edtSearch.getText().toString());
+        outState.putBoolean("studentAttendanceFilter", switchFilterAttendance.isChecked());
+        outState.putInt("studentSort", studentSort);
+        outState.putString("studentCourse", courseId);
+        outState.putBoolean("batchMode", batchMode);
+        outState.putStringArrayList("batchSelected", new ArrayList<>(batchSelected));
+        outState.putBundle("batchIdentity", batchIdentity);
+        outState.putBoolean("roster_busy", rosterExport != null && rosterExport.busy());
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SAVE_ROSTER) {
+            if (rosterExport == null) return;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                rosterExport.cancelPicker();
+            } else if (!AccessPolicy.matchesIntentEmail(getIntent()) || !rosterExport.authorized()) {
+                rosterExport.cancelPicker();
+                Toast.makeText(this, R.string.student_roster_failed, Toast.LENGTH_LONG).show();
+            } else {
+                rosterExport.export(data.getData());
+            }
+            updateRosterExport();
+            return;
+        }
         //if (data != null) mResultCode = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
 
         if (requestCode == 1001 && resultCode == RESULT_OK) {
@@ -875,17 +1021,13 @@ public class StudentListActivity extends AppCompatActivity {
                 subjectId)) return;
         if (deleteGlobally) {
             new AlertDialog.Builder(this)
-                    .setTitle("Xóa sinh viên khỏi hệ thống")
-                    .setMessage("Bạn có chắc muốn xóa VĨNH VIỄN sinh viên này khỏi hệ thống?\n" +
-                            "Toàn bộ dữ liệu ghi danh và điểm danh ở TẤT CẢ các môn học sẽ bị xóa.")
-                    .setPositiveButton("Xóa", (dialog, which) -> {
+                    .setTitle("Vô hiệu hóa hồ sơ sinh viên")
+                    .setMessage("Sinh viên sẽ ngừng tham gia điểm danh. Hồ sơ, môn học và lịch sử điểm danh được giữ lại.")
+                    .setPositiveButton("Vô hiệu hóa", (dialog, which) -> {
                         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
-                        // Xóa file ảnh trước khi xóa khỏi DB
-                        deleteStudentPhotoFile(studentId);
-
                         boolean success = dbHelper.deleteStudent(studentId);
                         if (success) {
-                            Toast.makeText(StudentListActivity.this, "Đã xóa sinh viên khỏi hệ thống", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(StudentListActivity.this, "Đã vô hiệu hóa hồ sơ sinh viên", Toast.LENGTH_SHORT).show();
                             if (studentId.equals(selectedStudentId)) {
                                 selectedStudentId = null;
                             }
@@ -939,6 +1081,12 @@ public class StudentListActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (adapter != null) adapter.close();
+        super.onDestroy();
     }
 
     private void deleteStudentPhotoFile(String studentId) {

@@ -111,6 +111,7 @@ public class MainActivity extends AppCompatActivity {
     androidx.cardview.widget.CardView cardSinhVien;
 
     private DatabaseHelper dbHelper;
+    private DashboardViewModel dashboard;
 
     private String currentUserEmail;
     private String currentUserRole;
@@ -158,6 +159,29 @@ public class MainActivity extends AppCompatActivity {
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
+
+        dashboard = new androidx.lifecycle.ViewModelProvider(this).get(DashboardViewModel.class);
+        dashboard.initialize(getApplicationContext());
+        dashboard.state().observe(this, snapshot -> {
+            TextView summary = findViewById(R.id.dashboardSummary);
+            if (snapshot == null) {
+                summary.setText(R.string.dashboard_unavailable);
+                return;
+            }
+            String text = getString(snapshot.global ? R.string.dashboard_global_counts
+                    : R.string.dashboard_owned_counts, snapshot.subjects, snapshot.students);
+            if (snapshot.global) text += "\n" + getString(R.string.dashboard_instructors, snapshot.instructors);
+            DashboardSessionSummary sessions = snapshot.sessions;
+            if (sessions == null) text += "\n\n" + getString(snapshot.online
+                    ? R.string.dashboard_sessions_unavailable : R.string.dashboard_sessions_online);
+            else text += "\n\n" + getString(R.string.dashboard_session_counts,
+                    sessions.total_sessions, sessions.states.get("DRAFT"), sessions.states.get("OPEN"),
+                    sessions.states.get("CLOSED")) + "\n" + getString(R.string.dashboard_session_results,
+                    sessions.present_entries, sessions.eligible_entries,
+                    sessions.present_percent == null ? "—" : String.format(java.util.Locale.getDefault(),
+                            "%.2f%%", sessions.present_percent), sessions.counts.get("UNRECORDED"));
+            summary.setText(text);
+        });
 
         if (savedInstanceState != null
                 && savedInstanceState.getBoolean(STATE_ADMIN_CREDENTIAL_PENDING)) {
@@ -270,6 +294,7 @@ public class MainActivity extends AppCompatActivity {
                     .setCancelable(false)
                     .setPositiveButton("Cập nhật ngay", (dialog, which) -> {
                         Intent intent = new Intent(MainActivity.this, ProfileActivity.class);
+                        intent.putExtra(ProfileActivity.IDENTITY, ExistingStudentEnrollmentRepository.identity(this));
                         intent.putExtra("USER_EMAIL", currentUserEmail);
                         intent.putExtra("IS_FIRST_LOGIN", true);
                         openMenuActivity(intent);
@@ -326,6 +351,7 @@ public class MainActivity extends AppCompatActivity {
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
+        if (dashboard != null) dashboard.refresh();
         if (cardMockCheckin != null) cardMockCheckin.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
                         ? View.VISIBLE : View.GONE);
@@ -699,6 +725,7 @@ public class MainActivity extends AppCompatActivity {
         int id = item.getItemId();
         if (id == R.id.action_profile) {
             Intent intent = new Intent(this, ProfileActivity.class);
+            intent.putExtra(ProfileActivity.IDENTITY, ExistingStudentEnrollmentRepository.identity(this));
             intent.putExtra("USER_EMAIL", currentUserEmail);
             openMenuActivity(intent);
             return true;

@@ -12,6 +12,14 @@ import java.util.Set;
 
 /** Reads the header used by sample_students_import.csv; only id and name are required. */
 final class StudentCsvParser {
+    // Engineering bounds for the retained preview, independent of business enrollment limits.
+    static final int MAX_DATA_ROWS = 10_000;
+    static final int MAX_LINE_CHARS = 16_384;
+    static final int MAX_DOCUMENT_CHARS = 4 * 1024 * 1024;
+    static final String TOO_MANY_ROWS = "CSV vượt quá 10.000 dòng dữ liệu. Hãy chia nhỏ tệp.";
+    static final String LINE_TOO_LONG = "CSV có dòng vượt quá 16.384 ký tự. Hãy kiểm tra tệp.";
+    static final String DOCUMENT_TOO_LARGE = "CSV vượt quá 4.194.304 ký tự. Hãy chia nhỏ tệp.";
+
     static final class Result {
         final List<StudentEntity> students = new ArrayList<>();
         int skipped;
@@ -22,7 +30,8 @@ final class StudentCsvParser {
     }
 
     static Result parse(BufferedReader reader) throws IOException {
-        String header = reader.readLine();
+        BoundedLines lines = new BoundedLines(reader);
+        String header = lines.readLine(1);
         if (header == null) throw new IllegalArgumentException("File CSV rỗng");
         if (header.startsWith("\uFEFF")) header = header.substring(1);
         List<String> columns = fields(header);
@@ -42,7 +51,7 @@ final class StudentCsvParser {
         String line;
         int lineNumber = 1;
         // shortcut: quoted newlines are not supported, use a streaming CSV reader if sample schema needs them.
-        while ((line = reader.readLine()) != null) {
+        while ((line = lines.readLine(lineNumber + 1)) != null) {
             lineNumber++;
             if (line.trim().isEmpty()) continue;
             try {
@@ -73,6 +82,34 @@ final class StudentCsvParser {
             }
         }
         return result;
+    }
+
+    /** Bounds allocation before a physical line is materialized, including malformed input. */
+    static final class BoundedLines {
+        private final BufferedReader reader;
+        private int characters;
+        private boolean skipLf;
+        BoundedLines(BufferedReader reader) { this.reader = reader; }
+
+        String readLine(int number) throws IOException {
+            StringBuilder line = new StringBuilder();
+            boolean present = false;
+            int character;
+            while ((character = reader.read()) != -1) {
+                if (++characters > MAX_DOCUMENT_CHARS) throw new IllegalArgumentException(DOCUMENT_TOO_LARGE);
+                if (skipLf) {
+                    skipLf = false;
+                    if (character == '\n') continue;
+                }
+                if (number > MAX_DATA_ROWS + 1) throw new IllegalArgumentException(TOO_MANY_ROWS);
+                present = true;
+                if (character == '\r') { skipLf = true; break; }
+                if (character == '\n') break;
+                if (line.length() == MAX_LINE_CHARS) throw new IllegalArgumentException(LINE_TOO_LONG);
+                line.append((char) character);
+            }
+            return present ? line.toString() : null;
+        }
     }
 
     private static String value(List<String> row, Map<String, Integer> index, String name) {

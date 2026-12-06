@@ -1,39 +1,29 @@
 package com.iritech.irissample;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 
-import android.Manifest;
 import android.app.DatePickerDialog;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
+
 import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import android.os.Environment;
-
-//import com.iritech.iris.CaptureActivity;
-//import com.iritech.iris.Constants;
-
-import java.io.File;
-
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
+
 import java.util.Calendar;
-import java.util.List;
+
 import java.util.Locale;
 
 public class RegisterAdminActivity extends AppCompatActivity {
+    static final String IDENTITY = "registration_identity";
+    private static final String BOOTSTRAP = "registration_bootstrap";
 
     private EditText editTextEmail;
     private EditText editTextPassword;
@@ -57,37 +47,25 @@ public class RegisterAdminActivity extends AppCompatActivity {
     private TextView textViewIrisStatus;
 
     private DatabaseHelper dbHelper;
+    private Bundle screenIdentity;
     private boolean isCreatingSuperAdmin;
-    private String tempAdminEmail; // Email tạm để ghi danh mống mắt
-    private boolean hasEnrolledIris = false; // Đánh dấu đã ghi danh chưa
-    private Intent pendingIrisIntent; // Intent chờ được cấp permission
     private String superAdminEmail; // Email Super Admin đang đăng nhập (dùng khi tạo Admin mới)
-
-    private static final int REQUEST_CODE_ENROLL_IRIS = 2001;
-    private static final int REQUEST_IRIS_PERMISSIONS = 2002;
-    private static final int REQUEST_IRIS_SDK_PERMISSION = 2003;
-    private static final int REQUEST_ALL_PERMISSIONS = 2004; // Request tất cả permissions quan trọng
-    private static final String IRIS_SDK_PERMISSION = "com.id2mp.permissions.IRIS";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_register_admin);
 
         dbHelper = DatabaseHelper.getInstance(this);
-
-        // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
-        // Giong nhu MainActivity.onCreate() goi CaptureActivity.setUSBActivity(this)
-        //CaptureActivity.setUSBActivity(this);
-        initIrisFolders();
-
-        // Request tất cả permissions quan trọng ngay khi Activity khởi động
-        requestCriticalPermissions();
-
-        // Yêu cầu quyền SDK mống mắt ngay khi khởi động (fire-and-forget, giống MainActivity.loadConfigs)
-        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
+        isCreatingSuperAdmin = savedInstanceState == null ? !dbHelper.isSuperAdminExists()
+                : savedInstanceState.getBoolean(BOOTSTRAP, false);
+        superAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
+        screenIdentity = savedInstanceState == null ? getIntent().getBundleExtra(IDENTITY)
+                : savedInstanceState.getBundle(IDENTITY);
+        if (screenIdentity == null && savedInstanceState == null) {
+            screenIdentity = ExistingStudentEnrollmentRepository.identity(this);
         }
+        if (!requireRegistrationAccess()) return;
+        setContentView(R.layout.activity_register_admin);
 
         // Khoi tao views
         editTextEmail = findViewById(R.id.editTextEmail);
@@ -124,7 +102,6 @@ public class RegisterAdminActivity extends AppCompatActivity {
         spinnerGender.setAdapter(genderAdapter);
 
         // QUAN TRONG: Kiem tra dang tao Super Admin hay Admin thuong
-        isCreatingSuperAdmin = !dbHelper.isSuperAdminExists();
         findViewById(R.id.buttonUseServerMode).setVisibility(isCreatingSuperAdmin ? View.VISIBLE : View.GONE);
         findViewById(R.id.buttonUseServerMode).setOnClickListener(v ->
                 startActivity(new Intent(this, ServerSettingsActivity.class)));
@@ -183,9 +160,44 @@ public class RegisterAdminActivity extends AppCompatActivity {
         });
     }
 
+    private boolean hasRegistrationAccess() {
+        if (isFinishing() || isDestroyed() || dbHelper == null || screenIdentity == null) return false;
+        if (!isCreatingSuperAdmin) {
+            return java.util.Objects.equals(superAdminEmail, AccessPolicy.email())
+                    && new ExistingStudentEnrollmentRepository(this, null, screenIdentity).sameIdentity()
+                    && AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
+        }
+        // An anonymous first-account form may only survive within its original local scope.
+        com.iritech.irissample.sync.data.AndroidSyncPrefs prefs =
+                new com.iritech.irissample.sync.data.AndroidSyncPrefs(this);
+        Bundle current = ExistingStudentEnrollmentRepository.identity(this);
+        if (prefs.isServerMode() || screenIdentity.getBoolean("serverMode")
+                || prefs.isAccountTransitionPending() || prefs.isScopeInvalid()
+                || dbHelper.isSuperAdminExists()) return false;
+        for (String key : new String[]{"email", "server", "account", "scope"}) {
+            if (!java.util.Objects.equals(screenIdentity.getString(key), current.getString(key))) return false;
+        }
+        return true;
+    }
+
+    private boolean requireRegistrationAccess() {
+        if (hasRegistrationAccess()) return true;
+        for (EditText input : new EditText[]{editTextEmail, editTextPassword, editTextConfirmPassword,
+                editTextFullName, editTextAdminCode, editTextDob, editTextPhone, editTextDescription}) {
+            if (input != null) input.setText("");
+        }
+        finish();
+        return false;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBundle(IDENTITY, screenIdentity);
+        state.putBoolean(BOOTSTRAP, isCreatingSuperAdmin);
+        super.onSaveInstanceState(state);
+    }
+
     private void attemptRegister() {
-        if (isCreatingSuperAdmin ? dbHelper.isSuperAdminExists()
-                : !AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)) return;
+        if (!requireRegistrationAccess()) return;
         // Lay du lieu tu form
         String email = editTextEmail.getText().toString().trim();
         String password = editTextPassword.getText().toString().trim();
@@ -270,24 +282,25 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         // Luu vao database
         boolean success;
-        if (isCreatingSuperAdmin) {
-            // Tao Super Admin
-            success = dbHelper.insertSuperAdmin(email, password, fullName,
-                    dob, phone, gender, null, description);
-        } else {
-            // Tao Admin thuong
-            success = dbHelper.insertAdmin(email, password, fullName,
-                    dob, phone, gender, null, description, adminCode);
+        synchronized (DatabaseWriteLock.class) {
+            if (!requireRegistrationAccess()) return;
+            if (isCreatingSuperAdmin) {
+                // Tao Super Admin
+                success = dbHelper.insertSuperAdmin(email, password, fullName,
+                        dob, phone, gender, null, description);
+            } else {
+                // Tao Admin thuong
+                success = dbHelper.insertAdmin(email, password, fullName,
+                        dob, phone, gender, null, description, adminCode);
+            }
         }
 
         if (success) {
-            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-            // Nếu đã ghi danh mống mắt, cập nhật trạng thái trong database
-            if (hasEnrolledIris) {
-                // Lưu trạng thái đã ghi danh (eye photo sẽ được lưu sau khi capture - tạm để null)
-                dbHelper.updateAdminIrisEnrollment(email);
+            try {
+                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+            } catch (RuntimeException schedulingFailure) {
+                android.util.Log.w("RegisterAdmin", "Account created; sync scheduling unavailable");
             }
-
             String message = isCreatingSuperAdmin ?
                     "Tạo Super Admin thành công!" :
                     "Thêm Admin mới thành công!";
@@ -302,8 +315,12 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 startActivity(intent);
             } else {
                 // Super Admin tạo Admin thường - gửi email với mã số đã nhập
-                EmailService.sendAccountNotification(this, "account_created",
-                        email, fullName, "Mã Admin: " + adminCode);
+                try {
+                    EmailService.sendAccountNotification(this, "account_created",
+                            email, fullName, "Mã Admin: " + adminCode);
+                } catch (RuntimeException notificationFailure) {
+                    android.util.Log.w("RegisterAdmin", "Account created; notification unavailable");
+                }
             }
             finish();
         } else {
@@ -412,9 +429,9 @@ public class RegisterAdminActivity extends AppCompatActivity {
      * Xác thực Device Lock trước khi Super Admin tạo Admin mới
      */
     private void authenticateDeviceLockForCreateAdmin() {
+        if (!requireRegistrationAccess()) return;
         // Debug log
         android.util.Log.d("RegisterAdmin", "authenticateDeviceLockForCreateAdmin called");
-        android.util.Log.d("RegisterAdmin", "superAdminEmail = " + superAdminEmail);
 
         // Sử dụng superAdminEmail (lấy từ Intent) để xác thực, KHÔNG phải editTextEmail (email admin mới)
         BiometricAuthHelper.showBiometricPrompt(
@@ -431,12 +448,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
                     @Override
                     public void onAuthFailed() {
+                        if (!requireRegistrationAccess()) return;
                         Toast.makeText(RegisterAdminActivity.this,
                                 "Xác thực không khớp", Toast.LENGTH_SHORT).show();
                     }
 
                     @Override
                     public void onAuthError(String error) {
+                        if (!requireRegistrationAccess()) return;
                         Toast.makeText(RegisterAdminActivity.this,
                                 "Xác thực thất bại: " + error, Toast.LENGTH_SHORT).show();
                     }
@@ -458,216 +477,13 @@ public class RegisterAdminActivity extends AppCompatActivity {
         return true;
     }
 
-    private boolean isIrisHardwareSupported() {
-        boolean isEmulator = android.os.Build.FINGERPRINT.startsWith("generic")
-                || android.os.Build.MODEL.contains("google_sdk")
-                || android.os.Build.MODEL.contains("Emulator")
-                || android.os.Build.HARDWARE.contains("goldfish")
-                || android.os.Build.HARDWARE.contains("ranchu");
-        return !isEmulator;
-    }
-
-    /**
-     * Ghi danh mống mắt cho Admin đang đăng ký
-     */
     private void enrollIrisForAdmin() {
-        // Validate email trước khi ghi danh
-        String email = editTextEmail.getText().toString().trim();
-        if (email.isEmpty()) {
-            showError("Vui lòng nhập email trước khi ghi danh mống mắt");
-            return;
-        }
-
-        if (!isValidEmail(email)) {
-            showError("Địa chỉ email không hợp lệ. Vui lòng kiểm tra và nhập lại.");
-            return;
-        }
-
-        // Lưu email tạm để dùng làm ID cho template
-        tempAdminEmail = email;
-
-        if (!isIrisHardwareSupported()) {
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("Thiết bị không hỗ trợ mống mắt")
-                    .setMessage("Thiết bị hiện tại (Emulator) không hỗ trợ phần cứng quét mống mắt hoặc SDK phần cứng quét mống mắt chưa được kết nối.\n\nBạn có muốn bật chế độ giả lập (Mock Mode) để đánh dấu 'Đã ghi danh mống mắt' cho tài khoản này không?")
-                    .setPositiveButton("Bật Mock Mode (Đã ghi danh)", (dialog, which) -> {
-                        hasEnrolledIris = true;
-                        textViewIrisStatus.setText("Đã ghi danh mống mắt");
-                        textViewIrisStatus.setTextColor(0xFF4CAF50);
-                        buttonEnrollIris.setText("Ghi danh lại");
-                        Toast.makeText(this, "Đã giả lập ghi danh mống mắt thành công (Mock Mode)", Toast.LENGTH_SHORT).show();
-                    })
-                    .setNegativeButton("Hủy", null)
-                    .show();
-            return;
-        }
-
-        // Convert email thành format an toàn cho SDK (SDK không chấp nhận @, .)
-        // VD: admin@example.com -> admin_at_example_com
-        String safeUserId = email.replace("@", "_at_").replace(".", "_");
-
-        // Nếu đã ghi danh rồi (hasEnrolledIris = true), hiển thị cảnh báo
-        /*if (hasEnrolledIris) {
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("Ghi danh lại mống mắt")
-                .setMessage("Bạn đã ghi danh trước đó. Template cũ sẽ bị xóa và thay thế. Tiếp tục?")
-                .setPositiveButton("Tiếp tục", (dialog, which) -> {
-                    Intent intent = new Intent(getApplicationContext(), CaptureActivity.class);
-                    intent.setAction(Constants.ACTION_ENROLL);
-                    intent.putExtra(Constants.EXTRA_USER_ID, safeUserId);
-                    checkIrisPermissionsAndStart(intent);
-                })
-                .setNegativeButton("Hủy", null)
+        if (!requireRegistrationAccess()) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Ghi danh mống mắt chưa khả dụng")
+                .setMessage("Chưa có luồng ghi danh Iris được xác nhận trong phiên bản này. Tài khoản mới sẽ không được đánh dấu đã ghi danh mống mắt.")
+                .setPositiveButton("Đóng", null)
                 .show();
-        } else {
-            Intent intent = new Intent(getApplicationContext(), CaptureActivity.class);
-            intent.setAction(Constants.ACTION_ENROLL);
-            intent.putExtra(Constants.EXTRA_USER_ID, safeUserId);
-            checkIrisPermissionsAndStart(intent);
-        }*/
-    }
-
-    /**
-     * Kiểm tra quyền WRITE_EXTERNAL_STORAGE và CAMERA trước khi khởi chạy CaptureActivity.
-     * Thứ tự: Ghi (WRITE) trước → Chụp (CAMERA) sau, đúng yêu cầu của SDK.
-     */
-    private void checkIrisPermissionsAndStart(Intent intent) {
-        boolean hasWrite = ContextCompat.checkSelfPermission(this,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-        boolean hasCamera = ContextCompat.checkSelfPermission(this,
-                Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-
-        if (hasWrite && hasCamera) {
-            //LicenseCheckHelper.checkLicenseAndStartCapture(this, intent, REQUEST_CODE_ENROLL_IRIS);
-            return;
-        }
-
-        // Lưu intent để dùng lại sau khi được cấp permission
-        pendingIrisIntent = intent;
-        // Request theo đúng thứ tự: WRITE trước, CAMERA sau
-        ActivityCompat.requestPermissions(this,
-                new String[]{
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                        Manifest.permission.CAMERA
-                },
-                REQUEST_IRIS_PERMISSIONS);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
-                                           @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_IRIS_SDK_PERMISSION) {
-            // Kết quả fire-and-forget – không chặn luồng người dùng
-        } else if (requestCode == REQUEST_ALL_PERMISSIONS) {
-            // Fire-and-forget - log kết quả nhưng không chặn flow
-            int granted = 0;
-            for (int result : grantResults) {
-                if (result == PackageManager.PERMISSION_GRANTED) granted++;
-            }
-            android.util.Log.d("RegisterAdmin", "Critical permissions: " + granted + "/" + grantResults.length + " granted");
-        } else if (requestCode == REQUEST_IRIS_PERMISSIONS) {
-            boolean allGranted = grantResults.length > 0;
-            for (int result : grantResults) {
-                if (result != PackageManager.PERMISSION_GRANTED) {
-                    allGranted = false;
-                    break;
-                }
-            }
-            if (allGranted && pendingIrisIntent != null) {
-                //LicenseCheckHelper.checkLicenseAndStartCapture(this, pendingIrisIntent, REQUEST_CODE_ENROLL_IRIS);
-                pendingIrisIntent = null;
-            } else {
-                Toast.makeText(this,
-                        "Cần cấp quyền Camera và bộ nhớ để ghi danh mống mắt.",
-                        Toast.LENGTH_LONG).show();
-            }
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-
-        if (requestCode == REQUEST_CODE_ENROLL_IRIS && resultCode == RESULT_OK) {
-            /*if (data != null) {
-                int resultCodeExt = data.getIntExtra(Constants.EXTRA_RESULT_CODE, -1);
-                String resultMsg = data.getStringExtra(Constants.EXTRA_RESULT_MSG);
-
-                // Log chi tiết để debug
-                android.util.Log.d("RegisterAdmin", "Iris enroll result: code=" + resultCodeExt + ", msg=" + resultMsg);
-
-                if (resultCodeExt == 0) {
-                    // Ghi danh thành công
-                    hasEnrolledIris = true;
-                    textViewIrisStatus.setText("Đã ghi danh mống mắt");
-                    textViewIrisStatus.setTextColor(0xFF4CAF50); // Green
-                    buttonEnrollIris.setText("Ghi danh lại");
-                    Toast.makeText(this, "Ghi danh mống mắt thành công!", Toast.LENGTH_SHORT).show();
-                } else {
-                    // Ghi danh thất bại - Hiển thị AlertDialog để xem đầy đủ lỗi
-                    new android.app.AlertDialog.Builder(this)
-                        .setTitle("Lỗi ghi danh mống mắt")
-                        .setMessage("Mã lỗi: " + resultCodeExt + "\n\nChi tiết: " + (resultMsg != null ? resultMsg : "Không rõ"))
-                        .setPositiveButton("OK", null)
-                        .show();
-                }
-            }*/
-        }
-    }
-
-    /**
-     * Tạo thư mục cần thiết cho SDK mống mắt (giống MainActivity.initFolder)
-     */
-    private void initIrisFolders() {
-        String base = Environment.getExternalStorageDirectory().toString() + File.separator + "iritech";
-        File enrollFolder = new File(base + File.separator + "enroll");
-        if (!enrollFolder.exists()) enrollFolder.mkdirs();
-        File verifyFolder = new File(base + File.separator + "verify");
-        if (!verifyFolder.exists()) verifyFolder.mkdirs();
-    }
-
-    /**
-     * Request tất cả permissions quan trọng ngay khi Activity khởi động.
-     * Đảm bảo user được request đầy đủ permissions giống MainActivity.
-     */
-    private void requestCriticalPermissions() {
-        List<String> permissionsNeeded = new ArrayList<>();
-
-        // Camera - cho chụp mống mắt
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionsNeeded.add(Manifest.permission.CAMERA);
-        }
-
-        // Storage - cho lưu template và ảnh
-        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionsNeeded.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
-        }
-        if (android.os.Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionsNeeded.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-        }
-
-        // Phone state - SDK license check
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionsNeeded.add(Manifest.permission.READ_PHONE_STATE);
-        }
-
-        // Network state - kết nối mạng
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_NETWORK_STATE)
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionsNeeded.add(Manifest.permission.ACCESS_NETWORK_STATE);
-        }
-
-        if (!permissionsNeeded.isEmpty()) {
-            android.util.Log.d("RegisterAdmin", "Requesting " + permissionsNeeded.size() + " critical permissions");
-            ActivityCompat.requestPermissions(this,
-                    permissionsNeeded.toArray(new String[0]),
-                    REQUEST_ALL_PERMISSIONS);
-        }
     }
 
     @Override
@@ -678,5 +494,6 @@ public class RegisterAdminActivity extends AppCompatActivity {
             startActivity(new Intent(this, LoginActivity.class));
             finish();
         }
+        if (!isFinishing()) requireRegistrationAccess();
     }
 }

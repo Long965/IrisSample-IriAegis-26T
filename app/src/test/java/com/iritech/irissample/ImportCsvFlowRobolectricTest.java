@@ -20,6 +20,7 @@ public class ImportCsvFlowRobolectricTest {
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertSuperAdmin(EMAIL, "test-only-password", "QA", "", "", "", null, ""));
+        AccessPolicy.signIn(EMAIL);
         assertTrue(db.insertAdmin(ADMIN, "test-only-password", "Admin", null, null, null, null, null, "CSV-QA"));
         String adminId = db.getAdminIdByEmail(ADMIN);
         assertTrue(db.createSubject("CSV-OWN", "Owned", null, adminId, adminId) != -1);

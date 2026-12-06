@@ -36,12 +36,15 @@ public class SyncApiFactory {
 
     public static String normalizeAndValidateBaseUrl(String rawUrl)
             throws IllegalArgumentException {
+        return normalizeAndValidateBaseUrl(rawUrl, com.iritech.irissample.BuildConfig.DEBUG);
+    }
 
-        if (rawUrl == null || rawUrl.trim().isEmpty()) {
-            return "http://127.0.0.1:5000/";
-        }
+    // Explicit policy permits testing release validation without signing a release APK.
+    static String normalizeAndValidateBaseUrl(String rawUrl, boolean allowCleartext)
+            throws IllegalArgumentException {
 
-        String url = rawUrl.trim();
+        String url = rawUrl == null || rawUrl.trim().isEmpty()
+                ? "http://127.0.0.1:5000/" : rawUrl.trim();
 
         // The handoff document also gives URLs ending in /api/v1. Retrofit
         // endpoints below already include that path, so keep only the origin.
@@ -63,7 +66,7 @@ public class SyncApiFactory {
                     "Địa chỉ máy chủ không hợp lệ: " + rawUrl
             );
         }
-        if (!com.iritech.irissample.BuildConfig.DEBUG && !parsed.isHttps()) {
+        if (!allowCleartext && !parsed.isHttps()) {
             throw new IllegalArgumentException("Bản phát hành yêu cầu máy chủ HTTPS");
         }
 

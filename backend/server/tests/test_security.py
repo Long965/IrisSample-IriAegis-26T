@@ -80,7 +80,7 @@ def test_login_rejects_stored_hash_as_password(api, v1, session):
 
 
 # ---------- dữ liệu nhạy cảm khi pull ----------
-def test_pull_does_not_expose_reset_token(api, v1, session):
+def test_pull_does_not_expose_reset_token(api, v1, session, db):
     hdr = auth_headers(api, v1)
     cursor = latest_seq(api, v1, hdr)
     aid = "ADM_T" + new_uuid()[:6].upper()
@@ -88,9 +88,13 @@ def test_pull_does_not_expose_reset_token(api, v1, session):
     base = {"admin_id": aid, "email": f"{aid.lower()}@example.com", "full_name": "Test Admin",
             "uuid": new_uuid()}
     try:
-        r = push(api, v1, hdr, {"admin": [{**base, "password": "x12345", "reset_token": secret,
+        r = push(api, v1, hdr, {"admin": [{**base, "password": "x12345",
                                            "updated_at": iso(0)}]})
         assert r.status_code == 200
+        # Reset credentials are server-owned and cannot be injected through sync.
+        with db.cursor() as cursor_db:
+            cursor_db.execute("UPDATE admin SET reset_token=%s WHERE admin_id=%s", (secret, aid))
+        db.commit()
         recs, _ = pull_all(api, v1, hdr, cursor)
         found = rows(recs, "admin", admin_id=aid)
         assert found, "không kéo được tài khoản vừa tạo"

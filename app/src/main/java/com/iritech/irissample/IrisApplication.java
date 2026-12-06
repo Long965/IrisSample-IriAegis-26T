@@ -31,7 +31,8 @@ public class IrisApplication extends Application {
         }
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity activity) {
-                if (!(activity instanceof LoginActivity) && !(activity instanceof ServerSettingsActivity)) {
+                if (!(activity instanceof LoginActivity) && !(activity instanceof ServerSettingsActivity)
+                        && !(activity instanceof StudentSelfActivity)) {
                     SyncWorkScheduler.triggerForegroundSyncIfServerMode(activity);
                 }
             }

@@ -101,6 +101,26 @@
                     android:layout_marginBottom="12dp"
                     android:layout_marginStart="4dp" />
 
+                <TextView
+                    android:id="@+id/dashboardSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="16dp"
+                    android:text="@string/dashboard_unavailable"
+                    android:textColor="@color/colorTextPrimary"
+                    android:textSize="16sp"
+                    android:accessibilityLiveRegion="polite" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:layout_marginBottom="16dp"
+                    android:text="@string/dashboard_data_note"
+                    android:textColor="@color/colorTextSecondary"
+                    android:textSize="14sp" />
+
                 <!-- Card Môn học -->
                 <androidx.cardview.widget.CardView
                     android:id="@+id/cardMonHoc"

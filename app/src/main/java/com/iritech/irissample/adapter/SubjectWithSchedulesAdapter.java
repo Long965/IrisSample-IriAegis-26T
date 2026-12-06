@@ -58,6 +58,12 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         
         holder.txtSubjectId.setText(subject.getSubjectId());
         holder.txtSubjectName.setText(subject.getSubjectName());
+        if (subject.getStudentCount() >= 0) {
+            holder.txtStudentCount.setText(context.getString(R.string.subject_student_count, subject.getStudentCount()));
+            holder.txtStudentCount.setVisibility(View.VISIBLE);
+        } else {
+            holder.txtStudentCount.setVisibility(View.GONE);
+        }
 
         // Hiển thị khung giờ học
         String timeSlot = subject.getTimeSlot();
@@ -114,7 +120,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot;
+        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot, txtStudentCount;
         ImageView imgInstructorIcon;
         LinearLayout layoutTimeSlot;
         Button btnViewStudents, btnImportStudents, btnMoreOptions;
@@ -123,6 +129,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
             super(itemView);
             txtSubjectId = itemView.findViewById(R.id.txtSubjectId);
             txtSubjectName = itemView.findViewById(R.id.txtSubjectName);
+            txtStudentCount = itemView.findViewById(R.id.txtStudentCount);
             txtCreatedBy = itemView.findViewById(R.id.txtCreatedBy);
             txtTimeSlot = itemView.findViewById(R.id.txtTimeSlot);
             imgInstructorIcon = itemView.findViewById(R.id.imgInstructorIcon);

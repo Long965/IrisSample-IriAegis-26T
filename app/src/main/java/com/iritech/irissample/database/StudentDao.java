@@ -14,12 +14,11 @@ public interface StudentDao {
     @Update int update(StudentEntity student);
     @Query("SELECT * FROM students WHERE student_id = :id LIMIT 1")
     StudentEntity getById(String id);
-    @Query("SELECT * FROM students ORDER BY student_id") List<StudentEntity> getAll();
-    @Query("UPDATE students SET embedding = :embedding WHERE student_id = :id")
+    @Query("SELECT * FROM students WHERE deleted_at IS NULL ORDER BY student_id") List<StudentEntity> getAll();
+    @Query("UPDATE students SET embedding = :embedding WHERE student_id = :id AND deleted_at IS NULL")
     int updateEmbedding(String id, byte[] embedding);
-    @Query("DELETE FROM students WHERE student_id = :id") int deleteById(String id);
     @Query("SELECT student_id AS entity_id, 'students' AS user_type, full_name, photo_path, "
-            + "embedding AS embedding_blob, 0 AS updated_at FROM students WHERE embedding IS NOT NULL "
+            + "embedding AS embedding_blob, 0 AS updated_at FROM students WHERE embedding IS NOT NULL AND deleted_at IS NULL "
             + "ORDER BY student_id")
     List<FaceEmbeddingEntity> getFaceEmbeddings();
 }

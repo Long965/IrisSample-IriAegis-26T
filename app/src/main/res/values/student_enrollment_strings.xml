@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="student_existing_loading">Đang tải danh sách sinh viên…</string>
+</resources>

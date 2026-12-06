@@ -12,11 +12,13 @@ import static org.junit.Assert.*;
 @Config(sdk = 29)
 public class ImportValidationRobolectricTest {
     @After public void cleanUp() {
+        AccessPolicy.signOut();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
     }
 
     @Test public void duplicateTeacherCodeIsRejectedAcrossDifferentEmails() {
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
         DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         assertTrue(db.insertAdmin("one@example.com", "password", "One", "", "", "", null, "", "GV202612345"));
         assertFalse(db.insertAdmin("two@example.com", "password", "Two", "", "", "", null, "", "GV202612345"));

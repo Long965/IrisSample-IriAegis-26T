@@ -18,6 +18,7 @@ public class StudentEntity {
     @ColumnInfo(name = "embedding", typeAffinity = ColumnInfo.BLOB) public float[] embedding;
     public String uuid;
     @ColumnInfo(name = "updated_at", defaultValue = "0") public long updatedAt;
+    @ColumnInfo(name = "deleted_at") public Long deletedAt;
 
     public StudentEntity(@NonNull String studentId, String fullName, String email, String phone,
                          String photoPath, String checkinPassword, float[] embedding) {

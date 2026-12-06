@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_document_exported">Đã xuất bản sao lưu. Giữ file và mật khẩu để khôi phục sau.</string>
+    <string name="backup_document_failed">Không thể hoàn tất đọc/ghi bản sao lưu. File xuất có thể chưa đầy đủ; hãy xóa bản dở và thử lại.</string>
+</resources>

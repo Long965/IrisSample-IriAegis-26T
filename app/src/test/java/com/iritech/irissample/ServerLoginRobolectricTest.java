@@ -27,7 +27,7 @@ public class ServerLoginRobolectricTest {
     private String role = "ADMIN";
     private String meId = "REMOTE";
     private int loginCode = 200, meCode = 200;
-    private boolean timeout, malformed;
+    private boolean timeout, malformed, student;
     private String enteredPassword = SECRET, serverPassword = SECRET;
     private String loginBody, meAuthorization;
     private java.util.concurrent.CountDownLatch meEntered, releaseMe;
@@ -37,11 +37,17 @@ public class ServerLoginRobolectricTest {
     private static final String LEAK="test-only-sensitive-marker";
 
     public static class TestLoginActivity extends LoginActivity {
+        @Override protected void onCreate(android.os.Bundle savedInstanceState) {
+            // This synthetic subclass has no Activity entry in the application manifest.
+            setTheme(R.style.AppTheme_Login);
+            super.onCreate(savedInstanceState);
+        }
         @Override protected void scheduleServerSync() { }
         @Override protected AuthRepository createAuthRepository() { return repository; }
     }
 
     @Before public void setup() {
+        StudentSession.clear();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         RuntimeEnvironment.getApplication().getSharedPreferences("attendance_sync_preferences",0).edit().clear().commit();
@@ -72,6 +78,11 @@ public class ServerLoginRobolectricTest {
             String admin="{\"admin_id\":\""+id+"\",\"email\":\""+EMAIL+"\",\"full_name\":\"TV5\",\"role\":\""+role+"\",\"uuid\":\"remote-uuid\"}";
             String body=status==200?(login?"{\"access_token\":\"new-access\",\"refresh_token\":\"new-refresh\",\"admin\":"+admin+"}":"{\"admin\":"+admin+"}"):
                 "{\"error\":{\"code\":\"INVALID_TOKEN\",\"message\":\""+LEAK+"\"}}";
+            if (student && status == 200) {
+                String identity = "{\"account_id\":\""+id+"\",\"student_id\":\"S1\",\"email\":\""+EMAIL+"\",\"full_name\":\"Student\",\"role\":\"STUDENT\"}";
+                body = (login ? "{\"access_token\":\"new-access\",\"refresh_token\":\"new-refresh\"," : "{")
+                        + "\"student\":" + identity + "}";
+            }
             return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(status).message("test").body(ResponseBody.create(MediaType.parse("application/json"),malformed?"{broken":body)).build();
         }).build();
@@ -80,12 +91,26 @@ public class ServerLoginRobolectricTest {
         repository=new AuthRepository(RuntimeEnvironment.getApplication(),api);
     }
     @After public void cleanup() {
+        StudentSession.clear();
         AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         if (releaseMe != null) releaseMe.countDown();
         repository=null;
     }
+    @Test public void manifestLoginThemeInflatesMaterialFields() {
+        org.robolectric.android.controller.ActivityController<LoginActivity> realController =
+                Robolectric.buildActivity(LoginActivity.class).setup();
+        try {
+            assertNotNull(realController.get().findViewById(R.id.tilEmail));
+            assertNotNull(realController.get().findViewById(R.id.tilPassword));
+            assertNotNull(realController.get().findViewById(R.id.buttonLogin));
+            assertEquals(0, requests.get());
+        } finally {
+            realController.pause().stop().destroy();
+        }
+    }
+
     private TestLoginActivity launch() {
         controller=Robolectric.buildActivity(TestLoginActivity.class).setup();
         TestLoginActivity activity=controller.get();
@@ -112,6 +137,43 @@ public class ServerLoginRobolectricTest {
         assertEquals("old-access",prefs.getAuthToken());
         assertEquals("old-refresh",prefs.getRefreshToken());
         assertFalse(((TextView)activity.findViewById(R.id.textViewError)).getText().toString().contains(LEAK));
+    }
+    @Test public void studentLoginUsesSeparateOnlineSessionAndPreservesStaffCache() throws Exception {
+        student = true;
+        db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('KEEP','Keep')"));
+        TestLoginActivity activity = login();
+        assertTrue(activity.isFinishing());
+        assertNull(AccessPolicy.email());
+        assertNull(db.getAdminIdByEmail(EMAIL));
+        assertEquals("", prefs.getAuthToken()); assertEquals("", prefs.getRefreshToken());
+        assertEquals(0, new SQLiteSyncRepository(activity).getPendingCount());
+        StudentSession session = StudentSession.current(activity);
+        assertNotNull(session); assertEquals("S1", session.studentId);
+        Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(StudentSelfActivity.class.getName(), next.getComponent().getClassName());
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students WHERE student_id='KEEP'", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0));
+        }
+        prefs.setServerUrl("http://127.0.0.1:5001/");
+        assertNull(StudentSession.current(activity));
+    }
+    @Test public void changedStudentIdentityNeverCreatesSession() throws Exception {
+        student = true; meId = "DIFFERENT";
+        failed(login()); assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+    }
+    @Test public void pendingStaffChangesBlockStudentSwitch() throws Exception {
+        student = true; seedPendingAdmin(); prefs.clearAuthSession();
+        TestLoginActivity activity = login();
+        assertFalse(activity.isFinishing()); assertNull(StudentSession.current(activity));
+        assertTrue(db.verifyAdminPassword(EMAIL, "test-only-local"));
+        assertEquals(1, new SQLiteSyncRepository(activity).getPendingCount());
+    }
+    @Test public void studentEntryWithoutSessionCannotReadIntentIdentity() {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), StudentSelfActivity.class);
+        intent.putExtra("student_id", "S1");
+        StudentSelfActivity activity = Robolectric.buildActivity(StudentSelfActivity.class, intent).setup().get();
+        assertTrue(activity.isFinishing());
+        assertEquals(LoginActivity.class.getName(), Shadows.shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
     }
     @Test public void meFailurePreservesTokensAndData() throws Exception {
         db.setLastSeq(12); prefs.setServerAccountId("REMOTE"); meCode=500;
@@ -167,8 +229,13 @@ public class ServerLoginRobolectricTest {
         assertFalse(prefs.isAccountTransitionPending());
         try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students",null)) { assertTrue(c.moveToFirst()); assertEquals(0,c.getInt(0)); }
     }
+    private void seedPendingAdmin() {
+        // A historical offline write, before this login attempt; do not grant a new principal.
+        db.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,password,full_name,admin_code) VALUES('pending-fixture',?,?,'Local','TV5')",
+                new Object[]{EMAIL, PasswordHash.create("test-only-local")});
+    }
     @Test public void pendingAdminChangeBlocksCacheOverwrite() throws Exception {
-        assertTrue(db.insertAdmin(EMAIL,"test-only-local","Local","","","",null,"","TV5"));
+        seedPendingAdmin();
         failed(login());
         assertTrue(db.verifyAdminPassword(EMAIL,"test-only-local"));
         assertEquals(1,new SQLiteSyncRepository(RuntimeEnvironment.getApplication()).getPendingCount());
@@ -197,6 +264,44 @@ public class ServerLoginRobolectricTest {
         controller.pause().stop().destroy(); releaseMe.countDown();
         for(int i=0;i<30;i++) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10); }
         assertNull(AccessPolicy.email()); assertNull(db.getAdminIdByEmail(EMAIL)); assertEquals("old-access",prefs.getAuthToken());
+    }
+    @Test public void newLoginLinkCannotPublishDelayedStaffLogin() throws Exception {
+        assertNewLoginLinkInvalidatesPendingAttempt(false);
+    }
+    @Test public void newLoginLinkCannotPublishDelayedStudentLogin() throws Exception {
+        assertNewLoginLinkInvalidatesPendingAttempt(true);
+    }
+    private void assertNewLoginLinkInvalidatesPendingAttempt(boolean studentLogin) throws Exception {
+        student = studentLogin;
+        meEntered = new java.util.concurrent.CountDownLatch(1);
+        releaseMe = new java.util.concurrent.CountDownLatch(1);
+        TestLoginActivity activity = launch();
+        // Ignore the permission prompt started during onCreate, before the new link.
+        while (Shadows.shadowOf(activity).getNextStartedActivity() != null) { }
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (meEntered.getCount() > 0 && System.nanoTime() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertEquals(0, meEntered.getCount());
+        Intent next = new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("irissample://login?email=next%40example.invalid"));
+        activity.onNewIntent(next);
+        releaseMe.countDown();
+        for (int i = 0; i < 60; i++) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertNull("Old staff attempt must not publish", AccessPolicy.email());
+        assertNull("Old student attempt must not publish", StudentSession.current(activity));
+        assertNull(db.getAdminIdByEmail(EMAIL));
+        assertEquals("old-access", prefs.getAuthToken());
+        assertEquals("old-refresh", prefs.getRefreshToken());
+        assertFalse(activity.isFinishing());
+        assertTrue(activity.findViewById(R.id.buttonLogin).isEnabled());
+        assertSame(next, activity.getIntent());
+        assertEquals("next@example.invalid", ((EditText) activity.findViewById(R.id.editTextEmail)).getText().toString());
+        assertEquals("", ((EditText) activity.findViewById(R.id.editTextPassword)).getText().toString());
+        assertNull(repository.getAccessToken());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
     @Test public void sensitiveFailureIsAbsentFromLogcat() throws Exception {
         org.robolectric.shadows.ShadowLog.clear(); timeout=true; failed(login());
@@ -234,7 +339,7 @@ public class ServerLoginRobolectricTest {
         }
     }
     @Test public void failedAdminOutboxAlsoBlocksOverwrite() throws Exception {
-        assertTrue(db.insertAdmin(EMAIL,"test-only-local","Local","","","",null,"","TV5"));
+        seedPendingAdmin();
         SQLiteSyncRepository sync=new SQLiteSyncRepository(RuntimeEnvironment.getApplication());
         sync.markFailed(java.util.Collections.singletonList(sync.getPendingChanges(10).get(0).getChangeId()),"test-only-rejection");
         failed(login()); assertTrue(db.verifyAdminPassword(EMAIL,"test-only-local")); assertEquals(1,sync.getFailedCount());

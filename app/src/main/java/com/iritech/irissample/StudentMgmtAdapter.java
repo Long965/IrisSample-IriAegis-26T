@@ -50,6 +50,10 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
         StudentManagementActivity.StudentItem s = list.get(position);
 
         holder.tvName.setText(s.fullName);
+        View.OnClickListener openDetail = view -> StudentDetailActivity.open(view.getContext(), s.studentId);
+        holder.tvName.setOnClickListener(openDetail);
+        holder.imgStudentAvatar.setOnClickListener(openDetail);
+        holder.btnDetail.setOnClickListener(openDetail);
         holder.tvId.setText("Mã: " + s.studentId);
         holder.tvContact.setText(
                 (s.email != null && !s.email.isEmpty() ? s.email : "") +
@@ -80,7 +84,7 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
     static class ViewHolder extends RecyclerView.ViewHolder {
         TextView tvName, tvId, tvContact, tvPassword;
         ImageView imgStudentAvatar;
-        ImageButton btnEdit, btnDelete;
+        ImageButton btnEdit, btnDelete, btnDetail;
 
         ViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -91,6 +95,7 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
             tvPassword = itemView.findViewById(R.id.tvStudentPassword);
             btnEdit    = itemView.findViewById(R.id.btnEditStudent);
             btnDelete  = itemView.findViewById(R.id.btnDeleteStudent);
+            btnDetail  = itemView.findViewById(R.id.btnStudentDetail);
         }
     }
 }

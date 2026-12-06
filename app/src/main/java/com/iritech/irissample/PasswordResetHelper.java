@@ -26,37 +26,39 @@ public class PasswordResetHelper {
      * @return Reset token được tạo, hoặc null nếu email không tồn tại
      */
     public String createPasswordResetToken(String email) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
         
-        // Kiểm tra email có tồn tại không
-        if (!dbHelper.isEmailExists(email)) {
+            // Kiểm tra email có tồn tại không
+            if (!dbHelper.isEmailExists(email)) {
+                return null;
+            }
+        
+            // Tạo token ngẫu nhiên
+            SecureRandom random = new SecureRandom();
+            byte[] tokenBytes = new byte[32];
+            random.nextBytes(tokenBytes);
+            String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+        
+            // Thời gian hiệu lực: 120 giây (2 phút) từ bây giờ
+            long currentTime = System.currentTimeMillis();
+            long expireTime = currentTime + (120 * 1000); // 120 seconds
+        
+            // Lưu token vào database
+            ContentValues values = new ContentValues();
+            values.put(DatabaseHelper.COL_ADMIN_RESET_TOKEN, token);
+            values.put(DatabaseHelper.COL_ADMIN_EXPIRE_AT, expireTime);
+        
+            int rowsAffected = db.update(DatabaseHelper.TABLE_ADMIN, values,
+                                        DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
+                                        new String[]{email});
+        
+            if (rowsAffected > 0) {
+                return token;
+            }
+        
             return null;
         }
-        
-        // Tạo token ngẫu nhiên
-        SecureRandom random = new SecureRandom();
-        byte[] tokenBytes = new byte[32];
-        random.nextBytes(tokenBytes);
-        String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
-        
-        // Thời gian hiệu lực: 120 giây (2 phút) từ bây giờ
-        long currentTime = System.currentTimeMillis();
-        long expireTime = currentTime + (120 * 1000); // 120 seconds
-        
-        // Lưu token vào database
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_ADMIN_RESET_TOKEN, token);
-        values.put(DatabaseHelper.COL_ADMIN_EXPIRE_AT, expireTime);
-        
-        int rowsAffected = db.update(DatabaseHelper.TABLE_ADMIN, values,
-                                    DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
-                                    new String[]{email});
-        
-        if (rowsAffected > 0) {
-            return token;
-        }
-        
-        return null;
     }
     
     /**
@@ -101,33 +103,35 @@ public class PasswordResetHelper {
      * @return true nếu reset thành công, false nếu không
      */
     public boolean resetPassword(String email, String newPassword, String token) {
-        // Kiểm tra token hợp lệ
-        if (!isResetTokenValid(email, token)) {
-            return false;
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            // Kiểm tra token hợp lệ
+            if (!isResetTokenValid(email, token)) {
+                return false;
+            }
+        
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
+        
+            // Hash password mới
+            String hashedPassword = hashPassword(newPassword);
+            if (hashedPassword == null) {
+                return false;
+            }
+        
+            ContentValues values = new ContentValues();
+            values.put(DatabaseHelper.COL_ADMIN_PASSWORD, hashedPassword);
+            values.putNull(DatabaseHelper.COL_ADMIN_RESET_TOKEN); // Xóa token sau khi dùng
+            values.putNull(DatabaseHelper.COL_ADMIN_EXPIRE_AT);   // Xóa thời gian hết hạn
+        
+            // Consume only the token that is still valid at the time of the write.
+            // Another reset may have consumed/replaced it while password hashing ran.
+            int rowsAffected = db.update(DatabaseHelper.TABLE_ADMIN, values,
+                    DatabaseHelper.COL_ADMIN_EMAIL + " = ? AND "
+                            + DatabaseHelper.COL_ADMIN_RESET_TOKEN + " = ? AND "
+                            + DatabaseHelper.COL_ADMIN_EXPIRE_AT + " >= ?",
+                    new String[]{email, token, String.valueOf(System.currentTimeMillis())});
+        
+            return rowsAffected > 0;
         }
-        
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        
-        // Hash password mới
-        String hashedPassword = hashPassword(newPassword);
-        if (hashedPassword == null) {
-            return false;
-        }
-        
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_ADMIN_PASSWORD, hashedPassword);
-        values.putNull(DatabaseHelper.COL_ADMIN_RESET_TOKEN); // Xóa token sau khi dùng
-        values.putNull(DatabaseHelper.COL_ADMIN_EXPIRE_AT);   // Xóa thời gian hết hạn
-        
-        // Consume only the token that is still valid at the time of the write.
-        // Another reset may have consumed/replaced it while password hashing ran.
-        int rowsAffected = db.update(DatabaseHelper.TABLE_ADMIN, values,
-                DatabaseHelper.COL_ADMIN_EMAIL + " = ? AND "
-                        + DatabaseHelper.COL_ADMIN_RESET_TOKEN + " = ? AND "
-                        + DatabaseHelper.COL_ADMIN_EXPIRE_AT + " >= ?",
-                new String[]{email, token, String.valueOf(System.currentTimeMillis())});
-        
-        return rowsAffected > 0;
     }
     
     /**
@@ -135,15 +139,17 @@ public class PasswordResetHelper {
      * @param email Email của admin
      */
     public void clearExpiredToken(String email) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
         
-        ContentValues values = new ContentValues();
-        values.putNull(DatabaseHelper.COL_ADMIN_RESET_TOKEN);
-        values.putNull(DatabaseHelper.COL_ADMIN_EXPIRE_AT);
+            ContentValues values = new ContentValues();
+            values.putNull(DatabaseHelper.COL_ADMIN_RESET_TOKEN);
+            values.putNull(DatabaseHelper.COL_ADMIN_EXPIRE_AT);
         
-        db.update(DatabaseHelper.TABLE_ADMIN, values,
-                 DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
-                 new String[]{email});
+            db.update(DatabaseHelper.TABLE_ADMIN, values,
+                     DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
+                     new String[]{email});
+        }
     }
     
     /**
@@ -163,27 +169,29 @@ public class PasswordResetHelper {
      * @return Reset token được tạo
      */
     public String createPasswordResetTokenForIris(String email) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
         
-        // Tạo token ngẫu nhiên
-        SecureRandom random = new SecureRandom();
-        byte[] tokenBytes = new byte[32];
-        random.nextBytes(tokenBytes);
-        String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+            // Tạo token ngẫu nhiên
+            SecureRandom random = new SecureRandom();
+            byte[] tokenBytes = new byte[32];
+            random.nextBytes(tokenBytes);
+            String token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
         
-        // Thời gian hiệu lực: 30 phút (dài hơn email reset vì đã verify rồi)
-        long currentTime = System.currentTimeMillis();
-        long expireTime = currentTime + (30 * 60 * 1000); // 30 minutes
+            // Thời gian hiệu lực: 30 phút (dài hơn email reset vì đã verify rồi)
+            long currentTime = System.currentTimeMillis();
+            long expireTime = currentTime + (30 * 60 * 1000); // 30 minutes
         
-        // Lưu token vào database
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_ADMIN_RESET_TOKEN, token);
-        values.put(DatabaseHelper.COL_ADMIN_EXPIRE_AT, expireTime);
+            // Lưu token vào database
+            ContentValues values = new ContentValues();
+            values.put(DatabaseHelper.COL_ADMIN_RESET_TOKEN, token);
+            values.put(DatabaseHelper.COL_ADMIN_EXPIRE_AT, expireTime);
         
-        db.update(DatabaseHelper.TABLE_ADMIN, values,
-                 DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
-                 new String[]{email});
+            db.update(DatabaseHelper.TABLE_ADMIN, values,
+                     DatabaseHelper.COL_ADMIN_EMAIL + " = ?",
+                     new String[]{email});
         
-        return token;
+            return token;
+        }
     }
 }

@@ -71,6 +71,7 @@ public class StudentNavigationRobolectricTest {
         Intent start = new Intent().putExtra("subject_id", "SUBJECT_1")
                 .putExtra("USER_EMAIL", SUPER_EMAIL);
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class, start).setup().get();
+        StudentListTestAwait.loaded(activity);
         assertTrue(activity.findViewById(R.id.btnImportCsv).performClick());
         Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(ImportCsvActivity.class.getName(), launched.getComponent().getClassName());
@@ -92,9 +93,42 @@ public class StudentNavigationRobolectricTest {
         assertTrue(activity.isFinishing());
     }
 
+    @Test public void attendanceExportPreservesCourseAndScreenIdentity() {
+        var controller = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("subject_id", "SUBJECT_1").putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
+        StudentListActivity activity = controller.get();
+        StudentListTestAwait.loaded(activity);
+        activity.findViewById(R.id.btnExport).performClick();
+        Intent route = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(route);
+        assertEquals(AttendanceManagementActivity.class.getName(), route.getComponent().getClassName());
+        assertEquals("SUBJECT_1", route.getStringExtra("subject_id"));
+        assertEquals(SUPER_EMAIL, route.getStringExtra("USER_EMAIL"));
+        controller.pause().stop().destroy();
+    }
+
+    @Test public void staleStudentScreenCannotOpenAttendanceUnderAnotherAuthorizedPrincipal() {
+        DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        String replacement = "replacement-nav-qa@example.invalid";
+        assertTrue(db.insertSuperAdmin(replacement, "test-only-password", "QA", "", "", "", null, ""));
+        var controller = Robolectric.buildActivity(StudentListActivity.class,
+                new Intent().putExtra("subject_id", "SUBJECT_1").putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
+        StudentListActivity activity = controller.get();
+        StudentListTestAwait.loaded(activity);
+        AccessPolicy.signIn(replacement);
+        assertTrue(AccessPolicy.can(db, AccessPolicy.Action.ATTENDANCE, "SUBJECT_1"));
+        activity.findViewById(R.id.btnExport).performClick();
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        AccessPolicy.signOut();
+        activity.findViewById(R.id.btnExport).performClick();
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        controller.pause().stop().destroy();
+    }
+
     @Test public void successfulCsvImportReloadsStudentList() {
         StudentListActivity activity = Robolectric.buildActivity(StudentListActivity.class,
                 new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).setup().get();
+        StudentListTestAwait.loaded(activity);
         assertFalse(activity.studentIds.contains("QA_IMPORT_REFRESH"));
 
         ContentValues student = new ContentValues();
@@ -104,6 +138,7 @@ public class StudentNavigationRobolectricTest {
                 .insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
 
         activity.onActivityResult(1001, Activity.RESULT_OK, null);
+        StudentListTestAwait.loaded(activity);
         assertTrue(activity.studentIds.contains("QA_IMPORT_REFRESH"));
     }
 }

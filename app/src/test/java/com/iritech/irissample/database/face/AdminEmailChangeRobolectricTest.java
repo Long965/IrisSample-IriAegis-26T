@@ -29,6 +29,7 @@ public class AdminEmailChangeRobolectricTest {
     }
 
     @After public void tearDown() {
+        com.iritech.irissample.AccessPolicy.signOut();
         worker.shutdownNow();
         FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
@@ -39,6 +40,7 @@ public class AdminEmailChangeRobolectricTest {
         worker.submit(() -> {
             DatabaseHelper db = DatabaseHelper.getInstance(context);
             assertTrue(db.insertSuperAdmin("super@example.com", "password", "Super", "", "", "", null, ""));
+            com.iritech.irissample.AccessPolicy.signIn("super@example.com");
             assertTrue(db.insertAdmin("teacher@example.com", "password", "Teacher", "", "", "", null, "", "GV-QA"));
             FaceRepository repo = FaceRepository.getInstance(context);
             String id = db.getAdminIdByEmail("teacher@example.com");

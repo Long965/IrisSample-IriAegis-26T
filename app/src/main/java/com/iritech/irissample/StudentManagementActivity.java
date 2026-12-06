@@ -5,7 +5,6 @@ import com.iritech.irissample.database.StudentEntity;
 import com.iritech.irissample.database.face.FaceRepository;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -30,9 +29,6 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,6 +53,7 @@ public class StudentManagementActivity extends AppCompatActivity {
     private String pendingSubjectName;
     private String pendingStudentId;
     private String pendingStudentName;
+    private Bundle pendingCheckinIdentity;
 
     private List<StudentItem> allStudents = new ArrayList<>();
     private List<StudentItem> filteredStudents = new ArrayList<>();
@@ -115,6 +112,13 @@ public class StudentManagementActivity extends AppCompatActivity {
 
         btnAdd.setOnClickListener(v -> showAddEditDialog(null));
         btnImportCsv.setOnClickListener(v -> openCsvPicker());
+        View template = findViewById(R.id.btnCsvTemplate);
+        template.setVisibility(btnImportCsv.getVisibility());
+        template.setOnClickListener(v -> {
+            if (!AccessPolicy.matchesIntentEmail(getIntent())
+                    || !AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, null)) return;
+            startActivity(new Intent(this, CsvTemplateActivity.class).putExtra("USER_EMAIL", currentUserEmail));
+        });
         btnCheckinByPassword.setOnClickListener(v -> showCheckinByPasswordDialog());
 
         loadStudents();
@@ -337,13 +341,13 @@ public class StudentManagementActivity extends AppCompatActivity {
     private void confirmDelete(StudentItem student) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
         new AlertDialog.Builder(this)
-                .setTitle("Xóa sinh viên")
-                .setMessage("Xóa sinh viên \"" + student.fullName + "\"?\n\nTất cả dữ liệu điểm danh sẽ bị xóa!")
-                .setPositiveButton("Xóa", (d, w) -> {
+                .setTitle("Vô hiệu hóa hồ sơ sinh viên")
+                .setMessage("Vô hiệu hóa \"" + student.fullName + "\"?\n\nHồ sơ, môn học và lịch sử điểm danh được giữ lại.")
+                .setPositiveButton("Vô hiệu hóa", (d, w) -> {
                     if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
                     if (dbHelper.deleteStudent(student.studentId)) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                        Toast.makeText(this, "Đã xóa sinh viên", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Đã vô hiệu hóa hồ sơ sinh viên", Toast.LENGTH_SHORT).show();
                         loadStudents();
                     }
                 })
@@ -426,9 +430,12 @@ public class StudentManagementActivity extends AppCompatActivity {
         // Bước 1: Xác thực mật khẩu
         if (checkinBusy) return;
         checkinBusy = true;
+        Bundle identity = ExistingStudentEnrollmentRepository.identity(this);
         CheckinAuthentication.verify(this, dbHelper, studentId, password, studentName -> {
             checkinBusy = false;
-            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
+            if (!new ExistingStudentEnrollmentRepository(this, subjectId, identity).sameIdentity()
+                    || !AccessPolicy.matchesIntentEmail(getIntent())
+                    || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
             completePasswordCheckin(subjectId, subjectName, studentId, studentName);
         });
     }
@@ -530,6 +537,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         pendingSubjectName = subjectName;
         pendingStudentId   = studentId;
         pendingStudentName = studentName;
+        pendingCheckinIdentity = ExistingStudentEnrollmentRepository.identity(this);
 
         // Bước 4: Lấy avatar hiện tại
         String existingPhoto = null;
@@ -563,13 +571,22 @@ public class StudentManagementActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
 
         // Import CSV
-        if (requestCode == REQUEST_CODE_IMPORT_CSV && resultCode == RESULT_OK && data != null) {
-            importFromCsv(data.getData());
+        if (requestCode == REQUEST_CODE_IMPORT_CSV) {
+            if (resultCode == RESULT_OK) loadStudents();
             return;
         }
 
         // Kết quả chụp khuôn mặt
         if (requestCode == REQUEST_FACE_CAPTURE) {
+            // Consume every terminal result, including cancellation and failed matching.
+            String studentId = pendingStudentId;
+            String subjectId = pendingSubjectId;
+            String studentName = pendingStudentName;
+            String subjectName = pendingSubjectName;
+            Bundle identity = pendingCheckinIdentity;
+            pendingStudentId = pendingSubjectId = pendingStudentName = pendingSubjectName = null;
+            pendingCheckinIdentity = null;
+            if (identity == null || studentId == null || subjectId == null) return;
             if (resultCode != RESULT_OK || data == null) {
                 Toast.makeText(this, "Điểm danh bị hủy", Toast.LENGTH_SHORT).show();
                 return;
@@ -584,36 +601,40 @@ public class StudentManagementActivity extends AppCompatActivity {
                 return;
             }
 
-            SQLiteDatabase wdb = dbHelper.getWritableDatabase();
+            try {
+                synchronized (DatabaseWriteLock.class) {
+                    if (isFinishing() || isDestroyed() || !AccessPolicy.matchesIntentEmail(getIntent())
+                            || !new ExistingStudentEnrollmentRepository(this, subjectId, identity).sameIdentity())
+                        throw new SecurityException();
+                    if (!AttendanceRecorder.record(this, studentId, subjectId)) {
+                        Toast.makeText(this, "Sinh viên đã điểm danh trong ngày", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                }
+            } catch (RuntimeException unavailable) {
+                Toast.makeText(this, "Không thể lưu điểm danh; hãy kiểm tra quyền và thử lại", Toast.LENGTH_LONG).show();
+                return;
+            }
             // Ghi điểm danh
             java.util.Calendar cal = java.util.Calendar.getInstance(
                     java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-            String date = String.format(java.util.Locale.getDefault(),
+            String date = String.format(java.util.Locale.ROOT,
                     "%02d/%02d/%04d",
                     cal.get(java.util.Calendar.DAY_OF_MONTH),
                     cal.get(java.util.Calendar.MONTH) + 1,
                     cal.get(java.util.Calendar.YEAR));
-            String time = String.format(java.util.Locale.getDefault(),
+            String time = String.format(java.util.Locale.ROOT,
                     "%02d:%02d:%02d",
                     cal.get(java.util.Calendar.HOUR_OF_DAY),
                     cal.get(java.util.Calendar.MINUTE),
                     cal.get(java.util.Calendar.SECOND));
 
-            ContentValues cvCheckin = new ContentValues();
-            cvCheckin.put(DatabaseHelper.COL_STUDENT_ID, pendingStudentId);
-            cvCheckin.put(DatabaseHelper.COL_SUBJECT_ID, pendingSubjectId);
-            cvCheckin.put(DatabaseHelper.COL_CHECKIN_TIME, time);
-            cvCheckin.put(DatabaseHelper.COL_CHECKIN_DATE, date);
-            if (wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin) == -1) {
-                Toast.makeText(this, "Không thể lưu điểm danh", Toast.LENGTH_LONG).show();
-                return;
-            }
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
             new AlertDialog.Builder(this)
                     .setTitle("Điểm danh thành công!")
-                    .setMessage("Sinh viên: " + pendingStudentName + "\n" +
-                            "Môn học: "   + pendingSubjectName  + "\n" +
+                    .setMessage("Sinh viên: " + studentName + "\n" +
+                            "Môn học: "   + subjectName  + "\n" +
                             "Thời gian: " + time + "\n" +
                             "Ngày: "      + date)
                     .setPositiveButton("OK", null)
@@ -624,43 +645,12 @@ public class StudentManagementActivity extends AppCompatActivity {
     // ==================== IMPORT CSV ====================
 
     private void openCsvPicker() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("*/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        startActivityForResult(Intent.createChooser(intent, "Chọn file CSV sinh viên"),
-                REQUEST_CODE_IMPORT_CSV);
+        if (!AccessPolicy.matchesIntentEmail(getIntent())
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, null)) return;
+        Intent intent = new Intent(this, ImportCsvActivity.class)
+                .putExtra("USER_EMAIL", currentUserEmail);
+        startActivityForResult(intent, REQUEST_CODE_IMPORT_CSV);
     }
-
-    private void importFromCsv(Uri uri) {
-        if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)) {
-            Toast.makeText(this, "Bạn không có quyền import sinh viên toàn hệ thống", Toast.LENGTH_LONG).show();
-            return;
-        }
-        studentWorker.execute(() -> {
-        if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null)) return;
-        try (InputStream is = getContentResolver().openInputStream(uri)) {
-            if (is == null) throw new IllegalArgumentException("Không thể mở file CSV");
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
-                StudentCsvParser.Result parsed = StudentCsvParser.parse(reader);
-                StudentImport.Result outcome = StudentImport.save(parsed, FaceRepository.getInstance(this), null,
-                        () -> ImportPermissions.canImportStudents(dbHelper, currentUserEmail, null));
-                if (outcome.added > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    new AlertDialog.Builder(this)
-                            .setTitle("Kết quả Import CSV")
-                            .setMessage(outcome.summary())
-                            .setPositiveButton("OK", (d, w) -> loadStudents())
-                            .show();
-                });
-            }
-
-        } catch (Exception e) {
-            runOnUiThread(() -> { if (!isDestroyed()) Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show(); });
-        }
-
-        });
-}
 
     @Override
     protected void onResume() {

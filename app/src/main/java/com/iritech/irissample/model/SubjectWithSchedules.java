@@ -13,6 +13,7 @@ public class SubjectWithSchedules {
     private String subjectStatus;
     private String instructorName;
     private String createdAt;
+    private int studentCount = -1;
 
     // Constructor đầy đủ
     public SubjectWithSchedules(String subjectId, String subjectName, String timeSlot,
@@ -56,6 +57,9 @@ public class SubjectWithSchedules {
 
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+
+    public int getStudentCount() { return studentCount; }
+    public void setStudentCount(int studentCount) { this.studentCount = studentCount; }
 
     public boolean isAssigned() {
         return instructorId != null && !instructorId.isEmpty();

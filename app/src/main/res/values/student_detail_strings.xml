@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="student_detail_title">Hồ sơ sinh viên</string>
+    <string name="student_detail_open">Xem hồ sơ sinh viên</string>
+    <string name="student_detail_info">Thông tin</string>
+    <string name="student_detail_courses">Môn học</string>
+    <string name="student_detail_attendance">Điểm danh</string>
+    <string name="student_detail_iris">Iris</string>
+    <string name="student_detail_retry">Tải lại hồ sơ</string>
+    <string name="student_detail_iris_unavailable">Chưa có dữ liệu Iris được xác nhận. Cần kết nối thiết bị và SDK Iris để đăng ký hoặc kiểm tra nhận diện.</string>
+    <string name="student_detail_legacy_attendance">Lịch sử điểm danh đã lưu. Số buổi vắng và tỷ lệ sẽ hiển thị khi có dữ liệu buổi học; không suy ra buổi vắng từ số lần điểm danh của lớp.</string>
+</resources>

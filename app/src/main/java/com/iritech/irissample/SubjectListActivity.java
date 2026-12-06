@@ -3,14 +3,15 @@ package com.iritech.irissample;
 import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.net.Uri;
+
+
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -19,7 +20,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.Nullable;
+
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -29,14 +30,14 @@ import com.iritech.irissample.adapter.SubjectWithSchedulesAdapter;
 import com.iritech.irissample.model.SubjectWithSchedules;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+
+
+
 import java.util.ArrayList;
-import java.util.HashMap;
+
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+
+
 
 /**
  * Activity hiển thị danh sách môn học
@@ -45,7 +46,7 @@ import java.util.Map;
  */
 public class SubjectListActivity extends AppCompatActivity {
 
-    private static final int REQUEST_CODE_IMPORT_SUBJECTS_CSV = 100;
+
 
     private RecyclerView recyclerSubjects;
     private View layoutEmptyState;
@@ -59,7 +60,14 @@ public class SubjectListActivity extends AppCompatActivity {
     private String currentUserEmail;
     private String currentAdminId;
     private String currentRole;
+    private Bundle screenIdentity;
     private boolean isSuperAdmin;
+    private Spinner instructorFilter;
+    private Spinner assignmentFilter;
+    private final List<String> filterInstructorIds = new ArrayList<>();
+    private String selectedInstructorId;
+    private int selectedAssignment;
+    private retrofit2.Call<AdminStatusRepository.Directory> assignmentRequest;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,6 +90,11 @@ public class SubjectListActivity extends AppCompatActivity {
         currentUserEmail = AccessPolicy.email();
         currentAdminId = dbHelper.getAdminIdByEmail(currentUserEmail);
         currentRole = dbHelper.getAdminRole(currentUserEmail);
+        screenIdentity = savedInstanceState == null ? ExistingStudentEnrollmentRepository.identity(this)
+                : savedInstanceState.getBundle("subject_list_identity");
+        if (savedInstanceState == null)
+            screenIdentity.putString(SubjectCsvImportViewModel.ROLE, currentRole);
+        if (!hasScreenAccess()) { finish(); return; }
         isSuperAdmin = "SUPER_ADMIN".equals(currentRole);
         if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
             Toast.makeText(this, "Bạn không có quyền quản lý môn học", Toast.LENGTH_LONG).show();
@@ -90,12 +103,13 @@ public class SubjectListActivity extends AppCompatActivity {
         }
 
         setupRecyclerView();
+        setupFilters(savedInstanceState);
         loadSubjects();
         setupSearch();
 
         // Nút thêm môn học
         btnAddSubject.setOnClickListener(v -> {
-            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+            if (!hasScreenAccess() || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
             Intent intent = new Intent(SubjectListActivity.this, AddSubjectActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("MODE", "ADD");
@@ -128,20 +142,12 @@ public class SubjectListActivity extends AppCompatActivity {
 
             @Override
             public void onViewStudentsClick(SubjectWithSchedules subject) {
-                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_VIEW, subject.getSubjectId())) return;
-                Intent intent = new Intent(SubjectListActivity.this, StudentListActivity.class);
-                intent.putExtra("subject_id", subject.getSubjectId());
-                intent.putExtra("USER_EMAIL", currentUserEmail);
-                startActivity(intent);
+                openSubjectScreen(subject, AccessPolicy.Action.STUDENT_VIEW, StudentListActivity.class);
             }
 
             @Override
             public void onImportStudentsClick(SubjectWithSchedules subject) {
-                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, subject.getSubjectId())) return;
-                Intent intent = new Intent(SubjectListActivity.this, ImportCsvActivity.class);
-                intent.putExtra("subject_id", subject.getSubjectId());
-                intent.putExtra("USER_EMAIL", currentUserEmail);
-                startActivity(intent);
+                openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class);
             }
 
             @Override
@@ -157,6 +163,7 @@ public class SubjectListActivity extends AppCompatActivity {
     private void loadSubjects() {
         allSubjectList.clear();
         subjectList.clear();
+        if (!hasScreenAccess()) { adapter.notifyDataSetChanged(); finish(); return; }
 
         // Super Admin: thấy tất cả, Admin: chỉ thấy môn của mình
         Cursor cursor;
@@ -183,6 +190,7 @@ public class SubjectListActivity extends AppCompatActivity {
                 SubjectWithSchedules subject = new SubjectWithSchedules(
                     subjectId, subjectName, timeSlot, createdBy,
                     instructorId, subjectStatus, instructorName, createdAt);
+                subject.setStudentCount(cursor.getInt(cursor.getColumnIndexOrThrow("student_count")));
 
                 allSubjectList.add(subject);
             } while (cursor.moveToNext());
@@ -191,8 +199,70 @@ public class SubjectListActivity extends AppCompatActivity {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
 
-        // Apply search filter
+        rebuildInstructorFilter();
         filterSubjects();
+    }
+
+    private void setupFilters(Bundle state) {
+        instructorFilter = findViewById(R.id.filterSubjectInstructor);
+        assignmentFilter = findViewById(R.id.filterSubjectAssignment);
+        if (state != null) {
+            selectedInstructorId = state.getString("subject_filter_instructor");
+            selectedAssignment = Math.max(0, Math.min(2, state.getInt("subject_filter_assignment")));
+            editSearchSubject.setText(state.getString("subject_filter_search", ""));
+        }
+        ArrayAdapter<CharSequence> choices = ArrayAdapter.createFromResource(this,
+                R.array.subject_assignment_filters, android.R.layout.simple_spinner_item);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        assignmentFilter.setAdapter(choices);
+        assignmentFilter.setSelection(selectedAssignment);
+        assignmentFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                selectedAssignment = position;
+                filterSubjects();
+            }
+            public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    private void rebuildInstructorFilter() {
+        instructorFilter.setOnItemSelectedListener(null);
+        filterInstructorIds.clear();
+        filterInstructorIds.add(null);
+        List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.subject_all_instructors));
+        for (SubjectWithSchedules subject : allSubjectList) {
+            String id = subject.getInstructorId();
+            if (subject.isAssigned() && !filterInstructorIds.contains(id)) {
+                filterInstructorIds.add(id);
+                String name = subject.getInstructorName();
+                labels.add(name == null || name.trim().isEmpty() ? id : name + " (" + id + ")");
+            }
+        }
+        int position = filterInstructorIds.indexOf(selectedInstructorId);
+        if (position < 0) { position = 0; selectedInstructorId = null; }
+        ArrayAdapter<String> choices = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, labels);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        instructorFilter.setAdapter(choices);
+        instructorFilter.setSelection(position);
+        instructorFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position >= 0 && position < filterInstructorIds.size()) {
+                    selectedInstructorId = filterInstructorIds.get(position);
+                    filterSubjects();
+                }
+            }
+            public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putBundle("subject_list_identity", screenIdentity);
+        outState.putString("subject_filter_instructor", selectedInstructorId);
+        outState.putInt("subject_filter_assignment", selectedAssignment);
+        outState.putString("subject_filter_search", editSearchSubject.getText().toString());
+        super.onSaveInstanceState(outState);
     }
 
     private void setupSearch() {
@@ -222,7 +292,12 @@ public class SubjectListActivity extends AppCompatActivity {
                     || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectId(), searchText)
                     || (subject.getInstructorName() != null && VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getInstructorName(), searchText));
 
-            if (matchSearch) {
+            boolean matchInstructor = selectedInstructorId == null
+                    || selectedInstructorId.equals(subject.getInstructorId());
+            boolean matchAssignment = selectedAssignment == 0
+                    || (selectedAssignment == 1 && subject.isAssigned())
+                    || (selectedAssignment == 2 && !subject.isAssigned());
+            if (matchSearch && matchInstructor && matchAssignment) {
                 subjectList.add(subject);
             }
         }
@@ -301,269 +376,39 @@ public class SubjectListActivity extends AppCompatActivity {
      * Xóa môn học khỏi database
      */
     private void deleteSubject(SubjectWithSchedules subject) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_EDIT, subject.getSubjectId())) return;
-        // Kiểm tra quyền: Admin chỉ xóa được môn của mình
-        if (!isSuperAdmin && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
-            Toast.makeText(this, "Bạn không có quyền xóa môn học này", Toast.LENGTH_SHORT).show();
+        boolean deleted;
+        try {
+            synchronized (DatabaseWriteLock.class) {
+                if (!canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT)) return;
+                deleted = dbHelper.deleteSubject(subject.getSubjectId());
+            }
+        } catch (RuntimeException unavailable) {
+            Toast.makeText(this, "Không thể xóa môn học. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
             return;
         }
-
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        
-        boolean deleted = false;
-        try {
-            db.beginTransaction();
-            
-            // Bảng schedules đã bị xóa - bỏ qua
-            
-            // Xóa enrollments
-            db.delete(DatabaseHelper.TABLE_ENROLLMENTS, 
-                     DatabaseHelper.COL_SUBJECT_ID + " = ?", 
-                     new String[]{subject.getSubjectId()});
-            
-            // Xóa checkin_history
-            db.delete(DatabaseHelper.TABLE_CHECKIN_HISTORY, 
-                     DatabaseHelper.COL_SUBJECT_ID + " = ?", 
-                     new String[]{subject.getSubjectId()});
-            
-            // Xóa subject
-            db.delete(DatabaseHelper.TABLE_SUBJECTS, 
-                     DatabaseHelper.COL_SUBJECT_ID + " = ?", 
-                     new String[]{subject.getSubjectId()});
-            
-            db.setTransactionSuccessful();
-            deleted = true;
+        if (deleted) {
             Toast.makeText(this, "Đã xóa môn học", Toast.LENGTH_SHORT).show();
-            loadSubjects(); // Reload danh sách
-            
-        } catch (Exception e) {
-            e.printStackTrace();
-            Toast.makeText(this, "Không thể xóa môn học. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
-        } finally {
-            db.endTransaction();
+            loadSubjects();
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
         }
-        if (deleted) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
     }
-
     /**
      * Mở file picker để chọn CSV import môn học
      */
     private void openSubjectCsvPicker() {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("text/*");
-        startActivityForResult(Intent.createChooser(intent, "Chọn file CSV môn học"), REQUEST_CODE_IMPORT_SUBJECTS_CSV);
+        if (!hasScreenAccess() || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+        startActivity(new Intent(this, SubjectCsvImportActivity.class)
+                .putExtra("USER_EMAIL", currentUserEmail)
+                .putExtra(SubjectCsvImportActivity.IDENTITY, new Bundle(screenIdentity)));
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-
-        if (requestCode == REQUEST_CODE_IMPORT_SUBJECTS_CSV && resultCode == Activity.RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            importSubjectsFromCsv(uri);
-        }
+    private boolean hasScreenAccess() {
+        return screenIdentity != null
+                && new ExistingStudentEnrollmentRepository(this, null, screenIdentity).sameIdentity()
+                && AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)
+                && java.util.Objects.equals(screenIdentity.getString(SubjectCsvImportViewModel.ROLE),
+                        dbHelper.getAdminRole(AccessPolicy.email()));
     }
-
-    /**
-     * Import môn học từ file CSV (hỗ trợ cột instructor_id và ánh xạ động theo header)
-     * Header bắt buộc chứa các cột: subject_id, subject_name (thứ tự bất kỳ)
-     * Cột tùy chọn: time_slot, instructor_id
-     */
-    private void importSubjectsFromCsv(Uri uri) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
-        isSuperAdmin = AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null);
-        currentAdminId = dbHelper.getAdminIdByEmail(AccessPolicy.email());
-        if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
-            Toast.makeText(this, "Bạn không có quyền import môn học", Toast.LENGTH_LONG).show();
-            return;
-        }
-        try (InputStream inputStream = getContentResolver().openInputStream(uri);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, "UTF-8"))) {
-
-            // Check BOM
-            reader.mark(1);
-            if (reader.read() != 0xFEFF) {
-                reader.reset();
-            }
-
-            String headerLine = reader.readLine();
-            if (headerLine == null || headerLine.trim().isEmpty()) {
-                Toast.makeText(this, "File CSV rỗng hoặc không có dữ liệu!", Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            // Parse header columns
-            List<String> headerCols = StudentCsvParser.fields(headerLine);
-            Map<String, Integer> headerIndexMap = new HashMap<>();
-            for (int i = 0; i < headerCols.size(); i++) {
-                String colName = headerCols.get(i).trim().toLowerCase(Locale.ROOT);
-                if (colName.startsWith("\"") && colName.endsWith("\"") && colName.length() >= 2) {
-                    colName = colName.substring(1, colName.length() - 1).trim();
-                }
-                headerIndexMap.put(colName, i);
-            }
-
-            // Validate required columns: subject_id and subject_name
-            if (!headerIndexMap.containsKey("subject_id") || !headerIndexMap.containsKey("subject_name")) {
-                Toast.makeText(this, "File CSV không hợp lệ: Thiếu cột bắt buộc 'subject_id' hoặc 'subject_name' trong header!", Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            Integer valSubjId = headerIndexMap.get("subject_id");
-            Integer valSubjName = headerIndexMap.get("subject_name");
-            if (valSubjId == null || valSubjName == null) {
-                Toast.makeText(this, "File CSV không hợp lệ: Thiếu cột bắt buộc 'subject_id' hoặc 'subject_name' trong header!", Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            List<String> allLines = new ArrayList<>();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                allLines.add(line);
-            }
-            reader.close();
-
-            if (allLines.isEmpty()) {
-                Toast.makeText(this, "File CSV không có dữ liệu dòng nào!", Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            // stats array: [0] = successCount, [1] = warningCount, [2] = errorCount
-            int[] stats = new int[]{0, 0, 0};
-
-            // Start processing rows interactively
-            processNextCsvRow(allLines, 0, stats, new ArrayList<>(), new ArrayList<>(), headerIndexMap);
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void processNextCsvRow(List<String> allLines, int index,
-                                   int[] stats,
-                                   List<String> errors, List<String> warnings,
-                                   Map<String, Integer> headerIndexMap) {
-        try {
-            while (index < allLines.size()) {
-                String line = allLines.get(index);
-                int lineNumber = index + 2; // header is line 1
-                line = line.trim();
-                if (line.isEmpty()) {
-                    index++;
-                    continue;
-                }
-
-                List<String> tokens = StudentCsvParser.fields(line);
-                Integer valSubjId = headerIndexMap.get("subject_id");
-                Integer valSubjName = headerIndexMap.get("subject_name");
-                int idxSubjectId = valSubjId != null ? valSubjId : 0;
-                int idxSubjectName = valSubjName != null ? valSubjName : 1;
-                Integer idxTimeSlot = headerIndexMap.get("time_slot");
-                Integer idxInstructorId = headerIndexMap.get("instructor_id");
-
-                String subjectId = idxSubjectId < tokens.size() ? tokens.get(idxSubjectId).trim() : "";
-                String subjectName = idxSubjectName < tokens.size() ? tokens.get(idxSubjectName).trim() : "";
-                String timeSlot = (idxTimeSlot != null && idxTimeSlot < tokens.size()) ? tokens.get(idxTimeSlot).trim() : "";
-                String rawInstructorId = (idxInstructorId != null && idxInstructorId < tokens.size()) ? tokens.get(idxInstructorId).trim() : "";
-
-                if (!SubjectValidator.isValidSubjectId(subjectId)) {
-                    errors.add("Dòng " + lineNumber + ": Mã môn học '" + subjectId + "' không hợp lệ");
-                    stats[2]++;
-                    index++;
-                    continue;
-                }
-                if (!SubjectValidator.isValidSubjectName(subjectName)) {
-                    errors.add("Dòng " + lineNumber + ": Tên môn học '" + subjectName + "' không hợp lệ");
-                    stats[2]++;
-                    index++;
-                    continue;
-                }
-                if (!SubjectValidator.isValidTimeSlot(timeSlot)) {
-                    errors.add("Dòng " + lineNumber + ": Khung giờ học '" + timeSlot + "' không hợp lệ");
-                    stats[2]++;
-                    index++;
-                    continue;
-                }
-
-                // Check instructor mismatch for non-superadmin
-                if (!isSuperAdmin && !rawInstructorId.isEmpty() && !rawInstructorId.equals(currentAdminId)) {
-                    final int nextIndex = index;
-                    new AlertDialog.Builder(this)
-                        .setTitle("Xác nhận giảng viên phụ trách môn học")
-                        .setMessage("Dòng " + lineNumber + ": Môn học '" + subjectId + " - " + subjectName + "' trong file CSV được chỉ định cho giảng viên khác ('" + rawInstructorId + "'). Bạn muốn gán môn học này cho ai?")
-                        .setPositiveButton("Gán cho tôi (" + currentUserEmail + ")", (dialog, which) -> {
-                            insertSubjectAndContinue(allLines, nextIndex, stats, errors, warnings, headerIndexMap, subjectId, subjectName, timeSlot, currentAdminId);
-                        })
-                        .setNegativeButton("Bỏ qua dòng này", (dialog, which) -> {
-                            errors.add("Dòng " + lineNumber + ": Đã bỏ qua theo lựa chọn của người dùng");
-                            stats[2]++;
-                            processNextCsvRow(allLines, nextIndex + 1, stats, errors, warnings, headerIndexMap);
-                        })
-                        .setCancelable(false)
-                        .show();
-                    return;
-                }
-
-                // Normal flow (Super Admin or matching instructor)
-                String instructorId = currentAdminId;
-                if (!rawInstructorId.isEmpty()) {
-                    String foundAdminId = dbHelper.findAdminId(rawInstructorId);
-                    if (foundAdminId != null) {
-                        instructorId = foundAdminId;
-                    } else {
-                        warnings.add("Dòng " + lineNumber + ": instructor_id '" + rawInstructorId + "' không tồn tại → Chưa phân công");
-                        stats[1]++;
-                        instructorId = null;
-                    }
-                }
-
-                long result = dbHelper.createSubject(subjectId, subjectName,
-                        timeSlot.isEmpty() ? null : timeSlot,
-                        currentAdminId, instructorId);
-
-                if (result != -1) {
-                    stats[0]++;
-                } else {
-                    errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
-                    stats[2]++;
-                }
-
-                index++;
-            }
-
-            // Done! Show report
-            showImportReport(stats[0], stats[1], stats[2], warnings, errors);
-            loadSubjects();
-            if (stats[0] > 0) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            Toast.makeText(this, UserErrorMessages.from(e, "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại."), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void insertSubjectAndContinue(List<String> allLines, int index,
-                                          int[] stats,
-                                          List<String> errors, List<String> warnings,
-                                          Map<String, Integer> headerIndexMap,
-                                          String subjectId, String subjectName, String timeSlot, String instructorId) {
-        long result = dbHelper.createSubject(subjectId, subjectName,
-                timeSlot.isEmpty() ? null : timeSlot,
-                currentAdminId, instructorId);
-
-        if (result != -1) {
-            stats[0]++;
-        } else {
-            int lineNumber = index + 2;
-            errors.add("Dòng " + lineNumber + ": subject_id '" + subjectId + "' đã tồn tại – bỏ qua");
-            stats[2]++;
-        }
-
-        processNextCsvRow(allLines, index + 1, stats, errors, warnings, headerIndexMap);
-    }
-
     public static boolean isSubjectCsvHeader(String header) {
         if (header == null) return false;
         if (header.startsWith("\uFEFF")) header = header.substring(1);
@@ -577,36 +422,7 @@ public class SubjectListActivity extends AppCompatActivity {
     }
 
     /**
-     * Hiển thị báo cáo kết quả import CSV
-     */
-    private void showImportReport(int success, int warnings, int errorCount,
-                                   List<String> warningList, List<String> errorList) {
-        StringBuilder msg = new StringBuilder();
-        msg.append("[OK] ").append(success).append(" môn đã thêm thành công\n");
-        if (warnings > 0) {
-            msg.append("[!] ").append(warnings).append(" môn không tìm thấy giảng viên -> Chưa phân công\n");
-        }
-        if (errorCount > 0) {
-            msg.append("[X] ").append(errorCount).append(" dòng bị bỏ qua\n");
-        }
-
-        // Chi tiết lỗi/cảnh báo
-        if (!warningList.isEmpty() || !errorList.isEmpty()) {
-            msg.append("\nChi tiết:\n");
-            for (String w : warningList) msg.append("  - ").append(w).append("\n");
-            for (String e : errorList) msg.append("  - ").append(e).append("\n");
-        }
-
-        new AlertDialog.Builder(this)
-            .setTitle("Kết quả Import CSV")
-            .setMessage(msg.toString().trim())
-            .setPositiveButton("Xem danh sách môn", (d, w) -> loadSubjects())
-            .setNegativeButton("Đóng", null)
-            .show();
-    }
-
-    /**
-     * Update trạng thái empty state
+     * Cập nhật trạng thái danh sách trống
      */
     private void updateEmptyState() {
         if (subjectList.isEmpty()) {
@@ -623,6 +439,7 @@ public class SubjectListActivity extends AppCompatActivity {
         super.onResume();
         if (isFinishing()) return;
         loadSubjects();
+        if (isFinishing()) return;
         com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(this, this::loadSubjects);
     }
 
@@ -632,11 +449,42 @@ public class SubjectListActivity extends AppCompatActivity {
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
     }
 
+    @Override protected void onDestroy() {
+        if (assignmentRequest != null) assignmentRequest.cancel();
+        assignmentRequest = null;
+        super.onDestroy();
+    }
+
     /**
      * Hiển thị dialog chi tiết môn học khi click vào item
      */
+    private boolean canAccessSubject(SubjectWithSchedules subject, AccessPolicy.Action action) {
+        if (!hasScreenAccess() || currentUserEmail == null || !currentUserEmail.equals(AccessPolicy.email())
+                || !AccessPolicy.can(dbHelper, action, subject.getSubjectId())) return false;
+        try (Cursor cursor = dbHelper.getSubjectById(subject.getSubjectId())) {
+            return cursor != null && cursor.moveToFirst();
+        }
+    }
+
+    private void openSubjectScreen(SubjectWithSchedules subject, AccessPolicy.Action action,
+                                   Class<? extends Activity> screen) {
+        // The dialog/card may outlive an assignment, account, or signed-in principal change.
+        if (!canAccessSubject(subject, action)) {
+            Toast.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(this, screen);
+        intent.putExtra("subject_id", subject.getSubjectId());
+        intent.putExtra("USER_EMAIL", currentUserEmail);
+        startActivity(intent);
+    }
+
     private void showSubjectDetailDialog(SubjectWithSchedules subject) {
+        if (!canAccessSubject(subject, AccessPolicy.Action.SUBJECT_VIEW)) return;
         StringBuilder info = new StringBuilder();
+        if (subject.getStudentCount() >= 0) {
+            info.append(getString(R.string.subject_student_count, subject.getStudentCount())).append("\n\n");
+        }
         info.append("Mã môn học: ").append(subject.getSubjectId()).append("\n\n");
         info.append("Tên môn học: ").append(subject.getSubjectName()).append("\n\n");
 
@@ -657,13 +505,42 @@ public class SubjectListActivity extends AppCompatActivity {
             info.append("Ngày tạo: ").append(subject.getCreatedAt());
         }
 
+        View content = getLayoutInflater().inflate(R.layout.dialog_subject_detail, null);
+        ((TextView) content.findViewById(R.id.subjectDetailInfo)).setText(info.toString().trim());
+        View roster = content.findViewById(R.id.subjectDetailStudents);
+        View csv = content.findViewById(R.id.subjectDetailImport);
+        View template = content.findViewById(R.id.subjectDetailTemplate);
+        template.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_IMPORT) ? View.VISIBLE : View.GONE);
+        template.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, CsvTemplateActivity.class));
+        View reports = content.findViewById(R.id.subjectDetailReports);
+        View legacyReports = content.findViewById(R.id.subjectDetailLegacyReports);
+        legacyReports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        legacyReports.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class));
+        View sessions = content.findViewById(R.id.subjectDetailSessions);
+        sessions.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        sessions.setOnClickListener(v -> {
+            if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+                startActivity(AttendanceSessionActivity.intent(this, subject.getSubjectId()));
+        });
+        roster.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_VIEW) ? View.VISIBLE : View.GONE);
+        csv.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_IMPORT) ? View.VISIBLE : View.GONE);
+        reports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        roster.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_VIEW, StudentListActivity.class));
+        csv.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class));
+        reports.setOnClickListener(v -> {
+            if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+                startActivity(AttendanceSessionActivity.reportIntent(this, subject.getSubjectId()));
+        });
+
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(subject.getSubjectName())
-            .setMessage(info.toString().trim())
+            .setView(content)
             .setPositiveButton("Đóng", null);
 
-        if (isSuperAdmin) {
-            builder.setNeutralButton("Phân công GV", (dialog, which) -> showAssignInstructorDialog(subject));
+        if (canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
+            builder.setNeutralButton("Phân công GV", (dialog, which) -> {
+                if (canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) showAssignInstructorDialog(subject);
+            });
         }
 
         AlertDialog dialog = builder.create();
@@ -675,7 +552,19 @@ public class SubjectListActivity extends AppCompatActivity {
      * Dialog phân công giảng viên nhanh cho môn học (chỉ dành cho Super Admin)
      */
     private void showAssignInstructorDialog(SubjectWithSchedules subject) {
-        if (!isSuperAdmin) return;
+        if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) return;
+
+        if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+            if (assignmentRequest != null) assignmentRequest.cancel();
+            try {
+                AdminStatusRepository repository = createAssignmentRepository();
+                Toast.makeText(this, "Đang tải giảng viên từ server…", Toast.LENGTH_SHORT).show();
+                loadAssignmentPage(subject, repository, 0, -1, new ArrayList<>(), new ArrayList<>(), new java.util.HashSet<>());
+            } catch (IllegalArgumentException | SecurityException unavailable) {
+                assignmentUnavailable();
+            }
+            return;
+        }
 
         List<String> instructorIds = new ArrayList<>();
         List<String> instructorNames = new ArrayList<>();
@@ -705,6 +594,74 @@ public class SubjectListActivity extends AppCompatActivity {
             cursor.close();
         }
 
+        showAssignmentChoices(subject, instructorIds, instructorNames, null);
+    }
+
+    protected AdminStatusRepository createAssignmentRepository() {
+        return new AdminStatusRepository(this, AttendanceSessionRepository.identity(this));
+    }
+
+    private void assignmentUnavailable() {
+        assignmentRequest = null;
+        if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                "Không thể xác minh danh sách giảng viên. Vui lòng tải lại.", Toast.LENGTH_LONG).show();
+    }
+
+    private void loadAssignmentPage(SubjectWithSchedules subject, AdminStatusRepository repository,
+            int offset, int total, List<String> ids, List<String> names, java.util.Set<String> seen) {
+        if (isDestroyed() || isFinishing() || !repository.authorized()
+                || !canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) return;
+        retrofit2.Call<AdminStatusRepository.Directory> request = repository.search(null, offset);
+        assignmentRequest = request;
+        request.enqueue(new retrofit2.Callback<AdminStatusRepository.Directory>() {
+            @Override public void onResponse(retrofit2.Call<AdminStatusRepository.Directory> call,
+                    retrofit2.Response<AdminStatusRepository.Directory> response) {
+                if (call != assignmentRequest || isDestroyed() || isFinishing()) return;
+                if (!repository.authorized() || !canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
+                    assignmentUnavailable(); return;
+                }
+                AdminStatusRepository.Directory page = response.body();
+                if (!response.isSuccessful() || page == null || page.items == null || page.total == null
+                        || page.limit == null || page.limit != 100 || page.offset == null || page.offset != offset
+                        || page.count == null || page.count != page.items.size() || page.count > 100
+                        || page.total < (long)offset + page.count || (total >= 0 && page.total != total)
+                        || (page.count == 0 && offset < page.total)) {
+                    assignmentUnavailable(); return;
+                }
+                for (AdminStatusRepository.Admin admin : page.items) {
+                    if (admin == null || admin.admin_id == null || admin.admin_id.trim().isEmpty()
+                            || admin.admin_id.length() > 255 || admin.is_active == null
+                            || !("ADMIN".equals(admin.role) || "SUPER_ADMIN".equals(admin.role))
+                            || !seen.add(admin.admin_id)) { assignmentUnavailable(); return; }
+                    if (!admin.is_active) continue;
+                    ids.add(admin.admin_id);
+                    names.add((admin.full_name == null ? admin.admin_id : admin.full_name)
+                            + " (" + admin.admin_id + ")" + ("SUPER_ADMIN".equals(admin.role) ? " (Super Admin)" : ""));
+                }
+                int next = offset + page.count;
+                if (next < page.total) {
+                    loadAssignmentPage(subject, repository, next, page.total, ids, names, seen);
+                } else {
+                    assignmentRequest = null;
+                    ids.add(0, null); names.add(0, "— Chưa phân công (Hủy phân công) —");
+                    showAssignmentChoices(subject, ids, names, repository);
+                }
+            }
+            @Override public void onFailure(retrofit2.Call<AdminStatusRepository.Directory> call, Throwable failure) {
+                if (call == assignmentRequest) assignmentUnavailable();
+            }
+        });
+    }
+
+    private void showAssignmentChoices(SubjectWithSchedules subject, List<String> instructorIds,
+            List<String> instructorNames, AdminStatusRepository repository) {
+        // An unavailable current assignee must never silently become an unassignment.
+        String unavailableId = subject.getInstructorId() != null && !instructorIds.contains(subject.getInstructorId())
+                ? subject.getInstructorId() : null;
+        if (unavailableId != null) {
+            instructorIds.add(unavailableId);
+            instructorNames.add("Phân công hiện tại không khả dụng (" + unavailableId + ") — hãy chọn lại");
+        }
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (16 * getResources().getDisplayMetrics().density);
@@ -737,12 +694,20 @@ public class SubjectListActivity extends AppCompatActivity {
                 .setTitle("Phân công giảng viên")
                 .setView(layout)
                 .setPositiveButton("Lưu", (dialog, which) -> {
+                    if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
+                        Toast.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (repository != null && !repository.authorized()) { assignmentUnavailable(); return; }
                     int selectedPos = spinner.getSelectedItemPosition();
                     String selectedId = (selectedPos > 0) ? instructorIds.get(selectedPos) : null;
+                    if (unavailableId != null && unavailableId.equals(selectedId)) { assignmentUnavailable(); return; }
                     boolean success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId);
                     if (success) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                        Toast.makeText(this, "Phân công giảng viên thành công", Toast.LENGTH_SHORT).show();
+                        boolean serverMode = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
+                        Toast.makeText(this, serverMode ? R.string.subject_assignment_queued
+                                : R.string.subject_assignment_saved, Toast.LENGTH_LONG).show();
                         loadSubjects();
                     } else {
                         Toast.makeText(this, "Không thể phân công giảng viên", Toast.LENGTH_SHORT).show();

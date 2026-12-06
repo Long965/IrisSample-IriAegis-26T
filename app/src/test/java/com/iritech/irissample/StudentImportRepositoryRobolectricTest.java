@@ -21,9 +21,11 @@ public class StudentImportRepositoryRobolectricTest {
         FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
     }
 
     @After public void tearDown() {
+        AccessPolicy.signOut();
         FaceDatabase.closeInstance();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
@@ -42,6 +44,58 @@ public class StudentImportRepositoryRobolectricTest {
                 StudentEntity stored = repo.students().getById("QA_S1");
                 assertEquals("Tên ban đầu", stored.fullName);
                 assertEquals("a@example.invalid", stored.email);
+                return null;
+            }).get();
+        } finally { worker.shutdown(); }
+    }
+
+    @Test public void courseImportCountsOnlyNewMembershipsAndPreservesProfiles() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                FaceRepository repo = FaceRepository.getInstance(RuntimeEnvironment.getApplication());
+                DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+                db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('QA','QA')");
+                repo.insertStudentWithoutFace(new StudentEntity("QA_S1", "Original", "a@example.invalid", "0912345678", null, "", null));
+                StudentCsvParser.Result parsed = StudentCsvParser.parse(new java.io.BufferedReader(new java.io.StringReader(
+                        "student_id,full_name\nQA_S1,Changed\nQA_S2,New\n")));
+                java.util.List<Integer> progress = new java.util.ArrayList<>();
+                StudentImport.Result first = StudentImport.save(parsed, repo, "QA", () -> true,
+                        (completed, total) -> { assertEquals(2, total); progress.add(completed); });
+                assertEquals(1, first.added);
+                assertEquals(1, first.existing);
+                assertEquals(1, first.enrolled);
+                assertEquals(0, first.failed);
+                assertEquals(java.util.Arrays.asList(1, 2), progress);
+                StudentImport.Result repeated = StudentImport.save(parsed, repo, "QA", () -> true);
+                assertEquals(0, repeated.added);
+                assertEquals(2, repeated.existing);
+                assertEquals(0, repeated.enrolled);
+                assertEquals("Original", repo.students().getById("QA_S1").fullName);
+                try (android.database.Cursor rows = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM enrollments", null)) {
+                    assertTrue(rows.moveToFirst()); assertEquals(2, rows.getInt(0));
+                }
+                return null;
+            }).get();
+        } finally { worker.shutdown(); }
+    }
+
+    @Test public void progressAccountsForRejectedAndFailedRowsWithoutClaimingWrites() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                StudentCsvParser.Result parsed = StudentCsvParser.parse(new java.io.BufferedReader(new java.io.StringReader(
+                        "student_id,full_name\nQA_S1,One\nQA_S2,Two\nQA_S3,Three\n")));
+                java.util.List<Integer> progress = new java.util.ArrayList<>();
+                java.util.concurrent.atomic.AtomicInteger permissionCalls = new java.util.concurrent.atomic.AtomicInteger();
+                StudentImport.Result result = StudentImport.save(parsed,
+                        FaceRepository.getInstance(RuntimeEnvironment.getApplication()), "MISSING",
+                        () -> permissionCalls.incrementAndGet() == 1,
+                        (completed, total) -> { assertEquals(3, total); progress.add(completed); });
+                assertEquals(java.util.Arrays.asList(1, 2, 3), progress);
+                assertEquals(3, result.failed);
+                assertEquals(0, result.added + result.existing + result.enrolled);
+                assertNull(FaceRepository.getInstance(RuntimeEnvironment.getApplication()).students().getById("QA_S1"));
                 return null;
             }).get();
         } finally { worker.shutdown(); }

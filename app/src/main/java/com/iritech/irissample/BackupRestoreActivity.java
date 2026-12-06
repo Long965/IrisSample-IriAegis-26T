@@ -2,8 +2,6 @@ package com.iritech.irissample;
 
 import android.Manifest;
 import android.content.Intent;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import android.app.ProgressDialog;
@@ -43,6 +41,38 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private static final int REQUEST_STORAGE_PERMISSION = 200;
     private static final int EXPORT_BACKUP = 201, IMPORT_BACKUP = 202;
     private File pendingExport;
+    private Bundle capturedIdentity;
+    private ExistingStudentEnrollmentRepository screenIdentity;
+    private BackupDocumentTransfer documentTransfer;
+    private AlertDialog restoreDialog;
+
+    private void discardImportedFile(File file) {
+        if (file == null || !file.getName().startsWith("import_backup_") || !file.getName().endsWith(".enc")) return;
+        try {
+            File canonical = file.getCanonicalFile();
+            if (canonical.isFile() && canonical.equals(file.getAbsoluteFile()) && getCacheDir().getCanonicalFile().equals(canonical.getParentFile()))
+                canonical.delete();
+        } catch (java.io.IOException ignored) { }
+    }
+
+    private boolean authorized() {
+        return screenIdentity != null && screenIdentity.sameIdentity()
+                && AccessPolicy.can(DatabaseHelper.getInstance(this), AccessPolicy.Action.BACKUP, null);
+    }
+
+    private boolean ensureSession() {
+        if (authorized()) return true;
+        pendingExport = null;
+        if (textViewBackupInfo != null) textViewBackupInfo.setText("");
+        if (textViewStatus != null) textViewStatus.setText("");
+        finish();
+        return false;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (screenIdentity != null && !isFinishing()) ensureSession();
+    }
     
     private Button btnBackup;
     private Button btnRestore;
@@ -58,6 +88,13 @@ public class BackupRestoreActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        capturedIdentity = savedInstanceState == null ? ExistingStudentEnrollmentRepository.identity(this)
+                : savedInstanceState.getBundle("backup_identity");
+        if (capturedIdentity == null) { finish(); return; }
+        screenIdentity = new ExistingStudentEnrollmentRepository(this, null, capturedIdentity);
+        documentTransfer = new BackupDocumentTransfer(this, capturedIdentity);
+        if (!ensureSession()) return;
         setContentView(R.layout.activity_backup_restore);
         
         // Khởi tạo helpers
@@ -83,7 +120,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
         initializeViews();
         setupListeners();
         if (savedInstanceState != null && savedInstanceState.getString("pending_export") != null) {
-            pendingExport = new File(savedInstanceState.getString("pending_export"));
+            File restored = new File(savedInstanceState.getString("pending_export"));
+            if (backupHelper.isOwnedBackup(restored)) pendingExport = restored;
         }
         checkStoragePermission();
         updateBackupInfo();
@@ -102,6 +140,10 @@ public class BackupRestoreActivity extends AppCompatActivity {
         btnBackup.setOnClickListener(v -> showBackupDialog());
         btnRestore.setOnClickListener(v -> showRestoreDialog());
         btnViewBackups.setOnClickListener(v -> showBackupsList());
+        findViewById(R.id.btnViewLocalAudit).setOnClickListener(v -> {
+            if (ensureSession())
+                startActivity(new Intent(this, LocalAuditActivity.class));
+        });
         btnDeleteBackups.setOnClickListener(v -> confirmDeleteAllBackups());
     }
     
@@ -156,6 +198,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Hiển thị dialog để backup database
      */
     private void showBackupDialog() {
+        if (!ensureSession()) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Sao lưu dữ liệu");
         builder.setMessage("Nhập mật khẩu Super Admin để mã hóa bản sao lưu.\n\n" +
@@ -182,6 +225,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
             }
             
             // Verify password trước khi backup
+            if (!ensureSession()) return;
+            dbHelper = DatabaseHelper.getInstance(this);
             if (!dbHelper.verifyAdminPassword(currentUserEmail, password)) {
                 input.setError("Mật khẩu không đúng!");
                 input.requestFocus();
@@ -198,7 +243,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Thực hiện backup database
      */
     private void performBackup(String password) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
+        if (!ensureSession()) return;
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang sao lưu dữ liệu...");
         activeProgress = progressDialog;
@@ -207,15 +252,18 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Chạy backup trong background thread
         new Thread(() -> {
-            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) {
-                runOnUiThread(progressDialog::dismiss);
-                return;
+            File result = null;
+            synchronized (com.iritech.irissample.sync.worker.SyncWorkScheduler.class) {
+                synchronized (DatabaseWriteLock.class) {
+                    if (authorized()) result = backupHelper.backupDatabase(password);
+                }
             }
-            File backupFile = backupHelper.backupDatabase(password);
+            final File backupFile = result;
             
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
+                if (!ensureSession()) return;
                 
                 if (backupFile != null) {
                     BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(backupFile);
@@ -250,12 +298,14 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Hiển thị dialog để restore database
      */
     private void showRestoreDialog() {
+        if (!ensureSession()) return;
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*");
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(picker, IMPORT_BACKUP);
     }
 
     private void showRestoreDialog(File latestBackup) {
+        if (!ensureSession()) { discardImportedFile(latestBackup); return; }
         BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(latestBackup);
         
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -276,6 +326,13 @@ public class BackupRestoreActivity extends AppCompatActivity {
         builder.setPositiveButton("Khôi phục", null);
         builder.setNegativeButton("Hủy", null);
         AlertDialog dialog = builder.create();
+        if (restoreDialog != null) restoreDialog.dismiss();
+        restoreDialog = dialog;
+        final boolean[] restoring = {false};
+        dialog.setOnDismissListener(ignored -> {
+            if (restoreDialog == dialog) restoreDialog = null;
+            if (!restoring[0]) discardImportedFile(latestBackup);
+        });
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(view -> {
             String password = input.getText().toString().trim();
@@ -286,6 +343,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
                 return;
             }
             
+            if (!ensureSession()) { dialog.dismiss(); return; }
+            restoring[0] = true;
             dialog.dismiss();
             performRestore(latestBackup, password);
         }));
@@ -296,7 +355,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Thực hiện restore database
      */
     private void performRestore(File backupFile, String password) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
+        if (!ensureSession()) { discardImportedFile(backupFile); return; }
         ProgressDialog progressDialog = new ProgressDialog(this);
         progressDialog.setMessage("Đang khôi phục dữ liệu...");
         activeProgress = progressDialog;
@@ -305,16 +364,21 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Chạy restore trong background thread
         new Thread(() -> {
-            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) {
-                runOnUiThread(progressDialog::dismiss);
-                return;
-            }
-            boolean success = backupHelper.restoreDatabase(backupFile, password);
+            boolean restored = false;
+            try {
+                synchronized (com.iritech.irissample.sync.worker.SyncWorkScheduler.class) {
+                    synchronized (DatabaseWriteLock.class) {
+                        if (authorized()) restored = backupHelper.restoreDatabase(backupFile, password);
+                    }
+                }
+            } finally { discardImportedFile(backupFile); }
+            final boolean success = restored;
             dbHelper = DatabaseHelper.getInstance(this);
             
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
+                if (!ensureSession()) return;
                 
                 if (success) {
                     new AlertDialog.Builder(this)
@@ -347,6 +411,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Hiển thị danh sách các bản sao lưu
      */
     private void showBackupsList() {
+        if (!ensureSession()) return;
         List<File> allBackups = backupHelper.getAllBackups();
         
         if (allBackups == null || allBackups.isEmpty()) {
@@ -367,6 +432,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
             .setTitle("Danh sách bản sao lưu (" + allBackups.size() + ")")
             .setItems(items, (dialog, which) -> {
+                if (!ensureSession()) return;
                 File selected = allBackups.get(which);
                 BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(selected);
                 if (info != null) {
@@ -389,6 +455,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Xác nhận xóa tất cả backup
      */
     private void confirmDeleteAllBackups() {
+        if (!ensureSession()) return;
         new AlertDialog.Builder(this)
             .setTitle("Xóa tất cả bản sao lưu")
             .setMessage("Bạn có chắc muốn xóa TẤT CẢ bản sao lưu?\n\n" +
@@ -402,7 +469,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Xóa tất cả bản sao lưu
      */
     private void deleteAllBackups() {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
+        if (!ensureSession()) return;
         int backupCount = backupHelper.getAllBackups().size();
         int deletedCount = backupHelper.deleteAllBackups();
         int remainingCount = backupHelper.getAllBackups().size();
@@ -424,6 +491,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
      * Cập nhật thông tin backup hiện tại
      */
     private void updateBackupInfo() {
+        if (!ensureSession()) return;
         File latestBackup = backupHelper.findLatestBackup();
         btnRestore.setEnabled(true);
         
@@ -457,8 +525,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
         System.exit(0);
     }
     private void exportBackup() {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return;
-        if (pendingExport == null) return;
+        if (!ensureSession()) return;
+        if (!backupHelper.isOwnedBackup(pendingExport)) return;
         Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream");
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_TITLE, pendingExport.getName());
@@ -468,6 +536,10 @@ public class BackupRestoreActivity extends AppCompatActivity {
     private ProgressDialog activeProgress;
 
     @Override protected void onDestroy() {
+        if (restoreDialog != null) {
+            restoreDialog.dismiss();
+            restoreDialog = null;
+        }
         if (activeProgress != null && activeProgress.isShowing()) {
             try { activeProgress.dismiss(); } catch (IllegalArgumentException ignored) { }
         }
@@ -476,34 +548,40 @@ public class BackupRestoreActivity extends AppCompatActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        if (capturedIdentity != null) state.putBundle("backup_identity", capturedIdentity);
         if (pendingExport != null) state.putString("pending_export", pendingExport.getPath());
         super.onSaveInstanceState(state);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request != EXPORT_BACKUP && request != IMPORT_BACKUP) return;
-        android.net.Uri uri = data.getData();
+        if (!ensureSession() || result != RESULT_OK || data == null || data.getData() == null) return;
+        final boolean exporting = request == EXPORT_BACKUP;
+        final File selectedExport = pendingExport;
+        final android.net.Uri uri = data.getData();
         new Thread(() -> {
+            File local = null;
             try {
-                File local = request == EXPORT_BACKUP ? pendingExport : new File(getCacheDir(), "selected_backup.enc");
-                if (local == null) throw new java.io.IOException("Không tìm thấy bản sao lưu");
-                try (InputStream in = request == EXPORT_BACKUP ? new FileInputStream(local) : getContentResolver().openInputStream(uri);
-                     OutputStream out = request == EXPORT_BACKUP ? getContentResolver().openOutputStream(uri) : new FileOutputStream(local)) {
-                    if (in == null || out == null) throw new java.io.IOException("Không thể mở file đã chọn");
-                    byte[] buffer = new byte[8192];
-                    int n;
-                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-                }
+                documentTransfer.requireAccess();
+                local = exporting ? selectedExport : File.createTempFile("import_backup_", ".enc", getCacheDir());
+                final File transferFile = local;
+                documentTransfer.copy(exporting, transferFile,
+                        () -> exporting ? new FileInputStream(transferFile) : getContentResolver().openInputStream(uri),
+                        () -> exporting ? getContentResolver().openOutputStream(uri) : new FileOutputStream(transferFile));
                 runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing()) return;
-                    if (request == IMPORT_BACKUP) showRestoreDialog(local);
-                    else Toast.makeText(this, "Đã xuất bản sao lưu. File này được giữ khi gỡ ứng dụng.", Toast.LENGTH_LONG).show();
+                    if (isDestroyed() || isFinishing() || !ensureSession()) {
+                        if (!exporting) transferFile.delete();
+                        return;
+                    }
+                    if (!exporting) showRestoreDialog(transferFile);
+                    else Toast.makeText(this, R.string.backup_document_exported, Toast.LENGTH_LONG).show();
                 });
-            } catch (Exception e) {
+            } catch (Exception unavailable) {
+                if (!exporting && local != null) local.delete();
                 runOnUiThread(() -> {
-                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this, "Không thể đọc/ghi bản sao lưu", Toast.LENGTH_LONG).show();
+                    if (!isDestroyed() && !isFinishing() && ensureSession())
+                        Toast.makeText(this, R.string.backup_document_failed, Toast.LENGTH_LONG).show();
                 });
             }
         }).start();

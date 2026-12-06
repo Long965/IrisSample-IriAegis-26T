@@ -106,12 +106,16 @@
 
 ### P3.1 — Session và dữ liệu lịch sử
 
+Approved 2026-12-04: assigned teacher/Super Admin; existing lateness; reasoned audited corrections; multiple sessions/day; freeze roster on first opening; allow reopening with original roster. Contract: ../phase1/m3-session-contract.md.
+
 **Create đề xuất:** `J/AttendanceSessionRepository.java`, `J/SubjectDetailActivity.java`, layout chi tiết môn; server session service/model. Reuse StudentListActivity và AttendanceManagementActivity làm đường vào roster/report.
 
 **Modify:** `J/SubjectListActivity.java`, `J/adapter/SubjectWithSchedulesAdapter.java`, `J/model/SubjectWithSchedules.java`, `J/AttendanceRecorder.java`, `J/model/AttendanceRecord.java`, `J/AttendanceManagementActivity.java`, database/sync model và `B/app/{models,routes}.py`, `B/app/repositories/{checkin_repository,sync_repository}.py`.
 
-- [ ] Chốt session status, nhiều buổi/ngày, roster tại thời điểm buổi, đi muộn, override/sửa có lý do. Đề xuất `AttendanceSessionRepository` cung cấp create/open/close/list và roster snapshot; chi tiết chữ ký chốt cùng model M3 trước viết code.
+- [x] Chốt session status, nhiều buổi/ngày, roster tại thời điểm buổi, đi muộn, override/sửa có lý do. Đề xuất `AttendanceSessionRepository` cung cấp create/open/close/list và roster snapshot; chi tiết chữ ký chốt cùng model M3 trước viết code.
+- Quyết định người dùng 2026-12-04: **cho phép mở lại buổi đã đóng**. Thay thế đề xuất cũ cấm mở lại; giữ roster snapshot tại lần mở đầu và mẫu số lịch sử đã duyệt. Đây là quyết định yêu cầu, chưa phải bằng chứng triển khai/kiểm thử.
 - [ ] Test hai buổi cùng ngày, buổi 0 người, buổi tương lai, ca qua đêm, SV chưa/đã hết enrollment, xác thực thất bại, chưa Iris, hai thiết bị gửi cùng lượt và retry sau timeout.
+- [ ] Test đóng rồi mở lại cùng session; giữ roster snapshot ban đầu khi enrollment thay đổi, không nhân đôi record hoặc mẫu số thống kê; kiểm tra retry/concurrency của thao tác mở lại.
 - [ ] Tạo session model + constraint unique `(session_id, student_id)` cho record chính thức mới; server xác minh scope/enrollment/method. Giữ lịch sử legacy riêng, không tự tạo buổi “đã học” từ lịch tương lai.
 - [ ] Reuse pipeline nhận diện hiện có. Chỉ bật Iris thật sau contract/hardware verification; face/manual được nhận diện bằng method riêng, không gán nhãn IRIS.
 

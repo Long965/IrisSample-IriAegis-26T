@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="auditRows" type="id"/><item name="auditReload" type="id"/><item name="auditMessage" type="id"/>
+    <item name="auditPrevious" type="id"/><item name="auditNext" type="id"/>
+    <string name="audit_title">Nhật ký hoạt động</string>
+    <string name="audit_help">Để trống để xem tất cả. Các bộ lọc khớp chính xác; ngày và thời gian theo UTC.</string>
+    <string name="audit_actor_type">Loại người thực hiện (ADMIN / STUDENT)</string>
+    <string name="audit_actor_id">ID người thực hiện</string>
+    <string name="audit_action">Hành động</string>
+    <string name="audit_target_type">Loại đối tượng</string>
+    <string name="audit_target_id">ID đối tượng</string>
+    <string name="audit_result">Kết quả (SUCCESS / PARTIAL / REJECTED)</string>
+    <string name="audit_request">ID yêu cầu</string>
+    <string name="audit_from">Từ ngày (YYYY-MM-DD)</string>
+    <string name="audit_to">Đến ngày (YYYY-MM-DD)</string>
+    <string name="audit_loading">Đang tải nhật ký…</string>
+    <string name="audit_unknown">Chưa tải được nhật ký. Kiểm tra kết nối và bộ lọc, rồi tải lại.</string>
+    <string name="audit_count">Bản ghi: %1$d–%2$d / %3$d</string>
+    <string name="audit_row">%1$s\nNgười thực hiện: %2$s / %3$s\nHành động: %4$s\nĐối tượng: %5$s / %6$s\nKết quả: %7$s\nYêu cầu: %8$s</string>
+    <string name="audit_detail_title">Chi tiết thay đổi</string>
+    <string name="audit_detail_unknown">Chưa tải được chi tiết. Đóng và chọn lại bản ghi để thử lại.</string>
+    <string name="audit_detail_none">Bản ghi này không có lịch sử chi tiết được liên kết.</string>
+    <string name="audit_enabled">Đang hoạt động</string>
+    <string name="audit_disabled">Đã vô hiệu hóa</string>
+    <string name="audit_detail_admin">Tài khoản: %1$s\nTrạng thái: %2$s\nLý do: %3$s</string>
+    <string name="audit_detail_state">Buổi học: %1$s\nTrạng thái: %2$s → %3$s\nPhiên bản: %4$d</string>
+    <string name="audit_detail_result">Buổi học: %1$s\nSinh viên: %2$s\nTrước: %3$s / %4$s\nSau: %5$s / %6$s\nPhiên bản: %7$d\nLý do: %8$s</string>
+</resources>

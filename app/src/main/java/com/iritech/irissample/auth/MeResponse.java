@@ -8,6 +8,8 @@ public class MeResponse {
     @SerializedName("admin")
     public AdminInfo admin;
 
+    public StudentIdentity student;
+
     public static class AdminInfo {
 
         @SerializedName("admin_id")

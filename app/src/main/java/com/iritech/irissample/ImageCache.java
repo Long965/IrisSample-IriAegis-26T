@@ -25,14 +25,36 @@ public final class ImageCache {
     private ImageCache() {
     }
 
-    public static Bitmap get(String path) {
+    private static long generation;
+
+    public static synchronized Bitmap get(String path) {
         if (path == null) return null;
         return sMemoryCache.get(path);
     }
 
-    public static void put(String path, Bitmap bitmap) {
+    public static synchronized void put(String path, Bitmap bitmap) {
         if (path != null && bitmap != null) {
             sMemoryCache.put(path, bitmap);
+        }
+    }
+
+    interface Decoder {
+        Bitmap decode();
+    }
+
+    /** Decode outside the lock, but never publish work from an invalidated cache. */
+    static Bitmap loadCached(String key, Decoder decoder) {
+        final long started;
+        synchronized (ImageCache.class) {
+            Bitmap cached = get(key);
+            if (cached != null && !cached.isRecycled()) return cached;
+            started = generation;
+        }
+        Bitmap decoded = decoder.decode();
+        synchronized (ImageCache.class) {
+            if (started != generation) return null;
+            put(key, decoded);
+            return decoded;
         }
     }
 
@@ -43,26 +65,18 @@ public final class ImageCache {
     public static Bitmap loadThumbnail(String path, int sampleSize) {
         if (path == null || path.isEmpty()) return null;
 
-        Bitmap cached = get(path);
-        if (cached != null && !cached.isRecycled()) {
-            return cached;
-        }
-
-        File file = new File(path);
-        if (!file.exists()) return null;
-
-        try {
+        return loadCached(path, () -> {
+          if (!new File(path).exists()) return null;
+          try {
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = sampleSize > 0 ? sampleSize : 4;
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
             Bitmap bitmap = BitmapFactory.decodeFile(path, opts);
-            if (bitmap != null) {
-                put(path, bitmap);
-            }
             return bitmap;
-        } catch (Throwable t) {
+          } catch (Throwable t) {
             return null;
-        }
+          }
+        });
     }
 
     /**
@@ -73,15 +87,9 @@ public final class ImageCache {
         if (path == null || path.isEmpty()) return null;
 
         String cacheKey = path + "_" + reqWidth + "x" + reqHeight;
-        Bitmap cached = get(cacheKey);
-        if (cached != null && !cached.isRecycled()) {
-            return cached;
-        }
-
-        File file = new File(path);
-        if (!file.exists()) return null;
-
-        try {
+        return loadCached(cacheKey, () -> {
+          if (!new File(path).exists()) return null;
+          try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(path, options);
@@ -100,16 +108,15 @@ public final class ImageCache {
             options.inPreferredConfig = Bitmap.Config.RGB_565;
 
             Bitmap bitmap = BitmapFactory.decodeFile(path, options);
-            if (bitmap != null) {
-                put(cacheKey, bitmap);
-            }
             return bitmap;
-        } catch (Throwable t) {
+          } catch (Throwable t) {
             return null;
-        }
+          }
+        });
     }
 
-    public static void clear() {
+    public static synchronized void clear() {
+        generation++;
         sMemoryCache.evictAll();
     }
 }

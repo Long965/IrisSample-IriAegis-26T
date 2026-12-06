@@ -157,7 +157,20 @@ public class AttendanceTimeUtils {
     private static int toSeconds(String hms) {
         String[] parts = hms.split(":");
         return Integer.parseInt(parts[0]) * 3600 + Integer.parseInt(parts[1]) * 60
-                + Integer.parseInt(parts[2]);
+                + (parts.length > 2 ? Integer.parseInt(parts[2]) : 0);
+    }
+
+    /** Classify saved legacy records against the same 15-minute boundary as the recorder. */
+    public static boolean isLateRecordedCheckin(String time, TimeWindow window) {
+        int start = toSeconds(window.startTime);
+        int limit = toSeconds(window.onTimeLimit);
+        int current = toSeconds(time);
+        if (toSeconds(window.endTime) < start || limit < start) {
+            current = afterStart(current, start);
+            limit = afterStart(limit, start);
+        }
+        // Daytime legacy manual records before class still count as early arrivals.
+        return current > limit;
     }
 
     private static int afterStart(int seconds, int start) {

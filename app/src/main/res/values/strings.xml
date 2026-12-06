@@ -1,4 +1,6 @@
 <resources>
+    <string name="teacher_report_title">Báo cáo theo giảng viên</string>
+    <string name="teacher_report_scope">Tổng hợp các môn hiện được phân công cho giảng viên này. Phạm vi thay đổi khi phân công môn thay đổi; đây không phải lịch sử phân công giảng dạy.</string>
     <string name="subject_add_students">Thêm sinh viên</string>
     <string name="student_create_manual">Tạo sinh viên mới</string>
     <string name="student_choose_existing">Chọn sinh viên có sẵn</string>
@@ -22,4 +24,57 @@
     <string name="student_search_empty">Không tìm thấy sinh viên phù hợp</string>
     <string name="student_search_empty_hint">Thử đổi hoặc xóa từ khóa tìm kiếm</string>
     <string name="report_email_sending">Đang gửi…</string>
+    <string name="student_self_title">Tài khoản sinh viên</string>
+    <string name="student_self_logout">Đăng xuất</string>
+    <string name="student_self_profile">Hồ sơ</string>
+    <string name="student_self_courses">Môn học</string>
+    <string name="student_self_history">Lịch sử điểm danh</string>
+    <string name="student_self_iris">Iris</string>
+    <string name="student_self_iris_unavailable">Chưa có dữ liệu trạng thái Iris được xác thực.</string>
+    <string name="student_self_id">Mã SV: %1$s</string>
+    <string name="student_self_login_email">Email đăng nhập: %1$s</string>
+    <string name="student_self_email">Email liên hệ: %1$s</string>
+    <string name="student_self_phone">Điện thoại: %1$s</string>
+    <string name="student_self_schedule">Lịch học: %1$s</string>
+    <string name="student_self_empty">Chưa có dữ liệu</string>
+    <string name="student_self_error">Không thể tải dữ liệu. Vui lòng kiểm tra kết nối và thử lại.</string>
+    <string name="student_self_retry">Thử lại</string>
+    <string name="student_self_previous">Trang trước</string>
+    <string name="student_self_next">Trang sau</string>
+    <string name="subject_student_count">%1$d sinh viên ghi danh</string>
+    <string name="subject_detail_students">Danh sách sinh viên</string>
+    <string name="subject_detail_import">Nhập sinh viên từ CSV</string>
+    <string name="subject_detail_reports">Lịch sử và xuất báo cáo điểm danh</string>
+    <string name="subject_access_changed">Môn học không còn tồn tại hoặc quyền truy cập đã thay đổi.</string>
+    <string name="subject_all_instructors">Tất cả giảng viên</string>
+    <string name="subject_filter_instructor">Giảng viên phụ trách</string>
+    <string name="subject_filter_assignment">Phân công giảng viên</string>
+    <string-array name="subject_assignment_filters">
+        <item>Tất cả phân công</item>
+        <item>Đã phân công</item>
+        <item>Chưa phân công</item>
+    </string-array>
+    <string name="student_roster_export_title">Xuất danh sách đã lọc</string>
+    <string name="student_roster_export">Xuất toàn bộ kết quả đã lọc (%1$d SV)</string>
+    <string name="student_roster_busy">Đang xuất danh sách…</string>
+    <string name="student_roster_saved">Đã lưu danh sách sinh viên CSV</string>
+    <string name="student_roster_failed">Không thể xuất danh sách. Kiểm tra phiên, quyền truy cập và nơi lưu rồi thử lại.</string>
+    <string name="student_roster_interrupted">Lần xuất trước bị gián đoạn. Hãy chọn xuất lại danh sách.</string>
+    <string name="admin_search_hint">Tìm giảng viên theo tên, mã hoặc email</string>
+    <string name="admin_search_count">Giảng viên: %1$d / %2$d</string>
+    <string name="admin_search_empty">Không tìm thấy giảng viên phù hợp</string>
+    <string name="admin_list_empty">Chưa có tài khoản giảng viên nào</string>
+    <string name="session_face_checkin">Điểm danh Face tự động</string>
+    <string name="session_face_password">Mật khẩu điểm danh hiện có</string>
+    <string name="session_face_notice">Xác thực như luồng cũ. Kết quả Face sẽ được gửi vào buổi đang chọn khi server chấp nhận. Cần kết nối mạng.</string>
+    <string name="session_face_cancelled">Chưa ghi Face. Xác thực bị hủy, không khớp hoặc thông tin đã đổi. Tải lại trước khi thử lại.</string>
+    <string name="student_self_sessions">Buổi học</string>
+    <string name="student_self_legacy_history">Lịch sử cũ</string>
+    <string name="student_self_session_summary">Có mặt: %1$d/%2$d buổi · %3$s</string>
+    <string name="student_self_denominator">Tính theo danh sách lưu khi mở buổi lần đầu; chưa ghi nhận được hiển thị riêng, không tự tính là vắng.</string>
+    <string name="student_self_on_time">Đúng giờ</string>
+    <string name="student_self_late">Đi muộn</string>
+    <string name="student_self_absent">Vắng</string>
+    <string name="student_self_excused">Có phép</string>
+    <string name="student_self_unrecorded">Chưa ghi nhận</string>
 </resources>

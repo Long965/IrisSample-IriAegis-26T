@@ -10,6 +10,62 @@ public class StudentCsvParserTest {
         return StudentCsvParser.parse(new BufferedReader(new StringReader(csv)));
     }
 
+    @Test public void acceptsTenThousandRowsAndRejectsOneExtraPhysicalRow() throws Exception {
+        StringBuilder csv = new StringBuilder("student_id,full_name\r\n");
+        for (int i = 0; i < StudentCsvParser.MAX_DATA_ROWS; i++) csv.append("S").append(i).append(",Valid\r\n");
+        StudentCsvParser.Result result = parse(csv.toString());
+        assertEquals(10_000, result.students.size());
+        assertEquals(Integer.valueOf(10_001), result.lineNumbers.get(9_999));
+        // Blank physical rows also count, so a file cannot bypass the bound with whitespace.
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> parse(csv + "\r\n"));
+        assertEquals(StudentCsvParser.TOO_MANY_ROWS, error.getMessage());
+        assertEquals(error.getMessage(), UserErrorMessages.from(error, "fallback"));
+    }
+
+    @Test public void limitsLineLengthBeforeAllocatingUnterminatedOrMalformedRows() throws Exception {
+        String row = "S1,Valid," + new String(new char[StudentCsvParser.MAX_LINE_CHARS - 9]).replace('\0', 'x');
+        assertEquals(StudentCsvParser.MAX_LINE_CHARS, row.length());
+        assertEquals(1, parse("student_id,full_name,notes\n" + row).students.size());
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> parse("student_id,full_name,notes\n" + row + "x"));
+        assertEquals(StudentCsvParser.LINE_TOO_LONG, error.getMessage());
+        assertEquals(error.getMessage(), UserErrorMessages.from(error, "fallback"));
+        assertEquals(StudentCsvParser.LINE_TOO_LONG, assertThrows(IllegalArgumentException.class,
+                () -> parse("\"" + row)).getMessage());
+    }
+
+    @Test public void limitsWholeDocumentEvenWhenEveryLineIsSmall() throws Exception {
+        // Generated whitespace lines exercise the total bound without storing a giant fixture.
+        java.io.Reader generated = new java.io.Reader() {
+            int remaining = StudentCsvParser.MAX_DOCUMENT_CHARS + 100;
+            @Override public int read(char[] buffer, int offset, int length) {
+                if (remaining == 0) return -1;
+                int count = Math.min(length, remaining);
+                for (int i = 0; i < count; i++) buffer[offset + i] = (remaining-- % 1024 == 0) ? '\n' : ' ';
+                return count;
+            }
+            @Override public void close() { }
+        };
+        java.io.Reader combined = new java.io.Reader() {
+            final StringReader header = new StringReader("student_id,full_name\n");
+            @Override public int read(char[] buffer, int offset, int length) throws java.io.IOException {
+                int count = header.read(buffer, offset, length);
+                return count == -1 ? generated.read(buffer, offset, length) : count;
+            }
+            @Override public void close() throws java.io.IOException { header.close(); generated.close(); }
+        };
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> StudentCsvParser.parse(new BufferedReader(combined)));
+        assertEquals(StudentCsvParser.DOCUMENT_TOO_LARGE, error.getMessage());
+        assertEquals(error.getMessage(), UserErrorMessages.from(error, "fallback"));
+    }
+
+    @Test public void preservesPhysicalRowsAcrossCrLfCrAndLfWithBlankLines() throws Exception {
+        StudentCsvParser.Result result = parse("student_id,full_name\rS1,First\r\n\nS2,Second\n");
+        assertEquals(java.util.Arrays.asList(2, 4), result.lineNumbers);
+        assertEquals(0, result.skipped);
+    }
+
     @Test public void rejectsDuplicateHeadersIgnoringCaseAndSpaces() throws Exception {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> parse("student_id,full_name, FULL_NAME \nS1,An,Bình\n"));

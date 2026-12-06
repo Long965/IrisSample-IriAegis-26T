@@ -7,6 +7,13 @@ import android.database.sqlite.SQLiteDatabase;
 import android.os.Environment;
 import android.os.Build;
 import com.iritech.irissample.database.face.FaceDatabase;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.data.SQLiteSyncRepository;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import android.util.Log;
@@ -60,10 +67,13 @@ public class BackupRestoreHelper {
     
     private Context context;
     private DatabaseHelper dbHelper;
+    private final ExistingStudentEnrollmentRepository deletionIdentity;
     
     public BackupRestoreHelper(Context context) {
         this.context = context.getApplicationContext();
         this.dbHelper = DatabaseHelper.getInstance(context);
+        this.deletionIdentity = new ExistingStudentEnrollmentRepository(this.context, null,
+                ExistingStudentEnrollmentRepository.identity(this.context));
     }
     
     /**
@@ -75,12 +85,29 @@ public class BackupRestoreHelper {
      * @return File backup đã tạo, hoặc null nếu thất bại
      */
     public File backupDatabase(String password) {
+        synchronized (SyncWorkScheduler.class) {
+            synchronized (DatabaseWriteLock.class) {
+                try (LocalOperationAudit audit = new LocalOperationAudit(context)) {
+                    LocalOperationAudit.Operation operation = audit.begin(LocalOperationAudit.Action.DATABASE_BACKUP);
+                    File result = null;
+                    try { result = backupDatabaseLocked(password); return result; }
+                    finally { audit.finish(operation, result != null); }
+                } catch (RuntimeException deniedOrUnavailable) {
+                    Log.w(TAG, "Backup denied or local audit unavailable");
+                    return null;
+                }
+            }
+        }
+    }
+
+    private File backupDatabaseLocked(String password) {
         File tempZip = null;
         try {
-            FaceMatchHelper model = new FaceMatchHelper(context);
-            try {
-                com.iritech.irissample.database.face.FaceRepository.getInstance(context).syncLegacyDataIfRequired(context, model);
-            } finally { model.close(); }
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) {
+                Log.w(TAG, "Backup denied: no active Super Admin session");
+                return null;
+            }
+            JsonObject identity = backupIdentity();
             // 1. Lấy danh sách avatar files TRƯỚC KHI đóng DB
             Map<String, File> avatarFiles = getAvatarFiles();
             
@@ -115,7 +142,7 @@ public class BackupRestoreHelper {
             tempZip = new File(context.getCacheDir(), "temp_backup.zip");
             try (SQLiteDatabase snapshot = SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
                 snapshot.beginTransaction();
-                try { createBackupZip(dbFile, avatarFiles, tempZip); }
+                try { createBackupZip(dbFile, avatarFiles, tempZip, identity); }
                 finally { snapshot.endTransaction(); }
             }
             
@@ -159,8 +186,32 @@ public class BackupRestoreHelper {
      * @return true nếu restore thành công, false nếu thất bại (sai password)
      */
     public boolean restoreDatabase(File backupFile, String password) {
+        synchronized (SyncWorkScheduler.class) {
+            synchronized (DatabaseWriteLock.class) {
+                try (LocalOperationAudit audit = new LocalOperationAudit(context)) {
+                    LocalOperationAudit.Operation operation = audit.begin(LocalOperationAudit.Action.DATABASE_RESTORE);
+                    boolean result = false;
+                    try { result = restoreDatabaseLocked(backupFile, password); return result; }
+                    finally { audit.finish(operation, result); }
+                } catch (RuntimeException deniedOrUnavailable) {
+                    Log.w(TAG, "Restore denied or local audit unavailable");
+                    return false;
+                }
+            }
+        }
+    }
+
+    private boolean restoreDatabaseLocked(File backupFile, String password) {
         Map<File, File> stagedAvatars = new LinkedHashMap<>();
         try {
+            dbHelper = DatabaseHelper.getInstance(context);
+            if (dbHelper.isSuperAdminExists() && !AccessPolicy.can(dbHelper, AccessPolicy.Action.BACKUP, null)) return false;
+            AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+            if (prefs.isServerMode()) {
+                SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
+                if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0)
+                    throw new IOException("Hãy đồng bộ hết thay đổi trước khi khôi phục.");
+            }
             File oldStaging = new File(context.getCacheDir(), "restore_attendance.db");
             if (oldStaging.exists() && !oldStaging.delete()) throw new IOException("Cannot reset restore staging");
             // 1. Kiểm tra file backup có tồn tại không
@@ -196,6 +247,7 @@ public class BackupRestoreHelper {
                 Log.d(TAG, "Detected ZIP format backup (DB + avatars)");
                 restoreFromZip(tempFile, new File(context.getCacheDir(), "restore_attendance.db"), stagedAvatars);
             } else {
+                if (prefs.isServerMode()) throw new IOException("Bản sao lưu cũ không có thông tin máy chủ và tài khoản.");
                 Log.d(TAG, "Detected legacy format backup (DB only)");
                 copyFile(tempFile, new File(context.getCacheDir(), "restore_attendance.db"));
             }
@@ -207,6 +259,12 @@ public class BackupRestoreHelper {
                 }
                 if (restored.getVersion() < 20 || restored.getVersion() > com.iritech.irissample.database.StudentSchema.VERSION)
                     throw new IOException("Unsupported backup schema");
+                if (prefs.isServerMode()) {
+                    try (Cursor pending = restored.rawQuery("SELECT COUNT(*) FROM sync_outbox", null)) {
+                        if (!pending.moveToFirst() || pending.getInt(0) != 0)
+                            throw new IOException("Bản sao lưu còn thay đổi chưa đồng bộ. Không thể phát lại an toàn.");
+                    }
+                }
                 // Do not import a different device's stale first-CV1 side database after restore.
                 restored.execSQL("CREATE TABLE IF NOT EXISTS cv1_import_state(id INTEGER NOT NULL PRIMARY KEY)");
                 restored.execSQL("INSERT OR IGNORE INTO cv1_import_state(id) VALUES(1)");
@@ -215,7 +273,9 @@ public class BackupRestoreHelper {
             copyFile(stagedDb, replacement);
             File previous = new File(dbFile.getParentFile(), "attendance.db.before_restore");
             FaceDatabase.closeInstance();
+            DatabaseHelper.resetInstance();
             if (previous.exists() && !previous.delete()) throw new IOException("Cannot prepare restore rollback");
+            ImageCache.clear();
             if (dbFile.exists() && !dbFile.renameTo(previous)) throw new IOException("Cannot release original database");
             if (!replacement.renameTo(dbFile)) {
                 previous.renameTo(dbFile);
@@ -243,7 +303,12 @@ public class BackupRestoreHelper {
                 File avatarDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
                 if (avatarDir != null) updatePhotoPathsAfterRestore(dbFile, avatarDir);
                 try (DatabaseHelper restoredHelper = new DatabaseHelper(context)) {
-                    restoredHelper.resetSyncAfterRestore();
+                    if (prefs.isServerMode()) {
+                        // A server snapshot is a cache. Never replay old rows over server tombstones.
+                        restoredHelper.setLastSeq(0);
+                        restoredHelper.getWritableDatabase().delete("sync_deferred", null, null);
+                        prefs.setLastSeq(0); prefs.setLastSyncTime(0);
+                    } else restoredHelper.resetSyncAfterRestore();
                 }
             } catch (Exception invalid) {
                 FaceDatabase.closeInstance();
@@ -278,6 +343,7 @@ public class BackupRestoreHelper {
             new File(context.getCacheDir(), "temp_restore.dat").delete();
             new File(context.getCacheDir(), "restore_attendance.db").delete();
             for (File staged : stagedAvatars.keySet()) staged.delete();
+            ImageCache.clear();
             File tempFile = new File(context.getCacheDir(), "temp_restore.dat");
             if (tempFile.exists()) tempFile.delete();
             File stagedDb = new File(context.getCacheDir(), "restore_attendance.db");
@@ -360,39 +426,72 @@ public class BackupRestoreHelper {
      * @return Số file đã xóa
      */
     public int deleteAllBackups() {
-        File backupFolder = getBackupFolder();
-        
-        if (!backupFolder.exists() || !backupFolder.isDirectory()) {
-            return 0;
-        }
-        
-        File[] backupFiles = backupFolder.listFiles((dir, name) -> 
-            name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_EXTENSION)
-        );
-        
-        if (backupFiles == null || backupFiles.length == 0) {
-            return 0;
-        }
-        
-        int deletedCount = 0;
-        for (File file : backupFiles) {
-            if (file.delete()) {
-                deletedCount++;
-                Log.d(TAG, "Deleted backup: " + file.getName());
+        synchronized (DatabaseWriteLock.class) {
+            int deletedCount = 0;
+            try (LocalOperationAudit audit = new LocalOperationAudit(context)) {
+                requireDeletionAccess();
+                LocalOperationAudit.Operation operation = audit.begin(LocalOperationAudit.Action.DATABASE_BACKUP_DELETE_ALL);
+                boolean success = false;
+                try {
+                    File folder = getBackupFolder();
+                    File[] files = folder.listFiles((dir, name) ->
+                            name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_EXTENSION));
+                    if (files == null) {
+                        success = !folder.exists();
+                        return 0;
+                    }
+                    boolean allDeleted = true;
+                    for (File file : files) {
+                        requireDeletionAccess();
+                        if (isOwnedBackup(file) && file.delete()) deletedCount++;
+                        else allDeleted = false;
+                    }
+                    success = allDeleted;
+                    return deletedCount;
+                } finally { audit.finish(operation, success); }
+            } catch (RuntimeException deniedOrUnavailable) {
+                Log.w(TAG, "Backup deletion denied or unavailable");
+                return deletedCount;
             }
         }
-        
-        return deletedCount;
     }
     
     /**
      * Xóa một file backup cụ thể
      */
     public boolean deleteBackup(File backupFile) {
-        if (backupFile != null && backupFile.exists()) {
-            return backupFile.delete();
+        synchronized (DatabaseWriteLock.class) {
+            try (LocalOperationAudit audit = new LocalOperationAudit(context)) {
+                requireDeletionAccess();
+                if (!isOwnedBackup(backupFile)) return false;
+                LocalOperationAudit.Operation operation = audit.begin(LocalOperationAudit.Action.DATABASE_BACKUP_DELETE);
+                boolean success = false;
+                try {
+                    success = backupFile.delete();
+                    return success;
+                } finally { audit.finish(operation, success); }
+            } catch (RuntimeException deniedOrUnavailable) {
+                Log.w(TAG, "Backup deletion denied or unavailable");
+                return false;
+            }
         }
-        return false;
+    }
+
+    private void requireDeletionAccess() {
+        if (!deletionIdentity.sameIdentity()
+                || !AccessPolicy.can(DatabaseHelper.getInstance(context), AccessPolicy.Action.BACKUP, null))
+            throw new SecurityException("Backup deletion requires the original Super Admin session");
+    }
+
+    /** Restrict deletion/export to regular backup files directly owned by the backup directory. */
+    boolean isOwnedBackup(File file) {
+        if (file == null || !file.isFile() || !file.getName().startsWith(BACKUP_FILE_PREFIX)
+                || !file.getName().endsWith(BACKUP_FILE_EXTENSION)) return false;
+        try {
+            File canonical = file.getCanonicalFile();
+            return canonical.equals(file.getAbsoluteFile())
+                    && getBackupFolder().getCanonicalFile().equals(canonical.getParentFile());
+        } catch (IOException unavailable) { return false; }
     }
     
     /**
@@ -455,11 +554,14 @@ public class BackupRestoreHelper {
     /**
      * Tạo file ZIP chứa database + avatar images
      */
-    private void createBackupZip(File dbFile, Map<String, File> avatarFiles, File outputZip) throws IOException {
+    private void createBackupZip(File dbFile, Map<String, File> avatarFiles, File outputZip, JsonObject identity) throws IOException {
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(outputZip))) {
         
         // Add database file
         addFileToZip(zos, dbFile, DATABASE_NAME);
+        zos.putNextEntry(new ZipEntry("backup_manifest.json"));
+        zos.write(identity.toString().getBytes(StandardCharsets.UTF_8));
+        zos.closeEntry();
         
         // Add avatar files
         for (Map.Entry<String, File> avatar : avatarFiles.entrySet()) {
@@ -510,6 +612,7 @@ public class BackupRestoreHelper {
     private void restoreFromZip(File zipFile, File dbFile,
                                 Map<File, File> stagedAvatars) throws IOException {
         boolean restoredDatabase = false;
+        JsonObject manifest = null;
         File avatarDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
         if (avatarDir != null && !avatarDir.exists()) {
             avatarDir.mkdirs();
@@ -527,7 +630,18 @@ public class BackupRestoreHelper {
                     continue;
                 }
 
-                if (entryName.equals(DATABASE_NAME)) {
+                if (entryName.equals("backup_manifest.json")) {
+                    if (manifest != null) throw new IOException("Duplicate backup identity");
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[1024];
+                    int read;
+                    while ((read = zis.read(buffer)) != -1) {
+                        if (bytes.size() + read > 8192) throw new IOException("Backup identity is too large");
+                        bytes.write(buffer, 0, read);
+                    }
+                    try { manifest = new JsonParser().parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8)).getAsJsonObject(); }
+                    catch (RuntimeException invalid) { throw new IOException("Invalid backup identity", invalid); }
+                } else if (entryName.equals(DATABASE_NAME)) {
                     if (restoredDatabase) throw new IOException("Duplicate database ZIP entry");
                     restoredDatabase = true;
                     // Restore database
@@ -560,7 +674,40 @@ public class BackupRestoreHelper {
             }
         }
         if (!restoredDatabase) throw new IOException("Backup ZIP is missing attendance.db");
+        validateBackupIdentity(manifest);
         
+    }
+
+    private JsonObject backupIdentity() throws IOException {
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        JsonObject identity = new JsonObject();
+        identity.addProperty("version", 1);
+        identity.addProperty("mode", prefs.isServerMode() ? "server" : "local");
+        identity.addProperty("server", prefs.isServerMode() ? prefs.getServerUrl().trim().replaceAll("/+$", "") : "");
+        String owner = prefs.isServerMode() ? prefs.getServerAccountId()
+                : DatabaseHelper.getInstance(context).getAdminIdByEmail(AccessPolicy.email());
+        if (owner == null || owner.isEmpty()) throw new IOException("Không xác định được tài khoản của bản sao lưu.");
+        identity.addProperty("owner", owner);
+        return identity;
+    }
+
+    private void validateBackupIdentity(JsonObject manifest) throws IOException {
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        if (manifest == null) {
+            if (prefs.isServerMode()) throw new IOException("Bản sao lưu thiếu thông tin máy chủ và tài khoản.");
+            return; // Legacy local backups remain readable.
+        }
+        try {
+            if (manifest.get("version").getAsInt() != 1) throw new IOException("Unsupported backup identity version");
+            if ("server".equals(manifest.get("mode").getAsString()) || prefs.isServerMode()) {
+                JsonObject expected = backupIdentity();
+                if (!prefs.isServerMode() || prefs.getAuthToken().isEmpty() || !expected.equals(manifest))
+                    throw new IOException("Bản sao lưu không thuộc máy chủ và tài khoản hiện tại.");
+            } else if (DatabaseHelper.getInstance(context).isSuperAdminExists()
+                    && !backupIdentity().equals(manifest)) {
+                throw new IOException("Bản sao lưu không thuộc tài khoản hiện tại.");
+            }
+        } catch (RuntimeException invalid) { throw new IOException("Invalid backup identity", invalid); }
     }
     
     /**
