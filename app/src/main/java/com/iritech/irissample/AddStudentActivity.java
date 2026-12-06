@@ -221,7 +221,7 @@ public class AddStudentActivity extends AppCompatActivity {
         } else if (request == REQUEST_CODE_FACE_CAPTURE) {
             String path = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
             float[] vector = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING);
-            if (path == null || !new File(path).isFile() || !FaceSimilarityCalculator.isValidEmbedding(vector)) {
+            if (path == null || !new File(path).isFile() || !FaceEmbeddingValidator.isValid(vector)) {
                 FacePhotoFiles.deleteTemp(path);
                 toast("Không nhận được ảnh và vector hợp lệ. Hãy chụp lại.");
                 return;
@@ -359,7 +359,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     if (onlineRequest != null && faceMatchHelper == null) initializeLocalPhotoTools();
                     repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                     if (photoChanged) {
-                        if (!FaceSimilarityCalculator.isValidEmbedding(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
+                        if (!FaceEmbeddingValidator.isValid(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
                         committedPhoto = FacePhotoFiles.prepareCommit(this, "students", staged);
                     }
                     StudentEntity student = new StudentEntity(id, name, email, phone,
