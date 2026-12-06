@@ -687,8 +687,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
 
         try (Cursor countCursor = db.rawQuery(
-                "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                        " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
+                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h"),
                 new String[]{currentSubjectId}
         )) {
             if (countCursor.moveToFirst() && textRecordCount != null) {
@@ -766,18 +766,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private String displayCheckinDate(String date) {
-        if (isOnlineReport() && date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
+        if (date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
             return date.substring(8) + "/" + date.substring(5, 7) + "/" + date.substring(0, 4);
         }
         return date;
-    }
-
-    private String checkinDateColumn(String column) {
-        return isOnlineReport() ? DatabaseHelper.sqlDateKey(column) : column;
-    }
-
-    private String checkinDateValue(String date) {
-        return isOnlineReport() ? DatabaseHelper.dateKey(date) : date;
     }
 
     private void loadAttendanceRecords() {
@@ -798,7 +790,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         ", h." + DatabaseHelper.COL_CHECKIN_DATE + ", h." + DatabaseHelper.COL_CHECKIN_TIME +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
                         " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON h." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE h." + DatabaseHelper.COL_SUBJECT_ID + " = ?"
+                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h")
         );
 
         List<String> args = new ArrayList<>();
@@ -900,8 +892,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
             try (Cursor checkinCursor = db.rawQuery(
                     "SELECT " + DatabaseHelper.COL_CHECKIN_DATE + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND " + DatabaseHelper.COL_STUDENT_ID + " = ?",
+                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
+                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND h." + DatabaseHelper.COL_STUDENT_ID + " = ?",
                     new String[]{currentSubjectId, studentId}
             )) {
                 if (checkinCursor.moveToFirst()) {
@@ -1008,10 +1000,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
             try (Cursor checkinCursor = db.rawQuery(
                     "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND "
-                            + checkinDateColumn(DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
-                    new String[]{currentSubjectId, checkinDateValue(dateStr)}
+                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
+                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND "
+                            + DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
+                    new String[]{currentSubjectId, DatabaseHelper.dateKey(dateStr)}
             )) {
                 if (checkinCursor != null && checkinCursor.moveToFirst()) {
                     do {
@@ -1389,9 +1381,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         ", s." + DatabaseHelper.COL_EMAIL + ", h." + DatabaseHelper.COL_CHECKIN_TIME +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
                         " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON h." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE h." + DatabaseHelper.COL_SUBJECT_ID + " = ? AND "
-                        + checkinDateColumn("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
-                new String[]{currentSubjectId, checkinDateValue(exportDate)}
+                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND "
+                        + DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
+                new String[]{currentSubjectId, DatabaseHelper.dateKey(exportDate)}
         )) {
             if (checkinCursor.moveToFirst()) {
                 do {
@@ -1542,8 +1534,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             Map<String, String> dateToTime = new HashMap<>();
             try (Cursor checkinCursor = db.rawQuery(
                     "SELECT " + DatabaseHelper.COL_CHECKIN_DATE + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND " + DatabaseHelper.COL_STUDENT_ID + " = ?",
+                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
+                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND h." + DatabaseHelper.COL_STUDENT_ID + " = ?",
                     new String[]{currentSubjectId, sid}
             )) {
                 if (checkinCursor.moveToFirst()) {

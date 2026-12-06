@@ -112,7 +112,8 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                                 if (isFinishing() || isDestroyed()) return;
                                 buttonVerifyResetCode.setEnabled(true);
                                 if (!response.isSuccessful()) {
-                                    showError("Mã không hợp lệ hoặc đã hết hạn");
+                                    showError(UserErrorMessages.passwordReset(response,
+                                            "Không thể xác thực mã. Vui lòng thử lại."));
                                     return;
                                 }
                                 Intent intent = new Intent(ForgotPasswordActivity.this, ResetPasswordActivity.class);
@@ -185,9 +186,8 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
                             if (!response.isSuccessful()) {
-                                showError(response.code() == 503
-                                        ? "Máy chủ chưa gửi được email đặt lại mật khẩu"
-                                        : "Không thể yêu cầu mã. Vui lòng thử lại.");
+                                showError(UserErrorMessages.passwordReset(response,
+                                        "Không thể yêu cầu mã. Vui lòng thử lại."));
                                 return;
                             }
                             Toast.makeText(ForgotPasswordActivity.this,

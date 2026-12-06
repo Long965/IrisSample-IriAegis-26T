@@ -204,7 +204,8 @@ public class ResetPasswordActivity extends AppCompatActivity {
                             if (isFinishing() || isDestroyed()) return;
                             buttonResetPassword.setEnabled(true);
                             if (!response.isSuccessful()) {
-                                showError("Mã không hợp lệ, đã hết hạn hoặc máy chủ không thể đặt lại mật khẩu.");
+                                showError(UserErrorMessages.passwordReset(response,
+                                        "Không thể đặt lại mật khẩu. Vui lòng thử lại."));
                                 return;
                             }
                             android.content.ContentValues localPassword = new android.content.ContentValues();
