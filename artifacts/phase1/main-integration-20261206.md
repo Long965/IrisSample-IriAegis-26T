@@ -1,6 +1,6 @@
 # Main integration - 2026-12-06
 
-Status: VERIFIED_AWAITING_LOCAL_MERGE_COMMIT. Final results below supersede pre-merge source verification.
+Status: COMPLETE / READY_FOR_USER_DEVICE_TEST. Final results below supersede pre-merge source verification.
 
 ## Authorized direction and preservation
 
@@ -29,7 +29,7 @@ Emulator/device/UI/camera/real Face/liveness, live PostgreSQL migration/concurre
 
 ## Final Git evidence
 
-Merge commit and ancestry verification: PENDING. No push authorized or performed.
+Merge commit: `c55b991739af629ba7c4ca0c27c856d16e8d57b1`. Parents: `b593861ba562325d5503a7853242572ca871ca88` (preserved upgrade), `e6a68caa500cbfe156b1a900af6471c270184ece` (latest fetched main). `origin/main` is an ancestor; local `main` remains `2520bdb299c86551da1d5d373aaec193329495d1`. No unresolved index entries. No push authorized or performed. See `main-integration-git-final.json`. Pre-existing untracked evidence remains on disk; no reset/stash/clean or other-worktree edits.
 
 Backend verification:190 passed +33 subtests,4 skipped (PostgreSQL URL absent); separate photo/sync serialization24 passed,4 live API tests deselected. Both commands exit0. No production database or live API calls.
 
