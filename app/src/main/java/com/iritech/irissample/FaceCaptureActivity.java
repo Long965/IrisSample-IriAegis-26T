@@ -80,7 +80,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     public static final String RESULT_FACE_EMBEDDING = "face_embedding";
 
     // ── Liveness (Nhóm 4) ─────────────────────────────────────────────────────
-    /** Extra boolean (mặc định true): bật Liveness ở MODE_CHECKIN. Truyền false để tắt. */
+    /** Legacy extra retained for callers; check-in always requires Liveness. */
     public static final String EXTRA_REQUIRE_LIVENESS = "require_liveness";
     /** Extra trả về: true nếu thất bại do Liveness/chống giả mạo (kèm RESULT_FACE_MATCHED=false). */
     public static final String RESULT_LIVENESS_FAILED = "liveness_failed";
@@ -119,10 +119,12 @@ public class FaceCaptureActivity extends AppCompatActivity
     private Runnable timeoutRunnable;
     private boolean  isTimeoutStarted = false;
 
-    // ── Liveness: chỉ khởi tạo khi MODE_CHECKIN + EXTRA_REQUIRE_LIVENESS ──────
+    // Liveness is mandatory for every check-in, including photo-only verification.
     private boolean         livenessEnabled = false;
+    private final FaceCaptureLivenessGate recognitionGate = new FaceCaptureLivenessGate();
     private FaceOverlayView faceOverlayView;
     private LivenessLogic   livenessLogic;
+    private LivenessLogic.State lastLivenessState;
     private volatile AntiSpoofHelper antiSpoofHelper;
     private final Handler   livenessHandler = new Handler(Looper.getMainLooper());
     private volatile int    verifyFailCount = 0;
@@ -279,8 +281,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     && new File(existingPhotoPath).exists());
         }
 
-        livenessEnabled = MODE_CHECKIN.equals(mode)
-                && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, true);
+        livenessEnabled = isAutoCheckinMode;
         if (livenessEnabled) setupLiveness();
 
         backgroundExecutor = Executors.newSingleThreadExecutor();
@@ -291,13 +292,14 @@ public class FaceCaptureActivity extends AppCompatActivity
                     try {
                         antiSpoofHelper = new AntiSpoofHelper(getApplicationContext());
                         runOnUiThread(() -> {
-                            if (stopped) return;
+                            if (stopped || !recognitionGate.isCurrent(recognitionGate.session())) return;
                             if (isAutoCheckinMode && livenessLogic != null) {
                                 livenessLogic.start();
                             }
                         });
                     } catch (Exception e) {
                         Log.e(TAG, "AntiSpoof initialization failed", e);
+                        failLivenessOnUi("Không thể khởi tạo chống giả mạo. Vui lòng thử lại.");
                     }
                 });
             }
@@ -308,7 +310,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         FaceDetectorOptions.Builder optionsBuilder = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setMinFaceSize(0.25f);
-        if (livenessEnabled) {
+        if (livenessEnabled || mode == null) {
             // Liveness cần xác suất mắt mở + landmark mũi.
             optionsBuilder.setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
                     .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
@@ -351,6 +353,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 referenceEmbedding = repo.getEmbedding(entityId, targetFolder);
+                if (mode == null && FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)
+                        && antiSpoofHelper == null) {
+                    antiSpoofHelper = new AntiSpoofHelper(getApplicationContext());
+                }
                 if (MODE_CHECKIN.equals(mode) && !FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
                     throw new IllegalStateException("Tài khoản chưa có vector hợp lệ. Vui lòng đăng ký lại khuôn mặt.");
                 }
@@ -359,10 +365,14 @@ public class FaceCaptureActivity extends AppCompatActivity
                     if (stopped) return;
                     if (mode == null && FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
                         isAutoCheckinMode = true;
+                        if (!livenessEnabled) {
+                            livenessEnabled = true;
+                            setupLiveness();
+                        }
                         btnCapture.setVisibility(View.GONE);
                         btnCancel.setVisibility(View.GONE);
                     }
-                    if (isAutoCheckinMode) {
+                    if (isAutoCheckinMode && recognitionGate.isCurrent(recognitionGate.session())) {
                         // Liveness: timeout 10s chỉ bắt đầu sau khi qua Liveness (xem onLivenessCompleted).
                         if (livenessEnabled) livenessLogic.start(); else startTimeoutCount();
                     }
@@ -385,6 +395,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        recognitionGate.pause();
         stopped = true;
         stopTimeout();
         timeoutHandler.removeCallbacksAndMessages(null);
@@ -405,6 +416,9 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== TIMEOUT ====================
 
     @Override protected void onPause() {
+        recognitionGate.pause();
+        stopTimeout();
+        if (livenessLogic != null) livenessLogic.reset();
         if (livenessEnabled) {
             stopContinuousColorFlash();   // trước releaseCamera() để còn mở khóa AE/AWB
             restoreWindowBrightness();
@@ -415,6 +429,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override protected void onResume() {
         super.onResume();
+        recognitionGate.resume();
         if (livenessEnabled) {
             setWindowBrightnessMax();
             if (ready && isAutoCheckinMode && livenessLogic != null) {
@@ -586,6 +601,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
         if (isProcessingFrame) return;
         isProcessingFrame = true;
+        final long session = recognitionGate.session();
         byte[] frame = data.clone(); // Camera may reuse its callback buffer before ML Kit completes.
 
         try {
@@ -597,9 +613,12 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             faceDetector.process(image)
                     .addOnSuccessListener(faces -> {
-                        if (stopped) return;
+                        if (stopped || !recognitionGate.isCurrent(session)) {
+                            isProcessingFrame = false;
+                            return;
+                        }
                         if (faces == null || faces.size() != 1) {
-                            if (livenessEnabled && (faces == null || faces.isEmpty())) onLivenessFaceLost();
+                            if (livenessEnabled) onLivenessFaceLost();
                             isProcessingFrame = false;
                             return;
                         }
@@ -652,7 +671,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                         if (expandedFace != null) expandedFace.recycle();
                                         throw e;
                                     }
-                                    verifyFaceAuto(croppedFace, expandedFace);
+                                    verifyFaceAuto(croppedFace, expandedFace, session);
                                 } else {
                                     rotatedBitmap.recycle();
                                     isProcessingFrame = false;
@@ -717,24 +736,26 @@ public class FaceCaptureActivity extends AppCompatActivity
         return cropped;
     }
 
-    private void verifyFaceAuto(Bitmap currentFaceCrop) {
-        verifyFaceAuto(currentFaceCrop, null);
-    }
-
     /** expandedFaceCrop: chỉ khác null khi bật Liveness; luôn được recycle tại đây. */
-    private void verifyFaceAuto(Bitmap currentFaceCrop, Bitmap expandedFaceCrop) {
-        if (stopped) {
+    private void verifyFaceAuto(Bitmap currentFaceCrop, Bitmap expandedFaceCrop, long session) {
+        if (stopped || !recognitionGate.allows(session)) {
             currentFaceCrop.recycle();
             if (expandedFaceCrop != null) expandedFaceCrop.recycle();
+            isProcessingFrame = false;
             return;
         }
         if (livenessEnabled && !passesPassiveAntiSpoof(expandedFaceCrop)) {
             currentFaceCrop.recycle();
             return;
         }
+        if (!recognitionGate.allows(session)) {
+            currentFaceCrop.recycle();
+            isProcessingFrame = false;
+            return;
+        }
         if (photoOnly) {
             try {
-                savePhotoAndReturn(currentFaceCrop, null);
+                savePhotoAndReturn(currentFaceCrop, null, session);
             } catch (IOException e) {
                 Log.e(TAG, "Lỗi lưu ảnh trong photoOnly liveness mode", e);
                 runOnUiThread(() -> {
@@ -751,10 +772,13 @@ public class FaceCaptureActivity extends AppCompatActivity
         finally { currentFaceCrop.recycle(); }
 
         if (matched) {
-            stopTimeout();
-            isSafeToCapture = false;
             runOnUiThread(() -> {
-                if (stopped) return;
+                if (stopped || !recognitionGate.allows(session)) {
+                    isProcessingFrame = false;
+                    return;
+                }
+                stopTimeout();
+                isSafeToCapture = false;
                 tvStatus.setText("Xác thực thành công!");
                 Intent result = new Intent();
                 result.putExtra(EXTRA_ENTITY_ID, entityId);
@@ -763,18 +787,26 @@ public class FaceCaptureActivity extends AppCompatActivity
                 setResult(RESULT_OK, result);
                 finish();
             });
+        } else if (!recognitionGate.allows(session)) {
+            isProcessingFrame = false;
         } else if (livenessEnabled && ++verifyFailCount >= MAX_VERIFY_RETRIES_PER_LIVENESS) {
             // Sai nhiều lần sau khi đã qua Liveness: bắt làm lại Liveness, tránh dò khớp liên tục.
             verifyFailCount = 0;
             runOnUiThread(() -> {
-                if (stopped) return;
+                if (stopped || !recognitionGate.allows(session)) {
+                    isProcessingFrame = false;
+                    return;
+                }
                 tvStatus.setText("Khuôn mặt không khớp. Vui lòng xác thực lại từ đầu...");
                 stopTimeout();
                 livenessLogic.start();
             });
             timeoutHandler.postDelayed(() -> isProcessingFrame = false, 1000);
         } else {
-            runOnUiThread(() -> tvStatus.setText("Khuôn mặt không khớp. Đang quét lại..."));
+            runOnUiThread(() -> {
+                if (!stopped && recognitionGate.allows(session))
+                    tvStatus.setText("Khuôn mặt không khớp. Đang quét lại...");
+            });
             timeoutHandler.postDelayed(() -> isProcessingFrame = false, 500);
         }
     }
@@ -805,6 +837,9 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         livenessLogic = new LivenessLogic(new LivenessLogic.OnLivenessStateChangeListener() {
             @Override public void onStateChanged(LivenessLogic.State newState, String message) {
+                if (newState == LivenessLogic.State.COMPLETED) recognitionGate.complete();
+                else if (newState != lastLivenessState) recognitionGate.invalidate(); // chi huy phien khi doi trang thai that su
+                lastLivenessState = newState;
                 runOnUiThread(() -> { if (!stopped) tvStatus.setText(message); });
             }
 
@@ -813,9 +848,10 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             @Override public void onLivenessCompleted() {
+                final long completedSession = recognitionGate.session();
                 verifyFailCount = 0;
                 runOnUiThread(() -> {
-                    if (stopped) return;
+                    if (stopped || !recognitionGate.allows(completedSession)) return;
                     tvStatus.setText("Liveness hợp lệ! Đang so khớp khuôn mặt...");
                     stopTimeout();
                     startTimeoutCount();   // 10s cho bước so khớp
@@ -823,6 +859,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             @Override public void onLivenessFailed(String reason) {
+                final long failedSession = recognitionGate.session();
                 stopTimeout();
                 stopContinuousColorFlash();
                 isSafeToCapture = false;
@@ -834,7 +871,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 });
                 // Trả về như "không khớp" để các màn hình gọi xử lý giống thất bại cũ.
                 timeoutHandler.postDelayed(() -> {
-                    if (stopped || isFinishing()) return;
+                    if (stopped || isFinishing() || !recognitionGate.isCurrent(failedSession)) return;
                     Intent result = new Intent();
                     result.putExtra(EXTRA_ENTITY_ID, entityId);
                     result.putExtra(EXTRA_STUDENT_ID, entityId);
@@ -863,12 +900,20 @@ public class FaceCaptureActivity extends AppCompatActivity
         });
     }
 
-    /** Mất mặt: để LivenessLogic báo/ khởi động lại nếu đã COMPLETED. */
+    /** Losing a single face revokes the challenge, without extending its waiting timeout. */
     private void onLivenessFaceLost() {
+        recognitionGate.invalidate();
         lastFaceBounds = null;
         if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.WHITE);
         if (livenessLogic != null) {
-            if (livenessLogic.isCompleted()) verifyFailCount = 0;
+            LivenessLogic.State state = livenessLogic.getCurrentState();
+            if (state != LivenessLogic.State.IDLE && state != LivenessLogic.State.FAILED
+                    && state != LivenessLogic.State.WAITING_FOR_FACE) {
+                verifyFailCount = 0;
+                stopContinuousColorFlash();
+                stopTimeout();
+                livenessLogic.start();
+            }
             livenessLogic.processFace(null);
         }
     }
@@ -1374,9 +1419,18 @@ public class FaceCaptureActivity extends AppCompatActivity
      * Chỉ thực hiện đổi tên và xóa file cũ bên màn hình AddStudentActivity khi nhấn Lưu.
      */
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding) throws IOException {
+        savePhotoAndReturn(bitmap, embedding, recognitionGate.session());
+    }
+
+    private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, long session) throws IOException {
+        if (isAutoCheckinMode && !recognitionGate.allows(session)) return;
         String path = FacePhotoFiles.stage(this, targetFolder, bitmap);
         runOnUiThread(() -> {
-            if (stopped || isFinishing()) { FacePhotoFiles.deleteTemp(path); return; }
+            if (stopped || isFinishing()
+                    || (isAutoCheckinMode && !recognitionGate.allows(session))) {
+                FacePhotoFiles.deleteTemp(path);
+                return;
+            }
             Intent result = new Intent();
             result.putExtra(EXTRA_ENTITY_ID, entityId);
             result.putExtra(EXTRA_STUDENT_ID, entityId);
@@ -1409,6 +1463,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                 camera.setPreviewCallback(this);
                 camera.startPreview();
                 isSafeToCapture = true;
+                if (livenessEnabled && isAutoCheckinMode && ready && livenessLogic != null
+                        && livenessLogic.getCurrentState() == LivenessLogic.State.IDLE) {
+                    livenessLogic.start();   // surface duoc tao lai: bat buoc lam lai Liveness
+                }
             } catch (Exception e) {
                 Log.e(TAG, "surfaceChanged error", e);
             }
@@ -1417,6 +1475,15 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+        recognitionGate.invalidate();
+        if (livenessEnabled && livenessLogic != null) {
+            // Khong start() lai khi surface dang bi huy; surfaceChanged/onResume se khoi dong lai khi camera san sang.
+            stopTimeout();
+            stopContinuousColorFlash();
+            livenessLogic.reset();
+            lastLivenessState = null;
+            verifyFailCount = 0;
+        }
         releaseCamera();
     }
 
