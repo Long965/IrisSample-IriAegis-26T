@@ -19,6 +19,10 @@ public class FaceEmbeddingConverter {
             return null;
         }
 
+        if (embedding.length == Mbf512SimilarityCalculator.VECTOR_DIMENSION) {
+            return Mbf512EmbeddingConverter.fromMbf512(embedding);
+        }
+
         // Kiểm tra tính hợp lệ của mảng vector (kích thước, NaN, Infinity)
         if (!FaceSimilarityCalculator.isValidEmbedding(embedding)) {
             return null;
@@ -40,7 +44,15 @@ public class FaceEmbeddingConverter {
 
     @TypeConverter
     public static float[] toFloatArray(byte[] bytes) {
-        if (bytes == null || bytes.length != EXPECTED_BYTE_SIZE) {
+        if (bytes == null) {
+            return null;
+        }
+
+        if (bytes.length == Mbf512EmbeddingConverter.EXPECTED_BYTE_SIZE) {
+            return Mbf512EmbeddingConverter.toMbf512(bytes);
+        }
+
+        if (bytes.length != EXPECTED_BYTE_SIZE) {
             return null;
         }
 

@@ -1,10 +1,12 @@
 package com.iritech.irissample.database.face;
 
 import android.content.Context;
+import androidx.annotation.NonNull;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
 import androidx.room.TypeConverters;
+import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.database.StudentDao;
@@ -18,6 +20,13 @@ public abstract class FaceDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "attendance.db";
     private static volatile FaceDatabase INSTANCE;
+
+    public static final Migration MIGRATION_24_25 = new Migration(24, 25) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
+        }
+    };
 
     public abstract FaceEmbeddingDao faceEmbeddingDao();
     public abstract StudentDao studentDao();
@@ -35,7 +44,8 @@ public abstract class FaceDatabase extends RoomDatabase {
                             context.getApplicationContext(),
                             FaceDatabase.class,
                             DATABASE_NAME
-                    ).setJournalMode(JournalMode.TRUNCATE)
+                    ).addMigrations(MIGRATION_24_25)
+                            .setJournalMode(JournalMode.TRUNCATE)
                             .addCallback(new Callback() {
                                 @Override public void onOpen(SupportSQLiteDatabase db) {
                                     db.execSQL("PRAGMA foreign_keys = ON");

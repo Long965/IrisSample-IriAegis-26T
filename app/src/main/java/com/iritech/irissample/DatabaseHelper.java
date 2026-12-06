@@ -81,6 +81,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_PHOTO_PATH = "photo_path";
     public static final String COL_CHECKIN_PASSWORD = "checkin_password";
     public static final String COL_FACE_EMBEDDING = "embedding";
+    public static final String COL_FACE_EMBEDDING_512 = "embedding_512";
 
     // Bảng ENROLLMENTS
     public static final String TABLE_ENROLLMENTS = "enrollments";
@@ -245,7 +246,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 20 || newVersion != 24) {
+        if (oldVersion < 20 || newVersion != 25) {
             throw new android.database.sqlite.SQLiteException(
                     "Unsupported database migration " + oldVersion + " -> " + newVersion);
         }
@@ -254,6 +255,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (!hasColumn(db, TABLE_STUDENTS, "embedding")) {
             db.execSQL("ALTER TABLE students ADD COLUMN embedding BLOB");
+        }
+        if (!hasColumn(db, TABLE_STUDENTS, "embedding_512")) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
         }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
