@@ -5,7 +5,12 @@ final class UserErrorMessages {
     private UserErrorMessages() { }
 
     static String from(Throwable error, String fallback) {
-        String message = error == null ? null : error.getMessage();
+        if (error instanceof StudentCsvReader.EncodingException)
+            return "Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR;
+        return fromValidation(error == null ? null : error.getMessage(), fallback);
+    }
+
+    static String fromValidation(String message, String fallback) {
         if (message == null) return fallback;
         if (message.startsWith("Khuôn mặt đã tồn tại:")) return "Khuôn mặt đã được đăng ký cho tài khoản khác.";
         if (message.startsWith("File CSV có cột trùng tên: ")) return message;

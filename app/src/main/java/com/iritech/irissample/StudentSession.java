@@ -44,6 +44,16 @@ final class StudentSession {
             throw new IllegalArgumentException("Invalid Student session");
         synchronized (SyncWorkScheduler.class) {
             if (!current.isCurrent()) return;
+            // Logout without a token is allowed, but switching to Student must not
+            // strand pending staff changes behind an unrelated online identity.
+            AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+            if (prefs.getAuthToken().isEmpty()) {
+                try (com.iritech.irissample.sync.data.SQLiteSyncRepository repo =
+                             new com.iritech.irissample.sync.data.SQLiteSyncRepository(context)) {
+                    if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0)
+                        throw new IllegalStateException("Unsent staff changes");
+                }
+            }
             // Reuse the existing safe logout contract: preserve unsent staff changes on failure.
             ServerSessionCoordinator.logout(context);
             if (!current.isCurrent()) return;

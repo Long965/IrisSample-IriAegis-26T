@@ -23,6 +23,11 @@ final class StudentImport {
     static Result save(StudentCsvParser.Result parsed, FaceRepository repo, String subject,
                        Permission permission, Progress progress) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            // Validate the entire batch before the first write, including direct callers.
+            for (StudentEntity student : parsed.students) {
+                StudentCsvReader.requireUncorrupted(student.studentId, student.fullName, student.email,
+                        student.phone, student.photoPath, student.checkinPassword, student.uuid);
+            }
             Result result = new Result();
             result.failed = parsed.skipped;
             result.errors.addAll(parsed.errors);

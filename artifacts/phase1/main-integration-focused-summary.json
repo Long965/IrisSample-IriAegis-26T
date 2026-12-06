@@ -1,0 +1,13 @@
+{
+  "tests": 51,
+  "suites": 4,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "command_exit": 0,
+  "assembleDebug": "PASS",
+  "lintDebug": "PASS",
+  "lint_issues_by_severity": {
+    "Warning": 666
+  }
+}

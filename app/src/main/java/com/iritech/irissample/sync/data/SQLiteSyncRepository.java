@@ -28,6 +28,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
     private static final String TAG = "SQLiteSyncRepository";
     private static final int MAX_RETRIES = 5;
+    private static final com.google.gson.Gson SYNC_JSON = new com.google.gson.GsonBuilder().serializeNulls().create();
 
     private final DatabaseHelper dbHelper;
     private final Context context;
@@ -126,12 +127,6 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         tombstone.add("deleted_at", payload.get("deleted_at"));
                         payload = tombstone;
                         operation = "DELETE";
-                    }
-                    if (!"DELETE".equals(operation) && "students".equals(tableName) && !payload.has("photo_base64")) {
-                        try (Cursor photo = db.query("students", new String[]{"photo_path"}, "uuid=?",
-                                new String[]{uuid}, null, null, null, "1")) {
-                            if (photo.moveToFirst() && !photo.isNull(0)) StudentPhotoCodec.addLocalPhoto(context, photo.getString(0), payload);
-                        }
                     }
                     payload = sanitizePushPayload(tableName, payload,
                             "INSERT".equalsIgnoreCase(operation) || passwordChanged);
@@ -374,7 +369,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 try (Cursor deferred = db.rawQuery(
                         "SELECT seq, change_json FROM sync_deferred ORDER BY seq", null)) {
                     while (deferred.moveToNext()) {
-                        SyncChange saved = new com.google.gson.Gson().fromJson(
+                        SyncChange saved = SYNC_JSON.fromJson(
                                 deferred.getString(1), SyncChange.class);
                         if (saved == null || !saved.isValidChange()) {
                             throw new IllegalStateException("Invalid deferred server change");
@@ -406,7 +401,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     if (hasLocalPendingChange(db, change)) {
                         ContentValues deferred = new ContentValues();
                         deferred.put("seq", change.getSeq());
-                        deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                        deferred.put("change_json", SYNC_JSON.toJson(change));
                         db.insertWithOnConflict("sync_deferred", null, deferred,
                                 SQLiteDatabase.CONFLICT_REPLACE);
                         continue;
@@ -526,7 +521,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         if (cursor.getColumnIndex("student_id") >= 0 && cursor.getColumnIndex("embedding") >= 0) {
             int photo = cursor.getColumnIndex("photo_path");
-            if (photo >= 0 && !cursor.isNull(photo)) StudentPhotoCodec.addLocalPhoto(context, cursor.getString(photo), json);
+            if (photo >= 0) StudentPhotoCodec.addLocalPhoto(context, cursor.isNull(photo) ? null : cursor.getString(photo), json);
         }
         return json;
     }
@@ -556,9 +551,13 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         patch.add("face_embedding", array);
                     }
                     JsonElement remotePhoto = remote.getPayload().get("photo_base64");
-                    if (photos && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
+                    JsonElement deletedPhoto = remote.getPayload().get("photo_deleted");
+                    boolean photoDeleted = deletedPhoto != null && deletedPhoto.isJsonPrimitive()
+                            && deletedPhoto.getAsJsonPrimitive().isBoolean() && deletedPhoto.getAsBoolean();
+                    if (photos && !photoDeleted && !c.isNull(3) && (remotePhoto == null || remotePhoto.isJsonNull()))
                         StudentPhotoCodec.addLocalPhoto(context, c.getString(3), patch);
                     if (patch.entrySet().size() == 1) continue;
+                    patch.addProperty("media_backfill", true);
                     ContentValues outbox = new ContentValues();
                     outbox.put("uuid", c.getString(1));
                     outbox.put("table_name", "students");
@@ -690,7 +689,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             if (change.getSeq() != null) {
                 ContentValues deferred = new ContentValues();
                 deferred.put("seq", change.getSeq());
-                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                deferred.put("change_json", SYNC_JSON.toJson(change));
                 db.insertWithOnConflict("sync_deferred", null, deferred,
                         SQLiteDatabase.CONFLICT_REPLACE);
             }
@@ -701,7 +700,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             if (change.getSeq() != null) {
                 ContentValues deferred = new ContentValues();
                 deferred.put("seq", change.getSeq());
-                deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                deferred.put("change_json", SYNC_JSON.toJson(change));
                 db.insertWithOnConflict("sync_deferred", null, deferred,
                         SQLiteDatabase.CONFLICT_REPLACE);
             }
@@ -801,6 +800,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
             String cachedPhoto = StudentPhotoCodec.cacheRemotePhoto(context, uuid, payload);
             if (cachedPhoto != null) values.put("photo_path", cachedPhoto);
+            else if (payload.has("photo_base64")) values.putNull("photo_path");
             JsonElement faceEmbedding = payload.get("face_embedding");
             if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
                 byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);
@@ -835,7 +835,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     if (change.getSeq() != null) {
                         ContentValues deferred = new ContentValues();
                         deferred.put("seq", change.getSeq());
-                        deferred.put("change_json", new com.google.gson.Gson().toJson(change));
+                        deferred.put("change_json", SYNC_JSON.toJson(change));
                         db.insertWithOnConflict("sync_deferred", null, deferred, SQLiteDatabase.CONFLICT_REPLACE);
                     }
                     return;
@@ -1007,6 +1007,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
 
         JsonObject sanitized = payload.deepCopy();
+        if ("students".equals(tableName)) sanitized.remove("photo_path");
         sanitized.remove("expire_at");
 
         if (includePassword && "admin".equals(tableName) && sanitized.has("password")

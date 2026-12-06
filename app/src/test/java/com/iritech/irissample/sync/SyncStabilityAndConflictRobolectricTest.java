@@ -373,4 +373,44 @@ public class SyncStabilityAndConflictRobolectricTest {
         // Đảm bảo cursor last_seq vẫn dừng lại ở 10L (cuối trang 1), KHÔNG bị tăng lên 20L
         assertEquals(10L, repository.getLastSeq());
     }
+
+    @Test
+    public void test7_IndependentContexts_UseIndependentDatabaseInstances() {
+        android.content.Context base = RuntimeEnvironment.getApplication();
+        java.io.File dirA = new java.io.File(base.getCacheDir(), "isolated-a");
+        java.io.File dirB = new java.io.File(base.getCacheDir(), "isolated-b");
+        dirA.mkdirs();
+        dirB.mkdirs();
+        android.content.Context ctxA = new android.content.ContextWrapper(base) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getDatabasePath(String name) { return new java.io.File(dirA, name); }
+        };
+        android.content.Context ctxB = new android.content.ContextWrapper(base) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getDatabasePath(String name) { return new java.io.File(dirB, name); }
+        };
+
+        SQLiteSyncRepository repoA = new SQLiteSyncRepository(ctxA);
+        SQLiteSyncRepository repoB = new SQLiteSyncRepository(ctxB);
+        DatabaseHelper helperA = DatabaseHelper.getInstance(ctxA);
+        DatabaseHelper helperB = DatabaseHelper.getInstance(ctxB);
+
+        org.junit.Assert.assertNotSame(helperA, helperB);
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("student_id", "SV_ISO");
+        payload.addProperty("full_name", "Isolated B");
+        SyncChange change = new SyncChange("c-iso", "uuid-iso", "students", "INSERT", payload, 300L);
+        change.setSeq(1L);
+        repoB.applyPulledChanges(Collections.singletonList(change), 1L);
+
+        try (Cursor cA = helperA.getReadableDatabase().rawQuery(
+                "SELECT full_name FROM students WHERE student_id='SV_ISO'", null);
+             Cursor cB = helperB.getReadableDatabase().rawQuery(
+                "SELECT full_name FROM students WHERE student_id='SV_ISO'", null)) {
+            assertFalse("Device A must remain isolated from Device B", cA.moveToFirst());
+            assertTrue("Device B must receive its own pulled student", cB.moveToFirst());
+            assertEquals("Isolated B", cB.getString(0));
+        }
+    }
 }

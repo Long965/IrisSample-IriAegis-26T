@@ -99,31 +99,32 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_RECIPIENT_NAME = "recipient_name";
     public static final String COL_ADDED_DATE = "added_date";
 
-    private static volatile DatabaseHelper INSTANCE;
+    private static final java.util.Map<String, DatabaseHelper> INSTANCES = new java.util.HashMap<>();
 
     public static DatabaseHelper getInstance(Context context) {
-        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
-            if (context == null) {
-                throw new IllegalArgumentException("Context must not be null");
-            }
-            if (INSTANCE == null) {
-                synchronized (DatabaseHelper.class) {
-                    if (INSTANCE == null) {
-                        INSTANCE = new DatabaseHelper(context.getApplicationContext());
-                    }
+        synchronized (DatabaseWriteLock.class) {
+            if (context == null) throw new IllegalArgumentException("Context must not be null");
+            Context appContext = context.getApplicationContext();
+            java.io.File dbFile = appContext.getDatabasePath(DATABASE_NAME);
+            String key = dbFile != null ? dbFile.getAbsolutePath() : DATABASE_NAME;
+            synchronized (DatabaseHelper.class) {
+                DatabaseHelper existing = INSTANCES.get(key);
+                if (existing == null) {
+                    existing = new DatabaseHelper(appContext);
+                    INSTANCES.put(key, existing);
                 }
+                return existing;
             }
-            return INSTANCE;
         }
     }
 
     public static void resetInstance() {
-        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
-            if (INSTANCE != null) {
-                try {
-                    INSTANCE.close();
-                } catch (Exception ignored) {}
-                INSTANCE = null;
+        synchronized (DatabaseWriteLock.class) {
+            synchronized (DatabaseHelper.class) {
+                for (DatabaseHelper helper : INSTANCES.values()) {
+                    try { helper.close(); } catch (Exception ignored) {}
+                }
+                INSTANCES.clear();
             }
         }
     }

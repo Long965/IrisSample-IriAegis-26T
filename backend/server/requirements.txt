@@ -11,3 +11,7 @@ gevent==24.2.1
 pandas==2.2.0
 Flasgger==0.9.5
 python-dotenv==1.2.2
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+Pillow==11.3.0
+tflite-runtime==2.14.0; sys_platform == "linux"

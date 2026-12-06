@@ -1,5 +1,16 @@
 # Kiểm thử sau bàn giao IriAegis 26T
 
+## Bổ sung sau khi nhận main ngày 06/12/2026
+
+Kết quả trước merge bên dưới chỉ là lịch sử. Xem [bằng chứng sau merge](../../artifacts/phase1/main-integration-20261206.md) để chọn đúng APK và kết quả kiểm tra. Các mục thiết bị sau đều **NOT RUN**, do người dùng kiểm thử:
+
+- [ ] Face/liveness mới từ main: chụp, nhận diện, từ chối liveness không đạt, thử lại và xoay màn hình; kiểm tra riêng luồng local, server và điểm danh vào buổi đã chọn.
+- [ ] Ảnh sinh viên: thêm/thay/xóa ảnh, đồng bộ hai chiều, offline rồi có mạng lại; ảnh đã xóa không tự khôi phục từ cache cũ.
+- [ ] CSV: UTF-8 có/không BOM giữ nguyên dấu tiếng Việt; tệp sai encoding phải bị từ chối toàn bộ trước khi ghi dữ liệu/outbox, từ cả hai lối vào import; xác nhận/hủy preview.
+- [ ] Chuyển tài khoản giảng viên sang Student khi token cũ không còn và còn dữ liệu chưa đồng bộ: chặn chuyển, giữ dữ liệu. Logout khi không có token vẫn được phép theo main; không đồng nghĩa dữ liệu đã đồng bộ.
+- [ ] Trên backend thử riêng, kiểm tra migration hội tụ hai lịch sử Face/photo và tài khoản/buổi học/audit, rồi kiểm tra PostgreSQL/Redis thực tế. Agent chưa chạy migration lên DB thật.
+
+
 Status: **READY_FOR_USER_DEVICE_TEST** (2026-12-06). All device checklist items remain **NOT RUN / DEFERRED_TO_USER**. Real Iris remains **MISSING/BLOCKED**. Codex has not operated an emulator/device.
 
 Actual permitted results: Android853 tests,0 failures/errors/skips; debug build/lint exit0 (660 warnings). Backend189 tests +33 subtests PASS, SQLite/mock. [Final evidence and APK SHA256](../../artifacts/phase1/p6-final-verification-handoff.md).

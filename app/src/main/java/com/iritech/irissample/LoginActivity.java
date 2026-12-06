@@ -853,8 +853,8 @@ protected void onCreate(Bundle savedInstanceState) {
                     }
                 });
             }
-            @Override public void onError(String ignored) {
-                serverLoginError(attempt, "Đăng nhập thất bại. Kiểm tra tài khoản, mật khẩu và kết nối mạng.");
+            @Override public void onError(String message) {
+                serverLoginError(attempt, message);
             }
         });
     }

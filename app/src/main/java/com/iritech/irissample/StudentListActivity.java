@@ -27,6 +27,9 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
+
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 
 /*import com.iritech.android.widget.alertdialog.BestImageDialog;
 import com.iritech.iris.CaptureActivity;
@@ -44,6 +47,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.TimeZone;
 
 public class StudentListActivity extends AppCompatActivity {
@@ -54,6 +58,7 @@ public class StudentListActivity extends AppCompatActivity {
     private int REQUEST_CODE_UNENROLL = 1115;
 
     private static final int REQUEST_CODE_FACE_CAPTURE = 1002;
+    private static final int REQUEST_ONLINE_FACE_CAPTURE = 1003;
 
     private String selectedStudentId = null;
     private String currentSubjectId  = null;
@@ -103,6 +108,11 @@ public class StudentListActivity extends AppCompatActivity {
     private Bundle batchIdentity;
     private Button btnPreviousStudentPage, btnNextStudentPage;
     private TextView tvStudentPage;
+    private Button btnIdentify;
+    private CharSequence identifyLabel;
+    private AndroidSyncPrefs syncPrefs;
+    private ServerFaceRequest onlineRequest;
+    private String pendingOnlineStudentId;
 
     // Bộ lắng nghe sự kiện dùng chung tối ưu
     private final StudentAdapter.OnStudentActionListener mStudentActionListener = new StudentAdapter.OnStudentActionListener() {
@@ -147,6 +157,7 @@ public class StudentListActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             selectedStudentId = savedInstanceState.getString("selectedStudentId");
             studentPage = savedInstanceState.getInt("studentPage", 0);
+            pendingOnlineStudentId = savedInstanceState.getString("pendingOnlineStudentId");
         }
 
         //LicenseInfo licenseInfo = LicenseInfo.getInstance();
@@ -190,6 +201,7 @@ public class StudentListActivity extends AppCompatActivity {
         getSupportFragmentManager().setFragmentResultListener(
                 ExistingStudentEnrollmentDialog.RESULT, this,
                 (requestKey, result) -> reloadStudents(currentSubjectId));
+        syncPrefs = new AndroidSyncPrefs(this);
         btnPreviousStudentPage = findViewById(R.id.btnPreviousStudentPage);
         btnNextStudentPage = findViewById(R.id.btnNextStudentPage);
         tvStudentPage = findViewById(R.id.tvStudentPage);
@@ -351,8 +363,13 @@ public class StudentListActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        Button btnIdentify = findViewById(R.id.btnIdentify);
+        btnIdentify = findViewById(R.id.btnIdentify);
+        identifyLabel = btnIdentify.getText();
+        onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
+        onlineRequest.state().observe(this, this::showOnlineCheckinState);
         btnIdentify.setOnClickListener(v -> {
+            boolean online = syncPrefs.isServerMode();
+            if (online && (pendingOnlineStudentId != null || onlineRequest.isUploading() || checkinBusy)) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
             if (currentSubjectId == null || currentSubjectId.isEmpty()) {
                 Toast.makeText(this, "Vui lòng mở một môn học để điểm danh", Toast.LENGTH_SHORT).show();
@@ -434,12 +451,12 @@ public class StudentListActivity extends AppCompatActivity {
                 // ON_TIME_WINDOW hoặc LATE_WINDOW -> hợp lệ, tiếp tục nhập mật khẩu
             }
 
-            if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, selectedStudentId)) {
+            if (!online && !FaceReferenceGuard.hasReferenceFace(this, dbHelper, selectedStudentId)) {
                 FaceReferenceGuard.showMissingReferenceDialog(this);
                 return;
             }
 
-            showPasswordDialog();
+            showPasswordDialog(online);
         });
 
         Button btnExport = findViewById(R.id.btnExport);
@@ -459,6 +476,29 @@ public class StudentListActivity extends AppCompatActivity {
 
             startActivity(intent);
         });
+    }
+
+    private void updateCheckinButton() {
+        boolean uploading = onlineRequest.isUploading();
+        btnIdentify.setEnabled(pendingOnlineStudentId == null && !uploading);
+        btnIdentify.setText(uploading ? "Đang xác thực online..." : identifyLabel);
+    }
+
+    private void showOnlineCheckinState(ServerFaceRequest.State state) {
+        if (isDestroyed() || isFinishing()) return;
+        updateCheckinButton();
+        if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
+            onlineRequest.clearFeedback();
+            reloadStudents(currentSubjectId);
+            showAttendanceSuccess(state.studentId, state.checkinTime, state.checkinDate);
+        } else if (state.phase == ServerFaceRequest.Phase.ERROR) {
+            onlineRequest.clearFeedback();
+            if (ServerFaceRequest.OFFLINE.equals(state.message)) {
+                Toast.makeText(this, state.message, Toast.LENGTH_LONG).show();
+            } else {
+                ServerFaceRequest.showFeedback(btnIdentify, state.message, false);
+            }
+        }
     }
 
     private void openAddStudent(String subjectId) {
@@ -720,6 +760,15 @@ public class StudentListActivity extends AppCompatActivity {
         return hasCheckedIn;
     }
 
+    private String checkinDateColumn() {
+        return syncPrefs.isServerMode() ? DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE)
+                : DatabaseHelper.COL_CHECKIN_DATE;
+    }
+
+    private String checkinDateValue(String date) {
+        return syncPrefs.isServerMode() ? DatabaseHelper.dateKey(date) : date;
+    }
+
     private void markAttendance(String studentId) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
         if (currentSubjectId == null || currentSubjectId.isEmpty()) return;
@@ -745,12 +794,16 @@ public class StudentListActivity extends AppCompatActivity {
             return;
         }
 
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-
         if (!AttendanceRecorder.record(this, studentId, currentSubjectId)) return;
         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
-        String studentName = "";
+        showAttendanceSuccess(studentId, currentTime, currentDate);
+        applyFilters();
+    }
+
+    private void showAttendanceSuccess(String studentId, String currentTime, String currentDate) {
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        String studentName = studentId;
         try (Cursor cursor = db.rawQuery("SELECT " + DatabaseHelper.COL_FULL_NAME + " FROM " + DatabaseHelper.TABLE_STUDENTS +
                 " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?", new String[]{studentId})) {
             if (cursor.moveToFirst()) studentName = cursor.getString(0);
@@ -788,6 +841,7 @@ public class StudentListActivity extends AppCompatActivity {
         outState.putStringArrayList("batchSelected", new ArrayList<>(batchSelected));
         outState.putBundle("batchIdentity", batchIdentity);
         outState.putBoolean("roster_busy", rosterExport != null && rosterExport.busy());
+        outState.putString("pendingOnlineStudentId", pendingOnlineStudentId);
     }
 
     @Override
@@ -810,10 +864,19 @@ public class StudentListActivity extends AppCompatActivity {
 
         if (requestCode == 1001 && resultCode == RESULT_OK) {
             reloadStudents(currentSubjectId);
+            if (!isFinishing() && data != null && data.getBooleanExtra(AddStudentActivity.EXTRA_ONLINE_REGISTRATION, false)) {
+                ServerFaceRequest.showFeedback(btnIdentify, ServerFaceRequest.REGISTRATION_SUCCESS, true);
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_ONLINE_FACE_CAPTURE) {
+            handleOnlineCapture(resultCode, data);
             return;
         }
 
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
+            if (syncPrefs.isServerMode()) return;
             if (resultCode == RESULT_OK && data != null) {
                 String photoPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
                 boolean isFaceMatched = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
@@ -855,6 +918,41 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     // ==================== FACE DETECTION FLOW ====================
+
+    private void startOnlineFaceCapture(String studentId) {
+        if (!AccessPolicy.canEditStudent(dbHelper, currentSubjectId, studentId)) return;
+        pendingOnlineStudentId = studentId;
+        updateCheckinButton();
+        Intent intent = new Intent(this, FaceCaptureActivity.class);
+        intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
+        intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_CHECKIN);
+        intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
+        intent.putExtra(FaceCaptureActivity.EXTRA_PHOTO_ONLY, true);
+        intent.putExtra("subject_id", currentSubjectId);
+        startActivityForResult(intent, REQUEST_ONLINE_FACE_CAPTURE);
+    }
+
+    private void handleOnlineCapture(int resultCode, @Nullable Intent data) {
+        String studentId = pendingOnlineStudentId;
+        pendingOnlineStudentId = null;
+        updateCheckinButton();
+        if (resultCode != RESULT_OK) return;
+        String path = data == null ? null : data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
+        if (isFinishing() || isDestroyed() || !syncPrefs.isServerMode() || studentId == null
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)
+                || !AccessPolicy.canEditStudent(dbHelper, currentSubjectId, studentId)
+                || (data != null && !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID)))) {
+            FacePhotoFiles.deleteTemp(path);
+            return;
+        }
+        if (data != null && data.getBooleanExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, false)) {
+            FacePhotoFiles.deleteTemp(path);
+            ServerFaceRequest.showFeedback(btnIdentify,
+                    "Xác thực người thật thất bại. Vui lòng thử lại.", false);
+            return;
+        }
+        onlineRequest.checkIn(studentId, currentSubjectId, path == null ? null : new File(path));
+    }
 
     private void startFaceCaptureFlow(String studentId) {
         if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, studentId)) {
@@ -955,7 +1053,7 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private boolean checkinBusy;
-    private void showPasswordDialog() {
+    private void showPasswordDialog(boolean online) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Nhập mật khẩu");
 
@@ -977,8 +1075,9 @@ public class StudentListActivity extends AppCompatActivity {
             checkinBusy = true;
             CheckinAuthentication.verify(this, dbHelper, requestedId, password, studentName -> {
                 checkinBusy = false;
-                if (!java.util.Objects.equals(requestedId, selectedStudentId)
-                        || !java.util.Objects.equals(requestedSubject, currentSubjectId)
+                if (!Objects.equals(requestedId, selectedStudentId)
+                        || !Objects.equals(requestedSubject, currentSubjectId)
+                        || syncPrefs.isServerMode() != online
                         || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, requestedSubject)) return;
 
                 if (studentName == null) {
@@ -989,7 +1088,8 @@ public class StudentListActivity extends AppCompatActivity {
                 // Khung giờ điểm danh đã được kiểm tra ngay khi bấm nút "Điểm danh"
                 // (xem onClickListener của btnIdentify trong onCreate).
                 dialog.dismiss();
-                startFaceCaptureFlow(requestedId);
+                if (online) startOnlineFaceCapture(requestedId);
+                else startFaceCaptureFlow(requestedId);
             });
         }));
         dialog.show();

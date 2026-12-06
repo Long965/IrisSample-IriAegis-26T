@@ -3,10 +3,12 @@ package com.iritech.irissample.auth;
 
 import android.content.Context;
 
+import com.google.gson.JsonParseException;
+import com.google.gson.stream.MalformedJsonException;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.api.SyncApiFactory;
 
-
+import java.net.SocketTimeoutException;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
@@ -92,7 +94,7 @@ public class AuthRepository {
 
                 } else {
                     discard();
-                    callback.onError(httpError(response.code()));
+                    callback.onError(loginError(response.code()));
                 }
             }
 
@@ -101,9 +103,7 @@ public class AuthRepository {
                     Call<LoginResponse> call,
                     Throwable t
             ) {
-                callback.onError(
-                        "Không thể kết nối máy chủ. Vui lòng thử lại."
-                );
+                callback.onError(loginFailure(t));
             }
         });
     }
@@ -180,6 +180,28 @@ public class AuthRepository {
         return id != null && !id.trim().isEmpty() && email != null && !email.trim().isEmpty()
                 && name != null && !name.trim().isEmpty()
                 && ("ADMIN".equals(role) || "SUPER_ADMIN".equals(role));
+    }
+
+    private static String loginFailure(Throwable failure) {
+        if (failure instanceof SocketTimeoutException) {
+            return "Máy chủ phản hồi quá chậm. Vui lòng thử lại.";
+        }
+        if (failure instanceof JsonParseException || failure instanceof MalformedJsonException) {
+            return "Phản hồi đăng nhập từ máy chủ không hợp lệ.";
+        }
+        return "Không thể kết nối máy chủ. Hãy kiểm tra địa chỉ máy chủ và kết nối mạng.";
+    }
+
+    private static String loginError(int code) {
+        if (code == 401 || code == 403) {
+            return "Tài khoản hoặc mật khẩu không hợp lệ trên máy chủ đã chọn.";
+        }
+        if (code == 404 || code == 405) {
+            return "Địa chỉ đã chọn không hỗ trợ đăng nhập. Hãy kiểm tra Cấu hình máy chủ.";
+        }
+        if (code == 429) return "Đã thử đăng nhập quá nhiều lần. Vui lòng đợi rồi thử lại.";
+        if (code >= 200 && code < 300) return "Phản hồi đăng nhập từ máy chủ không hợp lệ.";
+        return httpError(code);
     }
 
     private static String httpError(int code) {

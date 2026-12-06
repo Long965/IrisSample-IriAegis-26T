@@ -47,6 +47,8 @@ import com.iritech.irissample.adapter.AttendanceRecordAdapter;
 import com.iritech.irissample.adapter.EmailRecipientAdapter;
 import com.iritech.irissample.model.AttendanceRecord;
 import com.iritech.irissample.model.EmailRecipient;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
 import java.io.BufferedReader;
 import java.io.OutputStream;
@@ -59,6 +61,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -112,6 +115,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private DatabaseHelper dbHelper;
     private Bundle reportIdentity;
+    private AndroidSyncPrefs syncPrefs;
+    private boolean observingOnlineRecords;
     private String currentSubjectId;
     private String currentSubjectName = "";
     private String subjectTimeSlotStr = "";
@@ -148,8 +153,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             return;
         }
 
+        syncPrefs = new AndroidSyncPrefs(this);
         Calendar cal = Calendar.getInstance();
+        if (isOnlineReport()) cal.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        sdf.setTimeZone(cal.getTimeZone());
         String todayStr = sdf.format(cal.getTime());
         singleDaySelectedDate = todayStr;
         filterStartDate = todayStr;
@@ -200,6 +208,29 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         } else {
             loadAttendanceRecords();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (isFinishing() || !isOnlineReport()) return;
+        refreshOnlineRecords();
+        SyncWorkScheduler.startForegroundAutoSync(this, this::refreshOnlineRecords);
+        observingOnlineRecords = true;
+    }
+
+    @Override
+    protected void onPause() {
+        if (observingOnlineRecords) {
+            SyncWorkScheduler.stopForegroundAutoSync();
+            observingOnlineRecords = false;
+        }
+        super.onPause();
+    }
+
+    private void refreshOnlineRecords() {
+        loadSubjectInfo();
+        applyFilterAndRefresh();
     }
 
     @Override
@@ -729,6 +760,25 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isOnlineReport() {
+        return syncPrefs != null && syncPrefs.isServerMode();
+    }
+
+    private String displayCheckinDate(String date) {
+        if (isOnlineReport() && date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return date.substring(8) + "/" + date.substring(5, 7) + "/" + date.substring(0, 4);
+        }
+        return date;
+    }
+
+    private String checkinDateColumn(String column) {
+        return isOnlineReport() ? DatabaseHelper.sqlDateKey(column) : column;
+    }
+
+    private String checkinDateValue(String date) {
+        return isOnlineReport() ? DatabaseHelper.dateKey(date) : date;
+    }
+
     private void loadAttendanceRecords() {
         fullRecordList.clear();
 
@@ -772,7 +822,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 do {
                     String studentId = cursor.getString(0);
                     String fullName = cursor.getString(1);
-                    String checkinDate = cursor.getString(2);
+                    String checkinDate = displayCheckinDate(cursor.getString(2));
                     String checkinTime = cursor.getString(3);
                     String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
 
@@ -818,7 +868,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
-        Set<String> sessionDates = new HashSet<>();
+        Set<String> sessionDates = new LinkedHashSet<>();
         try (Cursor dateCursor = db.rawQuery(
                 "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -898,7 +948,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         int totalClassStudents = enrolledStudentIds.size();
 
-        List<String> sessionDates = new ArrayList<>();
+        Set<String> sessionDates = new LinkedHashSet<>();
         StringBuilder sessionsSql = new StringBuilder(
                 "SELECT DISTINCT " + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -916,7 +966,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         try (Cursor dateCursor = db.rawQuery(sessionsSql.toString(), sessionArgs.toArray(new String[0]))) {
             if (dateCursor != null && dateCursor.moveToFirst()) {
                 do {
-                    sessionDates.add(dateCursor.getString(0));
+                    sessionDates.add(displayCheckinDate(dateCursor.getString(0)));
                 } while (dateCursor.moveToNext());
             }
         }
@@ -1157,7 +1207,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             try (Cursor cursor = dbHelper.getStudentCheckinHistory(currentSubjectId, record.getStudentId())) {
                 if (cursor != null && cursor.moveToFirst()) {
                     do {
-                        String checkinDate = cursor.getString(0);
+                        String checkinDate = displayCheckinDate(cursor.getString(0));
                         String checkinTime = cursor.getString(1);
                         if (!isDateInRange(checkinDate, semStart, semEnd)) {
                             continue;
@@ -1175,7 +1225,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             onTimeCount = onTimeDates.size();
             lateCount = lateDates.size();
 
-            Set<String> sessionDates = new HashSet<>();
+            Set<String> sessionDates = new LinkedHashSet<>();
             try (Cursor dateCursor = dbHelper.getReadableDatabase().rawQuery(
                     "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
                             " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -1432,7 +1482,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
-        List<String> sessionDates = new ArrayList<>();
+        Set<String> uniqueSessionDates = new LinkedHashSet<>();
         try (Cursor dateCursor = db.rawQuery(
                 "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
                         " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
@@ -1443,13 +1493,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 do {
                     String d = dateCursor.getString(0);
                     if (isDateInRange(d, semStart, semEnd)) {
-                        String key = DatabaseHelper.dateKey(d);
-                        if (!sessionDates.contains(key)) sessionDates.add(key);
+                        uniqueSessionDates.add(DatabaseHelper.dateKey(d));
                     }
                 } while (dateCursor.moveToNext());
             }
         }
 
+        List<String> sessionDates = new ArrayList<>(uniqueSessionDates);
         Collections.sort(sessionDates);
 
         String[] timeWindow = computeStartTimeWindow();

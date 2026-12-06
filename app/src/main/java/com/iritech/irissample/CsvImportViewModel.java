@@ -7,10 +7,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
-import java.io.BufferedReader;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,8 +59,8 @@ public final class CsvImportViewModel extends ViewModel {
             try (InputStream in = app.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalArgumentException("Không thể mở file CSV");
                 if (!permission.allowed()) throw new IllegalStateException("Quyền nhập CSV đã thay đổi. Vui lòng mở lại màn hình.");
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                    parsed = StudentCsvParser.parse(reader);
+                {
+                    parsed = StudentCsvReader.read(in);
                     if (!permission.allowed()) throw new IllegalStateException();
                     state.postValue(new State(null, parsed, null));
                 }

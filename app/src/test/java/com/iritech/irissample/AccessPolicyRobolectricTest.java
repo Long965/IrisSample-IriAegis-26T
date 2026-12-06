@@ -77,10 +77,9 @@ public class AccessPolicyRobolectricTest {
         activity.findViewById(R.id.btnAddStudent).performClick();
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
-        assertEquals(1, dialog.getListView().getCount());
+        assertEquals(1, dialog.getListView().getAdapter().getCount());
         dialog.getListView().performItemClick(null, 0, 0);
 
-        // After choosing an owned course, choose manual creation in the shared add menu.
         android.app.AlertDialog options = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         assertNotSame(dialog, options);
         assertEquals(activity.getString(R.string.student_create_manual),

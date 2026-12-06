@@ -1,0 +1,20 @@
+{
+  "backend/docs/openapi.yml": {
+    "paths": 39,
+    "resolved_local_references": 277
+  },
+  "backend/server/app/openapi.yml": {
+    "paths": 57,
+    "resolved_local_references": 272
+  },
+  "alembic": {
+    "heads": [
+      "20261206_upgrade_main"
+    ],
+    "revisions": 12,
+    "live_database": "NOT RUN"
+  },
+  "compose": {
+    "valid_yaml": true
+  }
+}
