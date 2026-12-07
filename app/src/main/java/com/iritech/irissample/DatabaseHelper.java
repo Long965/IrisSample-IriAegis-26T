@@ -1223,10 +1223,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public Cursor getStudentCheckinHistory(String subjectId, String studentId) {
         SQLiteDatabase db = this.getReadableDatabase();
         String query = "SELECT " + COL_CHECKIN_DATE + ", " + COL_CHECKIN_TIME +
-                " FROM " + TABLE_CHECKIN_HISTORY +
-                " WHERE " + COL_SUBJECT_ID + " = ? AND " + COL_STUDENT_ID + " = ?" +
+                " FROM " + TABLE_CHECKIN_HISTORY + " h" +
+                " WHERE " + firstCheckinsForSubject("h") + " AND h." + COL_STUDENT_ID + " = ?" +
                 " ORDER BY " + sqlDateKey(COL_CHECKIN_DATE) + " DESC";
         return db.rawQuery(query, new String[]{subjectId, studentId});
+    }
+
+    /** Filter report rows to the first recorded check-in per student and calendar day. */
+    static String firstCheckinsForSubject(String alias) {
+        return alias + "." + COL_CHECKIN_ID + " IN (SELECT MIN(" + COL_CHECKIN_ID + ") FROM "
+                + TABLE_CHECKIN_HISTORY + " WHERE " + COL_SUBJECT_ID + " = ? GROUP BY "
+                + COL_STUDENT_ID + ", " + sqlDateKey(COL_CHECKIN_DATE) + ")";
     }
 
     public static String dateKey(String date) {

@@ -1,7 +1,9 @@
 import os
 import sys
+import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,18 +35,43 @@ def test_server_password_reset_requires_email_code(monkeypatch):
         db.session.commit()
         try:
             client = app.test_client()
-            request = client.post("/api/v1/auth/password-reset/request", json={"email": email})
+            reset_path = "/api/v1/auth/password-reset/"
+            with monkeypatch.context() as missing_smtp:
+                missing_smtp.delenv("BREVO_SMTP_KEY")
+                response = client.post(reset_path + "request", json={"email": email})
+                assert response.status_code == 503
+                assert response.json["error"]["code"] == "EMAIL_NOT_CONFIGURED"
+
+            def failing_sender(*args):
+                raise OSError("SMTP unavailable")
+
+            with monkeypatch.context() as failed_delivery:
+                failed_delivery.setattr(routes, "_send_reset_email", failing_sender)
+                response = client.post(reset_path + "request", json={"email": email})
+                assert response.status_code == 503
+                assert response.json["error"]["code"] == "EMAIL_SEND_FAILED"
+
+            request = client.post(reset_path + "request", json={"email": email})
             assert request.status_code == 200
             assert len(delivered) == 1
             code = delivered[0][1]
-            assert client.post("/api/v1/auth/password-reset/verify",
-                               json={"email": email, "code": "wrong"}).status_code == 400
-            assert client.post("/api/v1/auth/password-reset/verify",
+            assert code not in request.get_data(as_text=True)
+            invalid = client.post(reset_path + "verify", json={"email": email, "code": "000000"})
+            assert invalid.status_code == 400
+            assert invalid.json["error"]["code"] == "INVALID_RESET_CODE"
+            with monkeypatch.context() as after_expiry:
+                after_expiry.setattr(routes, "time", SimpleNamespace(time=lambda: time.time() + 121))
+                for action in ("verify", "confirm"):
+                    expired = client.post(reset_path + action,
+                                          json={"email": email, "code": code, "password": "new-password"})
+                    assert expired.status_code == 400
+                    assert expired.json["error"]["code"] == "INVALID_RESET_CODE"
+            assert client.post(reset_path + "verify",
                                json={"email": email, "code": code}).status_code == 200
-            confirm = client.post("/api/v1/auth/password-reset/confirm",
+            confirm = client.post(reset_path + "confirm",
                                   json={"email": email, "code": code, "password": "new-password"})
             assert confirm.status_code == 200
-            assert client.post("/api/v1/auth/password-reset/confirm",
+            assert client.post(reset_path + "confirm",
                                json={"email": email, "code": code,
                                      "password": "again-password"}).status_code == 400
             assert client.post("/api/v1/auth/login",

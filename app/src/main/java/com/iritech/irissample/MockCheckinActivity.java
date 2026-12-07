@@ -1,5 +1,6 @@
 package com.iritech.irissample;
 
+import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
@@ -14,15 +15,17 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.text.InputType;
 import androidx.appcompat.app.AppCompatActivity;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * MockCheckinActivity - Activity để TEST điểm danh nhanh
@@ -47,8 +50,8 @@ public class MockCheckinActivity extends AppCompatActivity {
     
     private String selectedSubjectId;
 
-    private SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-    private SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
+    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.ROOT);
 
     // Class để lưu thông tin môn học
     private static class Subject {
@@ -110,6 +113,11 @@ public class MockCheckinActivity extends AppCompatActivity {
     }
 
     private void initializeDemo() {
+        if (new AndroidSyncPrefs(this).isServerMode()) {
+            TimeZone serverTimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+            dateFormat.setTimeZone(serverTimeZone);
+            timeFormat.setTimeZone(serverTimeZone);
+        }
         
         // Initialize views
         spinnerSubject = findViewById(R.id.spinnerSubject);
@@ -192,7 +200,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         // Click để checkin từng sinh viên với dialog nhập thời gian
         listViewStudents.setOnItemClickListener((parent, view, position, id) -> {
             StudentInfo student = studentList.get(position);
-            showCheckinDialog(student, position);
+            showCheckinDialog(student);
         });
     }
 
@@ -209,63 +217,34 @@ public class MockCheckinActivity extends AppCompatActivity {
         
         Cursor cursor = db.rawQuery(query, new String[]{selectedSubjectId});
         
-        List<String> studentNames = new ArrayList<>();
         while (cursor.moveToNext()) {
             String studentId = cursor.getString(0);
             String fullName = cursor.getString(1);
             StudentInfo student = new StudentInfo(studentId, fullName);
             studentList.add(student);
-            studentNames.add(student.toString());
         }
         cursor.close();
-        
-        studentAdapter.clear();
-        studentAdapter.addAll(studentNames);
-        studentAdapter.notifyDataSetChanged();
+        refreshStudentList();
         
         Toast.makeText(this, "Đã tải " + studentList.size() + " sinh viên",
                       Toast.LENGTH_SHORT).show();
     }
 
-    private void checkinStudent(String studentId, String studentName) {
-        String currentDate = dateFormat.format(new Date());
-        String currentTime;
-        
-        // Kiểm tra xem có dùng custom time không
-        if (chkUseCustomTime.isChecked() && !edtCustomTime.getText().toString().isEmpty()) {
-            currentTime = edtCustomTime.getText().toString().trim();
-        } else {
-            currentTime = timeFormat.format(new Date());
+    private void refreshStudentList() {
+        List<String> studentNames = new ArrayList<>(studentList.size());
+        for (StudentInfo student : studentList) {
+            studentNames.add(student.toString());
         }
-        if (!isValidCheckinTime(currentTime)) {
-            Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        
-        // Insert vào database đơn giản
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        android.content.ContentValues values = new android.content.ContentValues();
-        values.put(DatabaseHelper.COL_STUDENT_ID, studentId);
-        values.put(DatabaseHelper.COL_SUBJECT_ID, selectedSubjectId);
-        values.put(DatabaseHelper.COL_CHECKIN_TIME, currentTime);
-        values.put(DatabaseHelper.COL_CHECKIN_DATE, currentDate);
-        
-        long rowId = db.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, values);
-        
-        if (rowId != -1) {
-            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-            Toast.makeText(this, studentName + " - Điểm danh lúc: " + currentTime, 
-                          Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, "Lỗi khi điểm danh " + studentName, 
-                          Toast.LENGTH_SHORT).show();
-        }
+        studentAdapter.setNotifyOnChange(false);
+        studentAdapter.clear();
+        studentAdapter.addAll(studentNames);
+        studentAdapter.notifyDataSetChanged();
     }
 
     /**
      * Hiển thị dialog nhập thời gian cho từng sinh viên
      */
-    private void showCheckinDialog(StudentInfo student, int position) {
+    private void showCheckinDialog(StudentInfo student) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Điểm danh: " + student.fullName);
         
@@ -296,16 +275,17 @@ public class MockCheckinActivity extends AppCompatActivity {
                           "• Hoặc nhập tùy chọn");
         
         builder.setPositiveButton("Điểm danh", (dialog, which) -> {
+            Date now = new Date();
             String time = input.getText().toString().trim();
             if (time.isEmpty()) {
-                time = timeFormat.format(new Date());
+                time = timeFormat.format(now);
             }
-            checkinStudentWithTime(student, position, time);
+            checkinStudentWithTime(student, dateFormat.format(now), time, true);
         });
         
         builder.setNeutralButton("Random", (dialog, which) -> {
             String randomTime = generateRandomTime();
-            checkinStudentWithTime(student, position, randomTime);
+            checkinStudentWithTime(student, dateFormat.format(new Date()), randomTime, true);
         });
         
         builder.setNegativeButton("Hủy", null);
@@ -315,39 +295,57 @@ public class MockCheckinActivity extends AppCompatActivity {
     /**
      * Điểm danh sinh viên với thời gian cụ thể
      */
-    private void checkinStudentWithTime(StudentInfo student, int position, String time) {
-        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return;
+    private boolean checkinStudentWithTime(StudentInfo student, String date, String time, boolean individual) {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return false;
         if (!isValidCheckinTime(time)) {
             Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
-            return;
+            return false;
         }
-        String currentDate = dateFormat.format(new Date());
-        
-        // Insert vào database đơn giản
+
         SQLiteDatabase db = dbHelper.getWritableDatabase();
-        android.content.ContentValues values = new android.content.ContentValues();
-        values.put(DatabaseHelper.COL_STUDENT_ID, student.studentId);
-        values.put(DatabaseHelper.COL_SUBJECT_ID, selectedSubjectId);
-        values.put(DatabaseHelper.COL_CHECKIN_TIME, time);
-        values.put(DatabaseHelper.COL_CHECKIN_DATE, currentDate);
-        
-        long rowId = db.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, values);
-        
-        if (rowId != -1) {
-            com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-            // Update student info
-            student.checkedIn = true;
-            student.checkinTime = time;
-            
-            // Refresh ListView
-            studentAdapter.notifyDataSetChanged();
-            
-            Toast.makeText(this, student.fullName + " - Điểm danh lúc: " + time, 
-                          Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, "Lỗi khi điểm danh " + student.fullName, 
-                          Toast.LENGTH_SHORT).show();
+        boolean alreadyCheckedIn;
+        boolean inserted = false;
+        String recordedTime = time;
+        db.beginTransaction();
+        try {
+            try (Cursor existing = db.query(DatabaseHelper.TABLE_CHECKIN_HISTORY,
+                    new String[]{DatabaseHelper.COL_CHECKIN_TIME},
+                    DatabaseHelper.COL_STUDENT_ID + " = ? AND " + DatabaseHelper.COL_SUBJECT_ID + " = ? AND "
+                            + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
+                    new String[]{student.studentId, selectedSubjectId, DatabaseHelper.dateKey(date)},
+                    null, null, DatabaseHelper.COL_CHECKIN_ID, "1")) {
+                alreadyCheckedIn = existing.moveToFirst();
+                if (alreadyCheckedIn) recordedTime = existing.getString(0);
+            }
+            if (!alreadyCheckedIn) {
+                ContentValues values = new ContentValues();
+                values.put(DatabaseHelper.COL_STUDENT_ID, student.studentId);
+                values.put(DatabaseHelper.COL_SUBJECT_ID, selectedSubjectId);
+                values.put(DatabaseHelper.COL_CHECKIN_TIME, time);
+                values.put(DatabaseHelper.COL_CHECKIN_DATE, date);
+                inserted = db.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, values) != -1;
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
+
+        if (alreadyCheckedIn || inserted) {
+            student.checkedIn = true;
+            student.checkinTime = recordedTime;
+        }
+        if (individual) {
+            refreshStudentList();
+            String message = "Lỗi khi điểm danh " + student.fullName;
+            if (alreadyCheckedIn) {
+                message = student.fullName + " - Đã điểm danh lúc: " + recordedTime;
+            } else if (inserted) {
+                message = student.fullName + " - Điểm danh lúc: " + recordedTime;
+            }
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            if (inserted) SyncWorkScheduler.triggerSyncIfServerMode(this);
+        }
+        return inserted;
     }
 
     static boolean isValidCheckinTime(String time) {
@@ -381,7 +379,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         int hour = (totalMinutes / 60) % 24;
         int minute = totalMinutes % 60;
         
-        return String.format(Locale.getDefault(), "%02d:%02d", hour, minute);
+        return String.format(Locale.ROOT, "%02d:%02d", hour, minute);
     }
     
     /**
@@ -395,13 +393,13 @@ public class MockCheckinActivity extends AppCompatActivity {
             return;
         }
         
+        String date = dateFormat.format(new Date());
         int successCount = 0;
-        for (int i = 0; i < studentList.size(); i++) {
-            StudentInfo student = studentList.get(i);
-            String randomTime = generateRandomTime();
-            checkinStudentWithTime(student, i, randomTime);
-            successCount++;
+        for (StudentInfo student : studentList) {
+            if (checkinStudentWithTime(student, date, generateRandomTime(), false)) successCount++;
         }
+        refreshStudentList();
+        if (successCount > 0) SyncWorkScheduler.triggerSyncIfServerMode(this);
         
         Toast.makeText(this, "Đã random điểm danh " + successCount + " sinh viên!\n" +
                       "(Có người sớm, đúng giờ, muộn - data thực tế)", 
@@ -419,14 +417,16 @@ public class MockCheckinActivity extends AppCompatActivity {
             return;
         }
         
-        String currentTime = timeFormat.format(new Date());
+        Date now = new Date();
+        String date = dateFormat.format(now);
+        String currentTime = timeFormat.format(now);
         int successCount = 0;
         
-        for (int i = 0; i < studentList.size(); i++) {
-            StudentInfo student = studentList.get(i);
-            checkinStudentWithTime(student, i, currentTime);
-            successCount++;
+        for (StudentInfo student : studentList) {
+            if (checkinStudentWithTime(student, date, currentTime, false)) successCount++;
         }
+        refreshStudentList();
+        if (successCount > 0) SyncWorkScheduler.triggerSyncIfServerMode(this);
         
         Toast.makeText(this, "Đã điểm danh " + successCount + " sinh viên cùng lúc!", 
                       Toast.LENGTH_LONG).show();
@@ -453,7 +453,7 @@ public class MockCheckinActivity extends AppCompatActivity {
                     student.checkedIn = false;
                     student.checkinTime = null;
                 }
-                studentAdapter.notifyDataSetChanged();
+                refreshStudentList();
                 
                 Toast.makeText(this, "Đã xóa " + deleted + " bản ghi", 
                               Toast.LENGTH_SHORT).show();

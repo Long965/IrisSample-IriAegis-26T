@@ -1,8 +1,26 @@
 package com.iritech.irissample;
 
+import com.iritech.irissample.network.ApiError;
+import retrofit2.Response;
+
 /** Only application validation messages are safe to display as error details. */
 final class UserErrorMessages {
     private UserErrorMessages() { }
+
+    static String passwordReset(Response<?> response, String fallback) {
+        switch (ApiError.code(response)) {
+            case "EMAIL_NOT_CONFIGURED":
+                return "Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.";
+            case "EMAIL_SEND_FAILED":
+                return "Máy chủ không gửi được email đặt lại mật khẩu. Vui lòng thử lại.";
+            case "RATE_LIMITED":
+                return "Quá nhiều yêu cầu. Vui lòng thử lại sau.";
+            case "INVALID_RESET_CODE":
+                return "Mã không hợp lệ hoặc đã hết hạn";
+            default:
+                return fallback;
+        }
+    }
 
     static String from(Throwable error, String fallback) {
         if (error instanceof StudentCsvReader.EncodingException)

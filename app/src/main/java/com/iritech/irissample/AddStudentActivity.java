@@ -399,8 +399,6 @@ public class AddStudentActivity extends AppCompatActivity {
                 subjectId == null || subjectId.isEmpty()
                         ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT,
                 subjectId)) return;
-        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId,
-                edtStudentId.getText().toString().trim())) return;
         if (busy || isFinishing()) return;
         String id = edtStudentId.getText().toString().trim();
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
@@ -420,6 +418,7 @@ public class AddStudentActivity extends AppCompatActivity {
             return;
         }
 
+        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId, id)) return;
         if (!StudentFormValidation.check(edtStudentId, edtStudentName, edtStudentEmail,
                 edtStudentPhone, edtCheckinPassword, isEditMode)) return;
         String name = edtStudentName.getText().toString();
