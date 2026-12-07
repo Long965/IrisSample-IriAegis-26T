@@ -25,7 +25,7 @@ public class AntiSpoofHelper {
     public static final String MODEL_FILE = "minivision_anti_spoof.tflite";
 
     // Ngưỡng xác suất đánh giá người thật (Mặc định >= 0.50f là người thật)
-    private static final float REAL_THRESHOLD = 0.50f;
+    private static final float REAL_THRESHOLD = 0.69f;
 
     private Interpreter tflite;
     private boolean isModelLoaded = false;

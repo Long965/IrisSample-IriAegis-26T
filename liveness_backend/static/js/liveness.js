@@ -20,7 +20,7 @@ const HEAD_SHAKE_RIGHT_ANGLE = 11.5;
 const HEAD_CENTER_ANGLE = 10.0;
 
 // Cấu hình ước lượng khoảng cách camera (cm)
-const MAX_DISTANCE_CM = 30.0;
+const MAX_DISTANCE_CM = 40.0;
 const REAL_IPD_CM = 6.3;        // Khoảng cách trung bình giữa 2 đồng tử (cm)
 const FOCAL_LENGTH_NORM = 0.86; // Tiêu cự chuẩn hóa cho webcam phổ thông (~60° FOV)
 
@@ -214,11 +214,11 @@ function onFaceMeshResults(results) {
     // 0a. Kiểm tra khoảng cách khuôn mặt đến camera (> 30cm)
     if (m.distanceCm > MAX_DISTANCE_CM) {
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
-        instructionText.innerText = `Vui lòng đưa khuôn mặt lại gần camera hơn (~${Math.round(m.distanceCm)}cm > 30cm)`;
+        instructionText.innerText = `Vui lòng đưa khuôn mặt lại gần camera hơn (~${Math.round(m.distanceCm)}cm > 40cm)`;
         return;
     }
 
-    // 0b. Kiểm tra khuôn mặt nằm trong khung Oval
+    // 0b. Kiểm tra khuôn mặt nằm trong khung
     if (!checkFaceInOval(m.bbox)) {
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
         instructionText.innerText = "Vui lòng đặt khuôn mặt vừa vặn vào trong khung";

@@ -252,6 +252,17 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_face_capture);
 
+        //đóng Activity trước khi app tăng độ sáng màn hình
+        StreamSecurityHelper.SecurityCheckResult secResult = StreamSecurityHelper.checkEnvironment(this);
+        if (!secResult.isSafe) {
+            Toast.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
+            Intent result = new Intent();
+            result.putExtra(RESULT_FACE_MATCHED, false);
+            setResult(RESULT_OK, result);
+            finish();
+            return;
+        }
+
         // Đảm bảo độ sáng màn hình ở mức tối đa (100%) để Flash Challenge phát phản xạ ánh sáng chuẩn xác ngay cả khi độ sáng điện thoại < 30%
         setWindowBrightnessMax();
 
