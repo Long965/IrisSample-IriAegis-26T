@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.view.View;
 import android.widget.TextView;
-import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -106,8 +105,8 @@ public class AttendanceReferenceRobolectricTest {
         student.put(DatabaseHelper.COL_FULL_NAME, "QA " + studentId);
         student.put(DatabaseHelper.COL_CHECKIN_PASSWORD, "1234");
         if (embedding != null) {
-            student.put(DatabaseHelper.COL_FACE_EMBEDDING,
-                    FaceEmbeddingConverter.fromFloatArray(embedding));
+            student.put(DatabaseHelper.COL_FACE_EMBEDDING_512,
+                    com.iritech.irissample.database.face.Mbf512EmbeddingConverter.fromMbf512(embedding));
         }
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
 
@@ -133,7 +132,7 @@ public class AttendanceReferenceRobolectricTest {
     }
 
     private static float[] vector() {
-        float[] values = new float[FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE];
+        float[] values = new float[com.iritech.irissample.database.face.Mbf512SimilarityCalculator.VECTOR_DIMENSION];
         Arrays.fill(values, 0.1f);
         values[0] = 0.5f;
         return values;
