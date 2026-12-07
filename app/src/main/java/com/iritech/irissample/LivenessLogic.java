@@ -69,6 +69,10 @@ public class LivenessLogic {
     private static final int REQUIRED_OPEN_FRAMES_BEFORE_BLINK = 3;
     private boolean hasEyeClosed = false;
 
+    // Ngưỡng mở mắt thích ứng (Adaptive Eye Baseline) hỗ trợ người đeo kính hoặc mắt nhỏ
+    private float baselineEyeOpen = 0.8f;
+    private boolean isBaselineCalculated = false;
+
     // Biến lưu trạng thái lắc đầu & giữ thẳng mặt trước khi nháy Flash
     private boolean hasTurnedLeft  = false;
     private boolean hasTurnedRight = false;
@@ -351,6 +355,18 @@ public class LivenessLogic {
         if (leftEyeProb == null || rightEyeProb == null) return;
         if (leftEyeProb < 0 || rightEyeProb < 0) return;
 
+        // Tính toán baseline mở mắt thích ứng (Adaptive Baseline) trong các frame đầu tiên
+        if (!isBaselineCalculated) {
+            if (leftEyeProb > 0.5f && rightEyeProb > 0.5f) {
+                baselineEyeOpen = (leftEyeProb + rightEyeProb) / 2.0f;
+                isBaselineCalculated = true;
+            }
+        }
+
+        // Ngưỡng động thích ứng theo cơ địa / kính của người dùng
+        float dynamicOpenThreshold  = Math.max(0.55f, baselineEyeOpen * 0.75f);
+        float dynamicCloseThreshold = Math.min(0.20f, baselineEyeOpen * 0.35f);
+
         // BẪY HÀNH ĐỘNG CHÉO: Nếu đang ở bước chớp mắt mà đầu quay nghiêng > 15 độ (dấu hiệu video đang lắc đầu) -> Reset
         if (Math.abs(headEulerAngleY) > 15.0f) {
             initialOpenFrames = 0;
@@ -360,8 +376,8 @@ public class LivenessLogic {
             return;
         }
 
-        boolean eyesCurrentlyClosed = (leftEyeProb <= EYE_CLOSED_THRESHOLD && rightEyeProb <= EYE_CLOSED_THRESHOLD);
-        boolean eyesCurrentlyOpen   = (leftEyeProb >= EYE_OPEN_THRESHOLD && rightEyeProb >= EYE_OPEN_THRESHOLD);
+        boolean eyesCurrentlyClosed = (leftEyeProb <= dynamicCloseThreshold && rightEyeProb <= dynamicCloseThreshold);
+        boolean eyesCurrentlyOpen   = (leftEyeProb >= dynamicOpenThreshold && rightEyeProb >= dynamicOpenThreshold);
 
         if (!hasEyeClosed) {
             if (eyesCurrentlyOpen) {
