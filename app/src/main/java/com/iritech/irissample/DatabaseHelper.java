@@ -272,7 +272,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         // Room shares attendance.db. Its schema identity must match the schema
         // produced by StudentEntity and FaceEmbeddingEntity after this upgrade.
         db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'27fd7b5128ae64eb622151e2bdbdebb9')");
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'acea21e07fa10315256498111db7b832')");
         try (Cursor violations = db.rawQuery("PRAGMA foreign_key_check", null)) {
             if (violations.moveToFirst()) {
                 throw new android.database.sqlite.SQLiteException("Foreign key violation during CV1 migration");

@@ -306,7 +306,9 @@ public class StudentListActivity extends AppCompatActivity {
                 // ON_TIME_WINDOW hoặc LATE_WINDOW -> hợp lệ, tiếp tục nhập mật khẩu
             }
 
-            if (!online && !FaceReferenceGuard.hasReferenceFace(this, dbHelper, selectedStudentId)) {
+            // Local Mode student attendance requires a valid MBF 512D reference.
+            // Server Mode remains photo/API based and keeps its existing flow.
+            if (!online && !FaceReferenceGuard.hasMbf512ReferenceFace(this, dbHelper, selectedStudentId)) {
                 FaceReferenceGuard.showMissingReferenceDialog(this);
                 return;
             }

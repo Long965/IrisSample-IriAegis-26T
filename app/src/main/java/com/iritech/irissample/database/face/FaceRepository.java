@@ -192,8 +192,13 @@ public final class FaceRepository {
                 }
                 if (embedding != null) {
                     float[] previous = getEmbedding(id, "admins");
-                    if (previous != null && !FaceSimilarityCalculator.isMatch(previous, embedding)) {
-                        throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
+                    // Chi so sanh cung model (512 voi 512, 192 voi 192). Admin cu chi co 192D
+                    // dang ghi danh lai bang 512D: viec doi chieu 192D da lam o buoc chup.
+                    if (previous != null && previous.length == embedding.length) {
+                        boolean same = embedding.length == Mbf512SimilarityCalculator.VECTOR_DIMENSION
+                                ? Mbf512SimilarityCalculator.isMatch(previous, embedding)
+                                : FaceSimilarityCalculator.isMatch(previous, embedding);
+                        if (!same) throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                     }
                     DuplicateCheckResult duplicate = checkDuplicateFace(embedding, "admins", id);
                     if (duplicate.isDuplicate()) return duplicate;
@@ -270,7 +275,8 @@ public final class FaceRepository {
                     "SELECT admin_id,full_name,photo_path FROM admin")) {
                 while (cursor.moveToNext()) {
                     String id = cursor.getString(0);
-                    if (!FaceSimilarityCalculator.isValidEmbedding(getEmbedding(id, "admins"))) {
+                    // Admin da co vector 512D (hoac 192D) thi KHONG ghi de bang vector 192D tu anh cu.
+                    if (!com.iritech.irissample.FaceEmbeddingValidator.isValid(getEmbedding(id, "admins"))) {
                         indexLegacyPhoto(id, "admins", cursor.getString(1), cursor.getString(2), helper);
                     }
                 }
@@ -297,7 +303,7 @@ public final class FaceRepository {
                         boolean ownerExists;
                         try (Cursor owner = db.query("SELECT 1 FROM " + ("students".equals(type) ? "students WHERE student_id" : "admin WHERE admin_id")
                                 + " = ?", new Object[]{id})) { ownerExists = owner.moveToFirst(); }
-                        if (ownerExists && !FaceSimilarityCalculator.isValidEmbedding(getEmbedding(id, type))) {
+                        if (ownerExists && !com.iritech.irissample.FaceEmbeddingValidator.isValid(getEmbedding(id, type))) {
                             saveFaceEmbedding(id, type, cursor.getString(2), cursor.getString(3), vector);
                         }
                     }
