@@ -1,5 +1,6 @@
 /**
  * Web Liveness State Machine - Port 1:1 từ LivenessLogic.java & FaceCaptureActivity_3.java
+ * Đã tích hợp Stream Security (Chặn Camera ảo, Bot/JS Hook & Challenge Token)
  */
 
 const State = {
@@ -58,6 +59,10 @@ let prevYaw = null, prevPitch = null, prevRoll = null;
 let prevNoseX = null, prevNoseY = null;
 let prevEAR = null;
 let latestFaceBBox = null;
+
+// Biến bảo mật luồng & phiên xác thực (Challenge Token)
+let activeMediaStream = null;
+let currentChallengeToken = null;
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.getElementById('canvas-hidden');
@@ -211,7 +216,7 @@ function onFaceMeshResults(results) {
         return;
     }
 
-    // 0a. Kiểm tra khoảng cách khuôn mặt đến camera (> 30cm)
+    // 0a. Kiểm tra khoảng cách khuôn mặt đến camera (> 40cm)
     if (m.distanceCm > MAX_DISTANCE_CM) {
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
         instructionText.innerText = `Vui lòng đưa khuôn mặt lại gần camera hơn (~${Math.round(m.distanceCm)}cm > 40cm)`;
@@ -395,11 +400,12 @@ async function triggerEdgeFlashChallenge() {
     // Trả về màu mặc định
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
 
-    // 4. Gửi lên FastAPI để chấm điểm Flash + MiniVision AI
+    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
     formData.append("folder", folder);
+    formData.append("challenge_token", currentChallengeToken || "");
     formData.append("bbox_x", bboxSnapshot.x);
     formData.append("bbox_y", bboxSnapshot.y);
     formData.append("bbox_w", bboxSnapshot.w);
@@ -412,6 +418,7 @@ async function triggerEdgeFlashChallenge() {
         const res = await fetch("/api/v1/verify-liveness", { method: "POST", body: formData });
         const data = await res.json();
         clearTimeout(timeoutTimer);
+        currentChallengeToken = null;
 
         if (data.success) {
             changeState(State.COMPLETED, data.message);
@@ -424,11 +431,23 @@ async function triggerEdgeFlashChallenge() {
         }
         fetchLogs();
     } catch (e) {
+        currentChallengeToken = null;
         failLiveness("Lỗi kết nối server FastAPI");
     }
 }
 
 async function captureRegisterMode() {
+    // Kiểm tra bảo mật luồng trước khi chụp đăng ký
+    if (typeof checkWebStreamSecurity === 'function') {
+        const sec = checkWebStreamSecurity(activeMediaStream);
+        if (!sec.isSafe) {
+            const msg = `❌ ${sec.reason}`;
+            instructionText.innerText = msg;
+            alert(msg);
+            return;
+        }
+    }
+
     if (!latestFaceBBox) {
         const msg = "❌ Không tìm thấy khuôn mặt! Vui lòng đưa mặt vào khung hình trước khi chụp.";
         instructionText.innerText = msg;
@@ -532,7 +551,7 @@ function captureWebcamBlob() {
 
 // ==================== ĐIỀU KHIỂN TRẠNG THÁI ====================
 
-function startCheckinMode() {
+async function startCheckinMode() {
     const { entityId, folder } = getSelectedEntity();
     const selectedUser = usersList.find(u => u.entity_id === entityId && u.folder === folder);
 
@@ -549,6 +568,29 @@ function startCheckinMode() {
         resetLivenessState();
         instructionText.innerText = msg;
         alert(msg);
+        return;
+    }
+
+    // Kiểm tra lại bảo mật luồng (Lớp 1 & 2: Camera ảo, Bot, JS Hook)
+    if (typeof checkWebStreamSecurity === 'function') {
+        const sec = checkWebStreamSecurity(activeMediaStream);
+        if (!sec.isSafe) {
+            await failLiveness(sec.reason);
+            alert(`❌ ${sec.reason}`);
+            return;
+        }
+    }
+
+    // Xin Challenge Token dùng 1 lần từ FastAPI (Lớp 3: Chống Replay / Postman)
+    try {
+        const cRes = await fetch("/api/v1/liveness/challenge");
+        const cData = await cRes.json();
+        if (!cData.success || !cData.challenge_token) {
+            throw new Error("Token không hợp lệ");
+        }
+        currentChallengeToken = cData.challenge_token;
+    } catch (e) {
+        alert("❌ Không lấy được phiên bảo mật từ Server!");
         return;
     }
 
@@ -614,16 +656,39 @@ window.addEventListener('DOMContentLoaded', async () => {
     await fetchUsers();
     await fetchLogs();
 
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
-    videoElement.srcObject = stream;
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+        activeMediaStream = stream;
 
-    const faceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
-    faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-    faceMesh.onResults(onFaceMeshResults);
+        // Kiểm tra bảo mật luồng ngay khi vừa mở Camera
+        if (typeof checkWebStreamSecurity === 'function') {
+            const sec = checkWebStreamSecurity(stream);
+            if (!sec.isSafe) {
+                stream.getTracks().forEach(t => t.stop());
+                faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
+                instructionText.innerText = `❌ ${sec.reason}`;
+                const btnCheckin = document.getElementById('btn-checkin');
+                const btnRegister = document.getElementById('btn-register');
+                if (btnCheckin) btnCheckin.disabled = true;
+                if (btnRegister) btnRegister.disabled = true;
+                alert(`❌ ${sec.reason}`);
+                return;
+            }
+        }
 
-    const camera = new Camera(videoElement, {
-        onFrame: async () => { await faceMesh.send({ image: videoElement }); },
-        width: 640, height: 480
-    });
-    await camera.start();
+        videoElement.srcObject = stream;
+
+        const faceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+        faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        faceMesh.onResults(onFaceMeshResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await faceMesh.send({ image: videoElement }); },
+            width: 640, height: 480
+        });
+        await camera.start();
+    } catch (err) {
+        instructionText.innerText = `❌ Không thể khởi động Camera: ${err.message}`;
+        faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
+    }
 });

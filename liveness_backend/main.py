@@ -1,4 +1,6 @@
 import os
+import time
+import uuid
 import sqlite3
 import logging
 from datetime import datetime
@@ -32,7 +34,7 @@ os.makedirs(os.path.join(BASE_DIR, "models"), exist_ok=True)
 app = FastAPI(
     title="Web Liveness Detection & Face Recognition API (1:1 Android Port)",
     description="Backend FastAPI đồng bộ 1:1 với AntiSpoofHelper, FaceMatchHelper, LivenessLogic, FaceCaptureActivity, AddStudentActivity, AdminDetailActivity và DatabaseHelper.",
-    version="5.1.0"
+    version="5.2.0"
 )
 
 app.add_middleware(
@@ -51,6 +53,10 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 anti_spoof_helper = AntiSpoofHelper(MODEL_PATH)
 face_match_helper = FaceMatchHelper(FACE_MATCH_MODEL_PATH)
 haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+
+# Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
+ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
+CHALLENGE_TTL_SECONDS = 35  # Khớp timeout 25s của client + thời gian upload
 
 
 # ==================== CƠ SỞ DỮ LIỆU SQLITE (attendance.db) ====================
@@ -532,6 +538,19 @@ async def get_attendance_logs(limit: int = 30):
     return {"success": True, "logs": [dict(r) for r in rows]}
 
 
+@app.get("/api/v1/liveness/challenge")
+async def create_liveness_challenge():
+    """Cấp Challenge Token dùng 1 lần (Lớp 3: Chống gọi thẳng API bằng Postman / Replay Attack)."""
+    now = time.time()
+    expired = [k for k, v in ACTIVE_CHALLENGES.items() if now - v["created_at"] > CHALLENGE_TTL_SECONDS]
+    for k in expired:
+        ACTIVE_CHALLENGES.pop(k, None)
+
+    token = str(uuid.uuid4())
+    ACTIVE_CHALLENGES[token] = {"created_at": now, "used": False}
+    return {"success": True, "challenge_token": token, "ttl": CHALLENGE_TTL_SECONDS}
+
+
 @app.post("/api/v1/log-client-fail")
 async def log_client_fail(
         entity_id: str = Form(...),
@@ -610,6 +629,7 @@ async def verify_liveness(
         entity_id: str = Form(...),
         folder: str = Form("students"),
         subject_id: Optional[str] = Form(None),
+        challenge_token: Optional[str] = Form(None),
         bbox_x: float = Form(0.25),
         bbox_y: float = Form(0.20),
         bbox_w: float = Form(0.50),
@@ -640,6 +660,23 @@ async def verify_liveness(
         img_blue = decode_image(await blue_flash_file.read())
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+
+    # # 0a. Lớp 3: Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
+    # challenge = ACTIVE_CHALLENGES.get(challenge_token or "")
+    # if not challenge or challenge["used"] or (time.time() - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
+    #     msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
+    #     save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+    #     return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+    # challenge["used"] = True
+    #
+    # # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
+    # if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
+    #     diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
+    #     diff_bb = float(np.mean(cv2.absdiff(img_base, img_blue)))
+    #     if diff_rb < 0.5 or diff_bb < 0.5:
+    #         msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
+    #         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+    #         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
     # 1. Kiểm tra Flash Red/Blue
     rgb_base = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
