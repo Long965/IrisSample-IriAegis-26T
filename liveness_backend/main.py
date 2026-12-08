@@ -661,22 +661,22 @@ async def verify_liveness(
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
 
-    # # 0a. Lớp 3: Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
-    # challenge = ACTIVE_CHALLENGES.get(challenge_token or "")
-    # if not challenge or challenge["used"] or (time.time() - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
-    #     msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
-    #     save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-    #     return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
-    # challenge["used"] = True
-    #
-    # # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
-    # if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
-    #     diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
-    #     diff_bb = float(np.mean(cv2.absdiff(img_base, img_blue)))
-    #     if diff_rb < 0.5 or diff_bb < 0.5:
-    #         msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
-    #         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-    #         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+    # 0a. Lớp 3: Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
+    challenge = ACTIVE_CHALLENGES.get(challenge_token or "")
+    if not challenge or challenge["used"] or (time.time() - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
+        msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+    challenge["used"] = True
+    
+    # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
+    if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
+        diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
+        diff_bb = float(np.mean(cv2.absdiff(img_base, img_blue)))
+        if diff_rb < 0.5 or diff_bb < 0.5:
+            msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
+            save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+            return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
     # 1. Kiểm tra Flash Red/Blue
     rgb_base = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
