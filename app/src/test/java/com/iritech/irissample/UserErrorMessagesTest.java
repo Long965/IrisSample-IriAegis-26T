@@ -1,9 +1,14 @@
 package com.iritech.irissample;
 
+import com.google.gson.JsonObject;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import okhttp3.ResponseBody;
 import org.junit.Test;
 import retrofit2.Response;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class UserErrorMessagesTest {
     @Test public void preservesValidationAndDuplicateHeaders() {
@@ -19,20 +24,49 @@ public class UserErrorMessagesTest {
         assertEquals("Không thể lưu", UserErrorMessages.from(null, "Không thể lưu"));
     }
 
-    @Test public void recoveryDistinguishesConfigurationDeliveryAndInvalidCode() {
+    @Test public void recoveryDistinguishesConfigurationDeliveryAndInvalidToken() {
         assertEquals("Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.",
-                UserErrorMessages.passwordReset(resetError(503, "EMAIL_NOT_CONFIGURED"), "fallback"));
-        assertEquals("Máy chủ không gửi được email đặt lại mật khẩu. Vui lòng thử lại.",
-                UserErrorMessages.passwordReset(resetError(503, "EMAIL_SEND_FAILED"), "fallback"));
-        assertEquals("Mã không hợp lệ hoặc đã hết hạn",
-                UserErrorMessages.passwordReset(resetError(400, "INVALID_RESET_CODE"), "fallback"));
+                UserErrorMessages.passwordResetError(resetError(503, "EMAIL_NOT_CONFIGURED"), true));
+        assertEquals("Máy chủ chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.",
+                UserErrorMessages.passwordResetError(resetError(503, "RESET_REQUEST_FAILED"), true));
+        assertTrue(UserErrorMessages.passwordResetError(resetError(400, "INVALID_RESET_TOKEN"), false)
+                .contains("đã hết hạn hoặc đã được sử dụng"));
         assertEquals("Quá nhiều yêu cầu. Vui lòng thử lại sau.",
-                UserErrorMessages.passwordReset(resetError(429, "RATE_LIMITED"), "fallback"));
-        assertEquals("fallback", UserErrorMessages.passwordReset(
-                Response.error(502, ResponseBody.create(null, "<html>Bad gateway</html>")), "fallback"));
+                UserErrorMessages.passwordResetError(resetError(429, "RATE_LIMITED"), true));
+        assertEquals("Máy chủ chưa thể đặt lại mật khẩu. Vui lòng thử lại sau.",
+                UserErrorMessages.passwordResetError(
+                        Response.error(502, ResponseBody.create(null, "<html>Bad gateway</html>")), false));
     }
 
-    private static Response<?> resetError(int status, String code) {
+    @Test public void recoveryHandlesContractValidationAndServerFailures() {
+        assertEquals("Email không hợp lệ.",
+                UserErrorMessages.passwordResetError(resetError(422, "VALIDATION_ERROR"), true));
+        assertTrue(UserErrorMessages.passwordResetError(resetError(422, "VALIDATION_ERROR"), false)
+                .contains("kiểm tra email, mã và mật khẩu"));
+        assertTrue(UserErrorMessages.passwordResetError(resetError(422, "INVALID_PASSWORD"), false)
+                .contains("ít nhất 6 ký tự"));
+        assertEquals("Mật khẩu xác nhận không khớp.",
+                UserErrorMessages.passwordResetError(resetError(422, "PASSWORD_MISMATCH"), false));
+        assertTrue(UserErrorMessages.passwordResetError(resetError(400, "INVALID_JSON"), false)
+                .contains("không đọc được dữ liệu"));
+        assertEquals("Máy chủ chưa thể đặt lại mật khẩu. Vui lòng thử lại sau.",
+                UserErrorMessages.passwordResetError(resetError(500, "RESET_FAILED"), false));
+        assertTrue(UserErrorMessages.passwordResetError(resetError(404, "UNKNOWN"), true)
+                .contains("không hỗ trợ API đặt lại mật khẩu"));
+        assertTrue(UserErrorMessages.passwordResetFailure(new SocketTimeoutException()).contains("phản hồi quá chậm"));
+        assertTrue(UserErrorMessages.passwordResetFailure(new ConnectException()).contains("kết nối mạng"));
+    }
+
+    @Test public void recoveryRequiresHttp200AndStringMessage() {
+        JsonObject body = new JsonObject();
+        body.addProperty("message", 1);
+        assertTrue(UserErrorMessages.passwordResetError(Response.success(body), true).contains("không hợp lệ"));
+        body.addProperty("message", "OK");
+        assertTrue(UserErrorMessages.passwordResetError(Response.success(201, body), false).contains("không hợp lệ"));
+        assertNull(UserErrorMessages.passwordResetError(Response.success(body), false));
+    }
+
+    private static Response<JsonObject> resetError(int status, String code) {
         return Response.error(status, ResponseBody.create(null, "{\"error\":{\"code\":\"" + code + "\"}}"));
     }
 }

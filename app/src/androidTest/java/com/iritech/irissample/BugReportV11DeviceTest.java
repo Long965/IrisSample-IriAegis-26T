@@ -251,29 +251,109 @@ public class BugReportV11DeviceTest {
     }
 
     @Test public void resetShowsServerSmtpErrorWithoutOpeningCodeEntry() {
-        String serverUrl = InstrumentationRegistry.getArguments().getString("server_url");
-        Assume.assumeTrue("Requires the local QA server with SMTP disabled",
+        String serverUrl = InstrumentationRegistry.getArguments().getString("reset_smtp_disabled_url");
+        String resetEmail = InstrumentationRegistry.getArguments().getString("reset_smtp_disabled_email");
+        Assume.assumeTrue("Requires a QA account on a local Group 1 backend with SMTP disabled",
+                serverUrl != null && serverUrl.startsWith("http://127.0.0.1:") && resetEmail != null);
+        assertServerResetRequestError(serverUrl, resetEmail,
+                "Máy chủ chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.");
+    }
+
+    @Test public void resetExplainsWhenTheDockerBackendHasOnlyTheLegacyRoutes() {
+        String serverUrl = InstrumentationRegistry.getArguments().getString("reset_legacy_docker_url");
+        Assume.assumeTrue("Requires a local QA Docker backend with the legacy routes",
                 serverUrl != null && serverUrl.startsWith("http://127.0.0.1:"));
+        assertServerResetRequestError(serverUrl, email,
+                "Máy chủ đã chọn không hỗ trợ API đặt lại mật khẩu. Hãy kiểm tra địa chỉ trong Cấu hình máy chủ.");
+    }
+
+    @Test public void resetDistinguishesConnectionFailureFromTimeout() {
+        String disconnectedUrl = InstrumentationRegistry.getArguments().getString("reset_disconnected_url");
+        String timeoutUrl = InstrumentationRegistry.getArguments().getString("reset_timeout_url");
+        Assume.assumeTrue("Requires a closed loopback port and a delayed local QA HTTP response",
+                disconnectedUrl != null && disconnectedUrl.startsWith("http://127.0.0.1:")
+                        && timeoutUrl != null && timeoutUrl.startsWith("http://127.0.0.1:"));
+        assertServerResetRequestError(disconnectedUrl, email,
+                "Không kết nối được máy chủ. Hãy kiểm tra kết nối mạng và thử lại.");
+        assertServerResetRequestError(timeoutUrl, email, "Máy chủ phản hồi quá chậm. Vui lòng thử lại.");
+    }
+
+    @Test public void liveGroupOneAcceptsResetRequestAndRejectsInvalidToken() {
+        String serverUrl = InstrumentationRegistry.getArguments().getString("reset_group1_url");
+        Assume.assumeTrue("Requires a reachable Group 1 QA backend", serverUrl != null && serverUrl.startsWith("https://"));
+        String unknownEmail = "reset-qa-" + UUID.randomUUID() + "@example.com";
         prefs.setServerMode(true);
         prefs.setServerUrl(serverUrl);
         try (ActivityScenario<ForgotPasswordActivity> scenario = ActivityScenario.launch(intent(ForgotPasswordActivity.class))) {
             scenario.onActivity(activity -> {
-                ((EditText) activity.findViewById(R.id.editTextEmail)).setText(email);
+                ((EditText) activity.findViewById(R.id.editTextEmail)).setText(unknownEmail);
                 activity.findViewById(R.id.buttonSendResetLink).performClick();
             });
-            long deadline = SystemClock.uptimeMillis() + 15_000;
-            boolean[] ready = {false};
-            while (!ready[0] && SystemClock.uptimeMillis() < deadline) {
-                scenario.onActivity(activity -> ready[0] = activity.findViewById(R.id.buttonSendResetLink).isEnabled());
-                if (!ready[0]) SystemClock.sleep(100);
-            }
-            assertTrue("Reset request timed out", ready[0]);
+            awaitButtonEnabled(scenario, R.id.buttonSendResetLink);
             scenario.onActivity(activity -> {
-                assertEquals("Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.",
-                        text(activity.findViewById(R.id.textViewError)));
+                assertEquals(text(activity.findViewById(R.id.textViewError)), View.VISIBLE,
+                        activity.findViewById(R.id.editTextResetCode).getVisibility());
+                assertEquals(View.GONE, activity.findViewById(R.id.progressBar).getVisibility());
+            });
+        }
+        Intent resetIntent = intent(ResetPasswordActivity.class)
+                .putExtra("email", unknownEmail).putExtra("token", UUID.randomUUID().toString())
+                .putExtra("server_reset", true);
+        try (ActivityScenario<ResetPasswordActivity> scenario = ActivityScenario.launch(resetIntent)) {
+            scenario.onActivity(activity -> {
+                String password = UUID.randomUUID().toString();
+                ((EditText) activity.findViewById(R.id.editTextNewPassword)).setText(password);
+                ((EditText) activity.findViewById(R.id.editTextConfirmPassword)).setText(password);
+                activity.findViewById(R.id.buttonResetPassword).performClick();
+            });
+            awaitButtonEnabled(scenario, R.id.buttonResetPassword);
+            scenario.onActivity(activity -> assertThat(text(activity.findViewById(R.id.textViewError)),
+                    containsString("đã hết hạn hoặc đã được sử dụng")));
+        }
+    }
+
+    @Test public void localResetChangesOnlyTheQaAccountAndConsumesItsToken() {
+        PasswordResetHelper reset = new PasswordResetHelper(helper);
+        String token = reset.createPasswordResetToken(email);
+        assertNotNull(token);
+        Intent resetIntent = intent(ResetPasswordActivity.class).putExtra("email", email).putExtra("token", token);
+        String newPassword = "qa-only-new-password";
+        try (ActivityScenario<ResetPasswordActivity> scenario = ActivityScenario.launch(resetIntent)) {
+            scenario.onActivity(activity -> {
+                ((EditText) activity.findViewById(R.id.editTextNewPassword)).setText(newPassword);
+                ((EditText) activity.findViewById(R.id.editTextConfirmPassword)).setText(newPassword);
+                activity.findViewById(R.id.buttonResetPassword).performClick();
+            });
+        }
+        assertTrue(helper.verifyAdminPassword(email, newPassword));
+        assertFalse(helper.verifyAdminPassword(email, "qa-only-password"));
+        assertFalse(reset.isResetTokenValid(email, token));
+    }
+
+    private void assertServerResetRequestError(String serverUrl, String resetEmail, String expectedError) {
+        prefs.setServerMode(true);
+        prefs.setServerUrl(serverUrl);
+        try (ActivityScenario<ForgotPasswordActivity> scenario = ActivityScenario.launch(intent(ForgotPasswordActivity.class))) {
+            scenario.onActivity(activity -> {
+                ((EditText) activity.findViewById(R.id.editTextEmail)).setText(resetEmail);
+                activity.findViewById(R.id.buttonSendResetLink).performClick();
+            });
+            awaitButtonEnabled(scenario, R.id.buttonSendResetLink);
+            scenario.onActivity(activity -> {
+                assertEquals(expectedError, text(activity.findViewById(R.id.textViewError)));
                 assertEquals(View.GONE, activity.findViewById(R.id.editTextResetCode).getVisibility());
             });
         }
+    }
+
+    private static <A extends android.app.Activity> void awaitButtonEnabled(ActivityScenario<A> scenario, int buttonId) {
+        long deadline = SystemClock.uptimeMillis() + 25_000;
+        boolean[] ready = {false};
+        while (!ready[0] && SystemClock.uptimeMillis() < deadline) {
+            scenario.onActivity(activity -> ready[0] = activity.findViewById(buttonId).isEnabled());
+            if (!ready[0]) SystemClock.sleep(100);
+        }
+        assertTrue("Reset request did not complete", ready[0]);
     }
 
     private Intent intent(Class<?> activity) {
