@@ -3,9 +3,11 @@ package com.iritech.irissample;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
-import android.text.TextUtils;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -19,7 +21,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.google.gson.JsonObject;
-import com.iritech.irissample.sync.api.SyncApiFactory;
+import com.iritech.irissample.network.ApiClient;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -29,9 +31,13 @@ import retrofit2.Response;
 //import com.iritech.iris.Constants;
 
 import java.io.File;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
 
 public class ForgotPasswordActivity extends AppCompatActivity {
 
+    private static final String REQUESTED_EMAIL = "requested_reset_email";
     private EditText editTextEmail;
     private com.google.android.material.textfield.TextInputLayout tilEmail;
     private EditText editTextResetCode;
@@ -43,6 +49,10 @@ public class ForgotPasswordActivity extends AppCompatActivity {
     private ProgressBar progressBar;
     private DatabaseHelper dbHelper;
     private PasswordResetHelper resetHelper;
+    private AndroidSyncPrefs syncPrefs;
+    private boolean serverMode;
+    private String requestedEmail;
+    private Call<JsonObject> serverRequest;
     
     private static final int REQUEST_CODE_IDENTIFY_FOR_RESET = 3001; // THEM MOI
     private static final int REQUEST_IRIS_PERMISSIONS = 3002;
@@ -56,24 +66,54 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_forgot_password);
 
-        dbHelper = DatabaseHelper.getInstance(this);
-        resetHelper = new PasswordResetHelper(dbHelper);
-
-        // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
-        //CaptureActivity.setUSBActivity(this);
-        initIrisFolders();
-
-        // Yêu cầu quyền SDK mống mắt ngay khi khởi động (fire-and-forget, giống MainActivity.loadConfigs)
-        if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
-        }
-
+        syncPrefs = new AndroidSyncPrefs(this);
+        serverMode = syncPrefs.isServerMode();
         initializeViews();
         setupListeners();
-        if (new AndroidSyncPrefs(this).isServerMode()) {
+        if (serverMode) {
             buttonResetWithIris.setVisibility(View.GONE);
             textViewOrDivider.setVisibility(View.GONE);
+            setupServerInputs();
+        } else {
+            dbHelper = DatabaseHelper.getInstance(this);
+            resetHelper = new PasswordResetHelper(dbHelper);
+
+            // QUAN TRONG: Thiet lap USB Activity de SDK co the mo sensor phan cung
+            //CaptureActivity.setUSBActivity(this);
+            initIrisFolders();
+
+            // Yêu cầu quyền SDK mống mắt ngay khi khởi động (fire-and-forget, giống MainActivity.loadConfigs)
+            if (ContextCompat.checkSelfPermission(this, IRIS_SDK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{IRIS_SDK_PERMISSION}, REQUEST_IRIS_SDK_PERMISSION);
+            }
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (requestedEmail != null) state.putString(REQUESTED_EMAIL, requestedEmail);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle state) {
+        super.onRestoreInstanceState(state);
+        String savedEmail = state.getString(REQUESTED_EMAIL);
+        if (serverMode && savedEmail != null && savedEmail.equals(editTextEmail.getText().toString().trim())) {
+            showServerTokenEntry(savedEmail);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (serverMode && serverRequest == null) buttonVerifyResetCode.setEnabled(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (serverRequest != null) serverRequest.cancel();
+        super.onDestroy();
     }
 
     private void initializeViews() {
@@ -91,6 +131,10 @@ public class ForgotPasswordActivity extends AppCompatActivity {
 
     private void setupListeners() {
         buttonVerifyResetCode.setOnClickListener(v -> {
+            if (serverMode) {
+                continueServerReset();
+                return;
+            }
             String email = editTextEmail.getText().toString().trim();
             String code = editTextResetCode.getText().toString().trim();
             boolean vEmail = FormValidator.required(tilEmail, editTextEmail, "Vui lòng nhập email");
@@ -98,36 +142,6 @@ public class ForgotPasswordActivity extends AppCompatActivity {
             if (!vEmail || !vCode) {
                 if (!vEmail) editTextEmail.requestFocus();
                 else editTextResetCode.requestFocus();
-                return;
-            }
-            if (new AndroidSyncPrefs(this).isServerMode()) {
-                JsonObject body = new JsonObject();
-                body.addProperty("email", email);
-                body.addProperty("code", code);
-                buttonVerifyResetCode.setEnabled(false);
-                SyncApiFactory.initialize(this);
-                SyncApiFactory.createService(new AndroidSyncPrefs(this)).verifyPasswordReset(body)
-                        .enqueue(new Callback<JsonObject>() {
-                            @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-                                if (isFinishing() || isDestroyed()) return;
-                                buttonVerifyResetCode.setEnabled(true);
-                                if (!response.isSuccessful()) {
-                                    showError(UserErrorMessages.passwordReset(response,
-                                            "Không thể xác thực mã. Vui lòng thử lại."));
-                                    return;
-                                }
-                                Intent intent = new Intent(ForgotPasswordActivity.this, ResetPasswordActivity.class);
-                                intent.putExtra("email", email);
-                                intent.putExtra("token", code);
-                                intent.putExtra("server_reset", true);
-                                startActivity(intent);
-                            }
-                            @Override public void onFailure(Call<JsonObject> call, Throwable error) {
-                                if (isFinishing() || isDestroyed()) return;
-                                buttonVerifyResetCode.setEnabled(true);
-                                showError("Không kết nối được máy chủ. Vui lòng thử lại.");
-                            }
-                        });
                 return;
             }
             if (!resetHelper.isResetTokenValid(email, code)) {
@@ -155,7 +169,79 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         });
     }
 
+    private void setupServerInputs() {
+        TextView instructions = findViewById(R.id.textViewResetInstructions);
+        instructions.setText("Nhập email để yêu cầu đặt lại mật khẩu.\nMã trong email có hiệu lực 2 phút.");
+        editTextResetCode.setHint("Dán mã hoặc liên kết trong email");
+        editTextResetCode.setSaveEnabled(false);
+        buttonVerifyResetCode.setText("Tiếp tục");
+        editTextEmail.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable text) {
+                if (requestedEmail != null && !requestedEmail.equals(text.toString().trim())) {
+                    showServerTokenEntry(null);
+                }
+            }
+        });
+    }
+
+    private void continueServerReset() {
+        if (serverRequest != null || requestedEmail == null || !buttonVerifyResetCode.isEnabled()) return;
+        textViewError.setVisibility(View.GONE);
+        if (!FormValidator.required(editTextResetCode, "Vui lòng dán mã hoặc liên kết đặt lại mật khẩu")) {
+            editTextResetCode.requestFocus();
+            return;
+        }
+        String token = serverToken(editTextResetCode.getText().toString().trim(), requestedEmail);
+        if (token == null) {
+            editTextResetCode.setError("Liên kết không hợp lệ cho email này. Hãy kiểm tra hoặc dán mã trong email.");
+            editTextResetCode.requestFocus();
+            return;
+        }
+        buttonVerifyResetCode.setEnabled(false);
+        Intent intent = new Intent(this, ResetPasswordActivity.class);
+        intent.putExtra("email", requestedEmail);
+        intent.putExtra("token", token);
+        intent.putExtra("server_reset", true);
+        startActivity(intent);
+    }
+
+    @Nullable
+    private static String serverToken(String input, String email) {
+        Uri uri = Uri.parse(input);
+        String scheme = uri.getScheme();
+        boolean web = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+        boolean app = "irissample".equalsIgnoreCase(scheme);
+        if (!web && !app && !input.contains("://")) return input;
+        try {
+            URI link = new URI(input);
+            if (link.getHost() == null || (!web && !(app && "reset-password".equals(link.getHost())))) {
+                return null;
+            }
+        } catch (URISyntaxException invalidLink) {
+            return null;
+        }
+        List<String> tokens = uri.getQueryParameters("token");
+        List<String> emails = uri.getQueryParameters("email");
+        if (tokens.size() != 1 || tokens.get(0).trim().isEmpty() || emails.size() > 1
+                || (emails.size() == 1 && !email.equalsIgnoreCase(emails.get(0)))) {
+            return null;
+        }
+        return tokens.get(0);
+    }
+
+    private void showServerTokenEntry(@Nullable String email) {
+        requestedEmail = email;
+        editTextResetCode.setText("");
+        editTextResetCode.setError(null);
+        editTextResetCode.setVisibility(email == null ? View.GONE : View.VISIBLE);
+        buttonVerifyResetCode.setVisibility(email == null ? View.GONE : View.VISIBLE);
+        buttonSendResetLink.setText(email == null ? "Gửi mã đặt lại mật khẩu" : "Gửi lại yêu cầu");
+    }
+
     private void sendResetLink() {
+        if (serverRequest != null) return;
         String email = editTextEmail.getText().toString().trim();
 
         // Validate email
@@ -170,41 +256,15 @@ public class ForgotPasswordActivity extends AppCompatActivity {
             return;
         }
 
+        textViewError.setVisibility(View.GONE);
+        if (serverMode) {
+            sendServerResetRequest(email);
+            return;
+        }
+
         // Show loading
         progressBar.setVisibility(View.VISIBLE);
         buttonSendResetLink.setEnabled(false);
-        textViewError.setVisibility(View.GONE);
-
-        if (new AndroidSyncPrefs(this).isServerMode()) {
-            JsonObject body = new JsonObject();
-            body.addProperty("email", email);
-            SyncApiFactory.initialize(this);
-            SyncApiFactory.createService(new AndroidSyncPrefs(this)).requestPasswordReset(body)
-                    .enqueue(new Callback<JsonObject>() {
-                        @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-                            if (isFinishing() || isDestroyed()) return;
-                            progressBar.setVisibility(View.GONE);
-                            buttonSendResetLink.setEnabled(true);
-                            if (!response.isSuccessful()) {
-                                showError(UserErrorMessages.passwordReset(response,
-                                        "Không thể yêu cầu mã. Vui lòng thử lại."));
-                                return;
-                            }
-                            Toast.makeText(ForgotPasswordActivity.this,
-                                    "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi. Mã có hiệu lực 2 phút.",
-                                    Toast.LENGTH_LONG).show();
-                            editTextResetCode.setVisibility(View.VISIBLE);
-                            buttonVerifyResetCode.setVisibility(View.VISIBLE);
-                        }
-                        @Override public void onFailure(Call<JsonObject> call, Throwable error) {
-                            if (isFinishing() || isDestroyed()) return;
-                            progressBar.setVisibility(View.GONE);
-                            buttonSendResetLink.setEnabled(true);
-                            showError("Không kết nối được máy chủ. Vui lòng thử lại.");
-                        }
-                    });
-            return;
-        }
 
         if (!EmailService.canSendLocalResetEmail()) {
             progressBar.setVisibility(View.GONE);
@@ -262,6 +322,49 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                 }
             }
         }).start();
+    }
+
+    private void sendServerResetRequest(String email) {
+        JsonObject body = new JsonObject();
+        body.addProperty("email", email);
+        try {
+            serverRequest = ApiClient.createPasswordReset(syncPrefs.getServerUrl()).requestPasswordReset(body);
+        } catch (IllegalArgumentException invalidUrl) {
+            showError(UserErrorMessages.PASSWORD_RESET_SERVER_URL);
+            return;
+        }
+        setServerRequestLoading(true);
+        serverRequest.enqueue(new Callback<JsonObject>() {
+            @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                if (isFinishing() || isDestroyed()) return;
+                serverRequest = null;
+                setServerRequestLoading(false);
+                String error = UserErrorMessages.passwordResetError(response, true);
+                if (error != null) {
+                    showError(error);
+                    return;
+                }
+                Toast.makeText(ForgotPasswordActivity.this,
+                        "Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu sẽ được gửi.",
+                        Toast.LENGTH_LONG).show();
+                showServerTokenEntry(email);
+            }
+
+            @Override public void onFailure(Call<JsonObject> call, Throwable error) {
+                if (isFinishing() || isDestroyed()) return;
+                serverRequest = null;
+                setServerRequestLoading(false);
+                showError(UserErrorMessages.passwordResetFailure(error));
+            }
+        });
+    }
+
+    private void setServerRequestLoading(boolean loading) {
+        progressBar.setVisibility(loading ? View.VISIBLE : View.GONE);
+        editTextEmail.setEnabled(!loading);
+        editTextResetCode.setEnabled(!loading);
+        buttonSendResetLink.setEnabled(!loading);
+        buttonVerifyResetCode.setEnabled(!loading);
     }
 
     
