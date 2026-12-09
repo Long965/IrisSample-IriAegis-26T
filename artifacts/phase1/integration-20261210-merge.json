@@ -1,0 +1,17 @@
+{
+  "target": "upgrade/iriaegis26t-main-sync-20261206",
+  "mergeCommit": "5f8e36e61fae422f8acd383990a136b39abde5b5",
+  "parents": "b37c8612b51717bab437904b74c7b6d435b6331f 53d196c97cd37bbb9b9771650a249575515b34c6",
+  "appTree": "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
+  "expectedAppTree": "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
+  "sourceFiles": 531,
+  "sourceHashMismatches": 73,
+  "iosFiles": 4,
+  "iosHashMismatches": 0,
+  "conflicts": 0,
+  "pushPerformed": false,
+  "sourceEolOnlyChanges": 73,
+  "sourceNonEolChanges": 0,
+  "featureAncestry": "PASS",
+  "sourceIdentity": "PASS through Git app tree; checkout normalized line endings in 73 files"
+}

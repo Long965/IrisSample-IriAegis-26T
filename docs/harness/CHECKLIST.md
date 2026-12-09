@@ -1,14 +1,14 @@
 ## Requested Git integration / consistency review - 2026-12-10
 
-- [ ] Resolve exact target branch spelling with user; local merge only, no push assumed.
+- [x] User selects existing `upgrade/iriaegis26t-main-sync-20261206`; local merge only, no push.
 - [x] Targeted51-case scheduler/navigation/native UI checks + assembleDebug/lintDebug PASS; UI enqueue monitor defect fixed, lint0 errors/684 warnings. Three synthetic native renders inspected.
-- [x] Whole PREMERGE JVM/Robolectric:1056 cases/148 suites PASS,0 failures/errors/skips,exit0,39m38s;531 source hashes and4 unrelated ios files unchanged. Current code is verified; no postmerge claim yet.
+- [x] Whole PREMERGE JVM/Robolectric:1056 cases/148 suites PASS,0 failures/errors/skips,exit0,39m38s;531 source hashes and4 unrelated ios files unchanged during that run. This evidence applies to the identical merged Git app tree; postmerge rerun recorded separately below.
 - [x] Curated source/test/contract/checkpoint commit f77fcbf9 (102 paths,75 app paths); unrelated ios/generated/raw results preserved. No push.
-- [ ] Merge into confirmed branch and verify ancestry/source equality/no unresolved conflicts.
-- [ ] Postmerge whole JVM regression/build/lint, UI presentation/navigation and feature/API contract checks.
-- [ ] Device/emulator/live backend/real Iris NOT RUN; explicit final limitations and user checklist.
+- [x] Merge 5f8e36e6 into confirmed branch; feature ancestry/app-tree equality/four ios hashes PASS, zero conflicts.73/531 raw source hashes changed exclusively through LF/CRLF checkout normalization; zero other content changes, current checkout hashes frozen.
+- [x] Postmerge51 overlapping JVM/native UI/navigation cases/6 suites PASS, assembleDebug/lintDebug PASS,exit0,2m16s,lint0 errors/684 warnings; static QR4 routes/27 refs and40 Activities PASS. Whole1056 premerge result applies through identical app tree, no redundant whole rerun.
+- [x] Recorded Device/emulator/UI E2E/live backend/real Iris NOT RUN and explicit missing backend/cross-mode limitations; user checklist handed off. This checkbox confirms documentation, not device acceptance.
 
-IN_PROGRESS / NEEDS_TARGET_BRANCH_CONFIRMATION. No merge/postmerge verdict yet; summary: artifacts/phase1/integration-20261210-summary.json. Exact requested name differs from existing local target; async question remains unanswered.
+CLOSED / READY_FOR_USER_DEVICE_TEST. Confirmed target merged and permitted checks complete. Evidence: artifacts/phase1/integration-20261210-merge.json, -post-summary.json and -consistency.md. Historical target-question entries are superseded; no push. Device/backend acceptance remains NOT RUN.
 
 ## Smart Schedule + Sync Center - 2026-12-10
 

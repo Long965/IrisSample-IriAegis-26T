@@ -1,6 +1,6 @@
 # Android feature / presentation reconciliation
 
-Review scope: current Android feature branch and its pending app source. No device/emulator/UI E2E or live-backend operation. This matrix separates implemented client behavior from unavailable server/device acceptance.
+Review scope: Android features merged locally into upgrade/iriaegis26t-main-sync-20261206 at5f8e36e6. Git app source is identical to the verified feature tree. No device/emulator/UI E2E or live-backend operation. This matrix separates implemented client behavior from unavailable server/device acceptance.
 
 | Feature | Entry / common presentation | Behavior / dependency |
 |---|---|---|
@@ -18,4 +18,4 @@ All new non-camera screens use existing FeatureUi and AppTheme/StudentDetail Lig
 
 Important cross-mode boundary: Local group/kiosk write daily attendance, while online sessions have explicit session results. These are not automatically reconciled by Sync Center. Online face check-in fails when offline rather than fabricating queued success. A real offline-to-online outbox demonstration can use an authorized existing Student profile edit in server mode; new online Student registration remains network-dependent. USER-DEVICE-TEST.md now states this accurately. This review does not approve automatic daily-to-session mapping or claim every attendance flow works offline.
 
-Static manifest inventory: integration-20261210-activity-inventory.json. Premerge targeted scheduler/navigation/presentation tests and postmerge whole regression results will be recorded in integration-20261210-checkpoint.md. No PASS is inferred solely from the table or source review.
+Static manifest inventory: integration-20261210-activity-inventory.json. Whole1056 premerge tests apply through identical merged app source; postmerge affected51 scheduler/navigation/native-presentation tests, build and lint are recorded separately in integration-20261210-checkpoint.md and -post-summary.json (completed PASS:51 overlapping cases, assembleDebug/lintDebug,0 lint errors/684 warnings). Three fresh postmerge synthetic images were inspected; current531 raw source hashes remained unchanged after verification. No PASS is inferred solely from the table or source review.

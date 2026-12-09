@@ -1,46 +1,139 @@
-﻿{
-    "status":  "NEEDS_TARGET_BRANCH_CONFIRMATION",
-    "sourceCommit":  "f77fcbf97e089d3ee2fc7d5d623930faae33e503",
-    "appTree":  "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
-    "featureBranch":  "feature/android-assistant-group-face-20261209",
-    "requestedTarget":  "update/iriaegis26t-main-syn-20261206",
-    "existingTarget":  "upgrade/iriaegis26t-main-sync-20261206",
-    "existingTargetBefore":  "b37c8612b51717bab437904b74c7b6d435b6331f",
-    "mergePerformed":  false,
-    "postmergeChecks":  "NOT RUN",
-    "headless":  {
-                     "phase":  "PREMERGE",
-                     "errors":  0,
-                     "tests":  1056,
-                     "suites":  148,
-                     "failures":  0,
-                     "skipped":  0
-                 },
-    "build":  "PASS",
-    "lint":  {
-                 "verdict":  "PASS",
-                 "errors":  0,
-                 "warnings":  684
-             },
-    "apk":  {
-                "path":  "app/build/outputs/apk/debug/app-debug.apk",
-                "sha256":  "1b93ee663c5ddf32c193e53f3fc3f6b9a8071c5e591cd51dde3fa652c1cb84ee",
-                "bytes":  164796885
-            },
-    "preservedIosFiles":  4,
-    "device":  "NOT RUN",
-    "liveBackend":  "NOT RUN",
-    "remoteBranchLookup":  "exit128; availability unverified",
-    "pushPerformed":  false,
-    "remaining":  [
-                      "Confirm exact target branch",
-                      "Merge locally",
-                      "Verify ancestry/app-tree equality and postmerge scoped tests/build/lint"
-                  ],
-    "limits":  [
-                   "QR server/verifier missing",
-                   "Version-aware conflict merge missing",
-                   "Local daily attendance is not automatically online session results",
-                   "Real Iris remains missing/blocked under prior scope"
-               ]
+{
+  "status": "CLOSED / READY_FOR_USER_DEVICE_TEST",
+  "sourceCommit": "f77fcbf97e089d3ee2fc7d5d623930faae33e503",
+  "appTree": "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
+  "featureBranch": "feature/android-assistant-group-face-20261209",
+  "requestedTarget": "update/iriaegis26t-main-syn-20261206",
+  "existingTarget": "upgrade/iriaegis26t-main-sync-20261206",
+  "existingTargetBefore": "b37c8612b51717bab437904b74c7b6d435b6331f",
+  "mergePerformed": true,
+  "postmergeChecks": "PASS",
+  "headless": {
+    "phase": "PREMERGE",
+    "errors": 0,
+    "tests": 1056,
+    "suites": 148,
+    "failures": 0,
+    "skipped": 0
+  },
+  "build": "PASS",
+  "lint": {
+    "verdict": "PASS",
+    "errors": 0,
+    "warnings": 684
+  },
+  "apk": {
+    "path": "app/build/outputs/apk/debug/app-debug.apk",
+    "bytes": 164796885,
+    "sha256": "1b93ee663c5ddf32c193e53f3fc3f6b9a8071c5e591cd51dde3fa652c1cb84ee"
+  },
+  "preservedIosFiles": 4,
+  "device": "NOT RUN",
+  "liveBackend": "NOT RUN",
+  "remoteBranchLookup": "exit128; availability unverified",
+  "pushPerformed": false,
+  "remaining": [
+    "User physical-device/UI E2E checks",
+    "Backend team implements proposed dynamic QR routes and independent verifier",
+    "Live backend and real Iris verification under existing prerequisites"
+  ],
+  "limits": [
+    "QR server/verifier missing",
+    "Version-aware conflict merge missing",
+    "Local daily attendance is not automatically online session results",
+    "Real Iris remains missing/blocked under prior scope"
+  ],
+  "confirmedTarget": "upgrade/iriaegis26t-main-sync-20261206",
+  "mergeCommit": "5f8e36e61fae422f8acd383990a136b39abde5b5",
+  "postmerge": {
+    "phase": "POSTMERGE",
+    "verdict": "PASS",
+    "exit": 0,
+    "suites": 6,
+    "tests": 51,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "sourceFiles": 531,
+    "sourceChangesAfterRun": [],
+    "preservedIosChanges": [],
+    "branch": "upgrade/iriaegis26t-main-sync-20261206",
+    "appTree": "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
+    "build": "PASS",
+    "lint": {
+      "errors": 0,
+      "warnings": 684
+    },
+    "apk": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 164796885,
+      "sha256": "1b93ee663c5ddf32c193e53f3fc3f6b9a8071c5e591cd51dde3fa652c1cb84ee"
+    },
+    "suiteResults": [
+      {
+        "suite": "com.iritech.irissample.NavigationStateRobolectricTest",
+        "tests": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.iritech.irissample.ScheduleSyncRobolectricTest",
+        "tests": 20,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.iritech.irissample.sync.worker.SyncEnqueueConcurrencyRobolectricTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.iritech.irissample.sync.worker.SyncScopeRobolectricTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.iritech.irissample.sync.worker.SyncWorkerTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "com.iritech.irissample.WholeUiPresentationRobolectricTest",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "device": "NOT RUN",
+    "liveBackend": "NOT RUN",
+    "wholePremergeTests": 1056,
+    "wholePremergeSourceIdentity": "PASS through identical Git app tree",
+    "counting": "51 postmerge cases overlap the whole1056; do not add to unique total"
+  },
+  "sourceIdentity": {
+    "appTreeUnchanged": true,
+    "rawCheckoutEolOnlyChanges": 73,
+    "nonEolChanges": 0,
+    "postRunRawSourceChanges": 0,
+    "preservedIosFiles": 4
+  },
+  "staticPostmerge": {
+    "activities": 40,
+    "missingActivitySources": 0,
+    "qrRoutes": 4,
+    "resolvedLocalRefs": 27,
+    "liveRequests": 0,
+    "syntheticNativeImagesReviewed": 3
+  },
+  "scopeNote": "Local daily and online session attendance are separate; Sync Center does not automatically map them. Version-aware conflict merge is missing. No production/device/push acceptance.",
+  "postmergeDuration": "2m16s"
 }

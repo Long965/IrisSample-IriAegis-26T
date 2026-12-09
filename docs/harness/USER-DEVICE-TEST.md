@@ -1,3 +1,14 @@
+## Bản tích hợp sau merge — 2026-12-10
+
+Nhánh `upgrade/iriaegis26t-main-sync-20261206`, merge `5f8e36e6`. APK debug: `app/build/outputs/apk/debug/app-debug.apk`; SHA256 `1b93ee663c5ddf32c193e53f3fc3f6b9a8071c5e591cd51dde3fa652c1cb84ee`. Đã kiểm tra headless/build/lint; **các mục thiết bị bên dưới đều NOT RUN**. Dùng tài khoản/dữ liệu thử và backend thử, không dùng dữ liệu sản xuất.
+
+- [ ] Thử trợ lý/tìm kiếm và các lối vào Dashboard/menu/môn học với đúng quyền; back, xoay màn hình, chữ lớn, bàn phím và trạng thái rỗng/lỗi không mất nội dung hay mở sai hồ sơ.
+- [ ] Thử camera nhóm/kiosk, từng người hoàn thành liveness/anti-spoof, hủy/sai người/trùng; giọng nói chỉ sau khi lưu thành công. Thử quyền camera/GPS/Wi-Fi, ra/vào ngữ cảnh và đưa app ra nền.
+- [ ] Thử ngoại lệ Local kèm ảnh/lý do/duyệt/từ chối và đối chiếu audit; biểu đồ/cảnh báo/email soạn sẵn/PDF phải khớp dữ liệu thật của bộ thử.
+- [ ] Thử lịch học/nhắc giờ/Doze và Sync Center với sửa hồ sơ Student thử có sẵn khi offline rồi nối mạng lại; đối chiếu hàng đợi và phản hồi server, không coi điểm danh Local là kết quả buổi online tự đồng bộ.
+- [ ] QR phải báo chưa hỗ trợ khi backend còn thiếu; sau khi nhóm backend hoàn thành hợp đồng, thử hai máy, hết hạn/replay/retry và xác minh khuôn mặt/liveness phía server. Không tuyên bố chống chuyển tiếp trực tiếp hoàn toàn.
+- [ ] Iris thật và các kiểm tra backend/hệ điều hành khác cần môi trường tương ứng, chưa được nghiệm thu bởi các kiểm tra headless. Các kịch bản chi tiết tiếp theo vẫn áp dụng.
+
 ## PDF + QR - 2026-12-10 (NOT RUN / kiểm tra trên máy người dùng)
 
 Các mục dưới đây chưa được chạy trên điện thoại. Kiểm tra JVM/mock/native graphics được ghi riêng trong `artifacts/phase1/pdf-qr-20261210-checkpoint.md`; không thay thế kiểm tra camera hay backend thật.
