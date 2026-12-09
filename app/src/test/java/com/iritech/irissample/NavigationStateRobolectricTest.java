@@ -189,6 +189,26 @@ public class NavigationStateRobolectricTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
+    @Test public void dashboardScheduleUsesCapturedIdentityAndNavigationLock() {
+        MainActivity activity = main("ADMIN");
+        assertTrue(activity.findViewById(R.id.openSchedule).performClick());
+        assertTrue(activity.findViewById(R.id.openSchedule).performClick());
+        Intent opened = nextScreen(activity, SmartScheduleActivity.class);
+        assertNotNull(opened);
+        assertEquals("qa@example.invalid", opened.getBundleExtra("identity").getString("email"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    @Test public void dashboardSyncCenterUsesCapturedIdentityAndNavigationLock() {
+        MainActivity activity = main("ADMIN");
+        assertTrue(activity.findViewById(R.id.openSyncCenter).performClick());
+        assertTrue(activity.findViewById(R.id.openSyncCenter).performClick());
+        Intent opened = nextScreen(activity, SyncCenterActivity.class);
+        assertNotNull(opened);
+        assertEquals("qa@example.invalid", opened.getBundleExtra("identity").getString("email"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
     @Test public void allStudentsImportDoesNotInventSubjectId() {
         AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
         String email = "all_students_super_qa@example.invalid";

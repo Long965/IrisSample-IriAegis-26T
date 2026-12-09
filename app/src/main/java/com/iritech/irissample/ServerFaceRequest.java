@@ -97,6 +97,11 @@ public final class ServerFaceRequest extends AndroidViewModel {
     }
 
     void checkIn(String studentId, String subjectId, File photo) {
+        if (AttendanceContextGuard.check(getApplication(), subjectId) != AttendanceContextPolicy.Verdict.PASS) {
+            if (photo != null) FacePhotoFiles.deleteTemp(photo.getPath());
+            state.setValue(new State(Phase.ERROR, getApplication().getString(R.string.context_blocked)));
+            return;
+        }
         Date now = new Date();
         TimeZone vietnam = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);

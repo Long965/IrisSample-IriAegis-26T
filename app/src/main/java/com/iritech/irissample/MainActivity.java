@@ -112,6 +112,7 @@ public class MainActivity extends AppCompatActivity {
 
     private DatabaseHelper dbHelper;
     private DashboardViewModel dashboard;
+    private SchedulePanel schedulePanel;
 
     private String currentUserEmail;
     private String currentUserRole;
@@ -157,8 +158,14 @@ public class MainActivity extends AppCompatActivity {
                 || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
         currentUserEmail = AccessPolicy.email();
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        findViewById(R.id.openSmartSearch).setOnClickListener(v ->
+                openMenuActivity(SmartSearchActivity.intent(this)));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
+
+        schedulePanel = new SchedulePanel(findViewById(R.id.smartScheduleContent), false, this::openMenuActivity);
+        findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
+        findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
         dashboard = new androidx.lifecycle.ViewModelProvider(this).get(DashboardViewModel.class);
         dashboard.initialize(getApplicationContext());
@@ -352,6 +359,8 @@ public class MainActivity extends AppCompatActivity {
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
         if (dashboard != null) dashboard.refresh();
+        if (schedulePanel != null) schedulePanel.start();
+        SmartScheduleReminders.refresh(this);
         if (cardMockCheckin != null) cardMockCheckin.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
                         ? View.VISIBLE : View.GONE);
@@ -374,6 +383,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (schedulePanel != null) schedulePanel.stop();
         if (menuActionState == MenuActionState.NAVIGATING) {
             navigationDepartureObserved = true;
         }
@@ -735,6 +745,12 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra("USER_EMAIL", currentUserEmail);
             openMenuActivity(intent);
             return true;
+        } else if (id == R.id.action_schedule) {
+            openMenuActivity(SmartScheduleActivity.intent(this));
+            return true;
+        } else if (id == R.id.action_sync_center) {
+            openMenuActivity(SyncCenterActivity.intent(this));
+            return true;
         } else if (id == R.id.action_settings) {
             openMenuActivity(new Intent(this, ServerSettingsActivity.class));
             return true;
@@ -911,6 +927,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (schedulePanel != null) schedulePanel.close();
         menuActionState = MenuActionState.IDLE;
         adminDeviceCredentialPending = false;
         adminAuthGeneration++;

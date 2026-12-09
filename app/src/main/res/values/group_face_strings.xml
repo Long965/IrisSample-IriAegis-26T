@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_face_tools">Công cụ điểm danh</string>
+    <string name="group_face_supervised">Chụp tối đa 5 khuôn mặt để xem ứng viên. Chọn từng người để xác thực người thật và đối chiếu lại trước khi ghi. Chế độ có giảng viên giám sát không yêu cầu mật khẩu sinh viên. Điểm cosine trên ảnh chỉ thể hiện độ tương đồng.</string>
+    <string name="group_face_preview">Ảnh nhóm có khung và số thứ tự; kết quả dạng chữ bên dưới.</string>
+    <string name="group_face_verify">Xác thực người thật: %1$s</string>
+    <string name="group_face_kiosk">Kiosk giảng viên giám sát</string>
+    <string name="group_face_kiosk_notice">Giảng viên cần giám sát trong suốt phiên. Khi thấy một ứng viên rõ, kiosk chuyển sang thử thách người thật. App chỉ đọc kết quả sau khi ghi điểm danh thành công; hủy hoặc lỗi sẽ dừng kiosk.</string>
+    <string name="group_face_recorded">Đã điểm danh %1$s.</string>
+    <string name="group_face_not_recorded">Chưa ghi điểm danh: xác thực bị hủy/thất bại, đã ghi trước đó hoặc ngữ cảnh/quyền không còn hợp lệ.</string>
+    <string name="group_face_title">Nhận diện nhóm · thử nghiệm</string>
+    <string name="group_face_help">Chụp nhóm 1–5 người trong lớp, đủ sáng và nhìn rõ từng mặt. App gợi ý danh tính MBF512 trên máy. Mỗi người tiếp tục xác thực người thật trước khi ghi điểm danh trong chế độ giảng viên giám sát.</string>
+    <string name="group_face_local">Chức năng thử nghiệm chỉ hỗ trợ môn cụ thể trong chế độ Local. Không thay thế Iris hay xác thực người thật.</string>
+    <string name="group_face_capture">Chụp nhóm mới</string>
+    <string name="group_face_busy">Đang phát hiện và đối chiếu khuôn mặt…</string>
+    <string name="group_face_error">Không xử lý được ảnh/không có camera phù hợp. Vui lòng thử lại. Chưa ghi điểm danh.</string>
+    <string name="group_face_count_error">Cần 1–5 khuôn mặt rõ trong cùng ảnh. Hãy đứng gần hơn hoặc chia nhóm nhỏ.</string>
+    <string name="group_face_no_reference">Chưa có dữ liệu MBF512 hợp lệ của sinh viên trong môn này. Không thể gợi ý danh tính.</string>
+    <string name="group_face_unknown">Khuôn mặt %1$d: chưa xác định / chất lượng chưa đủ</string>
+    <string name="group_face_ambiguous">Khuôn mặt %1$d: kết quả chưa rõ hoặc trùng ứng viên; cần thử riêng</string>
+    <string name="group_face_candidate">Khuôn mặt %1$d · ứng viên: %2$s (%3$s)</string>
+    <string name="group_face_accept">Dùng danh sách ứng viên (%1$d)</string>
+    <string name="group_face_summary">Phát hiện %1$d mặt; có %2$d ứng viên cần kiểm tra. Chưa ghi điểm danh.</string>
+    <string name="group_face_review">Chọn một ứng viên để tiếp tục xác thực. Ảnh nhóm không tự chứng minh người thật hay điểm danh thành công.</string>
+    <string name="group_face_expired">Phiên/quyền hoặc danh sách lớp đã thay đổi. Vui lòng mở lại.</string>
+    <string name="group_face_cancel">Đã hủy chụp nhóm. Chưa ghi điểm danh.</string>
+    <string name="group_face_permission">Cần quyền camera để chụp nhóm.</string>
+</resources>

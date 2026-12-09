@@ -101,6 +101,13 @@ public class SyncWorkScheduler {
     }
 
     static synchronized SyncResult syncWithScope(Context context, SyncManager manager) {
+        com.iritech.irissample.SyncCenterHistory.Ticket ticket = com.iritech.irissample.SyncCenterHistory.begin(context);
+        SyncResult result = performSyncWithScope(context, manager);
+        com.iritech.irissample.SyncCenterHistory.finish(context, ticket, result);
+        return result;
+    }
+
+    private static SyncResult performSyncWithScope(Context context, SyncManager manager) {
         try {
         if (new AndroidSyncPrefs(context).isAccountTransitionPending())
             return SyncResult.error(SyncResult.ErrorType.AUTH_ERROR, "Vui lòng hoàn tất đăng nhập lại.");
@@ -253,19 +260,26 @@ public class SyncWorkScheduler {
     /**
      * Kích hoạt đồng bộ ngay nếu đang ở Server Mode và đã có JWT Token.
      */
-    public static synchronized void triggerSyncIfServerMode(Context context) {
+    private static final Object ENQUEUE_LOCK = new Object();
+
+    public static void triggerSyncIfServerMode(Context context) {
+        synchronized (ENQUEUE_LOCK) {
         if (context == null) return;
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context.getApplicationContext());
         String token = prefs.getAuthToken();
-        if (prefs.isServerMode() && token != null && !token.trim().isEmpty()) {
+        if (prefs.isServerMode() && token != null && !token.trim().isEmpty()
+                && !prefs.isAccountTransitionPending() && !prefs.isScopeInvalid()) {
             sLastForegroundSyncMs = SystemClock.elapsedRealtime();
             triggerImmediateSync(context.getApplicationContext());
+        }
         }
     }
 
     private static long sLastForegroundSyncMs;
 
-    public static synchronized void triggerForegroundSyncIfServerMode(Context context) {
+    public static void triggerForegroundSyncIfServerMode(Context context) {
+        // syncWithScope holds the class monitor during network calls. UI enqueue must never wait on it.
+        synchronized (ENQUEUE_LOCK) {
         long now = SystemClock.elapsedRealtime();
         if (sLastForegroundSyncMs != 0 && now - sLastForegroundSyncMs < 10_000L) {
             return;
@@ -273,9 +287,11 @@ public class SyncWorkScheduler {
         if (context == null) return;
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context.getApplicationContext());
         String token = prefs.getAuthToken();
-        if (prefs.isServerMode() && token != null && !token.trim().isEmpty()) {
+        if (prefs.isServerMode() && token != null && !token.trim().isEmpty()
+                && !prefs.isAccountTransitionPending() && !prefs.isScopeInvalid()) {
             sLastForegroundSyncMs = now;
             triggerImmediateSync(context.getApplicationContext());
+        }
         }
     }
 

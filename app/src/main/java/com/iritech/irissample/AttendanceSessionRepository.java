@@ -115,6 +115,8 @@ final class AttendanceSessionRepository {
     Call<SessionReply> create(Create body) { requireCourse(); return api.create(subjectId, body); }
     Call<SessionReply> state(Session row, String target) {
         requireAccess(); requireSession(row);
+        if ("OPEN".equals(target) && AttendanceContextGuard.check(context, subjectId) != AttendanceContextPolicy.Verdict.PASS)
+            throw new IllegalArgumentException("Classroom context not verified");
         return api.state(subjectId, row.session_id, new StateChange(target, row.version));
     }
     Call<Results> results(Session row) {
@@ -131,6 +133,8 @@ final class AttendanceSessionRepository {
     }
     Call<CorrectionReply> face(Session row, String studentId) {
         requireAccess(); requireSession(row);
+        if (AttendanceContextGuard.check(context, subjectId) != AttendanceContextPolicy.Verdict.PASS)
+            throw new IllegalArgumentException("Classroom context not verified");
         if (!"OPEN".equals(row.state) || studentId == null || studentId.isEmpty())
             throw new IllegalArgumentException("Missing open session/student");
         return api.face(subjectId, row.session_id, studentId, new FaceAssertion(row.version));
@@ -153,7 +157,19 @@ final class AttendanceSessionRepository {
             throw new IllegalArgumentException("Wrong course");
     }
 
+    Call<DynamicQrProtocol.Capabilities> qrCapabilities() { requireCourse(); return api.qrCapabilities(); }
+    Call<DynamicQrProtocol.Ticket> qrTicket(Session row) {
+        requireAccess(); requireSession(row);
+        if(!"OPEN".equals(row.state))throw new IllegalStateException("Session is not open");
+        if(AttendanceContextGuard.check(context,subjectId)!=AttendanceContextPolicy.Verdict.PASS)
+            throw new SecurityException("Classroom context required");
+        return api.qrTicket(subjectId,row.session_id,new DynamicQrProtocol.TicketRequest(row.version));
+    }
+
     interface Api {
+        @GET("api/v1/attendance/qr/capabilities") Call<DynamicQrProtocol.Capabilities> qrCapabilities();
+        @POST("api/v1/subjects/{s}/sessions/{id}/qr/tickets") Call<DynamicQrProtocol.Ticket> qrTicket(
+                @Path("s") String subject,@Path("id") String session,@Body DynamicQrProtocol.TicketRequest body);
         @GET("api/v1/teachers/{t}/session-report") Call<Report> teacherReport(@Path("t") String teacher,
                 @Query("page") int page, @Query("page_size") int size,
                 @Query("date_from") String from, @Query("date_to") String to,

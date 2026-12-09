@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:testOnly="false">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:name=".IrisApplication"
         android:allowBackup="true" android:fullBackupContent="@xml/credential_backup_rules" android:dataExtractionRules="@xml/credential_extraction_rules"
@@ -65,6 +66,24 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SmartScheduleActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".SyncCenterActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".SmartSearchActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
+            android:label="@string/search_title" />
+        <activity android:name=".StudentQrActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".TeacherQrActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".QrScannerActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".AttendancePdfActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AttendanceExceptionActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AttendanceContextActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".GroupFaceActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
+        <activity android:name=".AttendanceInsightsActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SubjectListActivity" />
         <activity android:name=".StudentListActivity" />
         <activity android:name=".AttendanceSessionActivity" android:exported="false"

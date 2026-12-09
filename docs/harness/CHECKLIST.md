@@ -1,3 +1,105 @@
+## Requested Git integration / consistency review - 2026-12-10
+
+- [ ] Resolve exact target branch spelling with user; local merge only, no push assumed.
+- [x] Targeted51-case scheduler/navigation/native UI checks + assembleDebug/lintDebug PASS; UI enqueue monitor defect fixed, lint0 errors/684 warnings. Three synthetic native renders inspected.
+- [x] Whole PREMERGE JVM/Robolectric:1056 cases/148 suites PASS,0 failures/errors/skips,exit0,39m38s;531 source hashes and4 unrelated ios files unchanged. Current code is verified; no postmerge claim yet.
+- [x] Curated source/test/contract/checkpoint commit f77fcbf9 (102 paths,75 app paths); unrelated ios/generated/raw results preserved. No push.
+- [ ] Merge into confirmed branch and verify ancestry/source equality/no unresolved conflicts.
+- [ ] Postmerge whole JVM regression/build/lint, UI presentation/navigation and feature/API contract checks.
+- [ ] Device/emulator/live backend/real Iris NOT RUN; explicit final limitations and user checklist.
+
+IN_PROGRESS / NEEDS_TARGET_BRANCH_CONFIRMATION. No merge/postmerge verdict yet; summary: artifacts/phase1/integration-20261210-summary.json. Exact requested name differs from existing local target; async question remains unanswered.
+
+## Smart Schedule + Sync Center - 2026-12-10
+
+- [x] Assigned-course, multi-day/overnight/semester-aware dashboard schedule and protected navigation, including next-day starts and ten-minute ended-class review.
+- [x] Opt-in scoped WorkManager reminder implementation, Android notification permission/channel status, outdated schedule/session suppression; actual notification timing awaits device checks.
+- [x] Real server-account queue/network/running status and bounded metadata-only recent history.
+- [x] Manual connected-constrained sync and protected deferred Student overlap review; no invented merge or discarded queue.
+- [x]90 unique targeted JVM/Robolectric cases/7 suites PASS, final36-case run + assembleDebug/lintDebug exit0, lint0 errors/684 warnings;15 production hashes unchanged. Initial fixture failure retained and corrected.
+- [ ] Version-aware conflict detection/automatic merge MISSING / requires future backend support; protected overlap review is the current scope.
+- [ ] Device notification/Doze/network-toggle/conflict/UI checks NOT RUN / deferred to user.
+
+Status: CLOSED / READY_FOR_USER_DEVICE_TEST. Evidence: artifacts/phase1/schedule-sync-20261210-summary.json; scope/limits: docs/harness/SCHEDULE-SYNC-NOTES.md.
+
+## PDF + dynamic QR app delivery - 2026-12-10
+
+Status: CLOSED / READY_FOR_USER_DEVICE_TEST / QR_SERVER_INTEGRATION_PENDING. See latest HANDOFF.md and artifacts/phase1/pdf-qr-20261210-summary.json; earlier pending entries are historical.
+
+- [x] Local daily/current-roster PDF and existing online report pagination, real chart, Vietnamese multipage table/advisories and explicit absence semantics.
+- [x] QR report data hash + UUID; separate original-PDF hash registry, checksum export/comparison, scoped authorization/audit and no digital-signature claim.
+- [x] Teacher server-ticket screen with monotonic15-30s expiry/rotation, context gate and background clearing; no local signing keys/tickets.
+- [x] Student own-account scanner/prepare/mandatory local liveness+anti-spoof capture/upload, isolated private cache, owned JPEG bounds, same-event retry and receipt binding checks; fail closed for absent backend/verifier.
+- [x] Proposed backend contract + OpenAPI4 routes/27 resolved references; independent server liveness proof requirement explicit, no existing backend changes.
+- [x]114 unique targeted headless cases/14 suites PASS; final83-case affected run + assembleDebug/lintDebug exit0,0 lint errors/684 warnings;25 production hashes unchanged.
+- [x] Actual5-page synthetic PDF rendered and inspected; original-file checksum matches; QR decoded from actual PDF raster, exit0.
+- [ ] Backend QR routes, transaction/idempotency/audit/verifier/evidence path and any Student proximity enforcement MISSING / awaiting backend team. Do not enable solely on a client photo/boolean.
+- [ ] Actual device camera/liveness/anti-spoof/SAF/PDF reader/rotation/two-phone/live server/performance acceptance NOT RUN; user checklist updated.
+- [ ] Real Iris remains MISSING/BLOCKED on prior SDK/license/hardware requirements; Face is not Iris.
+
+## PDF + QR continuation - 2026-12-10
+
+- [x] PDF Local/online source, chart/QR rendering, separate final-file hash/verification, staff UI and scoped export audit implemented.
+- [ ] PDF headless/native graphics/visual/build/lint verification pending.
+- [ ] Teacher/Student dynamic QR client integration and versioned backend handoff pending; no Student check-in without real server verification.
+- [ ] Device/liveness/Wi-Fi/GPS/live backend verification NOT RUN / deferred to user/team.
+
+## Final extensions handoff — 2026-12-10
+
+Status: CLOSED / READY_FOR_USER_DEVICE_TEST. Earlier pending/failure entries below are historical; final evidence is extensions-20261210-summary.json and the latest HANDOFF entry.
+
+- [x] Group camera: up to5 candidate faces, bounds/name/cosine review, individual liveness and existing transactional writer; no static-photo bulk bypass.
+- [x] Supervised kiosk: front camera consistent with liveness, continuous capture, pause/cancel/duplicate guards, Vietnamese TTS only after committed success.
+- [x] GPS/Wi-Fi/BOTH foreground device-local policy: fresh/accurate/non-mock location, redacted BSSID rejection and no silent fallback. Teacher-device gate only.
+- [x] Online course trends/advisory warnings: complete validated pagination,4 UTC weeks, ABSENT-only configurable threshold, reviewed external email draft.
+- [x] Local teacher-device exception queue: captured thumbnail/reason, review/notes, immutable request/decision, same-transaction manual attendance+audit and existing protected face-update destination. No remote Student submission/API added.
+- [x]103 unique targeted headless cases/14 suites PASS; final12-case rerun, assembleDebug/lintDebug exit0; lint0 errors/681 warnings. Final23-file manifest unchanged.
+- [x] Fixed null surface lifecycle regression; preserved red evidence and green retry. No device or production database operations.
+- [ ] Device/camera/GPS/Wi-Fi/TTS/liveness/UI/accessibility/performance and live backend/email acceptance NOT RUN / DEFERRED_TO_USER, see USER-DEVICE-TEST.md.
+- [ ] Real Iris MISSING/BLOCKED remains unchanged; no Face-to-Iris substitution.
+
+## Surface lifecycle regression — 2026-12-10
+
+- [x] New tests exposed null camera surface before creation; production waits safely for surface. Red12-case/2-failure evidence retained.
+- [ ] Delivery-source retry12 cases + build/lint pending in extensions-20261210-delivery.log.
+
+## Late review fixes — 2026-12-10
+
+- [x] Kiosk uses front camera consistent with liveness; manual group uses rear; paused/busy capture controls hardened.
+- [x] Direct permission guard added to foreground location collection.
+- [ ] Current final.log terminal result, then exact final source Context/Group/Reference12-case + build/lint verification pending.
+
+## Verified extensions checkpoint — 2026-12-10
+
+- [x] Group camera/candidate review with individual liveness; supervised kiosk and post-write TTS; online trends/advisory/reviewed email; foreground GPS/Wi-Fi gates; approved Local exception requests/evidence/review with transactional audit.
+- [x] Initial affected JVM/Robolectric100 cases/14 suites PASS, no failures/errors/skips; initial assembleDebug PASS.
+- [ ] Final compact tools-menu navigation test + final assembleDebug/lintDebug pending (extensions-20261210-final.log).
+- [ ] Device/camera/GPS/Wi-Fi/TTS/liveness/real Iris NOT RUN / DEFERRED_TO_USER. Full user checklist in USER-DEVICE-TEST.md; no remote Student exception submission or server-enforced classroom policy implemented.
+
+## Extensions implementation checkpoint — 2026-12-10
+
+- [x] Group preview, supervised kiosk/TTS, analytics/advisory/reviewed email and GPS/Wi-Fi context implemented in source.
+- [ ] Final build/lint/headless verification pending; native-memory failures recorded, no PASS inferred.
+- [ ] Device/camera/location/liveness/TTS and real Iris NOT RUN, deferred to user.
+
+## Requested app extensions - 2026-12-10
+
+- [x] Decisions: teacher-supervised password omission allowed, per-person liveness mandatory; advisory configurable20% threshold and reviewed email only. No backend changes.
+- [x] Classroom device-local context settings/gates implemented; GPS age/accuracy/mock and Wi-Fi redaction checked. Not server policy or remote Student location proof.
+- [ ] Context unit/JVM/integration/build/lint verification pending.
+- [ ] Group camera/bounding boxes/review UI and individual liveness completion remain incomplete.
+- [ ] Continuous supervised kiosk and TTS after confirmed write remain incomplete.
+- [ ] Trend dashboard/advisory early warning/reviewed email remain incomplete.
+- [ ] Device/GPS/Wi-Fi/camera/liveness/real-Iris checks NOT RUN, deferred to user. No2–3s performance claim.
+
+## Group face direction / branch publication - 2026-12-09
+
+- [x] User approved the group-face direction and explicitly authorized creating/pushing a separate branch for current work.
+- [x] Assistant/search verified source recorded in commit8e12d449; iOS/unrelated artifacts excluded.
+- [x] Group matcher, scoped Local-only repository and planned strings checkpointed separately as unfinished source.
+- [ ] Group camera/detection/alignment/inference/preview/reviewed handoff and regression tests: MISSING / NOT RUN.
+- [ ] Real camera/face/liveness/device acceptance: NOT RUN / DEFERRED_TO_USER. Group photos never bypass existing individual authentication.
+
 ## Main integration follow-up - 2026-12-09
 
 - [x] User-approved UI checkpoint6dc6fe6c; fetched origin/main57a6e9cf and resolved14 conflicts on current branch only.
@@ -5,6 +107,31 @@
 - [x] Latest per-case151 JVM/Robolectric cases/24 suites PASS; final8-case rerun and assembleDebug exit0. Exact run/failure provenance in HANDOFF and main-sync evidence.
 - [ ] Lint: FAIL,4 NewApi errors in unrelated uncommitted SmartSearchEngine.java,665 warnings; shared working tree includes concurrent smart-search WIP. No suppression.
 - [ ] Device/UI/backend/live Iris acceptance NOT RUN / DEFERRED_TO_USER; manual merge additions listed in HANDOFF. No push or local-main merge; unrelated work preserved.
+
+## Vietnamese assistant and smart search - 2026-12-09
+
+- [x] FINAL / CLOSED after handoff: app-only local intent assistant + scoped smart search implemented; backend unchanged, no new API/provider/dependency.
+- [x] Final54 cases/8 suites JVM/Robolectric PASS,0 failures/errors/skips; assembleDebug/lintDebug PASS,exit0,0 lint errors/666 warnings.18 source hashes verified. Evidence assistant-20261209-summary.json and final-results/.
+- [x] API23 SmartSearch comparator/default-map compatibility defects fixed without suppression; initial merge lint FAIL remains historical.
+- [x] APK hash and demo instructions recorded in HANDOFF.md and ASSISTANT-DEMO.md. No generative chat/date filters/voice/AI summaries claimed.
+- [ ] READY_FOR_USER_DEVICE_TEST: physical device/UI/live-service/real-Iris acceptance NOT RUN / DEFERRED_TO_USER; no claim of production readiness.
+
+Historical checkpoints below (superseded by FINAL above):
+
+- [x] User clarified no API/backend additions. Local six-intent TF-IDF assistant implemented; temporary new backend/Android API bridge removed, backend diff empty.
+- [x] Initial Android focused tests:50 cases/7 suites PASS,0 failures/errors/skips; initial assembleDebug PASS, lint pending. Added Student/API23 pagination/history/retry/session tests after initial compile; final rerun required.
+- [ ] Final focused Android + build/lint on final source pending. Session88481 initial operation; check actual completion before next operation.
+- [x] Demo/algorithm/limits documented in ASSISTANT-DEMO.md. No generative model, voice, automatic date filter or fabricated statistics claimed.
+
+Historical search-only checkpoint below is superseded by this app-only assistant scope:
+
+- [x] EXISTING: inspect actual API surface; current face AI is distinct from language understanding.
+- [x] IMPROVE: implement local ranked search and read-only destinations for staff/Student with account/scope guards.
+- [x] Standalone JVM/JUnit search engine: 4 tests PASS, exit0 (smart-search-20261209-standalone.log).
+- [ ] Android focused Robolectric/navigation/Student regressions, assembleDebug and lintDebug: BLOCKED by concurrent VS Code merge/verification. This task's invocation interrupted, exit -1; no PASS claimed. See smart-search-20261209-checkpoint.md.
+- [ ] MISSING: language-model API contract/connection; user points to repository, but no chat/language endpoint found in inspected backend/app source. BLOCKED pending identification. No API key in APK.
+- [ ] MISSING: natural-language date filters and AI summaries; do not claim implemented.
+- [ ] Device/real-service/real-Iris acceptance: NOT RUN / DEFERRED_TO_USER; no device operations authorized.
 
 ## Whole interface consistency follow-up - 2026-12-09
 
@@ -2148,3 +2275,7 @@ Final read-only handoff validation:503 manifest files unchanged;110 Android suit
 ## TV4 source review - 2026-12-09
 User requested an explanation of the existing Face Capture/Liveness changes. Local branch feature/face-capture-liveness exists in D:/HKDN/IrisSample-Face-Liveness at e6a68caa; commit 64137266 is already in current upgrade branch. FaceCaptureActivity differs from that branch only by allowing AttendanceSessionActivity through the existing authorization guards. No TV4 source edited in this review. Targeted current-workspace JVM/Robolectric verification: 27 tests, 0 failures, 0 errors, 0 skips; Gradle terminal exit0, BUILD SUCCESSFUL in57s. Evidence: artifacts/phase1/tv4-review-20261209.log and .exit.txt. Device/camera/spoof-resistance/Iris NOT RUN. Previous upgrade remains CLOSED.
 
+
+PDF bounded checkpoint:31/6 JVM/native-graphics cases PASS; synthetic PDF inspected. Assemble/lint terminal evidence pending; QR implementation remains pending.
+
+QR app source + proposed contract implemented; Java compile PASS. Focused QR/PDF/liveness JVM/build/lint pending; live backend liveness proof and device acceptance NOT RUN.

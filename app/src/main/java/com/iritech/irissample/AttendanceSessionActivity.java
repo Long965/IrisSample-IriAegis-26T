@@ -31,6 +31,7 @@ import retrofit2.Response;
 
 /** Staff session management. Legacy daily attendance remains a separate course-detail entry. */
 public class AttendanceSessionActivity extends AppCompatActivity {
+    private AttendanceContextGuard.Monitor contextMonitor;
     private static final String[] STATUSES = {"ON_TIME", "LATE", "ABSENT", "EXCUSED"};
     private static final String[] ROSTER_STATUSES = {"", "ON_TIME", "LATE", "ABSENT", "EXCUSED", "UNRECORDED"};
     private String rosterQuery = "";
@@ -110,6 +111,12 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         FeatureUi.heading(text(root, subjectId));
         text(root, getString(R.string.session_online_notice));
         if (teacherReport) text(root, getString(R.string.teacher_report_scope));
+        if (!teacherReport) button(root, getString(R.string.context_title),
+                () -> { if (allowed()) startActivity(AttendanceContextActivity.intent(this, subjectId)); });
+        if (!teacherReport) button(root, getString(R.string.insights_title),
+                () -> { if (allowed()) startActivity(AttendanceInsightsActivity.intent(this, subjectId)); });
+        if (!teacherReport) button(root,getString(R.string.pdf_title),
+                () -> {if(allowed())startActivity(AttendancePdfActivity.intent(this,subjectId));});
         message = text(root, ""); FeatureUi.status(message);
         refresh = button(root, getString(R.string.session_reload), this::load);
         refresh.setId(R.id.sessionReload);
@@ -241,6 +248,9 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         }
         if (selected == null || results == null) return;
         text(body, selected.title + " · " + label(selected.state)).setTextSize(20);
+        if ("OPEN".equals(selected.state)) button(body,getString(R.string.qr_teacher_title),()->{
+            if(!busy&&allowed()&&!needsReload)startActivity(TeacherQrActivity.intent(this,subjectId,selected));
+        });
         FeatureUi.primary(button(body, getString("OPEN".equals(selected.state) ? R.string.session_close
                 : "CLOSED".equals(selected.state) ? R.string.session_reopen : R.string.session_open), this::confirmState));
         text(body, getString(R.string.session_roster_frozen));
@@ -491,6 +501,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
                     || !session.session_id.equals(selectedId)) {
                 failed(R.string.session_face_cancelled); return;
             }
+            if (!AttendanceContextGuard.require(this, subjectId)) return;
             execute(repository.face(session, student), true, value -> {
                 if (value.result == null || !session.session_id.equals(value.result.session_id)
                         || !student.equals(value.result.student_id) || value.result.version < 1
@@ -535,6 +546,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     }
 
     private void faceDialog(AttendanceSessionRepository.ResultRow row) {
+        if (!AttendanceContextGuard.require(this, subjectId)) return;
         if (needsReload || selected == null || !"OPEN".equals(selected.state) || row.result != null) return;
         AttendanceSessionRepository.Session target = selected;
         DatabaseHelper db = DatabaseHelper.getInstance(this);
@@ -591,6 +603,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
                 .setMessage(R.string.session_state_confirm).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.session_confirm, (d, which) -> {
                     if (busy || !allowed() || needsReload) return;
+                    if ("OPEN".equals(target) && !AttendanceContextGuard.require(this, subjectId)) return;
                     execute(repository.state(selected, target), true, value -> {
                         validate(value.session);
                         if (!selectedId.equals(value.session.session_id)) throw new IllegalArgumentException();
@@ -749,7 +762,14 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         state.putLong("start", start.getTimeInMillis()); state.putLong("end", end.getTimeInMillis());
         super.onSaveInstanceState(state);
     }
-    @Override protected void onResume() { super.onResume(); if (repository != null) allowed(); }
+    @Override protected void onResume() {
+        super.onResume(); if (repository != null && allowed() && !teacherReport)
+            contextMonitor = new AttendanceContextGuard.Monitor(this, subjectId);
+    }
+    @Override protected void onPause() {
+        if (contextMonitor != null) { contextMonitor.close(); contextMonitor = null; }
+        super.onPause();
+    }
     @Override protected void onDestroy() {
         destroyed = true; requestGeneration++; if (pending != null) pending.cancel();
         okhttp3.ResponseBody response = exportBody; if (response != null) response.close(); exportWorker.shutdownNow();

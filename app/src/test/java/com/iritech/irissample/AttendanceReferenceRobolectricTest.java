@@ -75,6 +75,31 @@ public class AttendanceReferenceRobolectricTest {
         assertEquals("Nhập mật khẩu", Shadows.shadowOf(dialog).getTitle().toString());
     }
 
+    @Test public void attendanceToolsPassCourseIdentityAndRejectRevokedSession() {
+        StudentListActivity activity = launchStudentList();
+        TextView tools = findText(activity.getWindow().getDecorView(), activity.getString(R.string.group_face_tools));
+        assertNotNull(tools); tools.performClick();
+        androidx.appcompat.app.AlertDialog dialog = (androidx.appcompat.app.AlertDialog)
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        dialog.getListView().performItemClick(null, 2, 2);
+        Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(AttendanceExceptionActivity.class.getName(), launched.getComponent().getClassName());
+        assertEquals(SUBJECT_ID, launched.getStringExtra("subject_id")); assertNotNull(launched.getBundleExtra("identity"));
+        tools.performClick(); dialog = (androidx.appcompat.app.AlertDialog)
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        AccessPolicy.signOut(); dialog.getListView().performItemClick(null, 1, 1);
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    private TextView findText(View view, String text) {
+        if (view instanceof TextView && text.contentEquals(((TextView)view).getText())) return (TextView)view;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup parent = (android.view.ViewGroup)view;
+            for (int i = 0; i < parent.getChildCount(); i++) { TextView found = findText(parent.getChildAt(i), text); if (found != null) return found; }
+        }
+        return null;
+    }
+
     private StudentListActivity launchStudentList() {
         Intent intent = new Intent(context, StudentListActivity.class)
                 .putExtra("subject_id", SUBJECT_ID)

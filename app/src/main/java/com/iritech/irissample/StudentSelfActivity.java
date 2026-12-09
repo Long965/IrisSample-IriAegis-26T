@@ -34,6 +34,13 @@ public class StudentSelfActivity extends AppCompatActivity {
         if (session == null) { requireLogin(); return; }
         setContentView(R.layout.activity_student_self);
         content = findViewById(R.id.studentSelfContent);
+        findViewById(R.id.openStudentSmartSearch).setOnClickListener(v -> {
+            if (StudentSession.current(this) == session)
+                startActivity(new Intent(this, SmartSearchActivity.class));
+        });
+        findViewById(R.id.openStudentQr).setOnClickListener(v -> {
+            if (StudentSession.current(this) == session) startActivity(new Intent(this, StudentQrActivity.class));
+        });
         loading = findViewById(R.id.studentSelfLoading);
         api = createApi(session);
         if (state != null) {
@@ -50,7 +57,8 @@ public class StudentSelfActivity extends AppCompatActivity {
             public void onTabUnselected(TabLayout.Tab selected) { }
             public void onTabReselected(TabLayout.Tab selected) { load(pageOffsets[tab]); }
         });
-        tab = state == null ? 0 : Math.max(0, Math.min(4, state.getInt("tab", 0)));
+        tab = Math.max(0, Math.min(4, state == null ? getIntent().getIntExtra("initial_tab", 0)
+                : state.getInt("tab", 0)));
         if (tab != 0) tabs.getTabAt(tab).select(); else load(pageOffsets[tab]);
     }
 

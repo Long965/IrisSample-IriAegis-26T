@@ -130,6 +130,7 @@ dependencies {
 
     // Thư viện vẽ biểu đồ MPAndroidChart phương án 1
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
+    implementation 'com.google.zxing:core:3.5.4'
 
     // JavaMail API cho gửi email SMTP
     implementation 'com.sun.mail:android-mail:1.6.7'

@@ -19,7 +19,8 @@ final class LocalOperationAudit implements AutoCloseable {
     enum Action { DATABASE_BACKUP, DATABASE_RESTORE, DATABASE_BACKUP_DELETE, DATABASE_BACKUP_DELETE_ALL,
         DATABASE_BACKUP_EXPORT, DATABASE_BACKUP_IMPORT, SESSION_REPORT_EXPORT, TEACHER_REPORT_EXPORT,
         STUDENT_ROSTER_EXPORT, STUDENT_TEMPLATE_EXPORT,
-        LEGACY_ATTENDANCE_EXPORT, LEGACY_ATTENDANCE_ATTACHMENT_PREPARE }
+        LEGACY_ATTENDANCE_EXPORT, LEGACY_ATTENDANCE_ATTACHMENT_PREPARE,
+        ATTENDANCE_PDF_EXPORT, REPORT_CHECKSUM_EXPORT }
     static final class Operation {
         final String id, scope, actor, action, targetType, targetId;
         Operation(String scope, String actor, Action action) {
@@ -76,7 +77,8 @@ final class LocalOperationAudit implements AutoCloseable {
             if (action == Action.SESSION_REPORT_EXPORT || action == Action.TEACHER_REPORT_EXPORT
                     || action == Action.STUDENT_ROSTER_EXPORT || action == Action.STUDENT_TEMPLATE_EXPORT
                     || action == Action.LEGACY_ATTENDANCE_EXPORT
-                    || action == Action.LEGACY_ATTENDANCE_ATTACHMENT_PREPARE)
+                    || action == Action.LEGACY_ATTENDANCE_ATTACHMENT_PREPARE
+                    || action == Action.ATTENDANCE_PDF_EXPORT || action == Action.REPORT_CHECKSUM_EXPORT)
                 throw new IllegalArgumentException("Report authorization required");
             DatabaseHelper database = DatabaseHelper.getInstance(context);
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
@@ -104,6 +106,14 @@ final class LocalOperationAudit implements AutoCloseable {
                     teacher ? "ADMIN" : "SUBJECT", repository.reportTargetId());
             append(operation, "STARTED");
             return operation;
+        }
+    }
+
+    Operation beginPdfExport(AttendancePdfRepository repository,String reportId,boolean checksum) {
+        synchronized(DatabaseWriteLock.class){
+            if(repository==null)throw new SecurityException();repository.require();
+            return beginStudentExport(checksum?Action.REPORT_CHECKSUM_EXPORT:Action.ATTENDANCE_PDF_EXPORT,
+                    "PDF_REPORT",java.util.UUID.fromString(reportId).toString());
         }
     }
 

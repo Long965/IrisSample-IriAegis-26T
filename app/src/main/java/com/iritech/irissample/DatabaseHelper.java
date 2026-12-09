@@ -247,6 +247,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 createAdminSyncTriggers(db);
             }
             TransactionalOperationAudit.install(db);
+            AttendanceExceptionRepository.install(db);
         }
     }
 

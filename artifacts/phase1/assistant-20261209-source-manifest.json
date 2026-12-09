@@ -1,0 +1,74 @@
+﻿[
+    {
+        "path":  "app/src/main/AndroidManifest.xml",
+        "sha256":  "064cd6824886f4a99dd90370076adc96e921d4709be97ece9423bdd4397bfe68"
+    },
+    {
+        "path":  "app/src/main/java/com/iritech/irissample/MainActivity.java",
+        "sha256":  "c20f86b878d7dd06bb0dfc2cc10c0e075b2d8aa74fef0ae3eeea27a2761aea7a"
+    },
+    {
+        "path":  "app/src/main/java/com/iritech/irissample/StudentSelfActivity.java",
+        "sha256":  "87959b28fe2390284b13f366ff22efabdeda1a7b94281bae2c7063e09ae17090"
+    },
+    {
+        "path":  "app/src/main/res/layout/activity_main.xml",
+        "sha256":  "487e724a87a4ffc4168c95e5a058c0be9aaaa9b84d84cde685a30673273fe19b"
+    },
+    {
+        "path":  "app/src/main/res/layout/activity_student_self.xml",
+        "sha256":  "c6562fb1f459e31b6340a27b2b7ab880a7e7bf88b9122603fb26616e95822b7c"
+    },
+    {
+        "path":  "app/src/test/java/com/iritech/irissample/StudentSelfRobolectricTest.java",
+        "sha256":  "97bd95261e4a52e5d8758c0f8a69334bc0ee05df1b1a80647b0ce52ad862827f"
+    },
+    {
+        "path":  ".\\app\\src\\main\\java\\com\\iritech\\irissample\\SmartSearchActivity.java",
+        "sha256":  "b1639949c778f3e71bb5b5e235224e9bad08da170a0727a2ee538a13f158f33b"
+    },
+    {
+        "path":  ".\\app\\src\\main\\java\\com\\iritech\\irissample\\SmartSearchEngine.java",
+        "sha256":  "623ec54abec07e6d8b63217a3eefb7adcfc046437fe89f27d5ee94d5fdc217d9"
+    },
+    {
+        "path":  ".\\app\\src\\main\\java\\com\\iritech\\irissample\\SmartSearchRepository.java",
+        "sha256":  "cb9c449b35606c66d28a495b1685d2b7d00d8e5de1e13b88e1be146ed55f4fe9"
+    },
+    {
+        "path":  ".\\app\\src\\main\\java\\com\\iritech\\irissample\\AssistantIntentModel.java",
+        "sha256":  "aac0190aef3d011e03b7f259dfc3d72903398be61d813a3c73d1955f724c39b2"
+    },
+    {
+        "path":  ".\\app\\src\\main\\java\\com\\iritech\\irissample\\AssistantPlan.java",
+        "sha256":  "d4ea77413c7e045aa37a8ef2d0cbd43b1503298c404a6bccf83776c3ac99702b"
+    },
+    {
+        "path":  ".\\app\\src\\main\\res\\values\\search_ids.xml",
+        "sha256":  "6ff95fda8daeab4ae92f5015434880044561e84b94cfcf741c062c4bad1c114c"
+    },
+    {
+        "path":  ".\\app\\src\\main\\res\\values\\search_strings.xml",
+        "sha256":  "6f803fd9ba0aba2a40999f8e53e1bca53a837c3f1dbfa725249226f2ad97e952"
+    },
+    {
+        "path":  ".\\app\\src\\test\\java\\com\\iritech\\irissample\\SmartSearchEngineTest.java",
+        "sha256":  "d702049c4a52686a368d912916728c8e1e0892f10a82c8dd7a1d56cc459bea91"
+    },
+    {
+        "path":  ".\\app\\src\\test\\java\\com\\iritech\\irissample\\SmartSearchRepositoryRobolectricTest.java",
+        "sha256":  "dc6e03d5ed9a12405efdc0568bd07ac5b860c43308dc4c680211a6c253ef2170"
+    },
+    {
+        "path":  ".\\app\\src\\test\\java\\com\\iritech\\irissample\\SmartSearchStudentRobolectricTest.java",
+        "sha256":  "4c35af848e850a87f265330217a161b3a0be8a382174b42fdbe178f0c15eb5f6"
+    },
+    {
+        "path":  ".\\app\\src\\test\\java\\com\\iritech\\irissample\\AssistantIntentModelTest.java",
+        "sha256":  "763243aa218a0983d67c79ca08477d3fdb27676b8d9b332d979541636bce917e"
+    },
+    {
+        "path":  ".\\app\\src\\test\\java\\com\\iritech\\irissample\\AssistantPlanTest.java",
+        "sha256":  "0588071b479592e965bd2254e4483c6ff5519cec0a2d194e3da5a584ce3d2a7e"
+    }
+]

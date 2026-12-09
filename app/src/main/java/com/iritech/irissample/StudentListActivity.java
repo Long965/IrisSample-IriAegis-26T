@@ -51,6 +51,7 @@ import java.util.Objects;
 import java.util.TimeZone;
 
 public class StudentListActivity extends AppCompatActivity {
+    private AttendanceContextGuard.Monitor contextMonitor;
 
     private int REQUEST_CODE_IDENTIFY = 1111;
     private int REQUEST_CODE_CAPTURE  = 1112;
@@ -235,6 +236,28 @@ public class StudentListActivity extends AppCompatActivity {
         }
 
         if (isAllStudentsMode) currentSubjectId = null;
+        if (!isAllStudentsMode && layoutAttendanceActions instanceof android.view.ViewGroup) {
+            android.widget.Button contextButton = new androidx.appcompat.widget.AppCompatButton(this);
+            contextButton.setText(R.string.group_face_tools); FeatureUi.styleButton(contextButton, false);
+            android.view.ViewGroup contextParent = (android.view.ViewGroup) layoutAttendanceActions.getParent();
+            android.widget.LinearLayout.LayoutParams contextParams = new android.widget.LinearLayout.LayoutParams(-1, -2);
+            contextParent.addView(contextButton, contextParent.indexOfChild(layoutAttendanceActions), contextParams);
+            contextButton.setOnClickListener(v -> {
+                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+                boolean online = syncPrefs.isServerMode();
+                String[] choices = online ? new String[]{getString(R.string.context_title),getString(R.string.pdf_title)}
+                        : new String[]{getString(R.string.context_title), getString(R.string.group_face_title), getString(R.string.exception_title),getString(R.string.pdf_title)};
+                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.group_face_tools)
+                        .setItems(choices, (dialog, which) -> {
+                            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)
+                                    || online != syncPrefs.isServerMode()) return;
+                            if (which == 0) startActivity(AttendanceContextActivity.intent(this, currentSubjectId));
+                            else if (online || which == 3) startActivity(AttendancePdfActivity.intent(this,currentSubjectId));
+                            else if (which == 1) startActivity(GroupFaceActivity.intent(this, currentSubjectId));
+                            else startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId));
+                        }).show();
+            });
+        }
         if (!isAllStudentsMode) { batchMode = false; batchSelected.clear(); }
         findViewById(R.id.layoutStudentBatch).setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
         findViewById(R.id.btnStudentBatchSelect).setOnClickListener(v -> {
@@ -375,6 +398,7 @@ public class StudentListActivity extends AppCompatActivity {
         onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
         onlineRequest.state().observe(this, this::showOnlineCheckinState);
         btnIdentify.setOnClickListener(v -> {
+            if (!AttendanceContextGuard.require(this, currentSubjectId)) return;
             boolean online = syncPrefs.isServerMode();
             if (online && (pendingOnlineStudentId != null || onlineRequest.isUploading() || checkinBusy)) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
@@ -1181,6 +1205,7 @@ public class StudentListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        contextMonitor = new AttendanceContextGuard.Monitor(this, currentSubjectId);
         reloadStudents(currentSubjectId);
         com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
                 this, () -> reloadStudents(currentSubjectId));
@@ -1188,6 +1213,7 @@ public class StudentListActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (contextMonitor != null) { contextMonitor.close(); contextMonitor = null; }
         super.onPause();
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
     }

@@ -64,6 +64,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         implements SurfaceHolder.Callback, Camera.PreviewCallback {
 
     private static final String TAG = "FaceCaptureActivity";
+    private AttendanceContextGuard.Monitor contextMonitor;
     private static final int REQUEST_CAMERA_PERMISSION = 100;
 
     // ── Extras truyền vào ──────────────────────────────────────────────────────
@@ -126,6 +127,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private String  existingPhotoPath;
     private boolean isAutoCheckinMode = false;
     private boolean photoOnly;
+    private StudentSession qrStudentSession;
     private String  targetFolder;       // "students" hoặc "admins"
     private boolean mbfEnabled = false;
     // ── Timeout (chỉ dùng ở chế độ checkin) ──────────────────────────────────
@@ -241,10 +243,17 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (targetFolder == null || targetFolder.isEmpty()) {
             targetFolder = FOLDER_STUDENTS;
         }
-        DatabaseHelper accessDb = DatabaseHelper.getInstance(this);
         android.content.ComponentName callingActivity = getCallingActivity();
         String caller = callingActivity == null ? null : callingActivity.getClassName();
         photoOnly = getIntent().getBooleanExtra(EXTRA_PHOTO_ONLY, false);
+        boolean qrCaller = StudentQrActivity.class.getName().equals(caller);
+        qrStudentSession = qrCaller ? StudentSession.current(this) : null;
+        boolean ownQrCapture = qrCaller && qrStudentSession != null && photoOnly
+                && qrStudentSession.studentId.equals(entityId) && FOLDER_STUDENTS.equals(targetFolder)
+                && MODE_CHECKIN.equals(mode);
+        if (qrCaller && !ownQrCapture) { finish(); return; }
+        // Student own-account capture never opens the shared staff database.
+        DatabaseHelper accessDb = ownQrCapture ? null : DatabaseHelper.getInstance(this);
         // Student Local Mode check-in bắt buộc dùng MBF 512D.
         // Các luồng PhotoOnly/Server Mode không chạy inference cục bộ.
         mbfEnabled = !photoOnly && (
@@ -252,8 +261,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                 || (MODE_CHECKIN.equals(mode) && FOLDER_STUDENTS.equals(targetFolder))
                 || FOLDER_ADMINS.equals(targetFolder)   // Admin cung dung MBF 512D
         );
-        boolean allowed = false;
-        if (FOLDER_ADMINS.equals(targetFolder)) {
+        boolean allowed = ownQrCapture;
+        if (ownQrCapture) {
+            existingPhotoPath = null;
+        } else if (FOLDER_ADMINS.equals(targetFolder)) {
             if (LoginActivity.class.getName().equals(caller) && AccessPolicy.email() == null
                     && MODE_CHECKIN.equals(mode)) {
                 allowed = true;
@@ -272,6 +283,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT, subjectId)
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             } else if (StudentListActivity.class.getName().equals(caller)
+                    || GroupFaceActivity.class.getName().equals(caller)
                     || StudentManagementActivity.class.getName().equals(caller)
                     || AttendanceSessionActivity.class.getName().equals(caller)) {
                 allowed = MODE_CHECKIN.equals(mode)
@@ -281,7 +293,8 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
         boolean supportsPhotoOnly = photoOnly && FOLDER_STUDENTS.equals(targetFolder)
                 && ((StudentListActivity.class.getName().equals(caller) && MODE_CHECKIN.equals(mode))
-                || (AddStudentActivity.class.getName().equals(caller) && MODE_REGISTER.equals(mode)))
+                || (AddStudentActivity.class.getName().equals(caller) && MODE_REGISTER.equals(mode))
+                || ownQrCapture)
                 && new AndroidSyncPrefs(this).isServerMode();
         if (!allowed || (photoOnly && !supportsPhotoOnly)) {
             finish();
@@ -469,6 +482,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== TIMEOUT ====================
 
     @Override protected void onPause() {
+        if (contextMonitor != null) { contextMonitor.close(); contextMonitor = null; }
         recognitionGate.pause();
         stopTimeout();
         if (livenessLogic != null) livenessLogic.reset();
@@ -482,6 +496,9 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override protected void onResume() {
         super.onResume();
+        if (!qrStudentCurrent()) { finish(); return; }
+        if (qrStudentSession == null)
+            contextMonitor = new AttendanceContextGuard.Monitor(this, getIntent().getStringExtra("subject_id"));
         recognitionGate.resume();
         if (livenessEnabled) {
             setWindowBrightnessMax();
@@ -1818,10 +1835,12 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, float[] mbfEmbedding,
                                     long session) throws IOException {
+        if (!qrStudentCurrent()) return;
         if (isAutoCheckinMode && !recognitionGate.allows(session)) return;
-        String path = FacePhotoFiles.stage(this, targetFolder, bitmap);
+        String path = qrStudentSession == null ? FacePhotoFiles.stage(this, targetFolder, bitmap)
+                : QrPhotoEvidence.stage(this, bitmap);
         runOnUiThread(() -> {
-            if (stopped || isFinishing()
+            if (stopped || isFinishing() || !qrStudentCurrent()
                     || (isAutoCheckinMode && !recognitionGate.allows(session))) {
                 FacePhotoFiles.deleteTemp(path);
                 return;
@@ -1840,6 +1859,10 @@ public class FaceCaptureActivity extends AppCompatActivity
             setResult(RESULT_OK, result);
             finish();
         });
+    }
+
+    private boolean qrStudentCurrent() {
+        return qrStudentSession == null || StudentSession.current(this) == qrStudentSession;
     }
 
     // ==================== SURFACE CALLBACKS ====================

@@ -1,0 +1,7 @@
+{
+  "verdict": "FAIL",
+  "kind": "STATIC_CHECK_HARNESS",
+  "expectedRoutes": 4,
+  "selectedRoutes": 2,
+  "reason": "Checker initially filtered only /qr/ and omitted the two /qr-check-ins Student routes. Corrected the checker filter; no client/server contract source change required."
+}
