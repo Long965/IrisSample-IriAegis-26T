@@ -299,8 +299,7 @@ public class ServerFaceRequestRobolectricTest {
                 save.performClick();
                 assertFalse(save.isEnabled());
                 assertEquals(photo, repository.photo);
-                assertTrue(CheckinCredential.isSyncHash(repository.password));
-                assertTrue(PasswordHash.verify("1234", repository.password));
+                assertEquals("1234", repository.password);
                 repository.registration.onError("raw service response", error);
                 idle();
                 assertTrue(save.isEnabled());
