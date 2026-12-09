@@ -24,8 +24,8 @@ public class AntiSpoofHelper {
 
     public static final String MODEL_FILE = "minivision_anti_spoof.tflite";
 
-    // Ngưỡng xác suất đánh giá người thật (Mặc định >= 0.50f là người thật)
-    private static final float REAL_THRESHOLD = 0.50f;
+    // Ngưỡng xác suất đánh giá người thật (Cập nhật ngưỡng mới = 0.69f)
+    private static final float REAL_THRESHOLD = 0.
 
     private Interpreter tflite;
     private boolean isModelLoaded = false;
@@ -193,8 +193,8 @@ public class AntiSpoofHelper {
             // 4. Run Inference
             tflite.run(imgData, outputScores);
 
-            // 5. Áp dụng Softmax
-            float[] probs = softmax(outputScores[0]);
+            // 5. Bỏ qua Softmax lần 2 do mô hình TFLite đã có sẵn Softmax layer ở output
+            float[] probs = outputScores[0];
             Log.d(TAG, "Raw Logits: " + Arrays.toString(outputScores[0]) + " -> Probs: " + Arrays.toString(probs));
 
             float realScore;
