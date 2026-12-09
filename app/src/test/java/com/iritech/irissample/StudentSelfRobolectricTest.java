@@ -100,6 +100,16 @@ public class StudentSelfRobolectricTest {
     private void launch() throws Exception {
         controller=Robolectric.buildActivity(TestActivity.class).setup(); activity=controller.get(); await();
     }
+    @Test public void assistantHistoryEntrySelectsOwnHistoryTab() throws Exception {
+        controller = Robolectric.buildActivity(TestActivity.class,
+                new Intent(RuntimeEnvironment.getApplication(), TestActivity.class).putExtra("initial_tab", 2)).setup();
+        activity = controller.get(); await();
+        assertEquals(2, ((TabLayout) activity.findViewById(R.id.studentSelfTabs)).getSelectedTabPosition());
+        synchronized (paths) {
+            assertTrue(paths.stream().anyMatch(path -> path.startsWith("/api/v1/student/me/history")));
+            assertFalse(paths.stream().anyMatch(path -> path.startsWith("/api/v1/students")));
+        }
+    }
     private void await() throws Exception {
         long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
         do {

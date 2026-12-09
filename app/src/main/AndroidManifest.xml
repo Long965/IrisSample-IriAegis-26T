@@ -65,6 +65,9 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SmartSearchActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
+            android:label="@string/search_title" />
         <activity android:name=".SubjectListActivity" />
         <activity android:name=".StudentListActivity" />
         <activity android:name=".AttendanceSessionActivity" android:exported="false"

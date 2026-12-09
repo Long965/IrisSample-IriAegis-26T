@@ -7,6 +7,10 @@
         android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height"
         android:background="@color/colorBackground" app:title="@string/student_self_title"
         app:titleTextColor="@color/colorTextPrimary"  style="@style/UiToolbar"/>
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/openStudentSmartSearch"
+        style="@style/ButtonSecondary" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+        android:text="@string/search_title" />
     <com.google.android.material.tabs.TabLayout android:id="@+id/studentSelfTabs"
         android:layout_width="match_parent" android:layout_height="wrap_content" app:tabMode="scrollable" android:background="@color/colorSurface"  style="@style/UiTabs"/>
     <ProgressBar android:id="@+id/studentSelfLoading" android:layout_width="48dp"

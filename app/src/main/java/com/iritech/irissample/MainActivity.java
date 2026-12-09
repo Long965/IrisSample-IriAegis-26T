@@ -157,6 +157,8 @@ public class MainActivity extends AppCompatActivity {
                 || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
         currentUserEmail = AccessPolicy.email();
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        findViewById(R.id.openSmartSearch).setOnClickListener(v ->
+                openMenuActivity(SmartSearchActivity.intent(this)));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 

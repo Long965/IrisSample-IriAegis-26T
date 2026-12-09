@@ -6,6 +6,31 @@
 - [ ] Lint: FAIL,4 NewApi errors in unrelated uncommitted SmartSearchEngine.java,665 warnings; shared working tree includes concurrent smart-search WIP. No suppression.
 - [ ] Device/UI/backend/live Iris acceptance NOT RUN / DEFERRED_TO_USER; manual merge additions listed in HANDOFF. No push or local-main merge; unrelated work preserved.
 
+## Vietnamese assistant and smart search - 2026-12-09
+
+- [x] FINAL / CLOSED after handoff: app-only local intent assistant + scoped smart search implemented; backend unchanged, no new API/provider/dependency.
+- [x] Final54 cases/8 suites JVM/Robolectric PASS,0 failures/errors/skips; assembleDebug/lintDebug PASS,exit0,0 lint errors/666 warnings.18 source hashes verified. Evidence assistant-20261209-summary.json and final-results/.
+- [x] API23 SmartSearch comparator/default-map compatibility defects fixed without suppression; initial merge lint FAIL remains historical.
+- [x] APK hash and demo instructions recorded in HANDOFF.md and ASSISTANT-DEMO.md. No generative chat/date filters/voice/AI summaries claimed.
+- [ ] READY_FOR_USER_DEVICE_TEST: physical device/UI/live-service/real-Iris acceptance NOT RUN / DEFERRED_TO_USER; no claim of production readiness.
+
+Historical checkpoints below (superseded by FINAL above):
+
+- [x] User clarified no API/backend additions. Local six-intent TF-IDF assistant implemented; temporary new backend/Android API bridge removed, backend diff empty.
+- [x] Initial Android focused tests:50 cases/7 suites PASS,0 failures/errors/skips; initial assembleDebug PASS, lint pending. Added Student/API23 pagination/history/retry/session tests after initial compile; final rerun required.
+- [ ] Final focused Android + build/lint on final source pending. Session88481 initial operation; check actual completion before next operation.
+- [x] Demo/algorithm/limits documented in ASSISTANT-DEMO.md. No generative model, voice, automatic date filter or fabricated statistics claimed.
+
+Historical search-only checkpoint below is superseded by this app-only assistant scope:
+
+- [x] EXISTING: inspect actual API surface; current face AI is distinct from language understanding.
+- [x] IMPROVE: implement local ranked search and read-only destinations for staff/Student with account/scope guards.
+- [x] Standalone JVM/JUnit search engine: 4 tests PASS, exit0 (smart-search-20261209-standalone.log).
+- [ ] Android focused Robolectric/navigation/Student regressions, assembleDebug and lintDebug: BLOCKED by concurrent VS Code merge/verification. This task's invocation interrupted, exit -1; no PASS claimed. See smart-search-20261209-checkpoint.md.
+- [ ] MISSING: language-model API contract/connection; user points to repository, but no chat/language endpoint found in inspected backend/app source. BLOCKED pending identification. No API key in APK.
+- [ ] MISSING: natural-language date filters and AI summaries; do not claim implemented.
+- [ ] Device/real-service/real-Iris acceptance: NOT RUN / DEFERRED_TO_USER; no device operations authorized.
+
 ## Whole interface consistency follow-up - 2026-12-09
 
 READY_FOR_USER_UI_TEST. User requested consistent presentation across all functions. Reconciled29 manifest Activities and all34 current layouts; changed30 original layouts and added one audit row. Shared light feature headers,16dp outer gutters, flat24dp panels/20dp list cards, title/body/label hierarchy,16sp form inputs and dropdowns, focus/disabled states, scrollable tabs, role badges, attendance palettes, both native/AppCompat dialog themes and runtime loading/empty/error presentation. Blank status cards collapse and recover when text arrives. Schedule choices now have48dp+ touch areas and scroll horizontally at narrow width; end-time display/action uses an adaptive measured row. Preserved camera preview/calibration colors, decorative avatar palette, login identity, all IDs/listeners/permissions/API/data rules and existing WIP.

@@ -1,3 +1,30 @@
+## Trợ lý và tìm kiếm — 09/12/2026
+
+**READY_FOR_USER_DEVICE_TEST.** Bản cuối:54 ca JVM/Robolectric PASS; assembleDebug/lintDebug PASS,exit0,0 lỗi lint/666 cảnh báo. Đây không phải bằng chứng nghiệm thu thiết bị. APK: app/build/outputs/apk/debug/app-debug.apk; SHA256 c9ff4d0108eb613ff12e5141ca6c121ee70278c10816a8b26bcc58aa4b82687e. Chưa cài bởi tác vụ này. Chỉ dùng dữ liệu/tài khoản thử. Hướng dẫn demo: ASSISTANT-DEMO.md. Các ghi chú “chưa có APK/chưa có trợ lý” bên dưới là lịch sử bản tìm kiếm đầu, đã được bản cuối thay thế.
+
+Cập nhật phạm vi: người dùng yêu cầu **không thêm/sửa API của nhóm khác**. Trợ lý hiện dùng bộ phân loại ý định TF-IDF trên điện thoại, không gọi mô hình ngôn ngữ qua backend. Thử “Nhờ trợ lý” → đề xuất → nhấn xác nhận để mở hồ sơ, tìm môn/sinh viên, mở lịch sử/kết quả Student hoặc hướng dẫn xuất báo cáo. Đây là trợ lý giới hạn sáu ý định, không phải chatbot sinh văn bản. Câu mẫu/kịch bản và thuật toán trong ASSISTANT-DEMO.md. Trạng thái kiểm tra cuối xem HANDOFF.md; ghi chú “chưa tích hợp” ở đoạn lịch sử bên dưới áp dụng bản tìm kiếm ban đầu trước thay đổi này.
+
+- [ ] “Cho tôi mở hồ sơ của tôi”: chỉ mở sau khi nhấn xác nhận, đúng tài khoản hiện tại.
+- [ ] “Tìm môn Lập trình Android” / “Tìm sinh viên Nguyễn Văn An”: xác nhận tìm, kết quả theo dữ liệu/quyền; nếu dữ liệu thử không có phải hiện rỗng.
+- [ ] Student: “Tôi muốn mở lịch sử điểm danh” mở đúng tab lịch sử; “Cho tôi xem kết quả theo buổi” mở đúng tab kết quả.
+- [ ] Yêu cầu xóa/sửa, xem lịch sử người khác, lọc tuần/tháng hoặc câu chưa rõ phải báo ngoài phạm vi; không tự thực hiện thao tác ghi hay giả số liệu.
+- [ ] Đổi tài khoản/server hoặc quay lại màn hình sau khi quyền thay đổi: không dùng đề xuất/kết quả phiên cũ.
+
+Trạng thái: mã tìm kiếm ban đầu đã thêm; **chưa có APK được xác minh riêng cho thay đổi này**. Lượt Android build/test của phần tìm kiếm đã dừng để tránh trùng tác vụ merge/build VS Code đang chạy. Chỉ có 4 kiểm tra thuật toán JVM độc lập PASS. Trợ lý dùng mô hình ngôn ngữ, hiểu khoảng ngày và tóm tắt AI **chưa tích hợp**; API nhận diện khuôn mặt hiện có không thay thế API ngôn ngữ. Không gọi phần tìm kiếm theo quy tắc là AI.
+
+Sau khi merge hoàn tất và build/kiểm tra Android được xác minh, người dùng thử trên môi trường dữ liệu kiểm thử:
+
+- [ ] Mở nút “Trợ lý và tìm kiếm” từ trang chính giảng viên/quản trị và màn hình sinh viên.
+- [ ] Tìm tên/mã có và không dấu, đảo thứ tự từ, nhập thiếu một ký tự; kiểm tra kết quả đúng, rỗng và xem thêm.
+- [ ] Giảng viên chỉ thấy môn phụ trách và sinh viên đang được phép xem; thu hồi phân công rồi thử mở kết quả cũ.
+- [ ] Student chỉ thấy môn của mình từ API; thử tải thêm môn, mất mạng, lỗi máy chủ và hết phiên. Không hiện dữ liệu bộ nhớ staff.
+- [ ] Mở kết quả môn/sinh viên/chức năng đúng màn hình; Student xem chi tiết môn và đúng tab hồ sơ/lịch sử/kết quả.
+- [ ] Đổi tài khoản/server, đăng xuất, xoay màn hình và quay lại trong lúc tải: không hiện kết quả của phiên trước.
+- [ ] Kiểm tra bàn phím, màn hình hẹp, chữ lớn, TalkBack và nút tìm trên bàn phím.
+- [ ] Câu lệnh ngoài phạm vi không tự sửa/xóa/điểm danh/gửi email; trợ lý chưa được quảng bá là đã kết nối mô hình AI.
+
+Tất cả mục thiết bị trên: **NOT RUN / DEFERRED_TO_USER**. Không có thao tác thiết bị/emulator trong lượt tìm kiếm này.
+
 ## Đồng bộ toàn bộ giao diện — 09/12/2026
 
 Trạng thái: **READY_FOR_USER_UI_TEST**; kiểm tra trên thiết bị vẫn **NOT RUN / DEFERRED_TO_USER**. Phần triển khai và kiểm tra JVM/build/lint đã hoàn tất; xem kết quả và mã APK cuối trong HANDOFF.md. Có 932 ca JVM được đối chiếu theo bằng chứng mới nhất, gồm lượt xác minh cuối 42 ca PASS; đây không phải một lượt chạy lại toàn bộ trên mã cuối. Ảnh render JVM chỉ là bằng chứng bố cục, không phải ảnh chụp hay nghiệm thu thiết bị.

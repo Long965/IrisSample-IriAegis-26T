@@ -3,6 +3,7 @@
  <com.google.android.material.appbar.AppBarLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:theme="@style/AppTheme" app:elevation="0dp" android:background="@color/colorBackground" android:elevation="0dp">
   <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height" android:background="@color/colorBackground" app:title="@string/modern_brand" app:titleTextColor="@color/colorTextPrimary" app:popupTheme="@style/AppTheme.PopupOverlay"  style="@style/UiToolbar"/>
  </com.google.android.material.appbar.AppBarLayout>
+ <androidx.appcompat.widget.AppCompatButton android:id="@+id/openSmartSearch" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:text="@string/search_title" />
  <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true" android:clipToPadding="false" android:scrollbars="none">
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/ui_gutter">
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/modern_greeting" android:textColor="@color/colorPrimaryDark" android:textSize="15sp" android:textStyle="bold" />
