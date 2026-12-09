@@ -437,7 +437,7 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         String staged = selectedPhotoPath;
         if (isOnlineRegistration()) {
-            onlineRequest.register(id, name, email, phone, subjectId, PasswordHash.create(password),
+            onlineRequest.register(id, name, email, phone, subjectId, password,
                     newPhoto && staged != null ? new File(staged) : null);
             return;
         }
