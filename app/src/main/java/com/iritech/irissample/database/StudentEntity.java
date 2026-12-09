@@ -3,6 +3,7 @@ package com.iritech.irissample.database;
 import androidx.annotation.NonNull;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Ignore;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
@@ -16,12 +17,19 @@ public class StudentEntity {
     @ColumnInfo(name = "photo_path") public String photoPath;
     @ColumnInfo(name = "checkin_password") public String checkinPassword;
     @ColumnInfo(name = "embedding", typeAffinity = ColumnInfo.BLOB) public float[] embedding;
+    @ColumnInfo(name = "embedding_512", typeAffinity = ColumnInfo.BLOB) public float[] embedding512;
     public String uuid;
     @ColumnInfo(name = "updated_at", defaultValue = "0") public long updatedAt;
     @ColumnInfo(name = "deleted_at") public Long deletedAt;
 
+    @Ignore
     public StudentEntity(@NonNull String studentId, String fullName, String email, String phone,
                          String photoPath, String checkinPassword, float[] embedding) {
+        this(studentId, fullName, email, phone, photoPath, checkinPassword, embedding, null);
+    }
+
+    public StudentEntity(@NonNull String studentId, String fullName, String email, String phone,
+                         String photoPath, String checkinPassword, float[] embedding, float[] embedding512) {
         this.studentId = studentId;
         this.fullName = fullName;
         this.email = email;
@@ -29,5 +37,6 @@ public class StudentEntity {
         this.photoPath = photoPath;
         this.checkinPassword = checkinPassword;
         this.embedding = embedding;
+        this.embedding512 = embedding512;
     }
 }

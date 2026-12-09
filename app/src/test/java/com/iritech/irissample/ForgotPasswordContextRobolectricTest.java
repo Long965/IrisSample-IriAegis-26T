@@ -6,10 +6,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
 import com.google.gson.JsonObject;
-import com.iritech.irissample.sync.api.SyncApiFactory;
-import com.iritech.irissample.sync.api.SyncApiService;
+import com.iritech.irissample.network.ApiClient;
+import com.iritech.irissample.network.ApiService;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
-import com.iritech.irissample.sync.data.ISyncPrefs;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,14 +36,12 @@ public class ForgotPasswordContextRobolectricTest {
     private AndroidSyncPrefs prefs;
     private final List<ActivityController<ForgotPasswordActivity>> controllers = new ArrayList<>();
 
-    @Implements(SyncApiFactory.class) public static class Api {
+    @Implements(ApiClient.class) public static class Api {
         static final List<Pending> requests = new ArrayList<>();
-        @Implementation protected static void initialize(Context context) { }
-        @Implementation protected static SyncApiService createService(ISyncPrefs prefs) {
-            return (SyncApiService) Proxy.newProxyInstance(SyncApiService.class.getClassLoader(),
-                    new Class<?>[]{SyncApiService.class}, (proxy, method, args) -> {
-                        if (!method.getName().equals("requestPasswordReset")
-                                && !method.getName().equals("verifyPasswordReset")) {
+        @Implementation protected static ApiService createPasswordReset(String serverUrl) {
+            return (ApiService) Proxy.newProxyInstance(ApiService.class.getClassLoader(),
+                    new Class<?>[]{ApiService.class}, (proxy, method, args) -> {
+                        if (!method.getName().equals("requestPasswordReset")) {
                             throw new AssertionError(method.getName());
                         }
                         Pending pending = new Pending();
@@ -67,7 +64,11 @@ public class ForgotPasswordContextRobolectricTest {
                         default: throw new AssertionError(method.getName());
                     }
                 });
-        void succeed() { callback.onResponse(call, Response.success(new JsonObject())); }
+        void succeed() {
+            JsonObject body = new JsonObject();
+            body.addProperty("message", "Synthetic success");
+            callback.onResponse(call, Response.success(body));
+        }
         void fail() { callback.onFailure(call, new java.io.IOException("isolated test failure")); }
     }
 
@@ -133,9 +134,11 @@ public class ForgotPasswordContextRobolectricTest {
     }
     @Test public void lateVerificationDoesNotReplaceNewSession() {
         ForgotPasswordActivity activity = open().get();
-        verify(activity);
-        AccessPolicy.signIn("another@example.invalid");
+        send(activity);
         Api.requests.get(0).succeed();
+        ((EditText) activity.findViewById(R.id.editTextResetCode)).setText("test-code");
+        AccessPolicy.signIn("another@example.invalid");
+        verify(activity);
         noNavigation(activity);
         assertTrue(activity.isFinishing());
         assertEquals("another@example.invalid", AccessPolicy.email());
@@ -152,23 +155,20 @@ public class ForgotPasswordContextRobolectricTest {
         Api.requests.get(1).succeed();
         assertEquals(View.VISIBLE, activity.findViewById(R.id.buttonVerifyResetCode).getVisibility());
     }
-    @Test public void codeEditInvalidatesVerificationAndAllowsRetry() {
+    @Test public void editedCodeIsPassedLocallyWithoutVerificationRequest() {
         ForgotPasswordActivity activity = open().get();
-        verify(activity);
-        Pending old = Api.requests.get(0);
+        send(activity);
+        Api.requests.get(0).succeed();
         ((EditText) activity.findViewById(R.id.editTextResetCode)).setText("replacement-code");
-        assertTrue(old.cancelled);
-        old.succeed();
-        noNavigation(activity);
         verify(activity);
-        Api.requests.get(1).succeed();
         Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals("replacement-code", next.getStringExtra("token"));
+        assertEquals(1, Api.requests.size());
         assertTrue(PasswordRecoveryContext.matches(context, next.getBundleExtra("password_recovery_context")));
     }
     @Test public void destroyedScreenIgnoresQueuedResponse() {
         ActivityController<ForgotPasswordActivity> controller = open();
-        verify(controller.get());
+        send(controller.get());
         Pending old = Api.requests.get(0);
         controller.pause().stop().destroy();
         assertTrue(old.cancelled);
@@ -189,8 +189,10 @@ public class ForgotPasswordContextRobolectricTest {
     }
     @Test public void launchGapCannotRebaseResetOntoDifferentServer() {
         ForgotPasswordActivity activity = open().get();
-        verify(activity);
+        send(activity);
         Api.requests.get(0).succeed();
+        ((EditText) activity.findViewById(R.id.editTextResetCode)).setText("test-code");
+        verify(activity);
         Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(ResetPasswordActivity.class.getName(), next.getComponent().getClassName());
         prefs.setServerUrl("https://other.example.invalid/");
@@ -200,12 +202,15 @@ public class ForgotPasswordContextRobolectricTest {
     }
     @Test public void unchangedVerificationKeepsRecipientAndStartsResetOnlyOnce() {
         ForgotPasswordActivity activity = open().get();
-        verify(activity);
+        send(activity);
         Api.requests.get(0).succeed();
+        ((EditText) activity.findViewById(R.id.editTextResetCode)).setText("test-code");
+        verify(activity);
         Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals("recovery@example.invalid", next.getStringExtra("email"));
         assertTrue(next.getBooleanExtra("server_reset", false));
-        Api.requests.get(0).succeed();
+        verify(activity);
         noNavigation(activity);
+        assertEquals(1, Api.requests.size());
     }
 }

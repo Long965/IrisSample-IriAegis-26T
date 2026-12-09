@@ -1,8 +1,78 @@
 package com.iritech.irissample;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.stream.MalformedJsonException;
+import com.iritech.irissample.network.ApiError;
+
+import java.io.EOFException;
+import java.net.SocketTimeoutException;
+
+import retrofit2.Response;
+
 /** Only application validation messages are safe to display as error details. */
 final class UserErrorMessages {
+    static final String PASSWORD_RESET_SERVER_URL = "Hãy kiểm tra địa chỉ trong Cấu hình máy chủ.";
+    private static final String PASSWORD_RESET_BAD_RESPONSE = "Phản hồi đặt lại mật khẩu từ máy chủ không hợp lệ.";
+    private static final String RESET_REQUEST_FAILED =
+            "Máy chủ chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.";
+    private static final String RESET_FAILED = "Máy chủ chưa thể đặt lại mật khẩu. Vui lòng thử lại sau.";
+
     private UserErrorMessages() { }
+
+    static String passwordResetError(Response<JsonObject> response, boolean requestingToken) {
+        if (response.isSuccessful()) {
+            JsonObject body = response.body();
+            JsonElement message = body == null ? null : body.get("message");
+            if (response.code() == 200 && message != null && message.isJsonPrimitive()
+                    && message.getAsJsonPrimitive().isString() && !message.getAsString().trim().isEmpty()) {
+                return null;
+            }
+            return PASSWORD_RESET_BAD_RESPONSE;
+        }
+        switch (ApiError.code(response)) {
+            case "EMAIL_NOT_CONFIGURED":
+                return "Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.";
+            case "EMAIL_SEND_FAILED":
+            case "RESET_REQUEST_FAILED":
+                return RESET_REQUEST_FAILED;
+            case "RESET_FAILED":
+                return RESET_FAILED;
+            case "RATE_LIMITED":
+                return "Quá nhiều yêu cầu. Vui lòng thử lại sau.";
+            case "INVALID_RESET_TOKEN":
+                return "Mã đặt lại mật khẩu không đúng, đã hết hạn hoặc đã được sử dụng. "
+                        + "Hãy quay lại để sửa mã hoặc yêu cầu mã mới.";
+            case "INVALID_PASSWORD":
+                return "Mật khẩu mới không hợp lệ. Hãy nhập ít nhất 6 ký tự.";
+            case "PASSWORD_MISMATCH":
+                return "Mật khẩu xác nhận không khớp.";
+            case "VALIDATION_ERROR":
+                return requestingToken ? "Email không hợp lệ." : "Hãy kiểm tra email, mã và mật khẩu đã nhập.";
+            case "INVALID_JSON":
+                return "Máy chủ không đọc được dữ liệu đặt lại mật khẩu. Vui lòng thử lại.";
+        }
+        int status = response.code();
+        if (status == 404 || status == 405) {
+            return "Máy chủ đã chọn không hỗ trợ API đặt lại mật khẩu. " + PASSWORD_RESET_SERVER_URL;
+        }
+        if (status == 429) return "Quá nhiều yêu cầu. Vui lòng thử lại sau.";
+        if (status >= 500) return requestingToken ? RESET_REQUEST_FAILED : RESET_FAILED;
+        if (status == 422) return "Dữ liệu đặt lại mật khẩu không hợp lệ. Hãy kiểm tra thông tin đã nhập.";
+        return requestingToken ? "Không thể yêu cầu mã. Vui lòng thử lại."
+                : "Không thể đặt lại mật khẩu. Vui lòng thử lại.";
+    }
+
+    static String passwordResetFailure(Throwable failure) {
+        if (failure instanceof SocketTimeoutException) {
+            return "Máy chủ phản hồi quá chậm. Vui lòng thử lại.";
+        }
+        if (failure instanceof RuntimeException || failure instanceof MalformedJsonException
+                || failure instanceof EOFException) {
+            return PASSWORD_RESET_BAD_RESPONSE;
+        }
+        return "Không kết nối được máy chủ. Hãy kiểm tra kết nối mạng và thử lại.";
+    }
 
     static String from(Throwable error, String fallback) {
         if (error instanceof StudentCsvReader.EncodingException)

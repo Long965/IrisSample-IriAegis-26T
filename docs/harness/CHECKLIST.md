@@ -1,3 +1,11 @@
+## Main integration follow-up - 2026-12-09
+
+- [x] User-approved UI checkpoint6dc6fe6c; fetched origin/main57a6e9cf and resolved14 conflicts on current branch only.
+- [x] Additive schema26 preserves both version25 variants; both migration fixtures and Room validation PASS.
+- [x] Latest per-case151 JVM/Robolectric cases/24 suites PASS; final8-case rerun and assembleDebug exit0. Exact run/failure provenance in HANDOFF and main-sync evidence.
+- [ ] Lint: FAIL,4 NewApi errors in unrelated uncommitted SmartSearchEngine.java,665 warnings; shared working tree includes concurrent smart-search WIP. No suppression.
+- [ ] Device/UI/backend/live Iris acceptance NOT RUN / DEFERRED_TO_USER; manual merge additions listed in HANDOFF. No push or local-main merge; unrelated work preserved.
+
 ## Whole interface consistency follow-up - 2026-12-09
 
 READY_FOR_USER_UI_TEST. User requested consistent presentation across all functions. Reconciled29 manifest Activities and all34 current layouts; changed30 original layouts and added one audit row. Shared light feature headers,16dp outer gutters, flat24dp panels/20dp list cards, title/body/label hierarchy,16sp form inputs and dropdowns, focus/disabled states, scrollable tabs, role badges, attendance palettes, both native/AppCompat dialog themes and runtime loading/empty/error presentation. Blank status cards collapse and recover when text arrives. Schedule choices now have48dp+ touch areas and scroll horizontally at narrow width; end-time display/action uses an adaptive measured row. Preserved camera preview/calibration colors, decorative avatar palette, login identity, all IDs/listeners/permissions/API/data rules and existing WIP.

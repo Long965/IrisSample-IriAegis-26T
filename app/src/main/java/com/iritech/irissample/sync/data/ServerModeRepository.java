@@ -1,7 +1,9 @@
 package com.iritech.irissample.sync.data;
 
 import android.content.Context;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.iritech.irissample.sync.api.SyncApiFactory;
 import com.iritech.irissample.sync.api.SyncApiService;
 import com.iritech.irissample.sync.model.CheckinFaceResponse;
@@ -25,6 +27,25 @@ public class ServerModeRepository {
     }
 
     private final SyncApiService apiService;
+
+    /**
+     * Doc ma loi that cua server ({"error":{"code":"..."}}) de UI hien dung ly do.
+     * Tra ve ":" + code, hoac chuoi rong neu khong doc duoc (app cu van chay nhu truoc).
+     */
+    static String serverCodeSuffix(Response<?> response) {
+        try {
+            okhttp3.ResponseBody body = response == null ? null : response.errorBody();
+            if (body == null) return "";
+            JsonElement root = new JsonParser().parse(body.string());
+            if (!root.isJsonObject() || !root.getAsJsonObject().has("error")) return "";
+            JsonElement error = root.getAsJsonObject().get("error");
+            if (!error.isJsonObject() || !error.getAsJsonObject().has("code")) return "";
+            String code = error.getAsJsonObject().get("code").getAsString();
+            return code.matches("[A-Z0-9_]{1,64}") ? ":" + code : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
 
     public ServerModeRepository(Context context) {
         this.apiService = SyncApiFactory.createService(new AndroidSyncPrefs(context));
@@ -59,7 +80,7 @@ public class ServerModeRepository {
                             if (callback != null) callback.onSuccess(response.body());
                         } else {
                             if (callback != null) {
-                                String code = "HTTP_" + response.code();
+                                String code = "HTTP_" + response.code() + serverCodeSuffix(response);
                                 String msg = response.code() == 422 ? "Khuôn mặt không khớp hoặc chưa ghi danh môn học" :
                                              response.code() == 503 ? "Hệ thống nhận diện Server tạm thời không khả dụng" :
                                              "Lỗi máy chủ (" + response.code() + ")";
@@ -109,7 +130,7 @@ public class ServerModeRepository {
                                 String msg = response.code() == 409 ? "Mã sinh viên đã tồn tại trên Server" :
                                              response.code() == 422 ? "Ảnh không chứa khuôn mặt hợp lệ" :
                                              "Đăng ký thất bại (" + response.code() + ")";
-                                callback.onError(msg, "HTTP_" + response.code());
+                                callback.onError(msg, "HTTP_" + response.code() + serverCodeSuffix(response));
                             }
                         }
                     }

@@ -12,7 +12,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.gson.JsonObject;
-import com.iritech.irissample.sync.api.SyncApiFactory;
+import com.iritech.irissample.network.ApiClient;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -27,9 +27,11 @@ public class ResetPasswordActivity extends AppCompatActivity {
     private EditText editTextConfirmPassword;
     private Button buttonResetPassword;
     private TextView textViewError;
-    private DatabaseHelper dbHelper;
     private PasswordResetHelper resetHelper;
     private PasswordValidationHelper validationHelper;
+    private AndroidSyncPrefs syncPrefs;
+    private boolean serverMode;
+    private Call<JsonObject> serverRequest;
 
     private String email;
     private String token;
@@ -49,11 +51,18 @@ public class ResetPasswordActivity extends AppCompatActivity {
         if (!requireRecoveryContext()) return;
         setContentView(R.layout.activity_reset_password);
 
-        dbHelper = DatabaseHelper.getInstance(this);
-        resetHelper = new PasswordResetHelper(dbHelper);
-        validationHelper = new PasswordValidationHelper(dbHelper);
+        syncPrefs = new AndroidSyncPrefs(this);
+        serverMode = syncPrefs.isServerMode();
 
         initializeViews();
+        if (serverMode) {
+            editTextNewPassword.setSaveEnabled(false);
+            editTextConfirmPassword.setSaveEnabled(false);
+        } else {
+            DatabaseHelper dbHelper = DatabaseHelper.getInstance(this);
+            resetHelper = new PasswordResetHelper(dbHelper);
+            validationHelper = new PasswordValidationHelper(dbHelper);
+        }
         handleDeepLink(getIntent());
         setupListeners();
     }
@@ -89,6 +98,9 @@ public class ResetPasswordActivity extends AppCompatActivity {
         requestVersion++;
         if (pendingReset != null) pendingReset.cancel();
         pendingReset = null;
+        if (serverRequest != null) serverRequest.cancel();
+        serverRequest = null;
+        if (buttonResetPassword != null) setServerRequestLoading(false);
     }
 
     private boolean requireRecoveryContext() {
@@ -116,8 +128,8 @@ public class ResetPasswordActivity extends AppCompatActivity {
     }
 
     private void handleDeepLink(Intent intent) {
-        if (new AndroidSyncPrefs(this).isServerMode()) {
-            if (!intent.getBooleanExtra("server_reset", false)
+        if (serverMode || intent.getBooleanExtra("server_reset", false)) {
+            if (!serverMode || !intent.getBooleanExtra("server_reset", false)
                     || TextUtils.isEmpty(intent.getStringExtra("email"))
                     || TextUtils.isEmpty(intent.getStringExtra("token"))) {
                 navigateToLogin();
@@ -205,7 +217,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
 
     private void resetPassword() {
         synchronized (DatabaseWriteLock.class) {
-            if (!requireRecoveryContext() || pendingReset != null) return;
+            if (!requireRecoveryContext() || pendingReset != null || serverRequest != null) return;
             resetPasswordInContext();
         }
     }
@@ -226,7 +238,8 @@ public class ResetPasswordActivity extends AppCompatActivity {
             return;
         }
 
-        if (newPassword.length() < 6) {
+        int passwordLength = serverMode ? newPassword.codePointCount(0, newPassword.length()) : newPassword.length();
+        if (passwordLength < 6) {
             tilNewPassword.setError("Mật khẩu phải có ít nhất 6 ký tự");
             editTextNewPassword.requestFocus();
             return;
@@ -238,61 +251,15 @@ public class ResetPasswordActivity extends AppCompatActivity {
             return;
         }
 
-        // Kiểm tra password mới không được trùng với password cũ
-        if (!new AndroidSyncPrefs(this).isServerMode()
-                && validationHelper.isSameAsOldPassword(email, newPassword)) {
-            tilNewPassword.setError("Mật khẩu mới không được giống với mật khẩu cũ");
-            editTextNewPassword.requestFocus();
+        if (serverMode) {
+            submitServerReset(newPassword, confirmPassword);
             return;
         }
 
-        if (new AndroidSyncPrefs(this).isServerMode()) {
-            final String resetEmail = email;
-            final long version = ++requestVersion;
-            JsonObject body = new JsonObject();
-            body.addProperty("email", email);
-            body.addProperty("code", token);
-            body.addProperty("password", newPassword);
-            buttonResetPassword.setEnabled(false);
-            SyncApiFactory.initialize(this);
-            pendingReset = SyncApiFactory.createService(new AndroidSyncPrefs(this)).confirmPasswordReset(body);
-            pendingReset.enqueue(new Callback<JsonObject>() {
-                        @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-                            synchronized (DatabaseWriteLock.class) {
-                            if (version != requestVersion || !requireRecoveryContext()) return;
-                            pendingReset = null;
-                            buttonResetPassword.setEnabled(true);
-                            if (!response.isSuccessful()) {
-                                showError("Mã không hợp lệ, đã hết hạn hoặc máy chủ không thể đặt lại mật khẩu.");
-                                return;
-                            }
-                            boolean cacheUpdated = true;
-                            try {
-                                android.content.ContentValues localPassword = new android.content.ContentValues();
-                                localPassword.put(DatabaseHelper.COL_ADMIN_PASSWORD, PasswordHash.create(newPassword));
-                                dbHelper.applyRemote(() -> dbHelper.getWritableDatabase().update(
-                                        DatabaseHelper.TABLE_ADMIN, localPassword,
-                                        DatabaseHelper.COL_ADMIN_EMAIL + "=?", new String[]{resetEmail}));
-                            } catch (RuntimeException cacheFailure) {
-                                cacheUpdated = false;
-                                android.util.Log.w("ResetPassword", "Remote reset completed; local cache update failed");
-                            }
-                            Toast.makeText(ResetPasswordActivity.this,
-                                    cacheUpdated ? "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại."
-                                            : "Mật khẩu đã đổi trên máy chủ nhưng chưa cập nhật được trên máy này. Vui lòng đăng nhập trực tuyến.",
-                                    Toast.LENGTH_LONG).show();
-                            navigateToLogin();
-                            }
-                        }
-                        @Override public void onFailure(Call<JsonObject> call, Throwable error) {
-                            synchronized (DatabaseWriteLock.class) {
-                            if (version != requestVersion || !requireRecoveryContext()) return;
-                            pendingReset = null;
-                            buttonResetPassword.setEnabled(true);
-                            showError("Không kết nối được máy chủ. Vui lòng thử lại.");
-                            }
-                        }
-                    });
+        // Kiểm tra password mới không được trùng với password cũ
+        if (validationHelper.isSameAsOldPassword(email, newPassword)) {
+            tilNewPassword.setError("Mật khẩu mới không được giống với mật khẩu cũ");
+            editTextNewPassword.requestFocus();
             return;
         }
 
@@ -305,6 +272,50 @@ public class ResetPasswordActivity extends AppCompatActivity {
         } else {
             showError("Không thể đặt lại mật khẩu. Link có thể đã hết hạn.\nVui lòng yêu cầu link mới.");
         }
+    }
+
+    private void submitServerReset(String newPassword, String confirmPassword) {
+        JsonObject body = new JsonObject();
+        body.addProperty("email", email);
+        body.addProperty("token", token);
+        body.addProperty("new_password", newPassword);
+        body.addProperty("confirm_password", confirmPassword);
+        try {
+            serverRequest = ApiClient.createPasswordReset(syncPrefs.getServerUrl()).resetPassword(body);
+        } catch (IllegalArgumentException invalidUrl) {
+            showError(UserErrorMessages.PASSWORD_RESET_SERVER_URL);
+            return;
+        }
+        setServerRequestLoading(true);
+        serverRequest.enqueue(new Callback<JsonObject>() {
+            @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                if (call != serverRequest || !requireRecoveryContext()) return;
+                serverRequest = null;
+                setServerRequestLoading(false);
+                String error = UserErrorMessages.passwordResetError(response, false);
+                if (error != null) {
+                    showError(error);
+                    return;
+                }
+                Toast.makeText(ResetPasswordActivity.this,
+                        "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.", Toast.LENGTH_LONG).show();
+                navigateToLogin();
+            }
+
+            @Override public void onFailure(Call<JsonObject> call, Throwable error) {
+                if (call != serverRequest || !requireRecoveryContext()) return;
+                serverRequest = null;
+                setServerRequestLoading(false);
+                showError(UserErrorMessages.passwordResetFailure(error));
+            }
+        });
+    }
+
+    private void setServerRequestLoading(boolean loading) {
+        editTextNewPassword.setEnabled(!loading);
+        editTextConfirmPassword.setEnabled(!loading);
+        buttonResetPassword.setEnabled(!loading);
+        buttonResetPassword.setText(loading ? "Đang đặt lại mật khẩu…" : "Đặt lại mật khẩu");
     }
 
     private void showError(String message) {

@@ -81,6 +81,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_PHOTO_PATH = "photo_path";
     public static final String COL_CHECKIN_PASSWORD = "checkin_password";
     public static final String COL_FACE_EMBEDDING = "embedding";
+    public static final String COL_FACE_EMBEDDING_512 = "embedding_512";
 
     // Bảng ENROLLMENTS
     public static final String TABLE_ENROLLMENTS = "enrollments";
@@ -213,6 +214,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(CREATE_ADMIN_TABLE);
         db.execSQL(CREATE_SUBJECTS_TABLE);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_STUDENTS);
+        if (!hasColumn(db, TABLE_STUDENTS, "embedding_512")) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
+        }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
         db.execSQL(CREATE_ENROLLMENTS_TABLE);
@@ -260,6 +264,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (!hasColumn(db, TABLE_STUDENTS, "deleted_at")) {
             db.execSQL("ALTER TABLE students ADD COLUMN deleted_at INTEGER");
+        }
+        if (!hasColumn(db, TABLE_STUDENTS, "embedding_512")) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
         }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
@@ -1379,10 +1386,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public Cursor getStudentCheckinHistory(String subjectId, String studentId) {
         SQLiteDatabase db = this.getReadableDatabase();
         String query = "SELECT " + COL_CHECKIN_DATE + ", " + COL_CHECKIN_TIME +
-                " FROM " + TABLE_CHECKIN_HISTORY +
-                " WHERE " + COL_SUBJECT_ID + " = ? AND " + COL_STUDENT_ID + " = ?" +
+                " FROM " + TABLE_CHECKIN_HISTORY + " h" +
+                " WHERE " + firstCheckinsForSubject("h") + " AND h." + COL_STUDENT_ID + " = ?" +
                 " ORDER BY " + sqlDateKey(COL_CHECKIN_DATE) + " DESC";
         return db.rawQuery(query, new String[]{subjectId, studentId});
+    }
+
+    /** Filter report rows to the first recorded check-in per student and calendar day. */
+    static String firstCheckinsForSubject(String alias) {
+        return alias + "." + COL_CHECKIN_ID + " IN (SELECT MIN(" + COL_CHECKIN_ID + ") FROM "
+                + TABLE_CHECKIN_HISTORY + " WHERE " + COL_SUBJECT_ID + " = ? GROUP BY "
+                + COL_STUDENT_ID + ", " + sqlDateKey(COL_CHECKIN_DATE) + ")";
     }
 
     public static String dateKey(String date) {

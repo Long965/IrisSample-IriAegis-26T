@@ -7,6 +7,10 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PointF;
 
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceLandmark;
+
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -33,6 +37,27 @@ public final class FaceAlignmentHelper {
     };
 
     private FaceAlignmentHelper() {
+    }
+
+    /**
+     * Lay 5 landmark (mat trai, mat phai, mui, mieng trai, mieng phai) tu ML Kit.
+     * Detector phai bat LANDMARK_MODE_ALL. Tra null neu thieu diem.
+     */
+    public static List<PointF> extractLandmarks(Face face) {
+        if (face == null) return null;
+        FaceLandmark[] lm = {
+                face.getLandmark(FaceLandmark.LEFT_EYE),
+                face.getLandmark(FaceLandmark.RIGHT_EYE),
+                face.getLandmark(FaceLandmark.NOSE_BASE),
+                face.getLandmark(FaceLandmark.MOUTH_LEFT),
+                face.getLandmark(FaceLandmark.MOUTH_RIGHT)
+        };
+        PointF[] p = new PointF[5];
+        for (int i = 0; i < 5; i++) {
+            if (lm[i] == null || lm[i].getPosition() == null) return null;
+            p[i] = new PointF(lm[i].getPosition().x, lm[i].getPosition().y);
+        }
+        return Arrays.asList(p);
     }
 
     public static Bitmap align(

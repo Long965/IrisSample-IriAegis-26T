@@ -4,16 +4,45 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.database.Cursor;
+import android.graphics.BitmapFactory;
 
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512EmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 
 import java.io.File;
 
-/** Attendance may only start when a previously enrolled reference face exists. */
+/**
+ * Separates the strict Local Mode MBF reference check from the legacy/server
+ * reference check. A photo file alone is never an MBF embedding.
+ */
 public final class FaceReferenceGuard {
     private FaceReferenceGuard() { }
 
+    /** Strict guard for student Local Mode attendance: requires valid MBF 512D. */
+    public static boolean hasMbf512ReferenceFace(Context context, DatabaseHelper db, String studentId) {
+        if (context == null || db == null || studentId == null || studentId.trim().isEmpty()) {
+            return false;
+        }
+        try (Cursor cursor = db.getReadableDatabase().rawQuery(
+                "SELECT embedding_512 FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",
+                new String[]{studentId})) {
+            if (!cursor.moveToFirst() || cursor.isNull(0)) return false;
+            byte[] blob = cursor.getBlob(0);
+            return Mbf512SimilarityCalculator.isValidEmbedding(
+                    Mbf512EmbeddingConverter.toMbf512(blob));
+        } catch (Exception e) {
+            android.util.Log.w("FaceReferenceGuard", "Cannot read MBF reference", e);
+            return false;
+        }
+    }
+
+    /**
+     * Compatibility guard for existing Server Mode/photo-based flows.
+     * Accepts a valid 192D or 512D vector, or a decodable stored photo.
+     * Callers that perform Local Mode matching must use hasMbf512ReferenceFace.
+     */
     public static boolean hasReferenceFace(Context context, DatabaseHelper db, String studentId) {
         if (context == null || db == null || studentId == null || studentId.trim().isEmpty()) {
             return false;
@@ -21,36 +50,53 @@ public final class FaceReferenceGuard {
 
         String photoPath = null;
         try (Cursor cursor = db.getReadableDatabase().rawQuery(
-                "SELECT embedding, photo_path FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",
+                "SELECT embedding, embedding_512, photo_path FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",
                 new String[]{studentId})) {
             if (!cursor.moveToFirst()) return false;
-            byte[] blob = cursor.isNull(0) ? null : cursor.getBlob(0);
-            if (FaceSimilarityCalculator.isValidEmbedding(FaceEmbeddingConverter.toFloatArray(blob))) {
+
+            byte[] legacyBlob = cursor.isNull(0) ? null : cursor.getBlob(0);
+            if (FaceSimilarityCalculator.isValidEmbedding(
+                    FaceEmbeddingConverter.toFloatArray(legacyBlob))) {
                 return true;
             }
-            photoPath = cursor.isNull(1) ? null : cursor.getString(1);
+
+            byte[] mbfBlob = cursor.isNull(1) ? null : cursor.getBlob(1);
+            if (Mbf512SimilarityCalculator.isValidEmbedding(
+                    Mbf512EmbeddingConverter.toMbf512(mbfBlob))) {
+                return true;
+            }
+            photoPath = cursor.isNull(2) ? null : cursor.getString(2);
+        } catch (Exception e) {
+            android.util.Log.w("FaceReferenceGuard", "Cannot read reference data", e);
+            return false;
         }
 
-        if (hasReadableFile(photoPath)) return true;
+        if (isDecodableImage(photoPath)) return true;
         File root = context.getExternalFilesDir(null);
         if (root == null) root = context.getFilesDir();
         File dir = new File(root, FaceCaptureActivity.FOLDER_STUDENTS);
-        return hasReadableFile(new File(dir, "avatar_" + studentId + ".jpg").getAbsolutePath())
-                || hasReadableFile(new File(dir, "face_" + studentId + ".jpg").getAbsolutePath());
+        return isDecodableImage(new File(dir, "avatar_" + studentId + ".jpg").getAbsolutePath())
+                || isDecodableImage(new File(dir, "face_" + studentId + ".jpg").getAbsolutePath());
     }
 
     public static void showMissingReferenceDialog(Activity activity) {
         if (activity == null || activity.isFinishing()) return;
         new AlertDialog.Builder(activity)
                 .setTitle("Chưa đăng ký khuôn mặt")
-                .setMessage("Sinh viên chưa có khuôn mặt tham chiếu nên không thể điểm danh.\n\n"
-                        + "Vui lòng đăng ký khuôn mặt ở màn hình sửa sinh viên trước khi điểm danh. "
+                .setMessage("Sinh viên chưa có khuôn mặt tham chiếu hợp lệ nên không thể điểm danh.\n\n"
+                        + "Vui lòng đăng ký/cập nhật khuôn mặt trước khi điểm danh. "
                         + "Ảnh chụp trong lúc điểm danh không được dùng để xác thực danh tính.")
                 .setPositiveButton("Đã hiểu", null)
                 .show();
     }
 
-    private static boolean hasReadableFile(String path) {
-        return path != null && !path.trim().isEmpty() && new File(path).isFile();
+    private static boolean isDecodableImage(String path) {
+        if (path == null || path.trim().isEmpty()) return false;
+        File file = new File(path);
+        if (!file.isFile() || file.length() <= 0) return false;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, options);
+        return options.outWidth > 0 && options.outHeight > 0;
     }
 }

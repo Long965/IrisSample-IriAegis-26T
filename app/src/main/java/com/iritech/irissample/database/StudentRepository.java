@@ -65,6 +65,7 @@ public final class StudentRepository {
                     : com.iritech.irissample.CheckinCredential.hash(supplied));
             StudentEntity candidate = new StudentEntity(input.studentId, input.fullName, input.email, input.phone,
                     input.photoPath, input.checkinPassword, input.embedding);
+            candidate.embedding512 = input.embedding512;
             candidate.uuid = input.uuid;
             candidate.updatedAt = input.updatedAt;
             candidate.deletedAt = input.deletedAt;
@@ -96,9 +97,11 @@ public final class StudentRepository {
                     if (newPhoto) {
                         saved.photoPath = input.photoPath;
                         saved.embedding = input.embedding;
+                        saved.embedding512 = input.embedding512;
                     } else {
                         saved.photoPath = old.photoPath;
                         saved.embedding = old.embedding;
+                        saved.embedding512 = old.embedding512;
                     }
                     if (dao.update(saved) != 1) throw new IllegalStateException("Không thể cập nhật sinh viên");
                 }

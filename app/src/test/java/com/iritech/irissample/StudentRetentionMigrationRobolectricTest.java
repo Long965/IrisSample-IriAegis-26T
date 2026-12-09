@@ -43,6 +43,40 @@ public class StudentRetentionMigrationRobolectricTest {
         verifyLegacyUpgrade(23);
     }
 
+    @Test public void mainVersion25Preserves512EmbeddingAndAddsRetention() throws Exception {
+        verifyVersion25Upgrade(false);
+    }
+
+    @Test public void upgradeVersion25PreservesTombstonesAndAdds512Embedding() throws Exception {
+        verifyVersion25Upgrade(true);
+    }
+
+    private void verifyVersion25Upgrade(boolean retentionBranch) throws Exception {
+        createLegacy(23);
+        byte[] original = new byte[]{1, 2, 3, 4};
+        try (SQLiteDatabase old = SQLiteDatabase.openDatabase(databaseFile().getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+            old.execSQL("ALTER TABLE students ADD COLUMN "
+                    + (retentionBranch ? "deleted_at INTEGER" : "embedding_512 BLOB"));
+            if (retentionBranch) old.execSQL("UPDATE students SET deleted_at=1234 WHERE student_id='MIGRATE'");
+            else old.execSQL("UPDATE students SET embedding_512=? WHERE student_id='MIGRATE'", new Object[]{original});
+            old.setVersion(25);
+        }
+        SQLiteDatabase upgraded = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication()).getWritableDatabase();
+        assertEquals(com.iritech.irissample.database.StudentSchema.VERSION, upgraded.getVersion());
+        try (Cursor row = upgraded.rawQuery("SELECT deleted_at,embedding_512 FROM students WHERE student_id='MIGRATE'", null)) {
+            assertTrue(row.moveToFirst());
+            if (retentionBranch) { assertEquals(1234, row.getLong(0)); assertTrue(row.isNull(1)); }
+            else { assertTrue(row.isNull(0)); assertArrayEquals(original, row.getBlob(1)); }
+        }
+        assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM enrollments"));
+        assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM checkin_history"));
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            assertEquals("Original", worker.submit(() -> FaceDatabase.getInstance(RuntimeEnvironment.getApplication())
+                    .studentDao().getById("MIGRATE").fullName).get(30, TimeUnit.SECONDS));
+        } finally { worker.shutdownNow(); }
+    }
+
     @Test public void invalidLegacyPrimaryKeyRollsBackWithoutDroppingOriginalRows() {
         createLegacy(20);
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(databaseFile().getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
@@ -115,7 +149,7 @@ public class StudentRetentionMigrationRobolectricTest {
         createLegacy(version);
         DatabaseHelper helper = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         SQLiteDatabase db = helper.getWritableDatabase();
-        assertEquals(25, db.getVersion());
+        assertEquals(com.iritech.irissample.database.StudentSchema.VERSION, db.getVersion());
         assertEquals(1, scalar(db, "SELECT COUNT(*) FROM subjects WHERE created_by='A' AND instructor_id='A'"));
         assertEquals(1, scalar(db, "SELECT COUNT(*) FROM enrollments WHERE student_id='MIGRATE' AND subject_id='M'"));
         assertEquals(1, scalar(db, "SELECT COUNT(*) FROM checkin_history WHERE student_id='MIGRATE' AND subject_id='M'"));
@@ -187,7 +221,7 @@ public class StudentRetentionMigrationRobolectricTest {
         assertTrue(EncryptionHelper.encryptFile(RuntimeEnvironment.getApplication().getDatabasePath("attendance.db"), backup, "synthetic-backup-only"));
         try {
             db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication()).getReadableDatabase();
-            assertEquals(25, db.getVersion());
+            assertEquals(com.iritech.irissample.database.StudentSchema.VERSION, db.getVersion());
             try (Cursor c = db.rawQuery("SELECT uuid,full_name,deleted_at FROM students", null)) {
                 assertTrue(c.moveToFirst()); assertEquals(uuid, c.getString(0)); assertEquals("Original", c.getString(1)); assertTrue(c.isNull(2));
             }

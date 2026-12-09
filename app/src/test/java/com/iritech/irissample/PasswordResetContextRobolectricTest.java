@@ -5,10 +5,9 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.EditText;
 import com.google.gson.JsonObject;
-import com.iritech.irissample.sync.api.SyncApiFactory;
-import com.iritech.irissample.sync.api.SyncApiService;
+import com.iritech.irissample.network.ApiClient;
+import com.iritech.irissample.network.ApiService;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
-import com.iritech.irissample.sync.data.ISyncPrefs;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,13 +39,12 @@ public class PasswordResetContextRobolectricTest {
     private AndroidSyncPrefs prefs;
     private final List<ActivityController<ResetPasswordActivity>> controllers = new ArrayList<>();
 
-    @Implements(SyncApiFactory.class) public static class Api {
+    @Implements(ApiClient.class) public static class Api {
         static final List<Pending> requests = new ArrayList<>();
-        @Implementation protected static void initialize(Context context) { }
-        @Implementation protected static SyncApiService createService(ISyncPrefs prefs) {
-            return (SyncApiService) Proxy.newProxyInstance(SyncApiService.class.getClassLoader(),
-                    new Class<?>[]{SyncApiService.class}, (proxy, method, args) -> {
-                        if (!method.getName().equals("confirmPasswordReset")) throw new AssertionError(method.getName());
+        @Implementation protected static ApiService createPasswordReset(String serverUrl) {
+            return (ApiService) Proxy.newProxyInstance(ApiService.class.getClassLoader(),
+                    new Class<?>[]{ApiService.class}, (proxy, method, args) -> {
+                        if (!method.getName().equals("resetPassword")) throw new AssertionError(method.getName());
                         Pending pending = new Pending();
                         requests.add(pending);
                         return pending.call;
@@ -67,7 +65,11 @@ public class PasswordResetContextRobolectricTest {
                         default: throw new AssertionError(method.getName());
                     }
                 });
-        void succeed() { callback.onResponse(call, Response.success(new JsonObject())); }
+        void succeed() {
+            JsonObject body = new JsonObject();
+            body.addProperty("message", "Synthetic success");
+            callback.onResponse(call, Response.success(body));
+        }
     }
 
     @Before public void setUp() {
@@ -168,7 +170,7 @@ public class PasswordResetContextRobolectricTest {
         submit(controller.get());
         Api.requests.get(1).succeed();
         assertTrue(db.verifyAdminPassword(EMAIL, "old-test-only"));
-        assertTrue(db.verifyAdminPassword(OTHER, "new-test-only"));
+        assertTrue(db.verifyAdminPassword(OTHER, "other-test-only"));
     }
     @Test public void recreationKeepsOriginalScope() {
         ActivityController<ResetPasswordActivity> original = open();
@@ -182,23 +184,23 @@ public class PasswordResetContextRobolectricTest {
         assertTrue(Api.requests.isEmpty());
         unchanged();
     }
-    @Test public void unchangedUnauthenticatedContextUpdatesOnlyRecipient() {
+    @Test public void unchangedUnauthenticatedContextNavigatesWithoutChangingLocalCache() {
         ResetPasswordActivity activity = open().get();
         submit(activity);
         Api.requests.get(0).succeed();
-        assertTrue(db.verifyAdminPassword(EMAIL, "new-test-only"));
+        assertTrue(db.verifyAdminPassword(EMAIL, "old-test-only"));
         assertTrue(db.verifyAdminPassword(OTHER, "other-test-only"));
         assertEquals(LoginActivity.class.getName(), Shadows.shadowOf(activity)
                 .getNextStartedActivity().getComponent().getClassName());
     }
-    @Test public void remoteSuccessWithCacheFailureReportsPartialCompletion() {
+    @Test public void remoteSuccessDoesNotWriteLocalCache() {
         ResetPasswordActivity activity = open().get();
         db.getWritableDatabase().execSQL("CREATE TRIGGER reject_reset_cache BEFORE UPDATE OF password ON admin "
                 + "BEGIN SELECT RAISE(ABORT, 'isolated cache failure'); END");
         submit(activity);
         Api.requests.get(0).succeed();
         unchanged();
-        assertTrue(ShadowToast.getTextOfLatestToast().contains("chưa cập nhật được"));
+        assertEquals("Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.", ShadowToast.getTextOfLatestToast());
         assertEquals(LoginActivity.class.getName(), Shadows.shadowOf(activity)
                 .getNextStartedActivity().getComponent().getClassName());
     }

@@ -231,9 +231,54 @@ public final class ServerFaceRequest extends AndroidViewModel {
         return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
+    /** Thong bao theo ma loi that cua server; null neu khong biet de dung cach cu. */
+    private static String serverReason(String serverCode, boolean checkin) {
+        if (serverCode == null) return null;
+        switch (serverCode) {
+            case "FACE_MISMATCH":
+            case "FACE_VERIFICATION_FAILED":
+            case "AMBIGUOUS_MATCH":
+                return MISMATCH;
+            case "MISSING_VECTOR_512":
+            case "MISSING_MODEL_512":
+                return "Sinh viên chưa có dữ liệu khuôn mặt hợp lệ trên máy chủ. Hãy cập nhật ảnh sinh viên.";
+            case "MODEL_MISMATCH":
+                return "Mô hình nhận diện của máy chủ không khớp dữ liệu đã lưu. Liên hệ quản trị máy chủ.";
+            case "NOT_ENROLLED":
+            case "STUDENT_NOT_ENROLLED":
+                return "Sinh viên chưa ghi danh môn học này.";
+            case "STUDENT_NOT_FOUND":
+                return "Không tìm thấy sinh viên trên máy chủ.";
+            case "SUBJECT_NOT_FOUND":
+                return "Không tìm thấy môn học trên máy chủ.";
+            case "FACE_NOT_DETECTED":
+            case "INVALID_IMAGE_OR_VECTOR":
+            case "INVALID_FACE_IMAGE":
+                return checkin
+                        ? "Không nhận diện được khuôn mặt trong ảnh. Hãy chụp lại."
+                        : "Ảnh phải có đúng một khuôn mặt rõ nét. Hãy chụp lại, tránh có người khác trong khung hình.";
+            case "FACE_ALREADY_REGISTERED":
+                return "Khuôn mặt này đã được đăng ký cho sinh viên khác.";
+            case "STUDENT_CONFLICT":
+                return "Mã sinh viên đã tồn tại trên máy chủ.";
+            case "FACE_SERVICE_UNAVAILABLE":
+            case "FACE_SERVICE_ERROR":
+            case "FACE_SERVICE_TIMEOUT":
+                return "Dịch vụ nhận diện của máy chủ chưa sẵn sàng. Thử lại sau.";
+            default:
+                return null;
+        }
+    }
+
     private static String apiError(String message, String code, boolean checkin) {
         String fallback;
-        switch (code == null ? "" : code) {
+        String raw = code == null ? "" : code;
+        String serverCode = null;
+        int colon = raw.indexOf(':');
+        if (colon > 0) { serverCode = raw.substring(colon + 1); raw = raw.substring(0, colon); }
+        String specific = serverReason(serverCode, checkin);
+        if (specific != null) return specific;
+        switch (raw) {
             case "HTTP_422": return UserErrorMessages.from(null, checkin ? MISMATCH : "Ảnh khuôn mặt không hợp lệ. Hãy thử lại với ảnh khác.");
             case "HTTP_503": return SERVER_BUSY;
             case "HTTP_400": fallback = checkin ? "Dữ liệu điểm danh không hợp lệ." : "Dữ liệu đăng ký không hợp lệ."; break;
