@@ -1,3 +1,11 @@
+## Group face direction / branch publication - 2026-12-09
+
+- [x] User approved the group-face direction and explicitly authorized creating/pushing a separate branch for current work.
+- [x] Assistant/search verified source recorded in commit8e12d449; iOS/unrelated artifacts excluded.
+- [x] Group matcher, scoped Local-only repository and planned strings checkpointed separately as unfinished source.
+- [ ] Group camera/detection/alignment/inference/preview/reviewed handoff and regression tests: MISSING / NOT RUN.
+- [ ] Real camera/face/liveness/device acceptance: NOT RUN / DEFERRED_TO_USER. Group photos never bypass existing individual authentication.
+
 ## Main integration follow-up - 2026-12-09
 
 - [x] User-approved UI checkpoint6dc6fe6c; fetched origin/main57a6e9cf and resolved14 conflicts on current branch only.

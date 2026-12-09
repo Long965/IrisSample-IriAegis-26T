@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_face_title">Nhận diện nhóm · thử nghiệm</string>
+    <string name="group_face_help">Chụp nhóm 2–5 người trong lớp, đủ sáng và nhìn rõ từng mặt. App chỉ gợi ý danh tính từ dữ liệu MBF512 trên máy; không tự ghi điểm danh. Mỗi người vẫn cần mật khẩu và kiểm tra người thật theo luồng hiện có.</string>
+    <string name="group_face_local">Chức năng thử nghiệm chỉ hỗ trợ môn cụ thể trong chế độ Local. Không thay thế Iris hay xác thực người thật.</string>
+    <string name="group_face_capture">Chụp nhóm mới</string>
+    <string name="group_face_busy">Đang phát hiện và đối chiếu khuôn mặt…</string>
+    <string name="group_face_error">Không xử lý được ảnh/không có camera phù hợp. Vui lòng thử lại. Chưa ghi điểm danh.</string>
+    <string name="group_face_count_error">Cần 2–5 khuôn mặt rõ trong cùng ảnh. Hãy đứng gần hơn hoặc chia nhóm nhỏ.</string>
+    <string name="group_face_no_reference">Chưa có dữ liệu MBF512 hợp lệ của sinh viên trong môn này. Không thể gợi ý danh tính.</string>
+    <string name="group_face_unknown">Khuôn mặt %1$d: chưa xác định / chất lượng chưa đủ</string>
+    <string name="group_face_ambiguous">Khuôn mặt %1$d: kết quả chưa rõ hoặc trùng ứng viên; cần thử riêng</string>
+    <string name="group_face_candidate">Khuôn mặt %1$d · ứng viên: %2$s (%3$s)</string>
+    <string name="group_face_accept">Dùng danh sách ứng viên (%1$d)</string>
+    <string name="group_face_summary">Phát hiện %1$d mặt; có %2$d ứng viên cần kiểm tra. Chưa ghi điểm danh.</string>
+    <string name="group_face_review">Chọn một ứng viên để tiếp tục xác thực. Ảnh nhóm không tự chứng minh người thật hay điểm danh thành công.</string>
+    <string name="group_face_expired">Phiên/quyền hoặc danh sách lớp đã thay đổi. Vui lòng mở lại.</string>
+    <string name="group_face_cancel">Đã hủy chụp nhóm. Chưa ghi điểm danh.</string>
+    <string name="group_face_permission">Cần quyền camera để chụp nhóm.</string>
+</resources>
