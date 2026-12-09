@@ -16,28 +16,22 @@
         <!-- Header -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/gradient_background"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:paddingTop="20dp"
-            android:paddingBottom="40dp">
+            android:layout_height="wrap_content" android:background="@color/colorBackground"
+            android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="16dp" android:paddingBottom="16dp">
 
             <TextView
+                android:id="@+id/subjectFormTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Thêm môn học"
                 android:textSize="24sp"
-                android:textStyle="bold"
-                android:textColor="@android:color/white" />
+                android:textStyle="bold" android:textColor="@color/colorTextPrimary" />
 
             <TextView
+                android:id="@+id/subjectFormSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nhập thông tin môn học mới"
-                android:textSize="14sp"
-                android:textColor="#E6FFFFFF"
+                android:text="Nhập thông tin môn học mới" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
 
@@ -46,73 +40,48 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="-24dp"
-            android:layout_marginBottom="24dp"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="4dp"
+            android:layout_marginEnd="16dp" android:layout_marginTop="0dp"
+            android:layout_marginBottom="24dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
             app:cardBackgroundColor="@color/colorCard">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="20dp">
+                android:orientation="vertical" android:padding="@dimen/ui_gutter">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Thông tin môn học"
-                    android:textSize="16sp"
+                    android:text="Thông tin môn học" android:textSize="20sp"
                     android:textStyle="bold"
                     android:textColor="@color/colorPrimaryDark"
-                    android:layout_marginBottom="20dp" />
+                    android:layout_marginBottom="20dp"  android:accessibilityHeading="true"/>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mã môn học"
-                    android:textSize="13sp"
-                    android:textColor="@color/colorTextSecondary"
-                    android:layout_marginBottom="4dp" />
+                    android:text="Mã môn học" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/edtSubjectId"/>
 
                 <EditText
                     android:id="@+id/edtSubjectId"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:background="@drawable/edit_text_background"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:textSize="15sp"
-                    android:textColor="@color/colorTextPrimary"
                     android:hint="Nhập mã môn học"
-                    android:textColorHint="@color/colorTextHint"
                     android:inputType="text"
-                    android:layout_marginBottom="16dp" />
+                    android:layout_marginBottom="16dp"  style="@style/UiInput"/>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tên môn học"
-                    android:textSize="13sp"
-                    android:textColor="@color/colorTextSecondary"
-                    android:layout_marginBottom="4dp" />
+                    android:text="Tên môn học" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/edtSubjectName"/>
 
                 <EditText
                     android:id="@+id/edtSubjectName"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:background="@drawable/edit_text_background"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:textSize="15sp"
-                    android:textColor="@color/colorTextPrimary"
                     android:hint="Nhập tên môn học"
-                    android:textColorHint="@color/colorTextHint"
                     android:inputType="text"
-                    android:layout_marginBottom="16dp" />
+                    android:layout_marginBottom="16dp"  style="@style/UiInput"/>
 
                 <!-- Khung giờ học Section -->
                 <LinearLayout
@@ -135,14 +104,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Bỏ chọn"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textColor="@color/colorPrimaryDark"
                         android:textStyle="bold"
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:paddingTop="2dp"
                         android:paddingBottom="2dp"
-                        android:visibility="gone" />
+                        android:visibility="gone"  android:minHeight="48dp" android:minWidth="48dp" android:focusable="true" />
                 </LinearLayout>
 
                 <!-- 1. Chọn thứ: Hàng 7 nút T2..CN -->
@@ -150,22 +119,23 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="1. Chọn thứ (có thể chọn nhiều ngày):"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="6dp" />
 
-                <LinearLayout
+                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:scrollbars="horizontal" android:fadeScrollbars="false">
+                    <LinearLayout
                     android:id="@+id/layoutDaysOfWeek"
-                    android:layout_width="match_parent"
-                    android:layout_height="38dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
                     android:orientation="horizontal"
                     android:layout_marginBottom="12dp">
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT2"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginEnd="3dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
@@ -174,11 +144,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT3"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="2dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
@@ -188,11 +157,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT4"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="2dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
@@ -202,11 +170,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT5"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="2dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
@@ -216,11 +183,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT6"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="2dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
@@ -230,11 +196,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayT7"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="2dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
@@ -244,11 +209,10 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipDayCN"
-                        android:layout_width="0dp"
+                        android:layout_width="48dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="3dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
@@ -257,81 +221,80 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+                </HorizontalScrollView>
 
                 <!-- 2. Chọn giờ bắt đầu -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="2. Giờ bắt đầu:"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="6dp" />
 
-                <LinearLayout
+                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:scrollbars="horizontal" android:fadeScrollbars="false">
+                    <LinearLayout
                     android:id="@+id/layoutStartTimes"
-                    android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
                     android:orientation="horizontal"
                     android:layout_marginBottom="12dp">
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipStart700"
-                        android:layout_width="0dp"
+                        android:layout_width="80dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginEnd="4dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="7:00"
                         android:textColor="@color/colorTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipStart930"
-                        android:layout_width="0dp"
+                        android:layout_width="80dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="4dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="9:30"
                         android:textColor="@color/colorTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipStart1300"
-                        android:layout_width="0dp"
+                        android:layout_width="80dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="4dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="13:00"
                         android:textColor="@color/colorTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipStart1530"
-                        android:layout_width="0dp"
+                        android:layout_width="80dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
                         android:layout_marginStart="2dp"
                         android:layout_marginEnd="4dp"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="15:30"
                         android:textColor="@color/colorTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <TextView android:focusable="true"
                         android:id="@+id/chipStartCustom"
-                        android:layout_width="0dp"
+                        android:layout_width="80dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1.2"
                         android:layout_marginStart="2dp"
@@ -339,22 +302,23 @@
                         android:gravity="center"
                         android:text="Giờ khác"
                         android:textColor="@color/colorTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+                </HorizontalScrollView>
 
                 <!-- 3. Giờ kết thúc -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="3. Giờ kết thúc (gợi ý sẵn +2h15p):"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="6dp" />
 
-                <LinearLayout
+                <com.iritech.irissample.EqualHeightButtonRow
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:layout_marginBottom="4dp">
@@ -369,27 +333,22 @@
                         android:paddingStart="14dp"
                         android:paddingEnd="14dp"
                         android:text="--:--"
-                        android:textColor="@color/colorTextPrimary"
-                        android:textSize="14sp" />
+                        android:textColor="@color/colorTextPrimary" android:textSize="15sp" />
 
-                    <Button
+                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                         android:id="@+id/btnChangeEndTime"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:layout_marginStart="8dp"
-                        android:text="Đổi giờ"
-                        android:textSize="13sp"
-                        android:textAllCaps="false"
-                        android:background="@drawable/button_secondary"
-                        android:textColor="@color/colorPrimaryDark" />
-                </LinearLayout>
+                        android:text="Đổi giờ" />
+                </com.iritech.irissample.EqualHeightButtonRow>
 
                 <TextView
                     android:id="@+id/tvTimeSlotError"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/colorError"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:visibility="gone"
                     android:layout_marginBottom="6dp" />
 
@@ -415,8 +374,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Chưa chọn khung giờ (Tùy chọn)"
-                        android:textStyle="bold"
-                        android:textSize="14sp"
+                        android:textStyle="bold" android:textSize="15sp"
                         android:textColor="@color/colorTextHint"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
@@ -433,41 +391,31 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Giảng viên phụ trách"
-                        android:textSize="13sp"
-                        android:textColor="@color/colorTextSecondary"
-                        android:layout_marginBottom="4dp" />
+                        android:text="Giảng viên phụ trách" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/spinnerInstructor"/>
 
                     <Spinner
                         android:id="@+id/spinnerInstructor"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
-                        android:background="@drawable/spinner_background"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="36dp" />
+                        android:spinnerMode="dropdown"
+                        android:dropDownWidth="match_parent"  style="@style/UiSpinner"/>
 
                     <TextView
                         android:id="@+id/txtInstructorHint"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Bạn có thể gán giảng viên sau trong phần Sửa môn."
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textColor="@color/colorTextHint"
                         android:layout_marginTop="4dp"
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
                     android:id="@+id/btnSaveSubject"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="Lưu môn học"
-                    android:textSize="16sp"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:background="@drawable/button_primary" />
+                    android:text="Lưu môn học" />
 
             </LinearLayout>
         </androidx.cardview.widget.CardView>

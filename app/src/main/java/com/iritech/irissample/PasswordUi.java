@@ -15,10 +15,11 @@ import android.widget.LinearLayout;
 public class PasswordUi {
 
     public static LinearLayout withShowToggle(Context ctx, final EditText input) {
+        FeatureUi.input(input);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
 
-        int padHorizontal = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20, ctx.getResources().getDisplayMetrics());
+        int padHorizontal = ctx.getResources().getDimensionPixelSize(R.dimen.ui_gutter);
         int padTop = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 8, ctx.getResources().getDisplayMetrics());
         layout.setPadding(padHorizontal, padTop, padHorizontal, 0);
 
@@ -33,7 +34,8 @@ public class PasswordUi {
         CheckBox chk = new CheckBox(ctx);
         chk.setText("Hiển thị mật khẩu");
         chk.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        chk.setTextColor(0xFF757575);
+        chk.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.colorTextSecondary));
+        chk.setMinHeight(FeatureUi.dp(ctx, 48));
 
         LinearLayout.LayoutParams chkParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,

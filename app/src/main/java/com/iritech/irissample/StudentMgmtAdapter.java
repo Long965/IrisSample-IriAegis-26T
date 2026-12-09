@@ -61,7 +61,8 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
         );
         boolean hasPwd = s.hasPassword;
         holder.tvPassword.setText(hasPwd ? "Có mật khẩu điểm danh" : "Chưa có mật khẩu");
-        holder.tvPassword.setTextColor(hasPwd ? 0xFF4CAF50 : 0xFFFF9800);
+        holder.tvPassword.setTextColor(androidx.core.content.ContextCompat.getColor(holder.itemView.getContext(),
+                hasPwd ? R.color.colorSuccess : R.color.colorWarning));
 
         // ================= LOGIC HIỂN THỊ ẢNH AVATAR SINH VIÊN TỔNG THỂ (CÓ CACHE) =================
         String photoPath = s.photoPath;

@@ -157,7 +157,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
             
             // Hiển thị thông báo đã verify bằng mống mắt
             textViewEmail.setText("Đã xác thực bằng mống mắt\nĐặt lại mật khẩu cho: " + email);
-            textViewEmail.setTextColor(0xFF4CAF50); // Green color
+            textViewEmail.setTextColor(getColor(R.color.colorSuccess)); // Green color
             return;
         }
         

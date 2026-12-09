@@ -76,8 +76,10 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
         search.setSingleLine(true);
         search.setHint(R.string.student_existing_search);
         search.setText(query);
-        content.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        FeatureUi.input(search);
+        content.addView(search);
         empty = new TextView(context);
+        FeatureUi.body(empty);
         empty.setPadding(0, padding, 0, padding);
         list = new ListView(context);
         list.setId(android.R.id.list);
@@ -85,10 +87,12 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
         list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         content.addView(list, new LinearLayout.LayoutParams(-1,
-                Math.round(300 * getResources().getDisplayMetrics().density), 1f));
+                FeatureUi.dp(context, Math.min(300, Math.max(96, getResources().getConfiguration().screenHeightDp / 3))), 1f));
         list.setEmptyView(empty);
         pageSummary = new TextView(context);
+        FeatureUi.body(pageSummary);
         pageSummary.setId(R.id.enrollmentPageSummary);
+        pageSummary.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(pageSummary, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout pager = new LinearLayout(context);
         previous = new Button(context);
@@ -97,6 +101,7 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
         next = new Button(context);
         next.setId(R.id.enrollmentNext);
         next.setText(R.string.student_page_next);
+        FeatureUi.styleButton(previous, false); FeatureUi.styleButton(next, false);
         pager.addView(previous, new LinearLayout.LayoutParams(0, -2, 1f));
         pager.addView(next, new LinearLayout.LayoutParams(0, -2, 1f));
         content.addView(pager, new LinearLayout.LayoutParams(-1, -2));

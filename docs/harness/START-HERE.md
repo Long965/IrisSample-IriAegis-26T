@@ -1,3 +1,7 @@
+## Latest UI review - 2026-12-06
+
+User requested a full UI omission review after the main merge and first UI polish. Current work/status: [HANDOFF.md](HANDOFF.md). Review matrix: [ui-review-20261206.md](../../artifacts/phase1/ui-review-20261206.md). Static inventory covers29 manifest Activities and11 new UI classes; review COMPLETE with276 targeted JVM/Robolectric cases and build/lint PASS (0 errors/669 warnings); visual/runtime/device acceptance remains NOT RUN. Current APK is not installed by this review. Historical853-test totals below precede the main merge and both UI follow-ups; do not present them as current-source acceptance. No new Goal, commit/push or device test.
+
 # Tiếp tục trong phiên Codex VS Code đang chạy
 
 ## Tiến độ hiện tại — 2026-12-06

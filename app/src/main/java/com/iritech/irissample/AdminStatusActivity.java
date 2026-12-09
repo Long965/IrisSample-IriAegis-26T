@@ -35,20 +35,20 @@ public class AdminStatusActivity extends AppCompatActivity {
         try { repository = createRepository(identity); }
         catch (RuntimeException invalid) { finish(); return; }
         if (!allowed()) return;
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int)(16 * getResources().getDisplayMetrics().density);
-        content.setPadding(padding, padding, padding, padding); scroll.addView(content);
-        TextView title = new TextView(this); title.setText(R.string.admin_status_title); title.setTextSize(22); content.addView(title);
+        LinearLayout content = FeatureUi.screen(this, getString(R.string.admin_status_title));
+        FeatureUi.text(content, getString(R.string.feature_admin_help));
         search = new EditText(this); search.setId(R.id.adminStatusSearch); search.setSingleLine(true);
         search.setHint(R.string.admin_status_search); search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(255)});
-        search.setSaveEnabled(false); content.addView(search);
+        search.setSaveEnabled(false); FeatureUi.input(search); content.addView(search);
         reload = button(content, R.string.admin_status_reload); reload.setId(R.id.adminStatusReload);
-        message = new TextView(this); message.setId(R.id.adminStatusMessage); content.addView(message);
+        FeatureUi.primary(reload);
+        message = FeatureUi.text(content, ""); message.setId(R.id.adminStatusMessage); FeatureUi.status(message);
+        message.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         previous = button(content, R.string.admin_status_previous);
         next = button(content, R.string.admin_status_next);
+        FeatureUi.pair(content, previous, next);
         rows = new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL); rows.setId(R.id.adminStatusRows); content.addView(rows);
-        setContentView(scroll);
+
         if (saved != null) { query = saved.getString("query", ""); offset = Math.max(0, saved.getInt("offset")); }
         search.setText(query);
         reload.setOnClickListener(v -> { query = search.getText().toString().trim(); offset = 0; load(); });
@@ -58,8 +58,7 @@ public class AdminStatusActivity extends AppCompatActivity {
     }
 
     private Button button(LinearLayout parent, int label) {
-        Button button = new Button(this); button.setText(label); button.setAllCaps(false);
-        parent.addView(button, new LinearLayout.LayoutParams(-1, -2)); return button;
+        return FeatureUi.button(parent, getString(label));
     }
     private boolean allowed() {
         if (destroyed || isFinishing()) return false;
@@ -90,10 +89,12 @@ public class AdminStatusActivity extends AppCompatActivity {
                 AdminStatusRepository.Directory value = response.body();
                 if (!response.isSuccessful() || !valid(value)) { unknown(R.string.admin_status_unknown); return; }
                 busy = false; pending = null; known = true; total = value.total; count = value.count;
+                if (value.items.isEmpty()) FeatureUi.text(rows, getString(R.string.feature_empty_accounts));
                 for (AdminStatusRepository.Admin admin : value.items) {
                     Button row = button(rows, admin.is_active ? R.string.admin_status_active : R.string.admin_status_inactive);
                     row.setText(admin.admin_id + "\n" + (admin.email == null ? "" : admin.email) + "\n" + admin.role + " — "
                             + getString(admin.is_active ? R.string.admin_status_active : R.string.admin_status_inactive));
+                    row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
                     row.setOnClickListener(v -> confirm(admin));
                 }
                 message.setText(getString(R.string.admin_status_count, count == 0 ? 0 : offset + 1, offset + count, total)); controls();
@@ -116,6 +117,7 @@ public class AdminStatusActivity extends AppCompatActivity {
     private void confirm(AdminStatusRepository.Admin admin) {
         if (busy || !known || !allowed() || (dialog != null && dialog.isShowing())) return;
         EditText reason = new EditText(this); reason.setId(android.R.id.edit); reason.setSingleLine(true);
+        FeatureUi.input(reason);
         reason.setHint(R.string.admin_status_reason); reason.setSaveEnabled(false);
         reason.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
         dialog = new AlertDialog.Builder(this)

@@ -97,6 +97,21 @@ public class SubjectListFiltersRobolectricTest {
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('QA-DELETE','A')");
         db.getWritableDatabase().execSQL("INSERT INTO checkin_history(student_id,subject_id) VALUES('QA-DELETE','A')");
     }
+    @Test public void localCourseExplainsUnavailableOnlineSessions() {
+        launch("super@example.invalid", null);
+        RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
+        RecyclerView.Adapter adapter = list.getAdapter();
+        RecyclerView.ViewHolder holder = adapter.createViewHolder(list, adapter.getItemViewType(0));
+        adapter.bindViewHolder(holder, 0); holder.itemView.performClick(); idle();
+        android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertFalse(dialog.findViewById(R.id.subjectDetailSessions).isEnabled());
+        assertFalse(dialog.findViewById(R.id.subjectDetailReports).isEnabled());
+        assertEquals(android.view.View.VISIBLE, dialog.findViewById(R.id.subjectDetailOnlineNotice).getVisibility());
+        assertTrue(dialog.findViewById(R.id.subjectDetailLegacyReports).isEnabled());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
     @Test public void deletionCommitsChildrenAndActorHistoryTogether() throws Exception {
         seedDeletionChildren(); launch("one@example.invalid",null); deleteFirstSubject();
         assertEquals(0,rows("subjects","subject_id='A'"));
@@ -326,7 +341,11 @@ public class SubjectListFiltersRobolectricTest {
             assertEquals(prefs().getSessionGeneration(),identity.getLong("generation"));
         } else assertEquals(AccessPolicy.email(),route.getStringExtra("USER_EMAIL"));
     }
-    @Test public void detailReusesScopedRosterImportAndReportRoutes() {
+    @Test @Config(application=android.app.Application.class)
+    public void detailReusesScopedRosterImportAndReportRoutes() {
+        prefs().setServerMode(true); prefs().setAuthToken("synthetic-route-access");
+        prefs().setServerUrl("https://server.example.invalid/");
+        prefs().setServerAccountId(first);
         launch("one@example.invalid",null);
         AlertDialog dialog=openFirstDetail();
         assertTrue(dialog.isShowing());

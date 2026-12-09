@@ -1,3 +1,63 @@
+## Đồng bộ toàn bộ giao diện — 09/12/2026
+
+Trạng thái: **READY_FOR_USER_UI_TEST**; kiểm tra trên thiết bị vẫn **NOT RUN / DEFERRED_TO_USER**. Phần triển khai và kiểm tra JVM/build/lint đã hoàn tất; xem kết quả và mã APK cuối trong HANDOFF.md. Có 932 ca JVM được đối chiếu theo bằng chứng mới nhất, gồm lượt xác minh cuối 42 ca PASS; đây không phải một lượt chạy lại toàn bộ trên mã cuối. Ảnh render JVM chỉ là bằng chứng bố cục, không phải ảnh chụp hay nghiệm thu thiết bị.
+
+- [ ] So sánh giao diện đăng nhập/khôi phục, hồ sơ, giảng viên/tài khoản, sinh viên, môn học, buổi học/báo cáo, audit, sao lưu và cấu hình: cùng bảng màu, kiểu tiêu đề, lề, thẻ, nhãn và ô nhập. Kiểm tra đúng màn được cấp quyền cho từng vai trò Local/Server/Student.
+- [ ] Thử màn hình hẹp, xoay ngang và cỡ chữ lớn: đọc được nhãn dài, cuộn tới hết form khi có bàn phím, nút cùng hàng không bị cắt chữ; dropdown tên giảng viên dài không tràn màn hình.
+- [ ] Lịch môn học: cuộn hàng thứ/giờ khi thiếu chỗ, chọn được cả bảy ngày và giờ tùy chỉnh; chọn/bỏ chọn, giờ kết thúc và lịch đã lưu vẫn đúng.
+- [ ] Kiểm tra trạng thái tải, rỗng, mất mạng/lỗi và thử lại; thông báo rỗng không để thẻ trống, thông báo mới phải xuất hiện. Tab, bộ lọc, phân trang và lựa chọn giữ đúng trạng thái sau khi quay lại/xoay màn hình.
+- [ ] Mở các dialog xác nhận, nhập liệu, chọn sinh viên và CSV: chữ/nút đọc được, nội dung cuộn được, Hủy/Xác nhận đúng hành vi; trường mật khẩu vẫn che và thao tác đang chạy không gửi lặp.
+- [ ] Đối chiếu màu Đúng giờ/Đi muộn/Vắng giữa danh sách, thống kê và biểu đồ; số liệu phải lấy từ dữ liệu thật trong đúng phạm vi quyền, không thay đổi do việc chỉnh giao diện.
+- [ ] Camera, Face/liveness, nhà cung cấp tệp, TalkBack và Iris thật vẫn phải kiểm tra riêng theo các mục bên dưới. Việc đồng bộ giao diện không chứng minh các phần này đã được nghiệm thu.
+
+## Button consistency follow-up - 2026-12-09 (device NOT RUN)
+
+- [ ] Compare primary/secondary buttons in Student accounts, sessions/reports, Student profile, account directory, audit and existing XML forms: typography, padding, rounded corners and disabled colors should match.
+- [ ] Check paired actions at narrow width and large font; long labels wrap without clipping, with equal row heights.
+- [ ] Press/focus enabled actions to check ripple feedback. Verify loading/disabled actions cannot submit twice; actions recover after completion/error.
+- [ ] Dashboard label reads Sinh viên; selected Student rows use teal and the same corner radius as normal rows.
+
+## Modern redesign acceptance - 2026-12-06
+
+NOT RUN / device visual acceptance:
+- Home: new overview/workspace layout, role-dependent cards, long actual summaries, scrolling, menu/profile/settings/logout routes. No simulated counts added.
+- Course/Student/staff lists: light headers, readable search/filter states, disabled actions, long names and selected/batch rows.
+- Account, session, audit and Student detail/self: light app bars, visible back icon, standalone section headings, paging and empty/error states.
+- Forms/login/recovery/settings/backup: flat semantic buttons, keyboard visibility, error/disabled/loading states, file providers and dialogs.
+- Normal/large fonts, narrow phone and landscape; TalkBack, camera/Face and real Iris remain separate user checks.
+
+## UI consistency follow-up - 2026-12-06
+
+NOT RUN / user visual checks after updated APK (installed emulator-5554 via -r, data preserved):
+- At normal and large system font: login/server settings, Student management, course card actions, Add/Edit Course, staff profile/detail and backup actions have readable labels and evenly aligned buttons.
+- Check save/cancel, camera/gallery, import/template and attendance/export pairs after long labels wrap; check disabled appearance and tap feedback.
+- Recheck account/server/local audit Previous/Next rows, selected modes, disabled paging and long labels.
+- Recheck actual keyboard, landscape and scroll access; source/JVM rendering does not certify these.
+
+## User-reported instructor popup overflow - 2026-12-06
+
+- [ ] Reopen Add/Edit Course on Medium_Phone after the installed fix; open instructor dropdown with long names. Check both popup edges stay within the app, long names wrap, selection remains correct, and the edit heading says Edit Course.
+- [ ] Repeat with large font and landscape. Installation PASS; actual visual acceptance remains NOT RUN by agent.
+
+## Full UI review follow-up - 2026-12-06 (device checks NOT RUN)
+
+- [ ] Local mode: course detail explains why online session/report actions are disabled; legacy history still opens. Student profile explains that account provisioning/reset requires server login.
+- [ ] Server mode: those actions remain reachable for the approved role and scope; revoked or changed sessions remain denied.
+- [ ] Session/report toolbar title follows mode; roster filter scrolls with keyboard and large fonts.
+- [ ] Audit: applied-filter count stays visible when collapsed; expansion/draft/applied values survive rotation.
+- [ ] Disabled buttons are distinct and cannot submit; local audit selected mode is clear.
+- [ ] Enrollment dialogs fit short/landscape screens; export/template row and scrollable profile tabs stay readable.
+
+## UI follow-up - 2026-12-06 (NOT RUN on device)
+
+- [ ] Courses: open session management and report from course detail; back button, long course IDs and scrolling remain usable.
+- [ ] Sessions: create, open, close/reopen, filter roster, Face entry, reasoned correction/history and report/export; check keyboard and large text.
+- [ ] Student account: provision/reset form, labels, disabled/loading/error states; password fields remain masked.
+- [ ] Student own profile: tabs, course/session cards, contact editing, pagination and logout.
+- [ ] Admin: account search/status, empty results, confirmation reason and pagination.
+- [ ] Audit: expand/collapse filters, apply and page results, open detail; local transfer/mutation tabs and back navigation.
+- [ ] Check narrow screens, Android status/navigation bars, font scaling and TalkBack. Build/headless checks cannot certify visual acceptance.
+
 # Kiểm thử sau bàn giao IriAegis 26T
 
 ## Bổ sung sau khi nhận main ngày 06/12/2026

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Primary Colors - Teal Mint (#66CFCF) -->
-    <color name="colorPrimary">#66CFCF</color>
-    <color name="colorPrimaryDark">#1F7F7F</color>
-    <color name="colorPrimaryLight">#A8E6E6</color>
-    <color name="colorAccent">#FF8A65</color>
+    <!-- Primary Colors - Teal -->
+    <color name="colorPrimary">#0B766E</color>
+    <color name="colorPrimaryDark">#095C56</color>
+    <color name="colorPrimaryLight">#CDEDE6</color>
+    <color name="colorAccent">#0B766E</color>
 
     <!-- Secondary Colors -->
     <color name="colorSecondary">#4DB6AC</color>
@@ -12,47 +12,48 @@
     <color name="colorSecondaryLight">#B2DFDB</color>
 
     <!-- Background Colors -->
-    <color name="colorBackground">#F5FAFA</color>
+    <color name="colorBackground">#F5F7FA</color>
     <color name="colorSurface">#FFFFFF</color>
     <color name="colorCard">#FFFFFF</color>
-    <color name="colorCardElevated">#F8FFFE</color>
+    <color name="colorCardElevated">#F0F8F5</color>
 
     <!-- Text Colors -->
-    <color name="colorTextPrimary">#263238</color>
-    <color name="colorTextSecondary">#607D8B</color>
-    <color name="colorTextHint">#78909C</color>
+    <color name="colorTextPrimary">#172F3D</color>
+    <color name="colorTextSecondary">#526675</color>
+    <color name="colorTextHint">#667C8A</color>
     <color name="colorTextOnPrimary">#FFFFFF</color>
     <color name="colorTextOnAccent">#FFFFFF</color>
-    <color name="colorTextDark">#1B2631</color>
+    <color name="colorTextDark">#142B38</color>
 
     <!-- Status Colors -->
-    <color name="colorSuccess">#43A047</color>
+    <color name="colorSuccess">#237A50</color>
     <color name="colorSuccessLight">#E8F5E9</color>
-    <color name="colorError">#E53935</color>
-    <color name="colorDanger">#E53935</color>
+    <color name="colorError">#C4333F</color>
+    <color name="colorDanger">#C4333F</color>
     <color name="colorErrorLight">#FFEBEE</color>
-    <color name="colorWarning">#FB8C00</color>
+    <color name="colorWarning">#9B5B09</color>
     <color name="colorWarningLight">#FFF3E0</color>
     <color name="colorInfo">#039BE5</color>
     <color name="colorInfoLight">#E1F5FE</color>
 
     <!-- Special Colors -->
-    <color name="colorDivider">#E0E0E0</color>
+    <color name="colorDivider">#E1E8ED</color>
     <color name="colorShadow">#14000000</color>
-    <color name="colorRipple">#2266CFCF</color>
+    <color name="colorRipple">#260B766E</color>
+    <color name="colorRippleOnPrimary">#33FFFFFF</color>
     <color name="colorOverlay">#66000000</color>
-    <color name="colorInputBg">#F5F8F8</color>
-    <color name="colorInputStroke">#CFD8DC</color>
-    <color name="colorInputStrokeFocused">#66CFCF</color>
+    <color name="colorInputBg">#F6F8FA</color>
+    <color name="colorInputStroke">#CFDAE1</color>
+    <color name="colorInputStrokeFocused">#0B766E</color>
 
     <!-- Gradient Colors -->
-    <color name="gradientStart">#2D9E9E</color>
-    <color name="gradientMiddle">#268E8E</color>
-    <color name="gradientEnd">#1F7F7F</color>
+    <color name="gradientStart">#0B766E</color>
+    <color name="gradientMiddle">#0B766E</color>
+    <color name="gradientEnd">#095C56</color>
 
     <!-- Header Gradient (darker for text contrast) -->
-    <color name="headerGradientStart">#2D9E9E</color>
-    <color name="headerGradientEnd">#1F7F7F</color>
+    <color name="headerGradientStart">#0B766E</color>
+    <color name="headerGradientEnd">#0B766E</color>
 
     <!-- Card Accent Colors -->
     <color name="cardAccentBlue">#E0F7FA</color>
@@ -63,12 +64,12 @@
     <color name="cardAccentPurple">#F3E5F5</color>
 
     <!-- Specific Feature Colors -->
-    <color name="colorIris">#7E57C2</color>
+    <color name="colorIris">#6A51AC</color>
     <color name="colorIrisLight">#EDE7F6</color>
     <color name="colorDemo">#F4511E</color>
     <color name="colorDemoLight">#FBE9E7</color>
 
     <!-- Tab Colors -->
-    <color name="tabActive">#66CFCF</color>
-    <color name="tabInactive">#B0BEC5</color>
+    <color name="tabActive">#0B766E</color>
+    <color name="tabInactive">#667C8A</color>
 </resources>

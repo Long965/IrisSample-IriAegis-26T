@@ -11,16 +11,15 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:elevation="0dp"
-        android:theme="@style/AppTheme.AppBarOverlay">
+        android:theme="@style/AppTheme" android:background="@color/colorBackground">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="@drawable/gradient_background"
+            android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height"
+            android:background="@color/colorBackground"
             app:title="Danh sách môn học"
-            app:titleTextColor="@android:color/white"
-            app:popupTheme="@style/AppTheme.PopupOverlay" />
+            app:titleTextColor="@color/colorTextPrimary"
+            app:navigationIcon="@drawable/ic_modern_back_dark" app:popupTheme="@style/AppTheme.PopupOverlay"  style="@style/UiToolbar"/>
     </com.google.android.material.appbar.AppBarLayout>
 
     <LinearLayout
@@ -33,18 +32,15 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/gradient_background"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
+            android:background="@color/colorBackground"
+            android:orientation="vertical" android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter"
             android:paddingBottom="24dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Quản lý các môn học trong hệ thống"
-                android:textSize="14sp"
-                android:textColor="#E6FFFFFF" />
+                android:text="Quản lý các môn học trong hệ thống" android:textSize="15sp"
+                android:textColor="@color/colorTextSecondary" />
         </LinearLayout>
 
         <!-- Thanh tìm kiếm -->
@@ -60,17 +56,10 @@
                 android:id="@+id/editSearchSubject"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:background="@drawable/bg_search_bar"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
                 android:hint="Tìm kiếm môn học hoặc mã môn..."
-                android:textColorHint="@color/colorTextHint"
-                android:textSize="14sp"
-                android:textColor="@color/colorTextPrimary"
                 android:inputType="text"
                 android:maxLines="1"
-                android:imeOptions="actionSearch" />
+                android:imeOptions="actionSearch"  style="@style/UiInput"/>
         </LinearLayout>
 
         <!-- Danh sách môn học -->
@@ -83,24 +72,22 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:labelFor="@id/filterSubjectInstructor"
-                android:text="@string/subject_filter_instructor" />
+                android:text="@string/subject_filter_instructor"  style="@style/UiFormLabel" android:layout_marginBottom="6dp"/>
             <Spinner
                 android:id="@+id/filterSubjectInstructor"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:saveEnabled="false" />
+                android:saveEnabled="false"  style="@style/UiSpinner"/>
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:labelFor="@id/filterSubjectAssignment"
-                android:text="@string/subject_filter_assignment" />
+                android:text="@string/subject_filter_assignment"  style="@style/UiFormLabel" android:layout_marginBottom="6dp"/>
             <Spinner
                 android:id="@+id/filterSubjectAssignment"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:saveEnabled="false" />
+                android:saveEnabled="false"  style="@style/UiSpinner"/>
         </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerSubjects"
@@ -128,16 +115,13 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Chưa có môn học nào"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/colorTextSecondary" />
+                android:text="Chưa có môn học nào" android:textSize="20sp"
+                android:textStyle="bold" android:textColor="@color/colorPrimaryDark"  android:accessibilityHeading="true"/>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nhấn nút bên dưới để thêm môn học mới"
-                android:textSize="14sp"
+                android:text="Nhấn nút bên dưới để thêm môn học mới" android:textSize="15sp"
                 android:textColor="@color/colorTextHint"
                 android:layout_marginTop="8dp"
                 android:gravity="center" />
@@ -150,7 +134,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
+        android:layout_margin="16dp"
         android:src="@android:drawable/ic_input_add"
         app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"
@@ -163,7 +147,7 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="20dp"
+        android:layout_marginEnd="16dp"
         android:layout_marginBottom="84dp"
         android:src="@drawable/ic_upload_white"
         android:background="@drawable/bg_fab_secondary"

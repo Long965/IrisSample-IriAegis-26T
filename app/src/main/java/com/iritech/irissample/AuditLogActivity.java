@@ -27,7 +27,8 @@ public class AuditLogActivity extends AppCompatActivity {
     private final Map<String, String> filters = new LinkedHashMap<>();
     private LinearLayout rows;
     private TextView message;
-    private Button reload, previous, next;
+    private Button reload, previous, next, filterToggle;
+    private LinearLayout filterFields;
     private int offset, total, count, serial;
     private boolean busy, known, destroyed;
     private Call<?> pending;
@@ -52,31 +53,45 @@ public class AuditLogActivity extends AppCompatActivity {
         try { repository = createRepository(identity); }
         catch (RuntimeException invalid) { finish(); return; }
         if (!allowed()) return;
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int)(16 * getResources().getDisplayMetrics().density);
-        content.setPadding(padding, padding, padding, padding); scroll.addView(content);
-        TextView title = new TextView(this); title.setText(R.string.audit_title); title.setTextSize(22); content.addView(title);
-        TextView help = new TextView(this); help.setText(R.string.audit_help); content.addView(help);
+        LinearLayout content = FeatureUi.screen(this, getString(R.string.audit_title));
+        FeatureUi.text(content, getString(R.string.audit_help));
+        filterToggle = FeatureUi.button(content, getString(R.string.feature_audit_filters));
+        filterToggle.setTag("audit-filter-toggle");
+        filterFields = new LinearLayout(this);
+        filterFields.setTag("audit-filter-fields");
+        filterFields.setOrientation(LinearLayout.VERTICAL);
+        content.addView(filterFields);
+        filterFields.setVisibility(saved != null && saved.getBoolean("filters_expanded")
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+        filterToggle.setOnClickListener(v -> {
+            filterFields.setVisibility(filterFields.getVisibility() == android.view.View.VISIBLE
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+            updateFilterToggle();
+        });
         Bundle applied = saved == null ? null : saved.getBundle("filters");
         Bundle drafts = saved == null ? null : saved.getBundle("drafts");
         for (int i = 0; i < KEYS.length; i++) {
             String key = KEYS[i];
-            TextView label = new TextView(this); label.setText(LABELS[i]); content.addView(label);
+            TextView label = new TextView(this); label.setText(LABELS[i]); FeatureUi.label(label); filterFields.addView(label);
             EditText input = new EditText(this); input.setSingleLine(true); input.setSaveEnabled(false);
+            input.setId(android.view.View.generateViewId()); label.setLabelFor(input.getId());
             input.setTag(key); input.setHint(LABELS[i]);
             input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(255)});
-            content.addView(input); inputs.put(key, input);
+            FeatureUi.input(input); filterFields.addView(input); inputs.put(key, input);
             if (applied != null && applied.containsKey(key)) filters.put(key, applied.getString(key));
             if (drafts != null) input.setText(drafts.getString(key, ""));
         }
+        updateFilterToggle();
         reload = button(content, R.string.admin_status_reload, R.id.auditReload);
-        message = new TextView(this); message.setId(R.id.auditMessage); content.addView(message);
+        FeatureUi.primary(reload);
+        message = FeatureUi.text(content, ""); message.setId(R.id.auditMessage); FeatureUi.status(message);
+        message.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         previous = button(content, R.string.admin_status_previous, R.id.auditPrevious);
         next = button(content, R.string.admin_status_next, R.id.auditNext);
+        FeatureUi.pair(content, previous, next);
         rows = new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL); rows.setId(R.id.auditRows);
-        rows.setSaveEnabled(false); content.addView(rows); setContentView(scroll);
+        rows.setSaveEnabled(false); content.addView(rows);
         offset = saved == null ? 0 : Math.max(0, saved.getInt("offset"));
         reload.setOnClickListener(v -> {
             filters.clear();
@@ -84,15 +99,20 @@ public class AuditLogActivity extends AppCompatActivity {
                 String value = input.getValue().getText().toString();
                 if (!value.isEmpty()) filters.put(input.getKey(), value);
             }
+            updateFilterToggle();
             offset = 0; load();
         });
         previous.setOnClickListener(v -> { if (!busy && known && offset > 0) { offset = Math.max(0, offset - 100); load(); } });
         next.setOnClickListener(v -> { if (!busy && known && count > 0 && (long)offset + count < total) { offset += count; load(); } });
         load();
     }
+    private void updateFilterToggle() {
+        filterToggle.setText(getString(filterFields.getVisibility() == android.view.View.VISIBLE
+                ? R.string.feature_audit_filters_hide_count : R.string.feature_audit_filters_count, filters.size()));
+    }
+
     private Button button(LinearLayout parent, int label, int id) {
-        Button button = new Button(this); button.setText(label); button.setId(id); button.setAllCaps(false);
-        parent.addView(button, new LinearLayout.LayoutParams(-1, -2)); return button;
+        Button button = FeatureUi.button(parent, getString(label)); button.setId(id); return button;
     }
     private boolean allowed() {
         if (destroyed || isFinishing()) return false;
@@ -103,7 +123,7 @@ public class AuditLogActivity extends AppCompatActivity {
         finish(); return false;
     }
     private void controls() {
-        reload.setEnabled(!busy);
+        reload.setEnabled(!busy); filterToggle.setEnabled(!busy);
         for (EditText input : inputs.values()) input.setEnabled(!busy);
         previous.setEnabled(!busy && known && offset > 0);
         next.setEnabled(!busy && known && count > 0 && (long)offset + count < total);
@@ -127,11 +147,13 @@ public class AuditLogActivity extends AppCompatActivity {
                 AdminStatusRepository.AuditDirectory value = response.body();
                 if (!response.isSuccessful() || !valid(value)) { unknown(); return; }
                 busy = false; known = true; pending = null; total = value.total; count = value.count;
+                if (value.items.isEmpty()) FeatureUi.text(rows, getString(R.string.feature_empty_audit));
                 for (AdminStatusRepository.AuditEvent event : value.items) {
                     TextView row = new TextView(AuditLogActivity.this); row.setSaveEnabled(false);
                     row.setText(getString(R.string.audit_row, event.occurred_at, event.actor_type, event.actor_id,
                             event.action, event.target_type, event.target_id, event.result, event.request_id));
-                    row.setPadding(0, 16, 0, 16); rows.addView(row);
+                    row.setTextSize(15); row.setLineSpacing(FeatureUi.dp(AuditLogActivity.this, 4), 1);
+                    FeatureUi.card(row); rows.addView(row);
                     row.setOnClickListener(v -> showDetail(event));
                 }
                 message.setText(getString(R.string.audit_count, count == 0 ? 0 : offset + 1, offset + count, total)); controls();
@@ -236,6 +258,8 @@ public class AuditLogActivity extends AppCompatActivity {
     @Override protected void onResume() { super.onResume(); if (repository != null) allowed(); }
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBundle("identity", identity); out.putInt("offset", offset);
+        out.putBoolean("filters_expanded", filterFields != null
+                && filterFields.getVisibility() == android.view.View.VISIBLE);
         Bundle applied = new Bundle(), drafts = new Bundle();
         for (Map.Entry<String, String> filter : filters.entrySet()) applied.putString(filter.getKey(), filter.getValue());
         for (Map.Entry<String, EditText> input : inputs.entrySet()) drafts.putString(input.getKey(), input.getValue().getText().toString());

@@ -12,43 +12,41 @@
             android:id="@+id/subjectDetailInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textIsSelectable="true" />
-        <Button
+            android:textIsSelectable="true" android:textSize="15sp" android:lineSpacingExtra="4dp" android:layout_marginBottom="12dp" />
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailStudents"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/subject_detail_students" />
-        <Button
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailImport"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/subject_detail_import" />
-        <Button
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailTemplate"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/csv_template_save" />
 
-        <Button
+        <TextView android:id="@+id/subjectDetailOnlineNotice"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/feature_sessions_online" android:textColor="@color/colorTextSecondary"
+            android:layout_marginTop="12dp" android:visibility="gone"  android:textAppearance="@style/UiBody"/>
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailSessions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/session_title" />
-        <Button
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailReports"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/session_report" />
-        <Button
+        <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
             android:id="@+id/subjectDetailLegacyReports"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/session_legacy_reports" />
     </LinearLayout>
 </ScrollView>

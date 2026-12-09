@@ -137,6 +137,16 @@ public class AttendanceSessionRobolectricTest {
         summary.addProperty("roster_count", rosterSize); summary.add("counts", counts); data.add("summary", summary);
         return data.toString();
     }
+    @Test public void toolbarTracksReportModeAndReturnsToSessions() throws Exception {
+        launch();
+        androidx.appcompat.widget.Toolbar toolbar = activity.getWindow().getDecorView().findViewWithTag("feature-toolbar");
+        assertEquals(activity.getString(R.string.session_title), toolbar.getTitle().toString());
+        button(activity.getString(R.string.session_report)).performClick(); await();
+        assertEquals(activity.getString(R.string.session_report), toolbar.getTitle().toString());
+        button(activity.getString(R.string.session_report_back)).performClick(); await();
+        assertEquals(activity.getString(R.string.session_title), toolbar.getTitle().toString());
+    }
+
     @Test public void rosterFiltersWholeSnapshotBeforePagingAndSurvivesRecreation() throws Exception {
         rosterSize = 45; launch(); select();
         assertNotNull(rosterRow("S000")); assertNull(rosterRow("S044"));

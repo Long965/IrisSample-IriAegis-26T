@@ -315,21 +315,20 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void setupMainTabs() {
+        btnTabExport.setSelected(true);
         View.OnClickListener tabClickListener = v -> {
             resetTabButtons();
+            v.setSelected(true);
             layoutExportTab.setVisibility(View.GONE);
             layoutEmailTab.setVisibility(View.GONE);
             layoutViewTab.setVisibility(View.GONE);
 
             int id = v.getId();
             if (id == R.id.btnTabExport) {
-                btnTabExport.setTextColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
                 layoutExportTab.setVisibility(View.VISIBLE);
             } else if (id == R.id.btnTabEmail) {
-                btnTabEmail.setTextColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
                 layoutEmailTab.setVisibility(View.VISIBLE);
             } else if (id == R.id.btnTabItemView) {
-                btnTabItemView.setTextColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
                 layoutViewTab.setVisibility(View.VISIBLE);
                 applyFilterAndRefresh();
             }
@@ -341,10 +340,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void resetTabButtons() {
-        int colorSec = ContextCompat.getColor(this, R.color.colorTextSecondary);
-        btnTabExport.setTextColor(colorSec);
-        btnTabEmail.setTextColor(colorSec);
-        btnTabItemView.setTextColor(colorSec);
+        btnTabExport.setSelected(false);
+        btnTabEmail.setSelected(false);
+        btnTabItemView.setSelected(false);
     }
 
     private void setupSubTabs() {
@@ -384,10 +382,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo ngày"));
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo kì"));
 
-            viewModeTabLayout.setTabMode(TabLayout.MODE_FIXED);
-            viewModeTabLayout.setTabGravity(TabLayout.GRAVITY_FILL);
-            viewModeTabLayout.setTabTextColors(Color.parseColor("#757575"), Color.parseColor("#00796B"));
-            viewModeTabLayout.setSelectedTabIndicatorColor(Color.parseColor("#00796B"));
+            viewModeTabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);
+            viewModeTabLayout.setTabTextColors(ContextCompat.getColor(this, R.color.colorTextSecondary),
+                    ContextCompat.getColor(this, R.color.colorPrimaryDark));
+            viewModeTabLayout.setSelectedTabIndicatorColor(ContextCompat.getColor(this, R.color.colorPrimary));
             viewModeTabLayout.setSelectedTabIndicatorHeight((int) (3 * getResources().getDisplayMetrics().density));
 
             viewModeTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -1065,7 +1063,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         entries.add(new PieEntry(globalAbsentCount, "Vắng mặt"));
 
         PieDataSet dataSet = new PieDataSet(entries, "");
-        dataSet.setColors(Color.parseColor("#0288D1"), Color.parseColor("#26A69A"), Color.parseColor("#FF7043"));
+        dataSet.setColors(ContextCompat.getColor(this, R.color.colorSuccess), ContextCompat.getColor(this, R.color.colorWarning), ContextCompat.getColor(this, R.color.colorError));
         dataSet.setSliceSpace(2f);
         dataSet.setValueTextColor(Color.WHITE);
         dataSet.setValueTextSize(14f);
@@ -1109,9 +1107,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         legend.setYOffset(5f);
 
         List<com.github.mikephil.charting.components.LegendEntry> legendEntries = new ArrayList<>();
-        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đúng giờ", Legend.LegendForm.CIRCLE, 10f, 2f, null, Color.parseColor("#0288D1")));
-        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đi muộn", Legend.LegendForm.CIRCLE, 10f, 2f, null, Color.parseColor("#26A69A")));
-        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Vắng mặt", Legend.LegendForm.CIRCLE, 10f, 2f, null, Color.parseColor("#FF7043")));
+        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đúng giờ", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorSuccess)));
+        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đi muộn", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorWarning)));
+        legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Vắng mặt", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorError)));
         legend.setCustom(legendEntries);
 
         pieChartAttendance.animateY(800);

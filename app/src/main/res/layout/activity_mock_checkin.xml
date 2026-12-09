@@ -11,28 +11,20 @@
     <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/gradient_background"
-        android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="20dp">
+        android:layout_height="wrap_content" android:background="@color/colorBackground"
+        android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingTop="16dp" android:paddingBottom="16dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Điểm danh thử nghiệm"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:textColor="@android:color/white" />
+            android:text="Điểm danh thử nghiệm" android:textSize="24sp"
+            android:textStyle="bold" android:textColor="@color/colorTextPrimary" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Chế độ mô phỏng điểm danh"
-            android:textSize="14sp"
-            android:textColor="#E6FFFFFF"
+            android:text="Chế độ mô phỏng điểm danh" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
             android:layout_marginTop="4dp" />
     </LinearLayout>
 
@@ -42,9 +34,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:layout_marginTop="12dp"
-        app:cardCornerRadius="16dp"
-        app:cardElevation="3dp"
+        android:layout_marginTop="12dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
         app:cardBackgroundColor="@color/colorCard">
 
         <LinearLayout
@@ -56,45 +46,30 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Môn học"
-                android:textSize="13sp"
-                android:textColor="@color/colorTextSecondary"
-                android:layout_marginBottom="4dp" />
+                android:text="Môn học" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/spinnerSubject"/>
 
             <Spinner
                 android:id="@+id/spinnerSubject"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:background="@drawable/spinner_background"
-                android:paddingStart="12dp"
-                android:paddingEnd="36dp"
-                android:layout_marginBottom="12dp" />
+                android:layout_marginBottom="12dp"  style="@style/UiSpinner"/>
 
             <CheckBox
                 android:id="@+id/chkUseCustomTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sử dụng thời gian tuỳ chỉnh"
-                android:textSize="14sp"
+                android:text="Sử dụng thời gian tuỳ chỉnh" android:textSize="15sp"
                 android:textColor="@color/colorTextPrimary"
                 android:buttonTint="@color/colorPrimary"
-                android:layout_marginBottom="8dp" />
+                android:layout_marginBottom="8dp"  android:minHeight="48dp"/>
 
             <EditText
                 android:id="@+id/edtCustomTime"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:background="@drawable/edit_text_background"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:textSize="14sp"
-                android:textColor="@color/colorTextPrimary"
                 android:hint="VD: 2024-01-15 08:30:00"
-                android:textColorHint="@color/colorTextHint"
                 android:inputType="text"
-                android:visibility="gone" />
+                android:visibility="gone"  style="@style/UiInput"/>
 
         </LinearLayout>
     </androidx.cardview.widget.CardView>
@@ -148,8 +123,7 @@
     <androidx.cardview.widget.CardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:cardCornerRadius="0dp"
-        app:cardElevation="8dp"
+        app:cardCornerRadius="0dp" app:cardElevation="0dp"
         app:cardBackgroundColor="@color/colorCard">
 
         <LinearLayout
@@ -158,70 +132,50 @@
             android:orientation="vertical"
             android:padding="12dp">
 
-            <LinearLayout
+            <com.iritech.irissample.EqualHeightButtonRow
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSuccess"
                     android:id="@+id/btnCheckinAll"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Điểm danh tất cả"
-                    android:textSize="13sp"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:background="@drawable/button_success"
                     android:layout_marginEnd="4dp" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonWarning"
                     android:id="@+id/btnRandomCheckin"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Ngẫu nhiên"
-                    android:textSize="13sp"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:background="@drawable/button_warning"
                     android:layout_marginStart="4dp" />
-            </LinearLayout>
+            </com.iritech.irissample.EqualHeightButtonRow>
 
-            <LinearLayout
+            <com.iritech.irissample.EqualHeightButtonRow
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginTop="8dp">
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonDanger"
                     android:id="@+id/btnClearToday"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Xoá hôm nay"
-                    android:textSize="13sp"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:background="@drawable/button_danger"
                     android:layout_marginEnd="4dp" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                     android:id="@+id/btnBack"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Quay lại"
-                    android:textSize="13sp"
-                    android:textAllCaps="false"
-                    android:textColor="@color/colorPrimaryDark"
-                    android:background="@drawable/button_secondary"
                     android:layout_marginStart="4dp" />
-            </LinearLayout>
+            </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 

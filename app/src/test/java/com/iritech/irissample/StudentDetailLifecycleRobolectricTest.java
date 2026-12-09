@@ -155,6 +155,22 @@ public class StudentDetailLifecycleRobolectricTest {
         fail("Missing date control");
     }
 
+    @Test public void localProfileExplainsOnlineAccountManagement() throws Exception {
+        launch("S1", EMAIL); loaded();
+        assertTrue(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
+    }
+
+    @Test @Config(application = android.app.Application.class)
+    public void onlineProfileKeepsAccountManagementEntry() throws Exception {
+        com.iritech.irissample.sync.data.AndroidSyncPrefs online =
+                new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
+        online.setServerMode(true); online.setAuthToken("synthetic-profile-access");
+        assertFalse(launch("S1", EMAIL).isFinishing()); loaded();
+        assertTrue(content().contains(controller.get().getString(R.string.student_account_title)));
+        assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+    }
+
     @Test public void historyFiltersBeforePagingAndRetainsWithdrawnCourseById() throws Exception {
         historyFixture(); launch("S1", EMAIL); loaded(); tab(2);
         assertTrue(content().contains("Đã ghi nhận: 53 lượt điểm danh"));

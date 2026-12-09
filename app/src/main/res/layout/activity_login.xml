@@ -43,7 +43,7 @@
                     android:id="@+id/textViewAppName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Iris Attendance"
+                    android:text="@string/modern_brand"
                     android:textSize="28sp"
                     android:textColor="@android:color/white"
                     android:textStyle="bold"
@@ -53,8 +53,7 @@
                     android:id="@+id/textViewAppTagline"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Hệ thống điểm danh thông minh"
-                    android:textSize="14sp"
+                    android:text="@string/modern_home_subtitle" android:textSize="15sp"
                     android:textColor="#E6FFFFFF"
                     android:layout_marginTop="4dp" />
             </LinearLayout>
@@ -65,11 +64,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
-                android:layout_marginEnd="20dp"
-                android:layout_marginTop="-24dp"
-                android:layout_marginBottom="24dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="4dp"
+                android:layout_marginEnd="20dp" android:layout_marginTop="0dp"
+                android:layout_marginBottom="24dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
                 app:cardBackgroundColor="@color/colorCard">
 
                 <LinearLayout
@@ -82,15 +78,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Đăng nhập"
-                        android:textSize="22sp"
+                        android:textSize="24sp"
                         android:textColor="@color/colorTextPrimary"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Vui lòng nhập thông tin tài khoản"
-                        android:textSize="14sp"
+                        android:text="Vui lòng nhập thông tin tài khoản" android:textSize="15sp"
                         android:textColor="@color/colorTextSecondary"
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="24dp" />
@@ -107,8 +102,7 @@
                             android:id="@+id/editTextEmail"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textEmailAddress"
-                            android:textSize="15sp" />
+                            android:inputType="textEmailAddress" android:textSize="16sp"  android:textColorHint="@color/colorTextHint" android:textColor="@color/ui_input_text" android:minHeight="@dimen/ui_input_height"/>
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
@@ -124,8 +118,7 @@
                             android:id="@+id/editTextPassword"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textPassword"
-                            android:textSize="15sp" />
+                            android:inputType="textPassword" android:textSize="16sp"  android:textColorHint="@color/colorTextHint" android:textColor="@color/ui_input_text" android:minHeight="@dimen/ui_input_height"/>
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
@@ -140,14 +133,13 @@
                         android:textStyle="bold"
                         android:clickable="true"
                         android:focusable="true"
-                        android:padding="4dp" />
+                        android:padding="4dp"  android:minHeight="48dp" android:minWidth="48dp" />
 
                     <Button
                         android:id="@+id/buttonLogin"
                         style="@style/ButtonPrimary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
                         android:layout_marginTop="20dp"
                         android:text="Đăng nhập" />
 
@@ -181,22 +173,13 @@
                             android:background="@color/colorDivider" />
                     </LinearLayout>
 
-                    <Button
+                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonIris"
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="48dp"
                         android:text="Đăng nhập bằng mống mắt"
-                        android:textSize="15sp"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        android:textAllCaps="false"
-                        android:background="@drawable/button_iris"
                         android:drawableStart="@android:drawable/ic_menu_view"
-                        android:drawablePadding="12dp"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:elevation="2dp" />
+                        android:drawablePadding="12dp" />
 
                     <Button
                         android:id="@+id/buttonRegister"
@@ -204,18 +187,14 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="Đăng ký tài khoản"
-                        android:textColor="@color/colorPrimaryDark"
-                        android:background="@android:color/transparent"
-                        android:textAllCaps="false"
-                        android:visibility="gone" />
+                        android:visibility="gone"  style="@style/ButtonText" />
 
-                    <Button
+                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                         android:id="@+id/buttonServerSettings"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Cấu hình máy chủ"
-                        android:textAllCaps="false" />
+                        android:text="Cấu hình máy chủ" />
 
                     <TextView
                         android:id="@+id/textViewError"

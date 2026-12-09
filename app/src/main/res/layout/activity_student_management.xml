@@ -4,19 +4,16 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F5F5">
+    android:background="@color/colorBackground">
 
     <!-- Toolbar giống SubjectListActivity -->
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content" android:background="@color/colorBackground" android:theme="@style/AppTheme" android:elevation="0dp">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="#26A69A"
-            app:titleTextColor="@android:color/white"/>
+            android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height" android:background="@color/colorBackground" app:navigationIcon="@drawable/ic_modern_back_dark" app:titleTextColor="@color/colorTextPrimary" style="@style/UiToolbar"/>
     </com.google.android.material.appbar.AppBarLayout>
 
     <!-- Nội dung chính -->
@@ -31,45 +28,37 @@
             android:id="@+id/editSearchStudent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="12dp"
-            android:background="@drawable/bg_search_bar"
+            android:layout_margin="16dp"
             android:hint="Tìm kiếm sinh viên..."
-            android:padding="12dp"
             android:drawableStart="@android:drawable/ic_menu_search"
-            android:drawablePadding="8dp"/>
+            android:drawablePadding="8dp" style="@style/UiInput"/>
 
         <!-- Nút Import CSV -->
-        <Button
+        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
             android:id="@+id/btnImportCsv"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
             android:layout_marginBottom="4dp"
-            android:text="Nhập CSV"
-            app:backgroundTint="#78909C"
-            android:textColor="@android:color/white"/>
+            android:text="Nhập CSV"/>
 
         <!-- Nút Điểm danh bằng mật khẩu -->
-        <Button
+        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
             android:id="@+id/btnCsvTemplate"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginBottom="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
             android:text="@string/csv_template_save" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
             android:id="@+id/btnCheckinByPassword"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
             android:layout_marginBottom="8dp"
-            android:text="Điểm danh bằng mật khẩu"
-            app:backgroundTint="#26A69A"
-            android:textColor="@android:color/white"/>
+            android:text="Điểm danh bằng mật khẩu"/>
 
         <!-- RecyclerView danh sách -->
         <androidx.recyclerview.widget.RecyclerView
@@ -116,6 +105,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="16dp"
+        android:contentDescription="@string/ui_add_student"
         android:src="@android:drawable/ic_input_add"
         app:backgroundTint="@color/colorPrimary"
         app:tint="@android:color/white"/>

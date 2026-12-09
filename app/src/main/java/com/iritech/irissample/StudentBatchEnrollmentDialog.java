@@ -45,11 +45,12 @@ public final class StudentBatchEnrollmentDialog extends DialogFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (16 * getResources().getDisplayMetrics().density);
         content.setPadding(padding, padding, padding, padding);
-        status = new TextView(requireContext()); status.setId(android.R.id.message); content.addView(status);
+        status = new TextView(requireContext()); status.setId(android.R.id.message); FeatureUi.status(status); content.addView(status);
         courses = new ListView(requireContext()); courses.setId(android.R.id.list);
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         courses.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
         content.addView(courses, new LinearLayout.LayoutParams(-1,
-                (int) (240 * getResources().getDisplayMetrics().density)));
+                FeatureUi.dp(requireContext(), Math.min(240, Math.max(96, getResources().getConfiguration().screenHeightDp / 3)))));
         courses.setOnItemClickListener((parent, view, position, id) -> {
             if (state != null && !state.loading && !state.saving && position < state.courses.size()) {
                 selectedCourse = state.courses.get(position).id; render();

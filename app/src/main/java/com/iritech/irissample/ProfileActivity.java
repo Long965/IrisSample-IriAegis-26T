@@ -220,8 +220,8 @@ public class ProfileActivity extends AppCompatActivity {
 
     private void setupGenderSpinner() {
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(this,
-                R.array.gender_array, android.R.layout.simple_spinner_item);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.array.gender_array, R.layout.item_instructor_selected);
+        adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinnerGender.setAdapter(adapter);
     }
 
@@ -276,11 +276,11 @@ public class ProfileActivity extends AppCompatActivity {
         boolean hasIris = dbHelper.hasAdminEnrolledIris(currentUserEmail);
         if (hasIris) {
             textViewIrisStatus.setText("Đã ghi danh mống mắt");
-            textViewIrisStatus.setTextColor(0xFF4CAF50);
+            textViewIrisStatus.setTextColor(getColor(R.color.colorSuccess));
             buttonEnrollIris.setText("Ghi danh lại");
         } else {
             textViewIrisStatus.setText("Chưa ghi danh");
-            textViewIrisStatus.setTextColor(0xFF999999);
+            textViewIrisStatus.setTextColor(getColor(R.color.colorTextSecondary));
             buttonEnrollIris.setText("Ghi danh mống mắt");
         }
     }
@@ -416,7 +416,7 @@ public class ProfileActivity extends AppCompatActivity {
             if (code == 0) {
                 if (dbHelper.updateAdminIrisEnrollment(currentUserEmail)) {
                     textViewIrisStatus.setText("Đã ghi danh mống mắt");
-                    textViewIrisStatus.setTextColor(0xFF4CAF50);
+                    textViewIrisStatus.setTextColor(getColor(R.color.colorSuccess));
                     buttonEnrollIris.setText("Ghi danh lại");
                     Toast.makeText(this, "Ghi danh mống mắt thành công!", Toast.LENGTH_SHORT).show();
                 } else {

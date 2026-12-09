@@ -1,0 +1,16 @@
+<resources>
+    <string name="modern_brand">IriAegis</string>
+    <string name="modern_greeting">Không gian quản lý</string>
+    <string name="modern_home_title">Lớp học trong tầm tay</string>
+    <string name="modern_home_subtitle">Theo dõi sinh viên, quản lý môn học và điểm danh tại một nơi.</string>
+    <string name="modern_overview">Tổng quan</string>
+    <string name="modern_quick_access">Không gian làm việc</string>
+    <string name="modern_courses">Môn học</string>
+    <string name="modern_course_help">Lớp học, buổi học và báo cáo</string>
+    <string name="modern_students">Sinh viên</string>
+    <string name="modern_student_help">Hồ sơ và danh sách lớp</string>
+    <string name="modern_admins">Giảng viên</string>
+    <string name="modern_admin_help">Tài khoản và phân quyền</string>
+    <string name="modern_demo">Điểm danh thử</string>
+    <string name="modern_demo_help">Công cụ mô phỏng · Demo</string>
+</resources>

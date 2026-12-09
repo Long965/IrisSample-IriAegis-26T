@@ -212,8 +212,8 @@ public class SubjectListActivity extends AppCompatActivity {
             editSearchSubject.setText(state.getString("subject_filter_search", ""));
         }
         ArrayAdapter<CharSequence> choices = ArrayAdapter.createFromResource(this,
-                R.array.subject_assignment_filters, android.R.layout.simple_spinner_item);
-        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.array.subject_assignment_filters, R.layout.item_instructor_selected);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
         assignmentFilter.setAdapter(choices);
         assignmentFilter.setSelection(selectedAssignment);
         assignmentFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -242,8 +242,8 @@ public class SubjectListActivity extends AppCompatActivity {
         int position = filterInstructorIds.indexOf(selectedInstructorId);
         if (position < 0) { position = 0; selectedInstructorId = null; }
         ArrayAdapter<String> choices = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, labels);
-        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, labels);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
         instructorFilter.setAdapter(choices);
         instructorFilter.setSelection(position);
         instructorFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -517,9 +517,16 @@ public class SubjectListActivity extends AppCompatActivity {
         legacyReports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
         legacyReports.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class));
         View sessions = content.findViewById(R.id.subjectDetailSessions);
+        boolean online = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
+        content.findViewById(R.id.subjectDetailOnlineNotice).setVisibility(!online
+                && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        FeatureUi.styleButton((android.widget.Button) sessions, true);
+        FeatureUi.styleButton((android.widget.Button) reports, false);
+        sessions.setEnabled(online); reports.setEnabled(online);
         sessions.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
         sessions.setOnClickListener(v -> {
-            if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
                 startActivity(AttendanceSessionActivity.intent(this, subject.getSubjectId()));
         });
         roster.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_VIEW) ? View.VISIBLE : View.GONE);
@@ -528,7 +535,8 @@ public class SubjectListActivity extends AppCompatActivity {
         roster.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_VIEW, StudentListActivity.class));
         csv.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class));
         reports.setOnClickListener(v -> {
-            if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
                 startActivity(AttendanceSessionActivity.reportIntent(this, subject.getSubjectId()));
         });
 
@@ -669,14 +677,14 @@ public class SubjectListActivity extends AppCompatActivity {
 
         TextView label = new TextView(this);
         label.setText("Chọn giảng viên phụ trách môn " + subject.getSubjectName() + ":");
-        label.setTextSize(14f);
+        FeatureUi.label(label);
         label.setPadding(0, 0, 0, (int) (8 * getResources().getDisplayMetrics().density));
         layout.addView(label);
 
-        Spinner spinner = new Spinner(this);
+        Spinner spinner = new Spinner(this); FeatureUi.spinner(spinner);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, instructorNames);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, instructorNames);
+        adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinner.setAdapter(adapter);
 
         String currentInstructorId = subject.getInstructorId();

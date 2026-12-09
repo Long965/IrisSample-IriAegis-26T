@@ -113,6 +113,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         btnAdd.setOnClickListener(v -> showAddEditDialog(null));
         btnImportCsv.setOnClickListener(v -> openCsvPicker());
         View template = findViewById(R.id.btnCsvTemplate);
+        FeatureUi.styleButton((Button) template, false);
         template.setVisibility(btnImportCsv.getVisibility());
         template.setOnClickListener(v -> {
             if (!AccessPolicy.matchesIntentEmail(getIntent())

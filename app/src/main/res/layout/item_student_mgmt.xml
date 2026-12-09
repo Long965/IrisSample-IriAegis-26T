@@ -4,11 +4,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="12dp"
-    android:layout_marginEnd="12dp"
-    android:layout_marginBottom="8dp"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="2dp">
+    android:layout_marginStart="16dp"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="8dp" app:cardCornerRadius="20dp" app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -23,7 +21,7 @@
             app:cardCornerRadius="25dp"
             app:cardElevation="0dp"
             app:cardBackgroundColor="#E0F2F1"
-            android:layout_marginEnd="12dp">
+            android:layout_marginEnd="16dp">
 
             <ImageView
                 android:id="@+id/imgStudentAvatar"
@@ -46,8 +44,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="15sp"
-                android:textStyle="bold"
-                android:textColor="#212121"
+                android:textStyle="bold" android:textColor="@color/colorTextPrimary"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -55,8 +52,7 @@
                 android:id="@+id/tvStudentId"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="#757575"
+                android:textSize="12sp" android:textColor="@color/colorTextSecondary"
                 android:layout_marginTop="2dp"
                 android:maxLines="1"
                 android:ellipsize="end" />
@@ -65,8 +61,7 @@
                 android:id="@+id/tvStudentContact"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="#9E9E9E"
+                android:textSize="12sp" android:textColor="@color/colorTextHint"
                 android:layout_marginTop="2dp"
                 android:maxLines="1"
                 android:ellipsize="end" />
@@ -75,7 +70,7 @@
                 android:id="@+id/tvStudentPassword"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:layout_marginTop="4dp"
                 android:maxLines="1"
                 android:ellipsize="end" />

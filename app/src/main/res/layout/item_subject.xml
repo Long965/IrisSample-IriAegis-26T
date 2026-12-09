@@ -3,9 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="2dp"
+    android:layout_marginBottom="12dp" app:cardCornerRadius="20dp" app:cardElevation="0dp"
     app:cardBackgroundColor="@color/colorCard">
 
     <LinearLayout
@@ -56,7 +54,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Tên môn học"
-            android:textSize="16sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary"
             android:maxLines="2"
@@ -133,36 +131,26 @@
             android:layout_marginBottom="12dp" />
 
         <!-- Nút hành động -->
-        <LinearLayout
+        <com.iritech.irissample.EqualHeightButtonRow
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <Button
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                 android:id="@+id/btnViewStudents"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:minHeight="36dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:text="Xem SV"
-                android:textSize="12sp"
-                android:textAllCaps="false"
-                android:textColor="@color/colorPrimaryDark"
-                android:background="@drawable/button_secondary"
                 android:layout_marginEnd="6dp" />
 
-            <Button
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                 android:id="@+id/btnImportStudents"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:minHeight="36dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:text="Nhập SV"
-                android:textSize="12sp"
-                android:textAllCaps="false"
-                android:textColor="@color/colorPrimaryDark"
-                android:background="@drawable/button_secondary"
                 android:layout_marginStart="6dp" />
-        </LinearLayout>
+        </com.iritech.irissample.EqualHeightButtonRow>
     </LinearLayout>
 </androidx.cardview.widget.CardView>

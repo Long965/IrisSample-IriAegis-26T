@@ -85,6 +85,30 @@ public class AuditLogActivityRobolectricTest {
     private LinearLayout rows() { return activity.findViewById(R.id.auditRows); }
     private Button button(int id) { return activity.findViewById(id); }
     private EditText input(String key) { return activity.getWindow().getDecorView().findViewWithTag(key); }
+    @Test public void rejectedScreenCanSaveStateBeforeFilterUiExists() {
+        AccessPolicy.signOut(); launch(null);
+        assertTrue(activity.isFinishing());
+        controller.saveInstanceState(new Bundle());
+    }
+
+    @Test public void expandedFiltersAndAppliedCountSurviveRecreation() throws Exception {
+        launch(null); until(() -> button(R.id.auditReload).isEnabled());
+        Button toggle = activity.getWindow().getDecorView().findViewWithTag("audit-filter-toggle");
+        android.view.View fields = activity.getWindow().getDecorView().findViewWithTag("audit-filter-fields");
+        assertEquals(android.view.View.GONE, fields.getVisibility());
+        toggle.performClick(); input("action").setText("SYNC_CREATE");
+        button(R.id.auditReload).performClick(); until(() -> button(R.id.auditReload).isEnabled());
+        assertEquals(activity.getString(R.string.feature_audit_filters_hide_count, 1), toggle.getText().toString());
+        Bundle saved = new Bundle(); controller.saveInstanceState(saved).pause().stop().destroy(); controller = null;
+        launch(saved); until(() -> button(R.id.auditReload).isEnabled());
+        fields = activity.getWindow().getDecorView().findViewWithTag("audit-filter-fields");
+        assertEquals(android.view.View.VISIBLE, fields.getVisibility());
+        assertEquals("SYNC_CREATE", input("action").getText().toString());
+        toggle = activity.getWindow().getDecorView().findViewWithTag("audit-filter-toggle");
+        toggle.performClick();
+        assertEquals(activity.getString(R.string.feature_audit_filters_count, 1), toggle.getText().toString());
+    }
+
     @Test public void exactFiltersPaginationAndDraftsSurviveRecreation() throws Exception {
         launch(null); until(() -> rows().getChildCount() == 100);
         assertEquals("/api/v1/audit-events", request.url().encodedPath());

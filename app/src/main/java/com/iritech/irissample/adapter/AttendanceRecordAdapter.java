@@ -29,9 +29,9 @@ import java.util.List;
  */
 public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceRecordAdapter.ViewHolder> {
 
-    private static final int COLOR_ON_TIME = 0xFF00796B; // xanh lá đậm (teal)
-    private static final int COLOR_LATE = 0xFFFB8C00;    // cam nổi bật
-    private static final int COLOR_ABSENT = 0xFFD32F2F;  // đỏ
+    private final int COLOR_ON_TIME; // xanh lá đậm (teal)
+    private final int COLOR_LATE;    // cam nổi bật
+    private final int COLOR_ABSENT;  // đỏ
 
     // Ngưỡng số buổi vắng để làm nổi bật sinh viên trong chế độ Theo kì
     private static final int ABSENT_HIGHLIGHT_THRESHOLD = 2;
@@ -50,6 +50,9 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
 
     public AttendanceRecordAdapter(Context context, List<AttendanceRecord> recordList) {
         this.context = context;
+        COLOR_ON_TIME = ContextCompat.getColor(context, R.color.colorSuccess);
+        COLOR_LATE = ContextCompat.getColor(context, R.color.colorWarning);
+        COLOR_ABSENT = ContextCompat.getColor(context, R.color.colorError);
         this.recordList = recordList;
     }
 
@@ -85,9 +88,9 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
 
         // Alternate row background
         if (position % 2 == 0) {
-            holder.itemView.setBackgroundColor(context.getResources().getColor(android.R.color.white));
+            holder.itemView.setBackgroundColor(ContextCompat.getColor(context, R.color.colorSurface));
         } else {
-            holder.itemView.setBackgroundColor(0xFFF5F5F5); // Light gray
+            holder.itemView.setBackgroundColor(ContextCompat.getColor(context, R.color.colorInputBg)); // Light gray
         }
 
         holder.itemView.setOnClickListener(v -> {

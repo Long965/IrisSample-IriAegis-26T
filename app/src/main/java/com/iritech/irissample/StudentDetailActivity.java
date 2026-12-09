@@ -123,8 +123,10 @@ public final class StudentDetailActivity extends AppCompatActivity {
         text("Môn đang tham gia trong phạm vi xem: " + profile.courses.size(), false);
         if (!profile.disabled) button("Chỉnh sửa thông tin", () -> edit(profile));
         if (!profile.disabled && profile.superAdmin) {
-            button(getString(R.string.student_account_title), () ->
-                    startActivity(StudentAccountActivity.intent(this, studentId)));
+            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+                button(getString(R.string.student_account_title), () ->
+                        startActivity(StudentAccountActivity.intent(this, studentId)));
+            } else text(getString(R.string.feature_student_account_online), false);
         }
     }
 
@@ -204,9 +206,9 @@ public final class StudentDetailActivity extends AppCompatActivity {
         text(getString(R.string.student_detail_legacy_attendance), false);
         List<String> ids = new ArrayList<>(courses.keySet());
         Spinner filter = new Spinner(this);
-        ArrayAdapter<String> choices = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+        ArrayAdapter<String> choices = new ArrayAdapter<>(this, R.layout.item_instructor_selected,
                 new ArrayList<>(courses.values()));
-        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
         filter.setAdapter(choices);
         int selected = ids.indexOf(courseFilter);
         if (selected < 0) { courseFilter = ""; selected = 0; }
@@ -283,17 +285,15 @@ public final class StudentDetailActivity extends AppCompatActivity {
 
     private void text(String label, boolean heading) {
         TextView view = new TextView(this);
-        view.setText(label); view.setTextSize(heading ? 19 : 15);
-        view.setTextColor(getResources().getColor(heading ? R.color.colorTextPrimary : R.color.colorTextSecondary));
-        if (heading) view.setTypeface(null, android.graphics.Typeface.BOLD);
-        view.setTextIsSelectable(true); view.setPadding(0, dp(8), 0, dp(8));
-        content.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        view.setText(label); FeatureUi.body(view);
+        view.setTextIsSelectable(true);
+        FeatureUi.card(view);
+        if (heading) FeatureUi.heading(view);
+        content.addView(view);
     }
     private void button(String label, Runnable action) {
-        Button view = new com.google.android.material.button.MaterialButton(this);
-        view.setText(label); view.setAllCaps(false); view.setMinHeight(dp(48));
+        Button view = FeatureUi.button(content, label);
         view.setOnClickListener(clicked -> { if (model.sameIdentity()) action.run(); else finish(); });
-        content.addView(view, new LinearLayout.LayoutParams(-1, -2));
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private static String value(String value) { return value == null || value.trim().isEmpty() ? "Chưa cập nhật" : value; }

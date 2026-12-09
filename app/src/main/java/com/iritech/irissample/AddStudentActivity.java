@@ -60,7 +60,6 @@ public class AddStudentActivity extends AppCompatActivity {
         edtStudentPhone = findViewById(R.id.edtStudentPhone);
         edtCheckinPassword = findViewById(R.id.edtCheckinPassword);
         btnSaveStudent = findViewById(R.id.btnSaveStudent);
-        saveLabel = btnSaveStudent.getText();
         cardAvatar = findViewById(R.id.cardAvatar);
         imgAvatar = findViewById(R.id.imgAvatar);
         subjectId = getIntent().getStringExtra("subject_id");
@@ -89,6 +88,7 @@ public class AddStudentActivity extends AppCompatActivity {
             btnSaveStudent.setText("Cập nhật thông tin");
             if (state == null) loadStudent();
         }
+        saveLabel = btnSaveStudent.getText();
         if (state != null) {
             selectedPhotoPath = state.getString("selected_photo");
             pendingFaceEmbedding = state.getFloatArray("pending_embedding");

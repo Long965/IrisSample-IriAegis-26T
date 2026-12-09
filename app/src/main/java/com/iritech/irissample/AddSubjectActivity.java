@@ -160,8 +160,8 @@ public class AddSubjectActivity extends AppCompatActivity {
         }
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, adminNameList);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, adminNameList);
+        adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinnerInstructor.setAdapter(adapter);
     }
 
@@ -424,6 +424,9 @@ public class AddSubjectActivity extends AppCompatActivity {
      */
     private void setupEditMode() {
         if (!"EDIT".equals(mode) || editSubjectId == null) return;
+
+        ((TextView) findViewById(R.id.subjectFormTitle)).setText(R.string.subject_form_edit_title);
+        ((TextView) findViewById(R.id.subjectFormSubtitle)).setText(R.string.subject_form_edit_subtitle);
 
         edtSubjectId.setText(editSubjectId);
         edtSubjectId.setEnabled(false); // Không cho sửa mã môn

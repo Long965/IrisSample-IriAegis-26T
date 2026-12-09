@@ -105,13 +105,12 @@ public class AttendanceSessionActivity extends AppCompatActivity {
             reportMode = true;
             reportSession = null; reportSessionTitle = null;
         }
-        LinearLayout root = column(); int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        root.setPadding(padding, padding, padding, padding);
-        ScrollView scroll = new ScrollView(this); scroll.addView(root); setContentView(scroll);
-        TextView title = text(root, getString(teacherReport ? R.string.teacher_report_title : R.string.session_title) + " · " + subjectId); title.setTextSize(22);
+        LinearLayout root = FeatureUi.screen(this, getString(teacherReport ? R.string.teacher_report_title
+                : reportMode ? R.string.session_report : R.string.session_title));
+        FeatureUi.heading(text(root, subjectId));
         text(root, getString(R.string.session_online_notice));
         if (teacherReport) text(root, getString(R.string.teacher_report_scope));
-        message = text(root, ""); message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        message = text(root, ""); FeatureUi.status(message);
         refresh = button(root, getString(R.string.session_reload), this::load);
         refresh.setId(R.id.sessionReload);
         body = column(); root.addView(body);
@@ -136,13 +135,11 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         LinearLayout value = new LinearLayout(this); value.setOrientation(LinearLayout.VERTICAL); return value;
     }
     private TextView text(LinearLayout parent, String value) {
-        TextView view = new TextView(this); view.setText(value); view.setTextIsSelectable(true);
-        view.setPadding(0, 12, 0, 12); parent.addView(view); return view;
+        return FeatureUi.text(parent, value);
     }
     private Button button(LinearLayout parent, String label, Runnable action) {
-        Button value = new Button(this); value.setText(label);
-        value.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
-        parent.addView(value); value.setOnClickListener(v -> { if (!busy && allowed()) action.run(); }); return value;
+        Button value = FeatureUi.button(parent, label);
+        value.setOnClickListener(v -> { if (!busy && allowed()) action.run(); }); return value;
     }
     private void enable(View view, boolean enabled) {
         view.setEnabled(enabled);
@@ -187,6 +184,8 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     }
     private void load() {
         if (busy || !allowed()) return;
+        FeatureUi.title(this, teacherReport ? R.string.teacher_report_title
+                : reportMode ? R.string.session_report : R.string.session_title);
         if (reportMode) { loadReport(); return; }
         execute(repository.list(page), false, value -> {
             if (value.sessions == null || value.page != page || value.page_size != 20 || value.total < 0)
@@ -224,8 +223,9 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     }
     private void render() {
         body.removeAllViews(); message.setText(R.string.session_loaded);
+        refresh.setContentDescription(getString(R.string.session_reload));
         button(body, getString(R.string.session_report), () -> { reportMode = true; reportPage = 1; load(); });
-        button(body, getString(R.string.session_create), this::createDialog);
+        FeatureUi.primary(button(body, getString(R.string.session_create), this::createDialog));
         if (listing == null || listing.sessions.isEmpty()) text(body, getString(R.string.session_empty));
         if (listing != null) {
             text(body, getString(R.string.session_page, page, listing.total));
@@ -241,8 +241,8 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         }
         if (selected == null || results == null) return;
         text(body, selected.title + " · " + label(selected.state)).setTextSize(20);
-        button(body, getString("OPEN".equals(selected.state) ? R.string.session_close
-                : "CLOSED".equals(selected.state) ? R.string.session_reopen : R.string.session_open), this::confirmState);
+        FeatureUi.primary(button(body, getString("OPEN".equals(selected.state) ? R.string.session_close
+                : "CLOSED".equals(selected.state) ? R.string.session_reopen : R.string.session_open), this::confirmState));
         text(body, getString(R.string.session_roster_frozen));
         StringBuilder counts = new StringBuilder(getString(R.string.session_roster_count, results.summary.roster_count));
         for (String status : new String[]{"ON_TIME", "LATE", "ABSENT", "EXCUSED", "UNRECORDED"}) {
@@ -286,22 +286,26 @@ public class AttendanceSessionActivity extends AppCompatActivity {
 
     private void rosterFilterDialog() {
         LinearLayout content = column();
-        EditText query = new EditText(this); query.setSingleLine(true);
+        EditText query = new EditText(this); FeatureUi.input(query); query.setSingleLine(true);
         query.setHint(R.string.student_existing_search); query.setText(rosterQuery);
         query.setTag("roster-query"); content.addView(query);
-        text(content, getString(R.string.session_roster_status));
-        Spinner status = new Spinner(this); status.setTag("roster-status");
+        FeatureUi.label(text(content, getString(R.string.session_roster_status)));
+        Spinner status = new Spinner(this); status.setTag("roster-status"); FeatureUi.spinner(status);
         String[] labels = new String[ROSTER_STATUSES.length];
         labels[0] = getString(R.string.session_roster_all);
         for (int i = 1; i < labels.length; i++) labels[i] = label(ROSTER_STATUSES[i]);
-        status.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
+        ArrayAdapter<String> statusChoices = new ArrayAdapter<>(this, R.layout.item_instructor_selected, labels);
+        statusChoices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        status.setAdapter(statusChoices);
         status.setSelection(rosterStatus); content.addView(status);
-        text(content, getString(R.string.student_sort_label));
-        Spinner sort = new Spinner(this); sort.setTag("roster-sort");
-        sort.setAdapter(ArrayAdapter.createFromResource(this, R.array.student_sort_options,
-                android.R.layout.simple_spinner_dropdown_item));
+        FeatureUi.label(text(content, getString(R.string.student_sort_label)));
+        Spinner sort = new Spinner(this); sort.setTag("roster-sort"); FeatureUi.spinner(sort);
+        ArrayAdapter<CharSequence> sortChoices = ArrayAdapter.createFromResource(this, R.array.student_sort_options,
+                R.layout.item_instructor_selected);
+        sortChoices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        sort.setAdapter(sortChoices);
         sort.setSelection(rosterOrder); content.addView(sort);
-        dialog = new AlertDialog.Builder(this).setTitle(R.string.session_roster_filter).setView(content)
+        dialog = new AlertDialog.Builder(this).setTitle(R.string.session_roster_filter).setView(scrollable(content))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.session_roster_clear, (d, w) -> {
                     if (!allowed()) return;
@@ -362,7 +366,8 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         java.util.ArrayList<com.github.mikephil.charting.data.PieEntry> entries = new java.util.ArrayList<>();
         java.util.ArrayList<Integer> colors = new java.util.ArrayList<>();
         String[] statuses = {"ON_TIME", "LATE", "ABSENT", "EXCUSED", "UNRECORDED"};
-        int[] palette = {0xff1565c0, 0xffef6c00, 0xffc62828, 0xff6a1b9a, 0xff616161};
+        int[] palette = {getColor(R.color.colorSuccess), getColor(R.color.colorWarning),
+                getColor(R.color.colorError), getColor(R.color.colorIris), getColor(R.color.colorTextSecondary)};
         for (int i = 0; i < statuses.length; i++) {
             int count = row.counts.get(statuses[i]);
             if (count == 0) continue;
@@ -389,7 +394,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     }
 
     private void pickReportStudent() {
-        EditText input = new EditText(this);
+        EditText input = new EditText(this); FeatureUi.input(input);
         input.setSingleLine(true); input.setHint(R.string.session_report_student_hint);
         input.setContentDescription(getString(R.string.session_report_student_hint));
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(255)});
@@ -539,7 +544,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         if (!FaceReferenceGuard.hasReferenceFace(this, db, row.student_id)) {
             FaceReferenceGuard.showMissingReferenceDialog(this); return;
         }
-        EditText password = new EditText(this);
+        EditText password = new EditText(this); FeatureUi.input(password);
         password.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setHint(R.string.session_face_password);
         dialog = new AlertDialog.Builder(this).setTitle(R.string.session_face_checkin)
@@ -597,7 +602,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     private void createDialog() {
         if (needsReload) return;
         LinearLayout form = column();
-        EditText title = new EditText(this); title.setHint(R.string.session_name);
+        EditText title = new EditText(this); FeatureUi.input(title); title.setHint(R.string.session_name);
         title.setSingleLine(true); title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
         title.setSaveEnabled(false); title.setText(draftTitle); form.addView(title);
         title.addTextChangedListener(new android.text.TextWatcher() {
@@ -649,14 +654,16 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         if (needsReload) return;
         LinearLayout form = column(); text(form, row.student_id + " · " + label(row.status));
         text(form, getString(R.string.session_manual_notice));
-        Spinner status = new Spinner(this);
+        Spinner status = new Spinner(this); FeatureUi.spinner(status);
         status.setContentDescription(getString(R.string.session_correct));
         String[] labels = new String[STATUSES.length];
         for (int i = 0; i < labels.length; i++) labels[i] = label(STATUSES[i]);
-        status.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
+        ArrayAdapter<String> statusChoices = new ArrayAdapter<>(this, R.layout.item_instructor_selected, labels);
+        statusChoices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        status.setAdapter(statusChoices);
         for (int i = 0; i < STATUSES.length; i++) if (STATUSES[i].equals(row.status)) status.setSelection(i);
         form.addView(status);
-        EditText reason = new EditText(this); reason.setHint(R.string.session_reason); reason.setSaveEnabled(false);
+        EditText reason = new EditText(this); FeatureUi.input(reason); reason.setHint(R.string.session_reason); reason.setSaveEnabled(false);
         reason.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         reason.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)}); form.addView(reason);
         dialog = new AlertDialog.Builder(this).setTitle(R.string.session_correct).setView(scrollable(form))
@@ -677,6 +684,8 @@ public class AttendanceSessionActivity extends AppCompatActivity {
     }
     private ScrollView scrollable(LinearLayout content) {
         ScrollView scroll = new ScrollView(this);
+        int padding = FeatureUi.dp(this, 16);
+        content.setPadding(padding, padding, padding, padding);
         scroll.setFillViewport(true);
         scroll.addView(content);
         return scroll;
@@ -689,7 +698,7 @@ public class AttendanceSessionActivity extends AppCompatActivity {
             for (AttendanceSessionRepository.Event event : value.history) {
                 if (event == null || !row.student_id.equals(event.student_id)) throw new IllegalArgumentException();
                 history.append(displayTime(event.occurred_at)).append("\n")
-                        .append(label(event.before_status)).append(" → ").append(label(event.after_status))
+                        .append(label(event.before_status)).append(" â†’ ").append(label(event.after_status))
                         .append(" · ").append(label(event.after_method)).append("\n")
                         .append(getString(R.string.session_actor, event.actor_id)).append("\n")
                         .append(event.reason).append("\n\n");

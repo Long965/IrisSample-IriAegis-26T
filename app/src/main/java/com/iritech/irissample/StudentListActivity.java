@@ -153,6 +153,9 @@ public class StudentListActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_list);
+        for (int id : new int[] {R.id.btnExportRoster, R.id.btnCsvTemplate,
+                R.id.btnStudentBatchSelect, R.id.btnStudentBatchAssign})
+            FeatureUi.styleButton(findViewById(id), false);
 
         if (savedInstanceState != null) {
             selectedStudentId = savedInstanceState.getString("selectedStudentId");
@@ -178,6 +181,10 @@ public class StudentListActivity extends AppCompatActivity {
             courseId = savedInstanceState.getString("studentCourse", "");
         }
         Spinner sort = findViewById(R.id.spinnerStudentSort);
+        android.widget.ArrayAdapter<CharSequence> sortChoices = android.widget.ArrayAdapter.createFromResource(
+                this, R.array.student_sort_options, R.layout.item_instructor_selected);
+        sortChoices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        sort.setAdapter(sortChoices);
         sort.setSelection(studentSort);
         dbHelper               = DatabaseHelper.getInstance(this);
         batchIdentity = savedInstanceState == null ? ExistingStudentEnrollmentRepository.identity(this)
@@ -597,8 +604,8 @@ public class StudentListActivity extends AppCompatActivity {
         int selected = courseIds.indexOf(courseId);
         if (selected < 0) { courseId = ""; selected = 0; }
         android.widget.ArrayAdapter<String> options = new android.widget.ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, labels);
-        options.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, labels);
+        options.setDropDownViewResource(R.layout.item_instructor_dropdown);
         courseFilter.setAdapter(options);
         courseFilter.setSelection(selected);
         courseFilter.setEnabled(!listFailed);

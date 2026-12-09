@@ -2,10 +2,10 @@
     <item>
         <selector>
             <item android:state_enabled="false">
-                <shape><solid android:color="#F2F5F5" /><corners android:radius="14dp" /></shape>
+                <shape><solid android:color="@color/colorDivider" /><corners android:radius="16dp" /></shape>
             </item>
             <item>
-                <shape><solid android:color="#E4F5F1" /><corners android:radius="14dp" /></shape>
+                <shape><solid android:color="@color/colorPrimaryLight" /><corners android:radius="16dp" /></shape>
             </item>
         </selector>
     </item>

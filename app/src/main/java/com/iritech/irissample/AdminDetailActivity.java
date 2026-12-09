@@ -133,9 +133,12 @@ public class AdminDetailActivity extends AppCompatActivity {
         setViewMode();
         setupListeners();
         if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-            android.widget.Button report = new android.widget.Button(this);
-            report.setText(R.string.teacher_report_title);
-            layoutViewButtons.addView(report);
+            android.widget.Button report = FeatureUi.button(layoutViewButtons,
+                    getString(R.string.teacher_report_title));
+            LinearLayout.LayoutParams reportParams = (LinearLayout.LayoutParams) report.getLayoutParams();
+            reportParams.topMargin = Math.round(12 * getResources().getDisplayMetrics().density);
+            reportParams.bottomMargin = 0;
+            report.setLayoutParams(reportParams);
             report.setOnClickListener(view -> {
                 if (!requireScreenAccess()) return;
                 String teacher = dbHelper.getAdminIdByEmail(targetAdminEmail);
@@ -224,8 +227,8 @@ public class AdminDetailActivity extends AppCompatActivity {
 
     private void setupGenderSpinner() {
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(this,
-                R.array.gender_array, android.R.layout.simple_spinner_item);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.array.gender_array, R.layout.item_instructor_selected);
+        adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinnerGender.setAdapter(adapter);
     }
 

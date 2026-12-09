@@ -79,10 +79,11 @@ public class StudentSelfActivity extends AppCompatActivity {
                     throw new IllegalStateException();
                 if (tab == 3) { line(getString(R.string.student_self_iris_unavailable)); return; }
                 StudentSelfApi.Profile p = body.student;
-                line(p.full_name); line(getString(R.string.student_self_id, value(p.student_id)));
-                line(getString(R.string.student_self_login_email, value(p.login_email)));
-                line(getString(R.string.student_self_email, value(p.email)));
-                line(getString(R.string.student_self_phone, value(p.phone)));
+                FeatureUi.heading(FeatureUi.text(content, value(p.full_name)));
+                line(getString(R.string.student_self_id, value(p.student_id)));
+                line(getString(R.string.student_self_login_email, value(p.login_email)) + "\n"
+                        + getString(R.string.student_self_email, value(p.email)) + "\n"
+                        + getString(R.string.student_self_phone, value(p.phone)));
                 button(R.string.student_self_edit_contact, () -> editContact(p));
                 if (draftEmail != null) editContact(p);
             }));
@@ -92,9 +93,9 @@ public class StudentSelfActivity extends AppCompatActivity {
                 if (page == null || page.items == null) throw new IllegalStateException();
                 if (page.items.isEmpty()) line(getString(R.string.student_self_empty));
                 for (StudentSelfApi.Course c : page.items) {
-                    line(value(c.subject_id) + " · " + value(c.subject_name));
-                    line(getString(R.string.student_self_schedule, value(c.time_slot)));
-                    line(value(c.semester_start_date) + " – " + value(c.semester_end_date));
+                    line(value(c.subject_id) + " · " + value(c.subject_name) + "\n"
+                            + getString(R.string.student_self_schedule, value(c.time_slot)) + "\n"
+                            + value(c.semester_start_date) + " – " + value(c.semester_end_date));
                 }
                 pages(offset, page.limit, page.has_more);
             }));
@@ -121,14 +122,18 @@ public class StudentSelfActivity extends AppCompatActivity {
                 line(getString(R.string.student_self_session_summary, summary.present_sessions,
                         summary.eligible_sessions, summary.present_percent == null ? "\u2014"
                                 : String.format(java.util.Locale.getDefault(), "%.2f%%", summary.present_percent)));
-                for (String status : new String[] {"ON_TIME", "LATE", "ABSENT", "EXCUSED", "UNRECORDED"})
-                    line(sessionStatus(status) + ": " + summary.counts.get(status));
+                StringBuilder counts = new StringBuilder();
+                for (String status : new String[] {"ON_TIME", "LATE", "ABSENT", "EXCUSED", "UNRECORDED"}) {
+                    if (counts.length() > 0) counts.append("\n");
+                    counts.append(sessionStatus(status)).append(": ").append(summary.counts.get(status));
+                }
+                line(counts.toString());
                 line(getString(R.string.student_self_denominator));
                 if (page.items.isEmpty()) line(getString(R.string.student_self_empty));
                 for (StudentSelfApi.SessionRow row : page.items) {
-                    line(value(row.subject_id) + " \u00b7 " + value(row.subject_name) + " \u00b7 " + value(row.title));
-                    line(value(row.starts_at) + " \u00b7 " + value(row.ends_at));
-                    line(sessionStatus(row.status) + " \u00b7 " + value(row.method));
+                    line(value(row.subject_id) + " \u00b7 " + value(row.subject_name) + "\n" + value(row.title)
+                            + "\n" + value(row.starts_at) + " \u00b7 " + value(row.ends_at)
+                            + "\n" + sessionStatus(row.status) + " \u00b7 " + value(row.method));
                 }
                 pages(offset, page.limit, page.has_more);
             }));
@@ -156,15 +161,21 @@ public class StudentSelfActivity extends AppCompatActivity {
     private void editContact(StudentSelfApi.Profile profile) {
         content.removeAllViews();
         line(getString(R.string.student_self_contact_help));
+        TextView emailLabel = new TextView(this); emailLabel.setText(R.string.student_self_contact_email);
+        emailLabel.setLabelFor(R.id.studentContactEmail); FeatureUi.label(emailLabel); content.addView(emailLabel);
         contactEmail = new EditText(this); contactEmail.setId(R.id.studentContactEmail);
+        contactEmail.setSingleLine(true);
         contactEmail.setHint(R.string.student_self_contact_email);
         contactEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        contactEmail.setText(draftEmail == null ? profile.email : draftEmail); content.addView(contactEmail);
+        contactEmail.setText(draftEmail == null ? profile.email : draftEmail); FeatureUi.input(contactEmail); content.addView(contactEmail);
+        TextView phoneLabel = new TextView(this); phoneLabel.setText(R.string.student_self_contact_phone);
+        phoneLabel.setLabelFor(R.id.studentContactPhone); FeatureUi.label(phoneLabel); content.addView(phoneLabel);
         contactPhone = new EditText(this); contactPhone.setId(R.id.studentContactPhone);
+        contactPhone.setSingleLine(true);
         contactPhone.setHint(R.string.student_self_contact_phone); contactPhone.setInputType(InputType.TYPE_CLASS_PHONE);
-        contactPhone.setText(draftPhone == null ? profile.phone : draftPhone); content.addView(contactPhone);
-        TextView result = new TextView(this); content.addView(result);
-        Button save = new Button(this); save.setText(R.string.student_self_save_contact); content.addView(save);
+        contactPhone.setText(draftPhone == null ? profile.phone : draftPhone); FeatureUi.input(contactPhone); content.addView(contactPhone);
+        TextView result = new TextView(this); FeatureUi.status(result); content.addView(result);
+        Button save = FeatureUi.button(content, getString(R.string.student_self_save_contact)); FeatureUi.primary(save);
         save.setOnClickListener(v -> {
             if (!currentRequest(requestGeneration)) return;
             String email = contactEmail.getText().toString().trim();
@@ -235,12 +246,10 @@ public class StudentSelfActivity extends AppCompatActivity {
         if (more && limit > 0) button(R.string.student_self_next, () -> load(offset + limit));
     }
     private void line(String text) {
-        TextView view = new TextView(this); view.setText(value(text)); view.setTextSize(16);
-        view.setPadding(0, 12, 0, 12); content.addView(view);
+        FeatureUi.text(content, value(text));
     }
     private void button(int label, Runnable action) {
-        Button button = new Button(this); button.setText(label); button.setOnClickListener(v -> action.run());
-        content.addView(button);
+        Button button = FeatureUi.button(content, getString(label)); button.setOnClickListener(v -> action.run());
     }
     private static String value(String text) { return text == null || text.trim().isEmpty() ? "—" : text; }
     private void requireLogin() {

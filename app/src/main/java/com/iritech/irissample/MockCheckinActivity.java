@@ -165,8 +165,8 @@ public class MockCheckinActivity extends AppCompatActivity {
         cursor.close();
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, 
-                android.R.layout.simple_spinner_item, subjectNames);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, subjectNames);
+        adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinnerSubject.setAdapter(adapter);
         
         spinnerSubject.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {

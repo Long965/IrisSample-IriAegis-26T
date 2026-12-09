@@ -55,13 +55,10 @@ public class StudentAccountActivity extends AppCompatActivity {
         if (studentId == null || studentId.trim().isEmpty() || !sameIdentity() || !superAdmin()) {
             finish(); return;
         }
-        LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        form.setPadding(padding, padding, padding, padding);
-        ScrollView scroll = new ScrollView(this); scroll.addView(form); setContentView(scroll);
-        TextView title = new TextView(this); title.setText(getString(R.string.student_account_title) + " · " + studentId);
-        title.setTextSize(22); form.addView(title);
-        message = new TextView(this); message.setId(R.id.studentAccountMessage); form.addView(message);
+        LinearLayout form = FeatureUi.screen(this, getString(R.string.student_account_title));
+        FeatureUi.heading(FeatureUi.text(form, studentId));
+        message = FeatureUi.text(form, ""); message.setId(R.id.studentAccountMessage); FeatureUi.status(message);
+        message.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         loginEmail = field(form, R.id.studentAccountEmail, R.string.student_account_email,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         loginEmail.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(255)});
@@ -69,16 +66,19 @@ public class StudentAccountActivity extends AppCompatActivity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         confirmation = field(form, R.id.studentAccountConfirmation, R.string.student_account_confirmation,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        save = new Button(this); save.setId(R.id.studentAccountSave); form.addView(save);
-        retry = new Button(this); retry.setId(R.id.studentAccountRetry); retry.setText(R.string.student_account_reload);
-        form.addView(retry); retry.setOnClickListener(view -> load());
+        save = FeatureUi.button(form, ""); save.setId(R.id.studentAccountSave); FeatureUi.primary(save);
+        retry = FeatureUi.button(form, getString(R.string.student_account_reload)); retry.setId(R.id.studentAccountRetry);
+        retry.setOnClickListener(view -> load());
         save.setOnClickListener(view -> submit());
         try { api = createApi(); load(); }
         catch (IllegalArgumentException invalidServer) { message.setText(R.string.student_account_invalid_server); controls(); }
     }
 
     private EditText field(LinearLayout form, int id, int hint, int type) {
+        TextView label = new TextView(this); label.setText(hint);
+        label.setLabelFor(id); FeatureUi.label(label); form.addView(label);
         EditText field = new EditText(this); field.setId(id); field.setHint(hint); field.setInputType(type);
+        FeatureUi.input(field);
         field.setSingleLine(true); field.setSaveEnabled(false); form.addView(field); return field;
     }
 

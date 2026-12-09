@@ -24,7 +24,7 @@
 
     <item
         android:id="@+id/action_logout"
-        android:icon="@drawable/icon_logout"
+        android:icon="@drawable/ic_modern_logout"
     android:title="Đăng xuất"
     app:showAsAction="ifRoom" />
 </menu>

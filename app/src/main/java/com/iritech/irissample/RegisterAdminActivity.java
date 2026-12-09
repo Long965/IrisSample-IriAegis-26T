@@ -97,8 +97,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
         // Setup Spinner cho gioi tinh
         String[] genders = {"Nam", "Nữ", "Khác"};
         ArrayAdapter<String> genderAdapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, genders);
-        genderAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                R.layout.item_instructor_selected, genders);
+        genderAdapter.setDropDownViewResource(R.layout.item_instructor_dropdown);
         spinnerGender.setAdapter(genderAdapter);
 
         // QUAN TRONG: Kiem tra dang tao Super Admin hay Admin thuong
