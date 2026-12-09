@@ -16,6 +16,8 @@
         android:visible="false"
         app:showAsAction="never" />
 
+    <item android:id="@+id/action_schedule" android:orderInCategory="70" android:title="@string/schedule_title" app:showAsAction="never" />
+    <item android:id="@+id/action_sync_center" android:orderInCategory="80" android:title="@string/sync_center_title" app:showAsAction="never" />
     <item
         android:id="@+id/action_settings"
         android:orderInCategory="90"

@@ -11,6 +11,10 @@
         style="@style/ButtonSecondary" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
         android:text="@string/search_title" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/openStudentQr"
+        style="@style/ButtonSecondary" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+        android:text="@string/qr_student_title" />
     <com.google.android.material.tabs.TabLayout android:id="@+id/studentSelfTabs"
         android:layout_width="match_parent" android:layout_height="wrap_content" app:tabMode="scrollable" android:background="@color/colorSurface"  style="@style/UiTabs"/>
     <ProgressBar android:id="@+id/studentSelfLoading" android:layout_width="48dp"

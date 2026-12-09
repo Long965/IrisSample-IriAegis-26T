@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_title">Báo cáo PDF và kiểm tra file</string>
+    <string name="pdf_notice">Xuất báo cáo theo môn và khoảng ngày/học kỳ, kèm biểu đồ, bảng và danh sách rà soát. Local dùng ngày đã có bản ghi và danh sách hiện tại; thiếu bản ghi không kết luận vắng. Online dùng báo cáo buổi học hiện có. PDF phục vụ xem/in; CSV vẫn dùng để xử lý bảng. Tên trường do người lập nhập, chưa có chữ ký xác nhận của trường.</string>
+    <string name="pdf_school">Đơn vị / trường (tự nhập, có thể để trống)</string>
+    <string name="pdf_period">Nhãn lớp / học kỳ (tự nhập)</string>
+    <string name="pdf_from">Từ ngày (yyyy-MM-dd, trống: không giới hạn)</string>
+    <string name="pdf_to">Đến ngày (yyyy-MM-dd, trống: không giới hạn)</string>
+    <string name="pdf_generate">Tạo và lưu PDF</string>
+    <string name="pdf_checksum">Lưu SHA-256 toàn bộ file (.sha256)</string>
+    <string name="pdf_verify_title">Đối chiếu với bản gốc trên máy này</string>
+    <string name="pdf_verify_notice">QR chứa mã báo cáo và SHA-256 dữ liệu. Sau khi lưu PDF, app lưu SHA-256 toàn bộ file trong vùng riêng của tài khoản/môn trên máy này. Chọn file và nhập mã báo cáo để đối chiếu. Hash khớp không xác minh người ký hay đơn vị phát hành. Mã QR và file checksum có thể bị tạo lại; muốn xác nhận nguồn phát hành cần chữ ký số hoặc dịch vụ tra cứu đáng tin cậy.</string>
+    <string name="pdf_report_id">Mã báo cáo (UUID trong QR hoặc chân trang)</string>
+    <string name="pdf_verify">Chọn PDF để đối chiếu</string>
+    <string name="pdf_loading">Đang tổng hợp đầy đủ dữ liệu và dựng PDF…</string>
+    <string name="pdf_invalid">Kiểm tra ngày hợp lệ, thứ tự khoảng ngày và ngưỡng 1–100%.</string>
+    <string name="pdf_error">Chưa hoàn tất xuất/đối chiếu. Kiểm tra quyền, phiên đăng nhập, dữ liệu đầy đủ và bộ nhớ. Nếu đã chọn nơi lưu, file có thể chưa hoàn chỉnh; chưa xác nhận thành công.</string>
+    <string name="pdf_cancelled">Đã hủy hoặc bản đang xuất không còn sau khi đóng/khởi tạo lại màn hình. Tạo lại PDF nếu cần.</string>
+    <string name="pdf_saved">Đã lưu PDF và dấu vân tay file trên máy này.
+Mã: %1$s
+SHA-256 toàn bộ file: %2$s</string>
+    <string name="pdf_checksum_saved">Đã lưu file SHA-256 độc lập. Giữ bản gốc đáng tin cậy để đối chiếu khi chia sẻ.</string>
+    <string name="pdf_match">File khớp từng byte với bản gốc đã ghi nhận trên máy/tài khoản/môn này. Đây không phải xác nhận chữ ký số của trường.</string>
+    <string name="pdf_different">File khác bản gốc đã ghi nhận cho mã báo cáo này. Có thể đã bị chỉnh sửa hoặc chọn nhầm file.</string>
+    <string name="pdf_unknown">Chưa có bản gốc của mã báo cáo này trên máy/tài khoản/môn hiện tại. Chưa thể kết luận file có bị sửa.</string>
+</resources>

@@ -35,6 +35,13 @@ final class GroupFaceRepository {
         }
     }
 
+    boolean recordVerified(String id) {
+        synchronized (DatabaseWriteLock.class) {
+            if (!enrolled(id)) return false;
+            return AttendanceRecorder.record(context, id, subject);
+        }
+    }
+
     List<Mbf512Candidate> candidates() {
         List<String[]> roster = new ArrayList<>();
         synchronized (DatabaseWriteLock.class) {

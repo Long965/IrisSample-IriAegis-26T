@@ -38,6 +38,9 @@ public class StudentSelfActivity extends AppCompatActivity {
             if (StudentSession.current(this) == session)
                 startActivity(new Intent(this, SmartSearchActivity.class));
         });
+        findViewById(R.id.openStudentQr).setOnClickListener(v -> {
+            if (StudentSession.current(this) == session) startActivity(new Intent(this, StudentQrActivity.class));
+        });
         loading = findViewById(R.id.studentSelfLoading);
         api = createApi(session);
         if (state != null) {

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+ <string name="schedule_title">Lịch học thông minh</string>
+ <string name="schedule_notice">Lịch giảng dạy được phân công · giờ Việt Nam. Bấm vào lớp để mở điểm danh; các bước xác thực và quy định giờ điểm danh vẫn áp dụng. Lịch sai định dạng không được tự suy đoán.</string>
+ <string name="schedule_current">Lớp đang diễn ra: %1$s\n%2$s · Mở điểm danh</string>
+ <string name="schedule_upcoming">Sắp tới: %1$s\n%2$s · Xem lớp</string>
+ <string name="schedule_ended">Lớp vừa kết thúc: %1$s\n%2$s · Kiểm tra buổi điểm danh</string>
+ <string name="schedule_none_now">Chưa có lớp được phân công đang diễn ra hoặc bắt đầu trong 60 phút tới.</string>
+ <string name="schedule_empty">Chưa có lịch hợp lệ trong 8 ngày tới. Kiểm tra phân công, thứ/giờ và ngày học kỳ.</string>
+ <string name="schedule_error">Chưa tải được lịch học. Vui lòng mở lại màn hình.</string>
+ <string name="schedule_enable">Bật nhắc lịch</string>
+ <string name="schedule_disable">Tắt nhắc lịch</string>
+ <string name="schedule_enabled">Đã bật: nhắc trước 10 phút và nhắc rà soát buổi điểm danh khi hết tiết. Android có thể trì hoãn thông báo khi tiết kiệm pin; không tự đóng buổi. Thiết lập gắn với phiên đăng nhập này.</string>
+ <string name="schedule_disabled">Nhắc lịch đang tắt. Bật sau khi kiểm tra lịch giảng dạy.</string>
+ <string name="schedule_blocked">Thông báo đang bị hệ thống chặn. Cho phép thông báo trong cài đặt Android để nhận nhắc lịch.</string>
+ <string name="schedule_before">Sắp đến giờ giảng dạy</string>
+ <string name="schedule_end">Đã hết tiết — rà soát buổi điểm danh</string>
+ <string name="schedule_notification_body">Mở ứng dụng để xem lịch và kiểm tra điểm danh.</string>
+ <string name="sync_center_title">Trung tâm đồng bộ</string>
+ <string name="sync_center_notice">Số liệu thật của hàng đợi trên thiết bị cho tài khoản máy chủ hiện tại; một lượt điểm danh có thể sinh nhiều bản ghi. Chế độ Local không tự chuyển dữ liệu sang máy chủ. Mạng có kết nối chưa bảo đảm máy chủ truy cập được.</string>
+ <string name="sync_center_counts">Chờ gửi: %1$d bản ghi\nGửi thất bại: %2$d\nCập nhật máy chủ đang đợi áp dụng: %3$d</string>
+ <string name="sync_center_online">Mạng: đã kết nối</string>
+ <string name="sync_center_offline">Mạng: chưa kết nối — dữ liệu tiếp tục được giữ trong hàng đợi</string>
+ <string name="sync_center_local">Chế độ Local · không đồng bộ máy chủ</string>
+ <string name="sync_center_now">Đồng bộ ngay</string>
+ <string name="sync_center_queued">Đã xếp lịch đồng bộ. WorkManager sẽ chờ có mạng; chỉ giảm số đếm sau khi máy chủ xác nhận.</string>
+ <string name="sync_center_error">Chưa đọc được trạng thái đồng bộ. Dữ liệu không bị xóa.</string>
+ <string name="sync_center_history">Các lượt đồng bộ gần đây</string>
+ <string name="sync_center_no_history">Chưa ghi nhận lượt đồng bộ nào kể từ khi có Trung tâm đồng bộ.</string>
+ <string name="sync_center_history_row">%1$s · %2$s\nĐẩy: %3$d · Kéo: %4$d · Bị từ chối: %5$d</string>
+ <string name="sync_center_running">Đang đồng bộ…</string>
+ <string name="sync_center_idle">Chưa có lượt đồng bộ đang chạy</string>
+ <string name="sync_center_conflicts">Rà soát dữ liệu đang chờ</string>
+ <string name="sync_center_conflict_notice">Cập nhật đang đợi có thể do bản sửa cục bộ chưa gửi hoặc thiếu bản ghi liên quan; không phải tất cả đều là xung đột. Giao thức hiện dùng thời điểm cập nhật, chưa có gộp theo phiên bản. Mở hồ sơ để rà soát, giữ nguyên hàng đợi và liên hệ quản trị nếu dữ liệu không thống nhất.</string>
+ <string name="sync_center_review">Rà soát hồ sơ: %1$s</string>
+ <string name="sync_center_review_empty">Chưa tìm thấy hồ sơ sinh viên chồng lấn trong phạm vi bạn được sửa khi rà soát 200 cập nhật đang đợi gần nhất. Tối đa 20 hồ sơ được hiển thị.</string>
+ <string name="sync_center_result_success">Hoàn tất</string>
+ <string name="sync_center_result_auth">Cần đăng nhập / kiểm tra quyền</string>
+ <string name="sync_center_result_validation">Cần rà soát dữ liệu</string>
+ <string name="sync_center_result_network">Lỗi mạng / máy chủ — sẽ thử lại</string>
+ <string name="sync_center_result_more">Còn dữ liệu đang chờ</string>
+ <string name="sync_center_result_skip">Đã bỏ qua lượt đồng bộ</string>
+ <string name="sync_center_result_error">Chưa hoàn tất — cần kiểm tra</string>
+</resources>

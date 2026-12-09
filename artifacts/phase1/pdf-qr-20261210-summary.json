@@ -1,0 +1,50 @@
+{
+  "source_unchanged_after_final_run": true,
+  "changed_paths": [],
+  "production_files": 25,
+  "runs": {
+    "pdf": {
+      "suites": 6,
+      "tests": 31,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "qr": {
+      "suites": 8,
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "final": {
+      "suites": 8,
+      "tests": 83,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "unique_cases": 114,
+  "verdicts": {
+    "PASS": 114
+  },
+  "lint": {
+    "Warning": 684
+  },
+  "apk": {
+    "path": "app/build/outputs/apk/debug/app-debug.apk",
+    "bytes": 166347870,
+    "sha256": "f851a0db0f4de084e72b058ea74411d468a997dbe3f32a9fce0f4aae7594778f"
+  },
+  "device_and_live_backend": "NOT RUN; no device/emulator operated; QR backend/verifier not implemented; existing real Iris limits unchanged",
+  "unique_suites": 14,
+  "final_gradle_exit": 0,
+  "final_gradle_duration": "9m26s",
+  "pdf_visual_evidence": "artifacts/phase1/pdf-qr-20261210-pdf-visual.json",
+  "openapi_syntax_and_local_refs": {
+    "verdict": "PASS",
+    "paths": 4,
+    "resolved_refs": 27
+  }
+}
