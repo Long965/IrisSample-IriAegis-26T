@@ -1,3 +1,7 @@
+## Verified Android feature checkpoint - 2026-12-10
+
+Source commit f77fcbf97e089d3ee2fc7d5d623930faae33e503 created locally under explicit user merge request,102 scoped paths/75 app paths, no unrelated ios/generated/raw evidence inclusion.1056/148 whole premerge PASS; build/lint PASS; source unchanged. No merge/push yet: exact target spelling awaits user reply, existing near-name branch remains b37c8612. No postmerge/device/live-backend verdict. Metadata follow-up records actual checkpoint and required next step; no app code changed after tests.
+
 ## Requested integration premerge review - 2026-12-10
 
 User explicitly requested checking completed Android work, merging into update/iriaegis26t-main-syn-20261206 and checking functional/UI consistency afterward. Exact local/tracking branch missing; existing upgrade/iriaegis26t-main-sync-20261206 at b37c8612 is ancestor of feature e69a7e56. Async target question pending; origin read-only query exit128, no remote availability claim. Merge request authorizes the necessary scoped local feature checkpoint/merge commits, no push. Preserve unrelated WIP; device/emulator restrictions remain.

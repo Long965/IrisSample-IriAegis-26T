@@ -1,12 +1,14 @@
 ## Requested Git integration / consistency review - 2026-12-10
 
 - [ ] Resolve exact target branch spelling with user; local merge only, no push assumed.
-- [x] Targeted51-case scheduler/navigation/native UI checks + assembleDebug/lintDebug PASS; UI enqueue monitor defect fixed, lint0 errors/684 warnings. Three synthetic native renders inspected; whole regression pending.
+- [x] Targeted51-case scheduler/navigation/native UI checks + assembleDebug/lintDebug PASS; UI enqueue monitor defect fixed, lint0 errors/684 warnings. Three synthetic native renders inspected.
 - [x] Whole PREMERGE JVM/Robolectric:1056 cases/148 suites PASS,0 failures/errors/skips,exit0,39m38s;531 source hashes and4 unrelated ios files unchanged. Current code is verified; no postmerge claim yet.
-- [ ] Curated source/test/contract/checkpoint commit, preserving unrelated uncommitted/generated files.
+- [x] Curated source/test/contract/checkpoint commit f77fcbf9 (102 paths,75 app paths); unrelated ios/generated/raw results preserved. No push.
 - [ ] Merge into confirmed branch and verify ancestry/source equality/no unresolved conflicts.
 - [ ] Postmerge whole JVM regression/build/lint, UI presentation/navigation and feature/API contract checks.
 - [ ] Device/emulator/live backend/real Iris NOT RUN; explicit final limitations and user checklist.
+
+IN_PROGRESS / NEEDS_TARGET_BRANCH_CONFIRMATION. No merge/postmerge verdict yet; summary: artifacts/phase1/integration-20261210-summary.json. Exact requested name differs from existing local target; async question remains unanswered.
 
 ## Smart Schedule + Sync Center - 2026-12-10
 

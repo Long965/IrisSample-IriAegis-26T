@@ -1,0 +1,46 @@
+﻿{
+    "status":  "NEEDS_TARGET_BRANCH_CONFIRMATION",
+    "sourceCommit":  "f77fcbf97e089d3ee2fc7d5d623930faae33e503",
+    "appTree":  "f8d1e2a41f0772f3368ffc72b457b05f3c4b7f60",
+    "featureBranch":  "feature/android-assistant-group-face-20261209",
+    "requestedTarget":  "update/iriaegis26t-main-syn-20261206",
+    "existingTarget":  "upgrade/iriaegis26t-main-sync-20261206",
+    "existingTargetBefore":  "b37c8612b51717bab437904b74c7b6d435b6331f",
+    "mergePerformed":  false,
+    "postmergeChecks":  "NOT RUN",
+    "headless":  {
+                     "phase":  "PREMERGE",
+                     "errors":  0,
+                     "tests":  1056,
+                     "suites":  148,
+                     "failures":  0,
+                     "skipped":  0
+                 },
+    "build":  "PASS",
+    "lint":  {
+                 "verdict":  "PASS",
+                 "errors":  0,
+                 "warnings":  684
+             },
+    "apk":  {
+                "path":  "app/build/outputs/apk/debug/app-debug.apk",
+                "sha256":  "1b93ee663c5ddf32c193e53f3fc3f6b9a8071c5e591cd51dde3fa652c1cb84ee",
+                "bytes":  164796885
+            },
+    "preservedIosFiles":  4,
+    "device":  "NOT RUN",
+    "liveBackend":  "NOT RUN",
+    "remoteBranchLookup":  "exit128; availability unverified",
+    "pushPerformed":  false,
+    "remaining":  [
+                      "Confirm exact target branch",
+                      "Merge locally",
+                      "Verify ancestry/app-tree equality and postmerge scoped tests/build/lint"
+                  ],
+    "limits":  [
+                   "QR server/verifier missing",
+                   "Version-aware conflict merge missing",
+                   "Local daily attendance is not automatically online session results",
+                   "Real Iris remains missing/blocked under prior scope"
+               ]
+}
