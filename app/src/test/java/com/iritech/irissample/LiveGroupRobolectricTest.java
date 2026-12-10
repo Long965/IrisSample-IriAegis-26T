@@ -32,6 +32,40 @@ public class LiveGroupRobolectricTest {
         result.putExtra(FaceCaptureActivity.RESULT_PHOTO_PATH,"synthetic");
         assertFalse(LiveGroupActivity.validIndividualResult("S1",android.app.Activity.RESULT_OK,result));
     }
+    private Object field(Object target,String name)throws Exception{var f=LiveGroupActivity.class.getDeclaredField(name);f.setAccessible(true);return f.get(target);}
+    private void set(Object target,String name,Object value)throws Exception{var f=LiveGroupActivity.class.getDeclaredField(name);f.setAccessible(true);f.set(target,value);}
+    /** Keeps a synthetic passed student visible while the screen clock advances. */
+    private void show(LiveGroupActivity screen,String id,long millis)throws Exception{
+        LiveGroupReadyList list=((LiveGroupFaceTracker)field(screen,"identities")).ready;
+        for(long passed=0;passed<millis;passed+=250){
+            long now=android.os.SystemClock.elapsedRealtime();list.observe(id,"Synthetic",true,now);set(screen,"readyEntries",list.snapshot(now));
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250));
+        }
+    }
+    private void settle(LiveGroupActivity screen)throws Exception{
+        ((java.util.concurrent.ExecutorService)field(screen,"worker")).submit(()->{}).get();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+    @Test public void automaticModeWaitsBeforeSavingAndSkipsAlreadyRecorded()throws Exception{
+        try(var a=Robolectric.buildActivity(LiveGroupActivity.class,LiveGroupActivity.intent(c,"A")).setup()){
+            LiveGroupActivity screen=a.get();settle(screen);set(screen,"autoMode",true);
+            show(screen,"S1",LiveGroupActivity.AUTO_WAIT_MS-500);settle(screen);assertEquals(0,count());
+            show(screen,"S1",1000);settle(screen);assertEquals(1,count());
+            assertTrue(repository.recordedToday("S1"));assertFalse(repository.recordedToday("S2"));
+        }
+    }
+    @Test public void cancelledOrDepartedStudentIsNotSavedAutomatically()throws Exception{
+        try(var a=Robolectric.buildActivity(LiveGroupActivity.class,LiveGroupActivity.intent(c,"A")).setup()){
+            LiveGroupActivity screen=a.get();settle(screen);set(screen,"autoMode",true);
+            show(screen,"S1",1000);
+            // Tapping the name cancels that student.
+            ((android.widget.LinearLayout)field(screen,"readyRows")).getChildAt(0).performClick();
+            show(screen,"S1",LiveGroupActivity.AUTO_WAIT_MS+1000);settle(screen);
+            show(screen,"S2",1000);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LiveGroupActivity.AUTO_WAIT_MS*2));
+            settle(screen);assertEquals(0,count());
+        }
+    }
     @Test public void overlayMappingHandlesUprightPreviewAndMirror(){
         android.graphics.Rect b=new android.graphics.Rect(10,20,30,60);
         assertEquals(new android.graphics.RectF(20,60,60,180),GroupFaceOverlayView.map(b,100,200,200,600,false));

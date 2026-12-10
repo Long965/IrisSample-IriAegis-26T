@@ -5,15 +5,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class LiveGroupReadyListTest {
-    @Test public void passedStudentSurvivesMissingTrackingButExpires(){
+    @Test public void passedStudentStaysListedAfterLeavingTheFrame(){
         LiveGroupReadyList r=new LiveGroupReadyList();r.observe("A","Synthetic",true,10000);
         assertTrue(r.snapshot(11000).get(0).visible(11000));
         assertFalse(r.snapshot(12000).get(0).visible(12000));
-        assertEquals(Collections.singletonList("A"),r.ids(25000));assertTrue(r.ids(25001).isEmpty());
+        assertEquals(Collections.singletonList("A"),r.ids(600000));
     }
-    @Test public void observingWithoutAnotherPassDoesNotExtendProof(){
-        LiveGroupReadyList r=new LiveGroupReadyList();r.observe("A","Synthetic",true,10000);
-        r.observe("A","Synthetic",false,24000);assertTrue(r.snapshot(24000).get(0).visible(24000));assertTrue(r.ids(25001).isEmpty());
+    @Test public void poorFramingOrExpiredTrackingKeepsAPassedStudent()throws Exception{
+        LiveGroupFaceTracker t=new LiveGroupFaceTracker();
+        t.begin(Collections.singletonList(1),10000);
+        t.identify(1,100,100,100,true,10000,()->new GroupFaceMatcher.Match("A","Synthetic",false));
+        t.ready.observe("A","Synthetic",true,10000);
+        t.drop(1);assertEquals(1,t.ready.ids(10000).size());
+        t.begin(Collections.singletonList(1),10200);
+        t.identify(1,100,100,100,true,10200,()->new GroupFaceMatcher.Match("A","Synthetic",false));
+        long late=10200+LiveGroupGate.WINDOW_MS+1;t.begin(Collections.singletonList(1),late);
+        t.identify(1,900,900,100,true,late,()->new GroupFaceMatcher.Match(null,null,false));
+        t.dropTracks();assertEquals(Collections.singletonList("A"),t.ready.ids(late));
+    }
+    @Test public void automaticModeNeedsFiveMatchingFrames()throws Exception{
+        LiveGroupFaceTracker t=new LiveGroupFaceTracker();t.required=5;
+        for(int i=0;i<5;i++){assertFalse(t.locked(1));long now=10000+i*200;t.begin(Collections.singletonList(1),now);
+            t.identify(1,100,100,100,true,now,()->new GroupFaceMatcher.Match("A","Synthetic",false));}
+        assertTrue(t.locked(1));
     }
     @Test public void removalPreventsImmediateReadditionUntilExplicitReset(){
         LiveGroupReadyList r=new LiveGroupReadyList();r.observe("A","Synthetic",true,10000);r.remove("A");

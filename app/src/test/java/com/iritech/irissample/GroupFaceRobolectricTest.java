@@ -47,6 +47,18 @@ public class GroupFaceRobolectricTest {
         try (var server = Robolectric.buildActivity(GroupFaceActivity.class,
                 GroupFaceActivity.intent(context,"GROUP")).create()) { assertTrue(server.get().isFinishing()); }
     }
+    @Test public void savingTheTickedListSkipsRecordedStudentsAndClaimsNoFaceVerification() throws Exception {
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S2','GROUP')");
+        assertTrue(repository.recordConfirmed("S2"));
+        try (var activity = Robolectric.buildActivity(GroupFaceActivity.class, GroupFaceActivity.intent(context,"GROUP")).setup()) {
+            activity.get().saveChecked(java.util.Arrays.asList("S1","S2"));
+            var field = GroupFaceActivity.class.getDeclaredField("worker"); field.setAccessible(true);
+            ((java.util.concurrent.ExecutorService) field.get(activity.get())).submit(() -> {}).get();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        }
+        try (var rows=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM checkin_history",null)) { assertTrue(rows.moveToFirst()); assertEquals(2,rows.getInt(0)); }
+        try (var rows=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM local_face_sources",null)) { assertTrue(rows.moveToFirst()); assertEquals(0,rows.getInt(0)); }
+    }
     @Test public void foregroundReturnRestoresCaptureControlWithoutRunningRecognition() {
         try (var activity = Robolectric.buildActivity(GroupFaceActivity.class, GroupFaceActivity.intent(context,"GROUP")).setup()) {
             android.widget.TextView button = findText(activity.get().getWindow().getDecorView(),context.getString(R.string.group_face_capture));

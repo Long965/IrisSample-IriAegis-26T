@@ -9,7 +9,6 @@
     <string name="voice_unavailable">Máy chưa có dịch vụ nhận dạng phù hợp. Hãy nhập chữ.</string>
     <string name="voice_error">Chưa nhận được câu hợp lệ. Hãy thử lại hoặc nhập chữ.</string>
     <string name="voice_review">Đã chuyển giọng nói thành chữ. Bạn có thể sửa câu rồi nhấn Nhờ trợ lý.</string>
-    <string name="assistant_depth_examples">Ví dụ: “Xem chuyên cần môn Android tuần này”, “Xuất PDF môn Android tháng này”, “Mở lịch học”. Chọn đúng môn/sinh viên trước khi mở.</string>
     <string name="assistant_choose_course">Chọn môn phù hợp (tối đa 20 kết quả; nhập tên cụ thể hơn nếu cần).</string>
     <string name="assistant_choose_student">Chọn sinh viên trong môn này.</string>
     <string name="assistant_target_unavailable">Không có kết quả phù hợp trong phạm vi được phép, hoặc chức năng cần chế độ server. Hãy kiểm tra lại tên/mã.</string>

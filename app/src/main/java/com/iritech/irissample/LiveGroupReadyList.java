@@ -2,9 +2,11 @@ package com.iritech.irissample;
 
 import java.util.*;
 
-/** Bounded supervised review list; holds IDs/names/times only, never biometric templates. */
+/**
+ * Bounded supervised review list; holds IDs/names/times only, never biometric templates.
+ * A passed student stays until saved, removed, rejected or the check is reset.
+ */
 final class LiveGroupReadyList {
-    static final long RETAIN_MS=15000;
     static final class Entry {
         final String id,name;final long passed,seen;
         Entry(String id,String name,long passed,long seen){this.id=id;this.name=name;this.passed=passed;this.seen=seen;}
@@ -24,7 +26,7 @@ final class LiveGroupReadyList {
     }
     List<Entry> snapshot(long now){
         Iterator<Entry> it=entries.values().iterator();
-        while(it.hasNext()){Entry e=it.next();if(now<e.passed||now-e.passed>RETAIN_MS)it.remove();}
+        while(it.hasNext()){Entry e=it.next();if(now<e.passed)it.remove();}
         List<Entry> result=new ArrayList<>(entries.values());Collections.sort(result,(a,b)->a.id.compareTo(b.id));return result;
     }
     List<String> ids(long now){List<String> ids=new ArrayList<>();for(Entry e:snapshot(now))ids.add(e.id);return ids;}

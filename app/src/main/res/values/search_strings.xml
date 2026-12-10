@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search_title">Trợ lý và tìm kiếm</string>
-    <string name="search_intro">Tìm nhanh chức năng, môn học và sinh viên trong phạm vi tài khoản của bạn.</string>
-    <string name="search_local_mode">Trợ lý hiểu một số yêu cầu tiếng Việt ngay trên điện thoại. Nội dung nhập không được gửi tới dịch vụ AI bên ngoài. Tìm môn của sinh viên vẫn dùng máy chủ hiện có.</string>
+    <string name="search_local_mode">Hiểu tiếng Việt ngay trên máy, không gửi tới AI bên ngoài.</string>
     <string name="assistant_submit">Nhờ trợ lý</string>
     <string name="assistant_thinking">Đang hiểu yêu cầu…</string>
     <string name="assistant_examples">Thử một yêu cầu</string>
@@ -13,8 +12,6 @@
     <string name="assistant_proposal">Mình đề xuất: %1$s. Chạm nút bên dưới để thực hiện.</string>
     <string name="assistant_search_for">Tìm “%1$s”</string>
     <string name="search_hint">Nhập tên, mã hoặc chức năng…</string>
-    <string name="search_label">Bạn muốn tìm gì?</string>
-    <string name="search_submit">Tìm kiếm</string>
     <string name="search_loading">Đang tải dữ liệu được phép xem…</string>
     <string name="search_error">Không tải được dữ liệu. Bạn có thể thử lại.</string>
     <string name="search_retry">Tải lại dữ liệu</string>

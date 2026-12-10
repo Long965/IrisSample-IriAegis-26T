@@ -1,6 +1,6 @@
 <resources>
-    <string name="live_group_title">Quét nhóm live · Giảng viên giám sát</string>
-    <string name="live_group_notice">Chỉ dùng Local khi giảng viên trực tiếp giám sát. Quét nhóm 2–5 người, từng mặt nhìn thẳng và chớp mắt tự nhiên. Danh sách đạt được giữ tối đa 15 giây khi mất tracking; kiểm tra đúng người trước khi lưu. Đây là chế độ thử nghiệm; không bảo đảm chống video phát lại hoặc thời gian 2 giây.</string>
+    <string name="live_group_title">Quét nhóm live</string>
+    <string name="live_group_notice">Giảng viên giám sát. Nhìn thẳng, chớp mắt, kiểm tra danh sách rồi mới lưu. Thử nghiệm: không chống được video phát lại.</string>
     <string name="live_group_wait">Giữ mặt rõ và chớp mắt. Xem danh sách đã đạt; xác nhận từ 2 đến 5 người sau khi kiểm tra lại.</string>
     <string name="live_group_confirm">Xác nhận cả nhóm đang xanh</string>
     <string name="live_group_reset">Làm lại kiểm tra nhóm</string>
@@ -13,12 +13,29 @@
     <string name="live_group_passed">Đạt</string>
     <string name="live_group_spoken">Đã lưu điểm danh %1$d sinh viên trên máy.</string>
     <string name="live_group_individual">%1$s • Xác thực riêng</string>
-    <string name="live_group_ready_title">Đã sẵn sàng điểm danh • tối đa 15 giây</string>
-    <string name="live_group_ready_visible">%1$s • Trong khung • còn %2$d giây</string>
-    <string name="live_group_ready_left">%1$s • Đã rời khung • còn %2$d giây • cần giảng viên kiểm tra</string>
-    <string name="live_group_remove">Loại %1$s khỏi danh sách</string>
+    <string name="live_group_ready_visible">Trong khung</string>
+    <string name="live_group_ready_left">Đã rời khung</string>
+    <string name="live_group_remove">Hủy %1$s</string>
     <string name="live_group_confirm_count">Xác nhận điểm danh (%1$d sinh viên)</string>
     <string name="live_group_review_title">Duyệt danh sách trước khi lưu</string>
-    <string name="live_group_review_notice">Chỉ lưu khi bạn trực tiếp giám sát và xác nhận đúng người trong danh sách, kể cả người vừa rời khung. Bằng chứng quá 15 giây sẽ bị loại. Loại thủ công sẽ chặn thêm lại đến khi bấm Làm lại.</string>
-    <string name="live_group_wait_retained">Quét 2–5 sinh viên. Xem danh sách đạt bên dưới; người rời khung được giữ tối đa 15 giây. Kiểm tra danh sách trước khi xác nhận.</string>
+    <string name="live_group_review_notice">Chỉ lưu khi bạn trực tiếp giám sát và xác nhận đúng người trong danh sách, kể cả người đã rời khung. Loại thủ công sẽ chặn thêm lại đến khi bấm Làm lại.</string>
+    <string name="live_group_wait_retained">Nhìn thẳng và chớp mắt.</string>
+    <string name="live_group_unmatched">Chưa khớp danh sách</string>
+    <string name="live_group_ambiguous">Chưa rõ là ai</string>
+    <string name="live_group_too_many">Quá 5 người trong khung. Hãy chia nhóm nhỏ.</string>
+    <string name="live_group_auto">Tự động điểm danh</string>
+    <string name="live_group_auto_notice">Máy sẽ tự lưu điểm danh mà không chờ giảng viên xác nhận. Mỗi lượt tối đa 5 người: nhìn thẳng, chớp mắt, rồi đứng yên 3 giây. Cả nhóm đạt thì máy nói “Cảm ơn”; ai chưa đạt máy gọi tên. Nếu tên hiện sai, chạm vào tên đó để hủy. Chế độ thử nghiệm: vẫn có thể nhận nhầm và không bảo đảm chống video phát lại; hãy kiểm tra lại lịch sử điểm danh.</string>
+    <string name="live_group_auto_wait">Nhìn thẳng và chớp mắt.</string>
+    <string name="live_group_auto_pending">%1$d giây</string>
+    <string name="live_group_cancelled">Đã hủy %1$s. Vui lòng điểm danh thủ công.</string>
+    <string name="live_group_auto_saved">Đã điểm danh %1$s</string>
+    <string name="live_group_auto_already">%1$s đã điểm danh rồi</string>
+    <string name="live_group_auto_done">Đã điểm danh</string>
+    <string name="live_group_auto_unsure">Chưa chắc • điểm danh thủ công</string>
+    <string name="live_group_thanks">Cảm ơn</string>
+    <string name="live_group_failed">%1$s không đạt</string>
+    <string name="live_group_failed_unknown">Có người chưa nhận diện được</string>
+    <string name="live_group_auto_short">Thử nghiệm: máy tự lưu, vẫn có thể nhận nhầm.</string>
+    <string name="live_group_tap_auto">Tự lưu sau 3 giây · chạm vào tên nếu sai</string>
+    <string name="live_group_tap_manual">Đã đạt · chạm vào tên để loại</string>
 </resources>

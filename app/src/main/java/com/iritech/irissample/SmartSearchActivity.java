@@ -36,7 +36,7 @@ public class SmartSearchActivity extends AppCompatActivity {
     private String role;
     private EditText query;
     private LinearLayout results;
-    private LinearLayout assistantReply;
+    private LinearLayout assistantReply, examples;
     private Button askAssistant;
     private final AssistantIntentModel intentModel = new AssistantIntentModel();
     private int assistantGeneration;
@@ -65,10 +65,6 @@ public class SmartSearchActivity extends AppCompatActivity {
         }
         if (!current()) { finish(); return; }
         LinearLayout content = FeatureUi.screen(this, getString(R.string.search_title));
-        FeatureUi.text(content, getString(R.string.search_intro));
-        FeatureUi.text(content, getString(R.string.search_local_mode));
-        TextView label = FeatureUi.text(content, getString(R.string.search_label));
-        FeatureUi.label(label);
         query = new EditText(this);
         query.setId(R.id.smartSearchQuery);
         query.setHint(R.string.search_hint);
@@ -76,14 +72,28 @@ public class SmartSearchActivity extends AppCompatActivity {
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
         FeatureUi.input(query);
-        label.setLabelFor(query.getId());
-        content.addView(query);
+        // Search field with the microphone beside it. Typing searches automatically.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.ImageButton mic = new android.widget.ImageButton(this);
+        mic.setImageResource(R.drawable.ic_mic);
+        mic.setBackgroundResource(R.drawable.input_background);
+        mic.setContentDescription(getString(R.string.voice_start));
+        LinearLayout.LayoutParams micSize = new LinearLayout.LayoutParams(FeatureUi.dp(this, 56), FeatureUi.dp(this, 56));
+        micSize.setMarginStart(FeatureUi.dp(this, 8));
+        bar.addView(mic, micSize);
+        LinearLayout.LayoutParams barSize = new LinearLayout.LayoutParams(-1, -2);
+        barSize.bottomMargin = FeatureUi.dp(this, 8);
+        content.addView(bar, barSize);
+        TextView note = FeatureUi.text(content, getString(R.string.search_local_mode));
+        FeatureUi.label(note);
         voice=new AssistantVoiceInput(this,new AssistantVoiceInput.Listener(){
             public boolean active(){return foreground&&current()&&voiceQueryVersion==queryGeneration;}
             public void state(int text){if(status!=null)status.setText(text);}
             public void result(String text){if(!active())return;query.setText(text);status.setText(R.string.voice_review);}
         });
-        FeatureUi.button(content,getString(R.string.voice_start)).setOnClickListener(v->{
+        mic.setOnClickListener(v->{
             if(!current())return;
             voiceQueryVersion=queryGeneration;
             microphoneRequestText=query.getText().toString();
@@ -93,9 +103,6 @@ public class SmartSearchActivity extends AppCompatActivity {
             else voice.start();
         });
         if (saved != null) query.setText(saved.getString("query", ""));
-        Button submit = FeatureUi.button(content, getString(R.string.search_submit));
-        FeatureUi.styleButton(submit, true);
-        submit.setOnClickListener(v -> search());
         query.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
             search(); return true;
@@ -109,6 +116,7 @@ public class SmartSearchActivity extends AppCompatActivity {
                 if (assistantReply != null) assistantReply.removeAllViews();
                 if (askAssistant != null) askAssistant.setEnabled(true);
                 shown = 20;
+                if (examples != null) examples.setVisibility(s.length() == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
                 if (searchTask != null) handler.removeCallbacks(searchTask);
                 searchTask = SmartSearchActivity.this::search;
                 handler.postDelayed(searchTask, 250);
@@ -122,13 +130,16 @@ public class SmartSearchActivity extends AppCompatActivity {
         assistantReply = new LinearLayout(this);
         assistantReply.setOrientation(LinearLayout.VERTICAL);
         content.addView(assistantReply);
-        TextView examples = FeatureUi.text(content, getString(R.string.assistant_examples));
-        FeatureUi.text(content,getString(R.string.assistant_depth_examples));
-        FeatureUi.heading(examples);
+        // Suggestions only help while the field is empty; afterwards the results take their place.
+        examples = new LinearLayout(this);
+        examples.setOrientation(LinearLayout.VERTICAL);
+        content.addView(examples);
+        FeatureUi.heading(FeatureUi.text(examples, getString(R.string.assistant_examples)));
         for (String example : new String[]{getString(R.string.assistant_example_profile),
                 getString(R.string.assistant_example_course), getString(R.string.assistant_example_export)}) {
-            FeatureUi.button(content, example).setOnClickListener(v -> { query.setText(example); assist(); });
+            FeatureUi.button(examples, example).setOnClickListener(v -> { query.setText(example); assist(); });
         }
+        examples.setVisibility(query.length() == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
         retry = FeatureUi.button(content, getString(R.string.search_retry));
         retry.setOnClickListener(v -> load(true));
         retry.setVisibility(android.view.View.GONE);
