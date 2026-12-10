@@ -1,6 +1,7 @@
 package com.iritech.irissample;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -128,7 +129,14 @@ final class FeatureUi {
         button.setElevation(0);
         button.setStateListAnimator(null);
         androidx.core.view.ViewCompat.setBackgroundTintList(button, null);
-        button.setBackgroundResource(primary ? R.drawable.button_primary : R.drawable.button_secondary);
+        TypedArray appearance = context.obtainStyledAttributes(
+                primary ? R.style.ButtonPrimary : R.style.ButtonSecondary,
+                new int[]{android.R.attr.background});
+        try {
+            button.setBackground(appearance.getDrawable(0));
+        } finally {
+            appearance.recycle();
+        }
         int padding = dp(context, 14);
         button.setPadding(padding, padding, padding, padding);
     }

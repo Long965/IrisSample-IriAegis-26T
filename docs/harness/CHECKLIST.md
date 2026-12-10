@@ -1,3 +1,9 @@
+## FeatureUi compile follow-up - 2026-12-10
+
+- [x] Replace direct Java drawable background references with shared ButtonPrimary/ButtonSecondary style lookup and recycle TypedArray.
+- [x] assembleDebug/compileDebugJavaWithJavac PASS exit0,1m49s; diff whitespace check PASS; no new unit/lint/device tests needed for bounded change.
+- [x] Separate D:/Source-Code checkout unavailable; FeatureUi-only patch saved. No claim that checkout was modified; no commit/push. Evidence feature-ui-resource-20261210-summary.json.
+
 ## Cross-device continuation - 2026-12-10
 
 - [x] Student revision preconditions/capability and reviewed three-field merge implemented.

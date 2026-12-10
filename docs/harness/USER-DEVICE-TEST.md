@@ -1,3 +1,7 @@
+## Bản sửa compile FeatureUi — 10/12/2026
+
+APK hiện tại sau sửa cách lấy nền nút từ style: `app/build/outputs/apk/debug/app-debug.apk`, SHA256 `66a3fa751ec44dbfbfb5df22f5ec4cd7982bebe782ed7943763a3322dfb6b446`. assembleDebug/Java compile đạt; thay hash lịch sử bên dưới. Chưa kiểm tra thiết bị; các kết quả134/75 bên dưới thuộc mã nguồn trước sửa nhỏ này. Bản vá cho checkout khác: `artifacts/phase1/feature-ui-resource-20261210.patch`; không tự sửa thư mục D:/Source-Code vì thư mục đó không có trong workspace này.
+
 ## Liên thiết bị — bổ sung 10/12/2026 (thiết bị/live server NOT RUN)
 
 Đọc [CROSS-DEVICE-COLLABORATION.md](CROSS-DEVICE-COLLABORATION.md). Chỉ dùng tài khoản/dữ liệu thử và backend staging được nhóm backend chuẩn bị; tác vụ này chưa chạy migration thật hay vận hành điện thoại/emulator. Bản bàn giao READY_FOR_USER_DEVICE_TEST:134 kiểm thử Android liên quan/75 backend local đạt; build/lint thành công,0 lỗi/696 cảnh báo. Đây không phải nghiệm thu thiết bị. APK `app/build/outputs/apk/debug/app-debug.apk`, SHA256 `eccf713c37d3b2aa7075a5689ab8a7591dc62cc020fc9610ee4979c9a206640c`; thay các hash lịch sử bên dưới. Mã mới chưa commit/push. Chi tiết nguồn/bằng chứng và giới hạn trong HANDOFF.md.
