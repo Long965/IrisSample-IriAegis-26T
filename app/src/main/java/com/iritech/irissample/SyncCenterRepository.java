@@ -69,7 +69,7 @@ final class SyncCenterRepository {
         synchronized(DatabaseWriteLock.class){require();
             boolean stillPresent=false;for(Review current:load().reviews)if(current.student.equals(row.student)&&Objects.equals(current.subject,row.subject))stillPresent=true;
             if(!stillPresent||!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(context),row.subject,row.student))throw new SecurityException();
-            return new Intent(context,AddStudentActivity.class).putExtra("student_id",row.student).putExtra("subject_id",row.subject);
+            return CrossDeviceActivity.intent(context,row.subject);
         }
     }
     java.util.UUID sync(){

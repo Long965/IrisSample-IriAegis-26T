@@ -32,7 +32,7 @@ public class TeacherQrRobolectricTest {
         prefs.setScopeSignature("synthetic-scope");prefs.setAuthToken("synthetic-token");
         transport=chain->{requests++;assertEquals("Bearer synthetic-token",chain.request().header("Authorization"));String json;
             if(chain.request().url().encodedPath().endsWith("/capabilities")){
-                var c=new DynamicQrProtocol.Capabilities();c.enabled=enabled;c.protocol=DynamicQrProtocol.PROTOCOL;c.capture_contract=DynamicQrProtocol.CAPTURE;c.verification_contract=DynamicQrProtocol.VERIFICATION;json=new Gson().toJson(c);
+                var c=new DynamicQrProtocol.Capabilities();c.enabled=enabled;c.protocol=DynamicQrProtocol.PROTOCOL;c.capture_contract=DynamicQrProtocol.CAPTURE;c.verification_contract=DynamicQrProtocol.VERIFICATION;c.context_contract=AttendanceContextPolicy.CONTRACT;json=new Gson().toJson(c);
             }else{
                 tickets++;assertEquals("/api/v1/subjects/C/sessions/S/qr/tickets",chain.request().url().encodedPath());
                 okio.Buffer buffer=new okio.Buffer();chain.request().body().writeTo(buffer);assertTrue(buffer.readUtf8().contains("\"expected_session_version\":3"));

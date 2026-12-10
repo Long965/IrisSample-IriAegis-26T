@@ -14,28 +14,41 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 final class AttendanceContextGuard {
+    private static final java.util.Map<SharedPreferences,AttendanceContextSignals> sources=new java.util.WeakHashMap<>();
     /** Owned by a visible Activity; never requests permissions or runs in the background. */
-    static final class Monitor implements android.location.LocationListener {
-        private LocationManager manager;
-        Monitor(Context context, String subject) {
-            AttendanceContextPolicy.Mode selected = mode(preferences(context, subject));
-            if (subject == null || (selected != AttendanceContextPolicy.Mode.GPS && selected != AttendanceContextPolicy.Mode.BOTH)
-                    || context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
-            manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-            if (manager == null) return;
-            for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
-                try { if (manager.isProviderEnabled(provider)) manager.requestLocationUpdates(provider, 2000, 0, this, android.os.Looper.getMainLooper()); }
-                catch (SecurityException | IllegalArgumentException ignored) { }
-            }
+    static final class Monitor {
+        private final AttendanceContextSignals source;private final SharedPreferences prefs;
+        Monitor(Context context,String subject){
+            prefs=preferences(context,subject);source=new AttendanceContextSignals(context);
+            synchronized(sources){sources.put(prefs,source);}
+            if(mode(prefs)!=AttendanceContextPolicy.Mode.OFF)source.start();
         }
-        public void close() {
-            if (manager != null) { try { manager.removeUpdates(this); } catch (SecurityException ignored) { } manager = null; }
-        }
-        @Override public void onLocationChanged(Location location) { }
-        @Override public void onProviderEnabled(String provider) { }
-        @Override public void onProviderDisabled(String provider) { }
-        @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) { }
+        public void close(){source.close();synchronized(sources){if(sources.get(prefs)==source)sources.remove(prefs);}}
     }
+    @SuppressWarnings("deprecation") static Location latestLocation(Context context){
+        if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return null;
+        LocationManager manager=(LocationManager)context.getSystemService(Context.LOCATION_SERVICE);if(manager==null)return null;
+        Location best=null;
+        try{for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
+            if(!manager.isProviderEnabled(provider))continue;Location fix=manager.getLastKnownLocation(provider);
+            if(fix!=null&&(best==null||fix.getElapsedRealtimeNanos()>best.getElapsedRealtimeNanos()))best=fix;
+        }}catch(SecurityException|IllegalArgumentException ignored){return null;}return best;
+    }
+    static AttendanceContextPolicy.Policy policy(SharedPreferences p){
+        AttendanceContextPolicy.Policy config=new AttendanceContextPolicy.Policy();config.mode=mode(p);
+        config.lat=number(p,"lat");config.lon=number(p,"lon");config.radius_m=number(p,"radius");
+        String raw=p.getString("bssids",p.getString("bssid",""));
+        if(raw!=null&&!raw.trim().isEmpty())for(String value:raw.trim().split("[\\s,;]+"))config.bssids.add(value);
+        String rssi=p.getString("min_rssi","");try{config.min_rssi=rssi==null||rssi.trim().isEmpty()?null:Integer.valueOf(rssi.trim());}
+        catch(NumberFormatException error){config.min_rssi=1;}return config;
+    }
+    static AttendanceContextPolicy.Result details(Context context,String subject){
+        SharedPreferences prefs=preferences(context,subject);AttendanceContextPolicy.Policy p=policy(prefs);AttendanceContextSignals source;
+        synchronized(sources){source=sources.get(prefs);}
+        if(source==null)source=new AttendanceContextSignals(context);
+        return AttendanceContextPolicy.assess(p,source.sample(p));
+    }
+    static String explanation(Context c,AttendanceContextPolicy.Result result){return c.getResources().getStringArray(R.array.context_reasons)[result.reason.ordinal()];}
     static SharedPreferences preferences(Context context, String subject) {
         try {
             AndroidSyncPrefs sync = new AndroidSyncPrefs(context);
@@ -85,16 +98,7 @@ final class AttendanceContextGuard {
     }
 
     static AttendanceContextPolicy.Verdict check(Context context, String subject) {
-        SharedPreferences prefs = preferences(context, subject);
-        AttendanceContextPolicy.Mode mode = mode(prefs);
-        if (mode == AttendanceContextPolicy.Mode.OFF) return AttendanceContextPolicy.Verdict.PASS;
-        Location fix = freshLocation(context);
-        long age = fix == null ? -1 : (SystemClock.elapsedRealtimeNanos() - fix.getElapsedRealtimeNanos()) / 1000000;
-        return AttendanceContextPolicy.evaluate(mode, number(prefs, "lat"), number(prefs, "lon"),
-                number(prefs, "radius"), prefs.getString("bssid", ""),
-                fix == null ? Double.NaN : fix.getLatitude(), fix == null ? Double.NaN : fix.getLongitude(),
-                fix == null ? Double.NaN : fix.getAccuracy(), age, fix != null && fix.isFromMockProvider(),
-                fix != null, bssid(context));
+        return details(context,subject).verdict;
     }
 
     static double number(SharedPreferences prefs, String key) {
@@ -103,8 +107,9 @@ final class AttendanceContextGuard {
     }
 
     static boolean require(android.app.Activity activity, String subject) {
-        if (check(activity, subject) == AttendanceContextPolicy.Verdict.PASS) return true;
-        android.widget.Toast.makeText(activity, R.string.context_blocked, android.widget.Toast.LENGTH_LONG).show();
+        AttendanceContextPolicy.Result result=details(activity,subject);
+        if (result.verdict == AttendanceContextPolicy.Verdict.PASS) return true;
+        android.widget.Toast.makeText(activity, explanation(activity,result), android.widget.Toast.LENGTH_LONG).show();
         return false;
     }
 }

@@ -18,6 +18,7 @@ public class DynamicQrProtocolTest {
     @Test public void capabilityRequiresActualEnabledVerifierAndCaptureContract(){
         var c=new DynamicQrProtocol.Capabilities();c.enabled=true;c.protocol=DynamicQrProtocol.PROTOCOL;
         c.capture_contract=DynamicQrProtocol.CAPTURE;assertFalse(DynamicQrProtocol.supported(c));c.verification_contract=DynamicQrProtocol.VERIFICATION;
+        assertFalse(DynamicQrProtocol.supported(c));c.context_contract=AttendanceContextPolicy.CONTRACT;
         assertTrue(DynamicQrProtocol.supported(c));c.enabled=false;assertFalse(DynamicQrProtocol.supported(c));
     }
     @Test public void ticketBindsCourseSessionVersionAndTtl(){
@@ -32,6 +33,8 @@ public class DynamicQrProtocolTest {
         var e=new DynamicQrProtocol.Exchange();e.protocol=DynamicQrProtocol.PROTOCOL;e.verification_contract=DynamicQrProtocol.VERIFICATION;
         e.student_id="OWN";e.subject_id="C";e.session_id="S";e.exchange_id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";e.client_event_id=event;
         e.server_time_ms=1;e.expires_at_ms=120001;
+        e.context_policy=new AttendanceContextPolicy.RemotePolicy();e.context_policy.contract=AttendanceContextPolicy.CONTRACT;e.context_policy.version=1;
+        e.context_policy.bssids=new java.util.ArrayList<>();e.context_policy.mode=AttendanceContextPolicy.Mode.OFF;
         assertEquals(120000,DynamicQrProtocol.validateExchange(e,"OWN",event,0,10));
         assertThrows(IllegalArgumentException.class,()->DynamicQrProtocol.validateExchange(e,"OTHER",event,0,10));
         var r=new DynamicQrProtocol.Receipt();r.protocol=e.protocol;r.verification_contract=e.verification_contract;r.student_id=e.student_id;

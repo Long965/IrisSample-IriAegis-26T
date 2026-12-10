@@ -11,5 +11,5 @@ interface DynamicQrApi {
     @POST("api/v1/student/me/qr-check-ins/prepare") Call<DynamicQrProtocol.Exchange> prepare(@Body DynamicQrProtocol.PrepareRequest request);
     @Multipart @POST("api/v1/student/me/qr-check-ins") Call<DynamicQrProtocol.Receipt> submit(
             @Part("exchange_id") RequestBody exchange,@Part("client_event_id") RequestBody event,
-            @Part("evidence_kind") RequestBody kind,@Part MultipartBody.Part photo);
+            @Part("evidence_kind") RequestBody kind,@Part("context") RequestBody context,@Part MultipartBody.Part photo);
 }

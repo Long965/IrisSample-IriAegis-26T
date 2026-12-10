@@ -18,7 +18,20 @@ def _load_openapi_text() -> str:
     ]
     for path in candidates:
         if path.is_file():
-            return path.read_text(encoding="utf-8")
+            spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+            qr = yaml.safe_load((Path(__file__).resolve().parent / "qr_openapi.yml").read_text(encoding="utf-8"))
+            collaboration = yaml.safe_load((Path(__file__).resolve().parent / "collaboration_openapi.yml").read_text(encoding="utf-8"))
+            spec.setdefault("paths", {}).update(qr["paths"])
+            spec["paths"].update(collaboration["paths"])
+            for kind in ("schemas", "responses", "securitySchemes"):
+                target = spec.setdefault("components", {}).setdefault(kind, {})
+                for name, value in qr.get("components", {}).get(kind, {}).items():
+                    if name not in target:
+                        target[name] = value
+                for name, value in collaboration.get("components", {}).get(kind, {}).items():
+                    if name not in target:
+                        target[name] = value
+            return yaml.safe_dump(spec, sort_keys=False, allow_unicode=True)
     raise FileNotFoundError("Không tìm thấy tệp đặc tả openapi.yml.")
 
 
@@ -95,6 +108,8 @@ def create_app():
 
     # Import models để Flask-Migrate / Alembic nhận diện đầy đủ 6 bảng
     from app import models  # noqa: F401
+    from app import qr_models  # noqa: F401
+    from app import collaboration_models  # noqa: F401
     from app.routes import api_bp
 
     # Đăng ký blueprint ở cả /api/v1 (chuẩn có version) và gốc / (tương thích ngược)
@@ -109,6 +124,10 @@ def create_app():
     from app.admin_routes import admin_bp
     app.register_blueprint(admin_bp, url_prefix="/api/v1")
     app.register_blueprint(admin_bp, name="admin_lifecycle_root", url_prefix="")
+    from app.qr_routes import qr_bp
+    app.register_blueprint(qr_bp, url_prefix="/api/v1")
+    from app.collaboration_routes import collaboration_bp
+    app.register_blueprint(collaboration_bp, url_prefix="/api/v1")
 
     @app.route("/openapi.yml", methods=["GET"])
     @app.route("/api/v1/openapi.yml", methods=["GET"])

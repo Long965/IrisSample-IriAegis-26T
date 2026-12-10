@@ -46,6 +46,11 @@ public class SmartSearchActivity extends AppCompatActivity {
     private int generation, queryGeneration, courseOffset, shown = 20;
     private boolean loading;
     private Runnable searchTask;
+    private AssistantVoiceInput voice;
+    private int voiceQueryVersion;
+    private boolean foreground;
+    private static final int MICROPHONE=92;
+    private String microphoneRequestText;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -73,6 +78,20 @@ public class SmartSearchActivity extends AppCompatActivity {
         FeatureUi.input(query);
         label.setLabelFor(query.getId());
         content.addView(query);
+        voice=new AssistantVoiceInput(this,new AssistantVoiceInput.Listener(){
+            public boolean active(){return foreground&&current()&&voiceQueryVersion==queryGeneration;}
+            public void state(int text){if(status!=null)status.setText(text);}
+            public void result(String text){if(!active())return;query.setText(text);status.setText(R.string.voice_review);}
+        });
+        FeatureUi.button(content,getString(R.string.voice_start)).setOnClickListener(v->{
+            if(!current())return;
+            voiceQueryVersion=queryGeneration;
+            microphoneRequestText=query.getText().toString();
+            if(androidx.core.content.ContextCompat.checkSelfPermission(this,android.Manifest.permission.RECORD_AUDIO)
+                    !=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                androidx.core.app.ActivityCompat.requestPermissions(this,new String[]{android.Manifest.permission.RECORD_AUDIO},MICROPHONE);
+            else voice.start();
+        });
         if (saved != null) query.setText(saved.getString("query", ""));
         Button submit = FeatureUi.button(content, getString(R.string.search_submit));
         FeatureUi.styleButton(submit, true);
@@ -84,6 +103,7 @@ public class SmartSearchActivity extends AppCompatActivity {
         query.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if(voice!=null)voice.cancel();
                 queryGeneration++;
                 assistantGeneration++;
                 if (assistantReply != null) assistantReply.removeAllViews();
@@ -103,6 +123,7 @@ public class SmartSearchActivity extends AppCompatActivity {
         assistantReply.setOrientation(LinearLayout.VERTICAL);
         content.addView(assistantReply);
         TextView examples = FeatureUi.text(content, getString(R.string.assistant_examples));
+        FeatureUi.text(content,getString(R.string.assistant_depth_examples));
         FeatureUi.heading(examples);
         for (String example : new String[]{getString(R.string.assistant_example_profile),
                 getString(R.string.assistant_example_course), getString(R.string.assistant_example_export)}) {
@@ -262,6 +283,14 @@ public class SmartSearchActivity extends AppCompatActivity {
                 if (!plan.valid(student != null) || "CLARIFY".equals(plan.action)) {
                     FeatureUi.text(assistantReply, getString(R.string.assistant_clarify)); return;
                 }
+                if("SCHEDULE".equals(plan.action)){
+                    FeatureUi.button(assistantReply,getString(R.string.schedule_title)).setOnClickListener(v->{
+                        if(current())startActivity(AssistantDestination.intent(this,plan,null,null,System.currentTimeMillis()));
+                    });return;
+                }
+                if("INSIGHTS".equals(plan.action)||"PDF".equals(plan.action)||"REPORT".equals(plan.action)){
+                    proposeCourse(plan);return;
+                }
                 String destination = "PROFILE".equals(plan.action) ? "profile"
                         : "COURSES".equals(plan.action) ? "courses"
                         : "STUDENTS".equals(plan.action) ? "students"
@@ -287,6 +316,67 @@ public class SmartSearchActivity extends AppCompatActivity {
                 });
             });
         });
+    }
+
+    private void proposeCourse(AssistantPlan plan){
+        if(!current()||student!=null)return;
+        FeatureUi.text(assistantReply,getString(R.string.assistant_choose_course));
+        if(!plan.time.isEmpty()){
+            AssistantTimeRange range=AssistantTimeRange.resolve(plan.time,System.currentTimeMillis());
+            FeatureUi.text(assistantReply,getString(R.string.assistant_range,range.from,range.to));
+        }
+        List<SmartSearchEngine.Entry> courses=new ArrayList<>();
+        for(SmartSearchEngine.Entry row:entries)if(row.kind==SmartSearchEngine.Kind.COURSE)courses.add(row);
+        List<SmartSearchEngine.Match> matches=SmartSearchEngine.search(courses,plan.query);
+        // Empty search normally hides entities. An omitted course explicitly asks the user to choose.
+        if(plan.query.isEmpty()){
+            matches=new ArrayList<>();for(SmartSearchEngine.Entry row:courses)matches.add(new SmartSearchEngine.Match(row,1));
+        }
+        if(matches.isEmpty()){FeatureUi.text(assistantReply,getString(R.string.assistant_target_unavailable));return;}
+        for(int i=0;i<Math.min(20,matches.size());i++){
+            SmartSearchEngine.Entry course=matches.get(i).entry;
+            FeatureUi.button(assistantReply,course.title+" · "+course.id).setOnClickListener(v->resolveStudents(plan,course));
+        }
+    }
+
+    private void resolveStudents(AssistantPlan plan,SmartSearchEngine.Entry course){
+        if(!current())return;
+        int request=++assistantGeneration;
+        List<SmartSearchEngine.Entry> snapshot=new ArrayList<>(entries);
+        assistantReply.removeAllViews();FeatureUi.text(assistantReply,getString(R.string.assistant_thinking));
+        worker.execute(()->{
+            List<SmartSearchEngine.Entry> candidates=new ArrayList<>();boolean available=false;
+            try{
+                available=repository.visible(course)&&AccessPolicy.can(DatabaseHelper.getInstance(this),AccessPolicy.Action.ATTENDANCE,course.id)
+                        &&("PDF".equals(plan.action)||new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode());
+                if(available&&!plan.studentQuery.isEmpty()){
+                    List<SmartSearchEngine.Entry> students=new ArrayList<>();
+                    for(SmartSearchEngine.Entry row:snapshot)if(row.kind==SmartSearchEngine.Kind.STUDENT)students.add(row);
+                    for(SmartSearchEngine.Match match:SmartSearchEngine.search(students,plan.studentQuery))
+                        if(repository.enrolled(course.id,match.entry.id))candidates.add(match.entry);
+                }
+            }catch(RuntimeException ignored){available=false;}
+            boolean permitted=available;
+            handler.post(()->{
+                if(request!=assistantGeneration||!current())return;
+                assistantReply.removeAllViews();
+                if(!permitted||!plan.studentQuery.isEmpty()&&candidates.isEmpty()){
+                    FeatureUi.text(assistantReply,getString(R.string.assistant_target_unavailable));return;
+                }
+                if(plan.studentQuery.isEmpty()){openPlanned(plan,course,null);return;}
+                FeatureUi.text(assistantReply,getString(R.string.assistant_choose_student));
+                for(int i=0;i<Math.min(20,candidates.size());i++){
+                    SmartSearchEngine.Entry row=candidates.get(i);
+                    FeatureUi.button(assistantReply,row.title+" · "+row.id).setOnClickListener(v->openPlanned(plan,course,row));
+                }
+            });
+        });
+    }
+
+    private void openPlanned(AssistantPlan plan,SmartSearchEngine.Entry course,SmartSearchEngine.Entry row){
+        if(!current())return;
+        // Destinations independently recheck assignment, filters and student membership.
+        startActivity(AssistantDestination.intent(this,plan,course.id,row==null?null:row.id,System.currentTimeMillis()));
     }
 
     private void open(SmartSearchEngine.Entry entry) {
@@ -329,9 +419,24 @@ public class SmartSearchActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        foreground=true;
         if (query == null) return;
         if (!current()) { expired(); return; }
         load(true);
+    }
+
+    @Override protected void onPause(){foreground=false;if(voice!=null)voice.cancel();super.onPause();}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==MICROPHONE&&current()){
+            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED){
+                String expected=microphoneRequestText;microphoneRequestText=null;
+                // Permission UI may pause/resume and reload the Activity before this posted callback.
+                handler.post(()->{if(foreground&&current()&&expected!=null&&expected.equals(query.getText().toString())){
+                    voiceQueryVersion=queryGeneration;voice.start();
+                }});
+            }else {microphoneRequestText=null;status.setText(R.string.voice_permission);}
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -341,6 +446,7 @@ public class SmartSearchActivity extends AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
+        if(voice!=null)voice.cancel();
         generation++; queryGeneration++; assistantGeneration++;
         handler.removeCallbacksAndMessages(null);
         if (pending != null) pending.cancel();

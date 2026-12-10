@@ -31,6 +31,23 @@ public class AttendancePdfRobolectricTest {
         for(var row:data.rows){assertEquals(2,row.eligible);assertEquals(1,row.present);assertEquals(0,row.absent);assertEquals(1,row.unrecorded);assertTrue(data.warning(row));}
         assertEquals(0,repository.load("","","2026-12-03","2026-12-03",20).rows.get(0).eligible);
     }
+    @Test @Config(sdk=29) public void gradeCsvIsAuditedAndFailsWhenProviderCloseFails()throws Exception{
+        var data=repository.load("","",null,null,20);
+        byte[] csv=AttendanceGradeCsv.render(data);
+        assertThrows(IOException.class,()->CsvDocumentTransfer.write(context,()->new ByteArrayOutputStream(){
+            @Override public void close()throws IOException{throw new IOException("synthetic provider failure");}
+        },()->true,audit->audit.beginGradeCsvExport(repository,data.id),out->out.write(csv)));
+        try(LocalOperationAudit audit=new LocalOperationAudit(context)){
+            assertTrue(audit.read(0,100).stream().anyMatch(row->"ATTENDANCE_GRADE_CSV_EXPORT".equals(row.action)&&"FAILURE".equals(row.result)));
+        }
+    }
+    @Test public void filteredStudentCannotBeExportedAfterEnrollmentRevocation()throws Exception{
+        repository.restrictStudent("A");
+        var data=repository.load("","",null,null,20,AttendanceGradePolicy.defaults(),"A");assertEquals(1,data.rows.size());assertEquals("A",data.rows.get(0).id);
+        db.getWritableDatabase().execSQL("DELETE FROM enrollments WHERE student_id='A' AND subject_id='PDF'");
+        assertFalse(repository.authorized());
+        assertThrows(SecurityException.class,()->repository.load("","",null,null,20));
+    }
     @Test public void fileHashDetectsChangedBytesAndIsScopedToOriginalCourseIdentity()throws Exception{
         var data=repository.load("","",null,null,20);byte[] original="%PDF synthetic bytes".getBytes(StandardCharsets.UTF_8);
         var registry=new AttendancePdfRegistry(context,repository);registry.register(data,AttendancePdfSnapshot.sha256(original));

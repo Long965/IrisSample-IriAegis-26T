@@ -69,6 +69,19 @@ public class AttendanceInsightsRobolectricTest {
         controller = Robolectric.buildActivity(TestActivity.class,
                 AttendanceInsightsActivity.intent(context, "INS").setClass(context, TestActivity.class)).setup();
     }
+    @Test public void explicitDateRangeIsAppliedWithoutFetchingUnrelatedWeeksAndGradesExcludeUnrecorded()throws Exception{
+        controller=Robolectric.buildActivity(TestActivity.class,AttendanceInsightsActivity.intent(context,"INS")
+                .putExtra("assistant_from","2026-12-01").putExtra("assistant_to","2026-12-10").setClass(context,TestActivity.class)).setup();
+        waitFor(context.getString(R.string.insights_loaded));assertEquals(2,requests);
+        assertTrue(screen().contains("5.00/10"));assertTrue(screen().contains("10.00/10"));
+        assertTrue(screen().contains(context.getString(R.string.grade_notice)));
+        assertTrue(screen().contains("2026-12-01 → 2026-12-10"));
+    }
+    @Test public void invalidNavigationRangeFailsBeforeRequest(){
+        controller=Robolectric.buildActivity(TestActivity.class,AttendanceInsightsActivity.intent(context,"INS")
+                .putExtra("assistant_from","2026-12-31").putExtra("assistant_to","2026-12-01").setClass(context,TestActivity.class)).create();
+        assertTrue(controller.get().isFinishing());assertEquals(0,requests);
+    }
     private String text(View view) {
         StringBuilder result = new StringBuilder();
         if (view instanceof TextView) result.append(((TextView)view).getText()).append('\n');

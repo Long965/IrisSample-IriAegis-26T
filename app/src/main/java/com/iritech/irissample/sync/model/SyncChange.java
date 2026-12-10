@@ -36,6 +36,9 @@ public class SyncChange implements Serializable {
 
     @SerializedName("seq")
     private Long seq;
+    @SerializedName("expected_seq") private Long expectedSeq;
+    public void setExpectedSeq(Long value) { expectedSeq=value; }
+    public Long getExpectedSeq() { return expectedSeq; }
 
     public SyncChange() {
     }

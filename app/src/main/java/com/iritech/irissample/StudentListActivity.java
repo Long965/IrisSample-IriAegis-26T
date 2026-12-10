@@ -245,13 +245,14 @@ public class StudentListActivity extends AppCompatActivity {
             contextButton.setOnClickListener(v -> {
                 if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
                 boolean online = syncPrefs.isServerMode();
-                String[] choices = online ? new String[]{getString(R.string.context_title),getString(R.string.pdf_title)}
+                String[] choices = online ? new String[]{getString(R.string.context_title),getString(R.string.pdf_title),getString(R.string.cross_title)}
                         : new String[]{getString(R.string.context_title), getString(R.string.group_face_title), getString(R.string.exception_title),getString(R.string.pdf_title)};
                 new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.group_face_tools)
                         .setItems(choices, (dialog, which) -> {
                             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)
                                     || online != syncPrefs.isServerMode()) return;
-                            if (which == 0) startActivity(AttendanceContextActivity.intent(this, currentSubjectId));
+                            if (online && which==2) startActivity(CrossDeviceActivity.intent(this,currentSubjectId));
+                            else if (which == 0) startActivity(AttendanceContextActivity.intent(this, currentSubjectId));
                             else if (online || which == 3) startActivity(AttendancePdfActivity.intent(this,currentSubjectId));
                             else if (which == 1) startActivity(GroupFaceActivity.intent(this, currentSubjectId));
                             else startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId));

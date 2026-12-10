@@ -28,4 +28,13 @@
     <string name="qr_issuing">Đang lấy QR mới từ server…</string>
     <string name="qr_context_required">Cần thỏa điều kiện vị trí/Wi-Fi đã cài trên máy giảng viên trước khi phát QR.</string>
     <string name="qr_session_ended">Phiên đăng nhập đã thay đổi. Vui lòng mở lại từ tài khoản hiện tại.</string>
+    <string name="qr_context_notice">Nếu lớp yêu cầu, máy sẽ đọc vị trí chính xác và Wi-Fi đang kết nối khi mở màn này, rồi gửi tọa độ, sai số, tuổi tín hiệu, BSSID, RSSI và dấu mock kèm yêu cầu điểm danh đến máy chủ của trường. Chỉ thu khi có chính sách lớp và quyền phù hợp; không theo dõi nền. GPS/Wi-Fi không bảo đảm chống giả vị trí tuyệt đối.</string>
+    <string name="qr_context_submit">Kiểm tra lại ngữ cảnh và gửi</string>
+    <string name="qr_context_ready">Đã chụp xong. Đợi tín hiệu vị trí/Wi-Fi cập nhật rồi kiểm tra lại và gửi bằng chứng.</string>
+    <string name="context_server_load">Tải cấu hình phòng học từ server</string>
+    <string name="context_server_save">Lưu cấu hình phòng học lên server</string>
+    <string name="context_server_notice">Cấu hình trên máy giảng viên và cấu hình server là hai bản riêng. Chỉ nút Lưu lên server mới thay chính sách cấp cho sinh viên. Tải trước khi sửa để lấy phiên bản mới nhất.</string>
+    <string name="context_server_failed">Chưa tải/lưu được: server chưa hỗ trợ, thiếu quyền, mất mạng hoặc phiên bản đã thay đổi. Tải lại trước khi lưu; cấu hình Local vẫn riêng biệt.</string>
+    <string name="context_server_loaded">Đã tải cấu hình server, phiên bản %1$d. Chưa thay cấu hình Local.</string>
+    <string name="context_server_saved">Đã lưu cấu hình server, phiên bản %1$d.</string>
 </resources>

@@ -248,6 +248,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
             TransactionalOperationAudit.install(db);
             AttendanceExceptionRepository.install(db);
+            SyncVersionStore.install(db);
+            LocalAttendanceBridge.install(db);
         }
     }
 
@@ -473,6 +475,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.delete("face_embeddings", null, null);
                 db.delete(TABLE_SYNC_OUTBOX, null, null);
                 db.delete("sync_deferred", null, null);
+                db.delete("sync_student_versions", null, null);
+                db.delete("sync_student_bases", null, null);
+                db.delete("sync_student_protected", null, null);
                 db.execSQL("INSERT OR REPLACE INTO sync_meta(meta_key,meta_value) " +
                         "VALUES('last_seq','0')");
                 db.execSQL("UPDATE sync_state SET is_suppressed=0 WHERE id=1");

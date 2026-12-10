@@ -234,6 +234,7 @@ public class SyncManager {
                         throw new SyncApiException(500, "Server trả về Push response rỗng");
                     }
 
+                    repository.recordStudentVersions(pushResponse.getStudentVersions());
                     List<String> syncedIds = pushResponse.getSyncedChangeIds();
                     List<String> failedIds = pushResponse.getFailedChangeIds();
 

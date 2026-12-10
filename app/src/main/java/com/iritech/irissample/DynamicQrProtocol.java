@@ -7,7 +7,19 @@ final class DynamicQrProtocol {
     static final String PROTOCOL="IRIAEGIS_QR_V1", VERIFICATION="SERVER_FACE512_LIVENESS_V1";
     static final String CAPTURE="LOCAL_ACTIVE_PASSIVE_PHOTO_V1", PREFIX="IRIAEGIS-CHECKIN:1:";
     private DynamicQrProtocol() { }
-    static final class Capabilities { String protocol,capture_contract,verification_contract; boolean enabled; }
+    static final class Capabilities { String protocol,capture_contract,verification_contract,context_contract; boolean enabled; }
+    static final class ContextEnvelope {
+        final int policy_version;final AttendanceContextPolicy.Evidence signals;
+        ContextEnvelope(int version,AttendanceContextPolicy.Evidence signals){policy_version=version;this.signals=signals;}
+    }
+    static final class ContextResponse { boolean configured;int version;AttendanceContextPolicy.RemotePolicy policy; }
+    static final class ContextUpdate {
+        final int expected_version;final java.util.Map<String,Object> policy;
+        ContextUpdate(int version,AttendanceContextPolicy.Policy p){
+            expected_version=version;policy=new java.util.LinkedHashMap<>();policy.put("contract",p.contract);policy.put("mode",p.mode.name());
+            policy.put("lat",p.lat);policy.put("lon",p.lon);policy.put("radius_m",p.radius_m);policy.put("bssids",p.bssids);policy.put("min_rssi",p.min_rssi);
+        }
+    }
     static final class TicketRequest {
         final int expected_session_version;
         TicketRequest(int version){if(version<1)throw new IllegalArgumentException();expected_session_version=version;}
@@ -21,6 +33,7 @@ final class DynamicQrProtocol {
         PrepareRequest(String token,String event){ticket=token(token);client_event_id=uuid(event);}
     }
     static final class Exchange {
+        AttendanceContextPolicy.RemotePolicy context_policy;
         String protocol,verification_contract,subject_id,session_id,student_id,exchange_id,client_event_id;
         long server_time_ms,expires_at_ms;
     }
@@ -29,7 +42,7 @@ final class DynamicQrProtocol {
         boolean recorded;
     }
     static boolean supported(Capabilities c){return c!=null&&c.enabled&&PROTOCOL.equals(c.protocol)
-            &&CAPTURE.equals(c.capture_contract)&&VERIFICATION.equals(c.verification_contract);}
+            &&CAPTURE.equals(c.capture_contract)&&VERIFICATION.equals(c.verification_contract)&&AttendanceContextPolicy.CONTRACT.equals(c.context_contract);}
     static String token(String value){
         if(value==null||!value.matches("[A-Za-z0-9_.-]{32,768}"))throw new IllegalArgumentException("Unsupported QR ticket");
         return value;
@@ -62,6 +75,7 @@ final class DynamicQrProtocol {
         if(e==null||!PROTOCOL.equals(e.protocol)||!VERIFICATION.equals(e.verification_contract)
                 ||!student.equals(e.student_id)||!event.equals(e.client_event_id))throw new IllegalArgumentException("Wrong exchange binding");
         uuid(e.exchange_id);id(e.subject_id);id(e.session_id);
+        if(e.context_policy==null||!e.context_policy.valid())throw new IllegalArgumentException("Missing server classroom policy");
         return deadline(e.server_time_ms,e.expires_at_ms,sent,received,1,120000);
     }
     static void validateReceipt(Receipt r,Exchange e){

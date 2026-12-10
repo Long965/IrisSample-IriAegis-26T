@@ -21,6 +21,10 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
     private LinearLayout content, results;
     private TextView status;
     private EditText threshold;
+    private EditText fromField,toField;
+    private String reportFrom,reportTo,reportStudent;
+    private AttendanceGradeFields gradeFields;
+    private AttendanceGradePolicy gradePolicy;
     private Button reload;
     private int generation;
     private double cutoff = 20;
@@ -42,12 +46,23 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
         try { repository = createRepository(subject, identity); }
         catch (IllegalArgumentException error) { finish(); return; }
         if (!allowed()) { finish(); return; }
+        try{
+            reportStudent=AttendanceReportFilter.student(getIntent());
+            AttendanceReportFilter.requireStudent(this,subject,reportStudent);
+            reportFrom=AttendanceReportFilter.date(saved==null?getIntent().getStringExtra("assistant_from"):saved.getString("insights_from"));
+            reportTo=AttendanceReportFilter.date(saved==null?getIntent().getStringExtra("assistant_to"):saved.getString("insights_to"));
+            AttendanceReportFilter.dates(reportFrom,reportTo);
+        }catch(IllegalArgumentException|SecurityException error){finish();return;}
         content = FeatureUi.screen(this, getString(R.string.insights_title));
         FeatureUi.text(content, getString(R.string.insights_notice));
+        fromField=dateInput(R.string.report_filter_from,reportFrom);toField=dateInput(R.string.report_filter_to,reportTo);
+        if(reportStudent!=null)FeatureUi.text(content,getString(R.string.report_filter_student,reportStudent));
         TextView label = FeatureUi.text(content, getString(R.string.insights_threshold)); FeatureUi.label(label);
         threshold = new EditText(this); threshold.setId(android.view.View.generateViewId()); label.setLabelFor(threshold.getId());
         threshold.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         threshold.setText(saved == null ? "20" : saved.getString("threshold", "20")); FeatureUi.input(threshold); content.addView(threshold);
+        gradePolicy=AttendanceGradeSettings.load(this,subject);
+        gradeFields=new AttendanceGradeFields(content,gradePolicy,saved);
         status = FeatureUi.text(content, ""); FeatureUi.status(status);
         reload = FeatureUi.button(content, getString(R.string.session_reload)); reload.setOnClickListener(v -> load());
         results = new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL); content.addView(results);
@@ -62,10 +77,22 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
         try { cutoff = Double.parseDouble(threshold.getText().toString().trim());
             if (Double.isNaN(cutoff) || cutoff < 1 || cutoff > 100) throw new NumberFormatException();
         } catch (NumberFormatException error) { threshold.setError(getString(R.string.insights_threshold)); return; }
+        try{
+            reportFrom=AttendanceReportFilter.date(fromField.getText().toString());reportTo=AttendanceReportFilter.date(toField.getText().toString());
+            AttendanceReportFilter.dates(reportFrom,reportTo);AttendanceReportFilter.requireStudent(this,subject,reportStudent);
+            gradePolicy=gradeFields.read();AttendanceGradeSettings.save(this,subject,gradePolicy);
+        }catch(IllegalArgumentException error){status.setText(R.string.report_filter_invalid);return;}
+        catch(SecurityException error){finish();return;}
         generation++; if (pending != null) pending.cancel();
         totals.clear(); weekly.clear(); weeks.clear(); results.removeAllViews(); resetPage();
-        reload.setEnabled(false); status.setText(R.string.insights_loading); fetch(1, -1, generation, null, null);
+        editing(false); status.setText(R.string.insights_loading); fetch(1, -1, generation, reportFrom, reportTo);
     }
+    private EditText dateInput(int label,String value){
+        TextView title=FeatureUi.text(content,getString(label));FeatureUi.label(title);
+        EditText input=new EditText(this);input.setId(android.view.View.generateViewId());title.setLabelFor(input.getId());input.setSingleLine(true);
+        input.setSaveEnabled(false);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});input.setText(value==null?"":value);FeatureUi.input(input);content.addView(input);return input;
+    }
+    private void editing(boolean value){reload.setEnabled(value);threshold.setEnabled(value);fromField.setEnabled(value);toField.setEnabled(value);gradeFields.enabled(value);}
     private void resetPage() { pageIds.clear(); expectedTotal = -1; opened = -1; eligible = 0; present = 0; }
 
     private void week(int index, int request) {
@@ -84,14 +111,15 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
 
     private void fetch(int page, int week, int request, String from, String to) {
         if (!allowed() || request != generation) return;
-        try { pending = repository.report(page, from, to); }
+        try { AttendanceReportFilter.requireStudent(this,subject,reportStudent);pending = repository.report(page, from, to,reportStudent,null); }
         catch (SecurityException error) { finish(); return; }
         pending.enqueue(new Callback<AttendanceSessionRepository.Report>() {
             public void onResponse(Call<AttendanceSessionRepository.Report> call, Response<AttendanceSessionRepository.Report> response) {
                 if (!allowed() || request != generation) return;
                 try {
                     if (!response.isSuccessful() || response.body() == null) throw new IllegalArgumentException();
-                    var report = response.body(); report.validate(subject, page, from, to);
+                    AttendanceReportFilter.requireStudent(AttendanceInsightsActivity.this,subject,reportStudent);
+                    var report = response.body(); report.validate(subject, page, from, to,reportStudent,null);
                     if (expectedTotal < 0) { expectedTotal = report.total; opened = report.opened_sessions; }
                     if (expectedTotal != report.total || opened != report.opened_sessions) throw new IllegalArgumentException();
                     for (var row : report.students) {
@@ -104,9 +132,13 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
                         if (report.students.isEmpty() || page >= 100) throw new IllegalArgumentException();
                         fetch(page+1, week, request, from, to); return;
                     }
-                    if (week < 0) week(0, request);
+                    if (week < 0 &&(reportFrom!=null||reportTo!=null)){
+                        weeks.add((reportFrom==null?"…":reportFrom)+" → "+(reportTo==null?"…":reportTo));
+                        weekly.add(eligible==0?null:100d*present/eligible);render();
+                    }
+                    else if (week < 0) week(0, request);
                     else { weekly.add(eligible == 0 ? null : 100d * present / eligible); week(week+1, request); }
-                } catch (IllegalArgumentException error) { failed(); }
+                } catch (IllegalArgumentException|SecurityException error) { failed(); }
                 finally { if (response.errorBody() != null) response.errorBody().close(); }
             }
             public void onFailure(Call<AttendanceSessionRepository.Report> call, Throwable error) {
@@ -114,11 +146,11 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
             }
         });
     }
-    private void failed() { results.removeAllViews(); status.setText(R.string.insights_error); reload.setEnabled(true); }
+    private void failed() { results.removeAllViews(); status.setText(R.string.insights_error); editing(true); }
 
     private void render() {
         if (!allowed()) return;
-        reload.setEnabled(true); status.setText(R.string.insights_loaded); results.removeAllViews();
+        editing(true); status.setText(R.string.insights_loaded); results.removeAllViews();
         BarChart chart = new BarChart(this); List<BarEntry> bars = new ArrayList<>();
         for (int i = 0; i < weekly.size(); i++) {
             Double value = weekly.get(i);
@@ -137,7 +169,12 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
             chart.setContentDescription(getString(R.string.insights_chart)); results.addView(chart, new LinearLayout.LayoutParams(-1, FeatureUi.dp(this, 240)));
         }
         List<String> warnings = new ArrayList<>();
+        FeatureUi.heading(FeatureUi.text(results,getString(R.string.grade_title)));
+        FeatureUi.text(results,gradePolicy.description());FeatureUi.text(results,getString(R.string.grade_notice));
         for (var row : totals) {
+            Double score=gradePolicy.score(row.counts.get("ON_TIME"),row.counts.get("LATE"),row.counts.get("EXCUSED"),row.counts.get("ABSENT"));
+            FeatureUi.text(results,getString(R.string.grade_row,row.student_id,score==null?getString(R.string.grade_unknown):String.format(Locale.getDefault(),"%.2f",score),
+                    row.counts.get("ON_TIME"),row.counts.get("LATE"),row.counts.get("EXCUSED"),row.counts.get("ABSENT"),row.counts.get("UNRECORDED")));
             int absent = row.counts.get("ABSENT");
             if (AttendanceWarning.flagged(absent, row.eligible_sessions, cutoff)) {
                 String warning = getString(R.string.insights_warning, row.student_id, absent, row.eligible_sessions,
@@ -145,6 +182,12 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
                 warnings.add(warning); FeatureUi.text(results, warning);
             }
         }
+        FeatureUi.button(results,getString(R.string.grade_export_pdf)).setOnClickListener(v->{
+            if(!allowed())return;
+            AttendanceGradeSettings.save(this,subject,gradePolicy);
+            startActivity(AttendancePdfActivity.intent(this,subject).putExtra("assistant_from",reportFrom)
+                    .putExtra("assistant_to",reportTo).putExtra("assistant_student",reportStudent));
+        });
         if (warnings.isEmpty()) FeatureUi.text(results, getString(R.string.insights_no_warning));
         else FeatureUi.button(results, getString(R.string.insights_email)).setOnClickListener(v -> {
             if (!allowed()) { finish(); return; }
@@ -162,6 +205,10 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
         });
     }
     @Override protected void onResume() { super.onResume(); if (repository != null && !allowed()) finish(); }
-    @Override protected void onSaveInstanceState(Bundle state) { if (threshold != null) state.putString("threshold", threshold.getText().toString()); super.onSaveInstanceState(state); }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        if(gradeFields!=null)gradeFields.save(state);
+        if(fromField!=null){state.putString("insights_from",fromField.getText().toString());state.putString("insights_to",toField.getText().toString());}
+        if (threshold != null) state.putString("threshold", threshold.getText().toString()); super.onSaveInstanceState(state);
+    }
     @Override protected void onDestroy() { generation++; if (pending != null) pending.cancel(); super.onDestroy(); }
 }

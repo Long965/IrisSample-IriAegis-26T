@@ -33,6 +33,7 @@ public interface SyncRepository {
      * Đánh dấu các bản ghi outbox đã được Server nhận thành công (xóa khỏi outbox theo change_id)
      */
     void markSynced(List<String> changeIds);
+    default void recordStudentVersions(java.util.Map<String,Long> versions) {}
 
     /**
      * Đánh dấu các bản ghi bị Server từ chối riêng lẻ (chuyển FAILED)

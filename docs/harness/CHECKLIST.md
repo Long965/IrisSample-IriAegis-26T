@@ -1,3 +1,60 @@
+## Cross-device continuation - 2026-12-10
+
+- [x] Student revision preconditions/capability and reviewed three-field merge implemented.
+- [x] Explicit/future Local Face source to online session binding, connected scoped worker and receipt checks implemented.
+- [x] Student remote exception submission/history, current-teacher evidence/review and atomic MANUAL result/audit implemented.
+- [x] Backend guard75 isolated tests PASS; no live PG/device acceptance or migration/deployment.
+- [x] Prior Android118/11/build/lint PASS evidence preserved; source changed later, does not certify final guard.
+- [x] Prevent inherited media upload from profile-only edits; protected/legacy changes retained outside merge.
+- [x] Final affected Android134 cases/13 JVM/Robolectric suites PASS,0 failures/errors/skips; separate build/lint exit0,1m19s,0 lint errors/696 warnings. Same603 source hashes and4 iOS files preserved. Evidence collaboration-20261210-summary.json; earlier failed/interrupted runs retained, not called PASS.
+- [x] READY_FOR_USER_DEVICE_TEST handoff saved; no migration/deployment/device/commit/push. Temporary workflow CLOSED; project compaction key absent.
+- [ ] Real Iris BLOCKED: licensed vendor SDK/API/ABI/hardware absent.
+- [ ] Live backend/PG/two-phone/biometric/device tests NOT RUN; user handoff required.
+
+## Student context and isolated local backend QR - 2026-12-10
+
+- [x] Latest user authorizes Android + isolated backend additions; preserve all WIP and no device/emulator/production migration/deployment/commit/push.
+- [x] Mesh32/RSSI/ANY/mock/freshness/reasons, server-owned Student policy before capture and remeasurement payload; separate teacher Local/server form saves implemented.
+- [x] Four QR routes plus versioned subject/session context GET/PUT, additive migration, signed tickets/bound exchanges, server context/Face512 + trusted liveness hook, shared fail-closed Redis limits, atomic QR receipt/student audit/FACE projection implemented. Default capability disabled; trusted verifier remains backend-team dependency.
+- [x] Backend62 isolated SQLite/pure/DDL/spec/regression cases PASS,0 failures/errors/skips,28.14s;46 source hashes unchanged. No real PG/Redis/Face512/PAD acceptance.
+- [x] Initial Android93 cases/11 suites PASS,build/lint exit0,9m36s,0 errors/695 warnings;594 hashes unchanged.
+- [x] Final38 cases/7 affected JVM/Robolectric suites PASS,0 failures/errors/skips; build/lint exit0,4m18s,0 errors/695 warnings;595 source hashes/four unrelated ios hashes unchanged. Intermediate test-only hidden-SDK compile failure retained/fixed via shadows.
+- [x] Evidence summary/checkpoint and user device checklist recorded. Actual location/WiFi/Face512/PAD/Redis/PG locks/devices NOT RUN; verifier/provider remains backend-team dependency, default capability disabled. No actual migration/deployment/commit/push.
+
+CLOSED / READY_FOR_USER_DEVICE_TEST. APK SHA256d5c6a7b0a59473400106ba87e1852e568abca257b2cb59d60f3080f6cf192108. Initial93/final38 cases overlap and cannot be summed as unique whole-suite/device acceptance.
+
+## Live group refinement - 2026-12-10
+
+- [x] Reconcile existing lazy model reuse and busy-frame dropping; add worker preload, bounded three-frame inference cache and separate overlay.
+- [x] Independent15-second ready list, expiry/left-frame/removal, teacher review2–5 people, bounded full individual result and post-commit TTS implemented. Experimental .65/.35 follows latest explicit request; original individual constants unchanged.
+- [x] Initial48 cases/8 suites PASS, build/lint exit0,4m36s,lint0 errors/687 warnings;590 source hashes unchanged. Raw evidence retained.
+- [x] Final57 cases/9 suites PASS,0 failures/errors/skips; build/lint exit0,4m47s,lint0 errors/691 warnings. All592 captured hashes/four ios hashes unchanged; DEX contains new and previous increment classes. Evidence live-group-refinement-20261210-summary.json.
+- [x] Current documentation/device-only checklist recorded; camera/models/TTS/performance/device/emulator NOT RUN. No device operations, commit/push or global settings changed.
+
+CLOSED / READY_FOR_USER_DEVICE_TEST. Latest working-tree APK SHA2566f764bd72dc2b63138edeb55dc161c86e332b3222bee7e5a3eba7d27e36ec22b. Targeted headless evidence only; preceding40/48/57 cases overlap, not cumulative full-suite acceptance.
+
+## Supervised live group combination - 2026-12-10
+
+- [x] User explicitly requests combined tracking + passive + per-track blink + stable identity, with Local teacher confirmation. Original individual flow preserved.
+- [x] Temporal gate reset/ambiguity/spoof/eye/expiry and all-or-nothing rollback/authorization PASS in synthetic headless tests.
+- [x] Targeted40 cases/7 suites PASS,0 failures/errors/skips; build/lint exit0,4m23s,lint0 errors/687 warnings.587 source/four ios hashes unchanged; earlier voice-grade WIP preserved. Initial two compile failures retained and corrected.
+- [x] Device camera/model/PAD/performance/overlay acceptance explicitly NOT RUN; no2s or guaranteed replay resistance claim. LIVE-GROUP-CHECKIN.md/user checklist handed off; checkbox means documentation, not device acceptance.
+
+CLOSED / READY_FOR_USER_DEVICE_TEST. Source remains uncommitted working tree; latest APK hash9ec37950a7caadf6a81898388094706f1029b8904ffd1ad1241bcb0c9e7048af. Evidence live-group-20261210-summary.json and checkpoint; not a whole-suite/real-model verdict.
+
+## Voice assistant / advisory grades increment - 2026-12-10
+
+- [x] Reconcile existing top Dashboard SchedulePanel; do not duplicate existing schedule functionality.
+- [x] User decisions recorded: configurable1/.75/.5/0 weights, exclude UNRECORDED from grade denominator; per-use consent before system speech fallback.
+- [x] Command/entity/time parsing, explicit principal/destination allowlist and protected filter propagation verified, including actual assistant UI ambiguous selection/date forwarding and deleted-course rejection.
+- [x] Mocked speech on-device intent/consent/cancellation/stale results PASS; runtime permission flow reviewed. Actual microphone/service/permissions on device NOT RUN.
+- [x] Advisory grades, PDF/CSV formula/status breakdown, data-hash policy binding, provider failure audit and export enrollment revocation PASS in targeted headless cases.
+- [x] Final129/18 JVM/Robolectric cases PASS, build/lint PASS,exit0,4m47s,lint0 errors/685 warnings;581 source hashes/four ios files unchanged. Initial125/17 one fixture failure preserved/fixed/rerun. Prior1056 results do not certify new source; no overlapping counts added.
+- [x] Seven pages of two synthetic app-rendered PDFs independently rasterized/visually inspected; numeric/unknown/Local grades, formula/weights and multi-page layout readable.
+- [x] Device/Iris/live backend NOT RUN explicitly handed off in USER-DEVICE-TEST.md and ASSISTANT-VOICE-GRADES.md. This checkbox records documentation, not device acceptance.
+
+CLOSED / READY_FOR_USER_DEVICE_TEST. Evidence: artifacts/phase1/assistant-depth-20261210-summary.json and checkpoint. Working-tree increment only, no new commit/push. Actual speech, date UTC semantics and Local classification limitations are documented.
+
 ## Requested Git integration / consistency review - 2026-12-10
 
 - [x] User selects existing `upgrade/iriaegis26t-main-sync-20261206`; local merge only, no push.

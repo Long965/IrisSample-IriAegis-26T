@@ -42,6 +42,7 @@ public class StudentSelfActivity extends AppCompatActivity {
             if (StudentSession.current(this) == session) startActivity(new Intent(this, StudentQrActivity.class));
         });
         loading = findViewById(R.id.studentSelfLoading);
+        findViewById(R.id.openStudentExceptions).setOnClickListener(v->{if(StudentSession.current(this)==session)startActivity(CrossDeviceActivity.studentIntent(this));});
         api = createApi(session);
         if (state != null) {
             for (int i = 1; i < pageOffsets.length; i++) pageOffsets[i] = Math.max(0, state.getInt("offset_" + i, 0));

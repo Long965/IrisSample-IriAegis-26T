@@ -51,6 +51,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
 
     @Override
+    public void recordStudentVersions(java.util.Map<String,Long> versions) {
+        synchronized(com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db=dbHelper.getWritableDatabase();
+            for(java.util.Map.Entry<String,Long> item:versions.entrySet()) {
+                if(item.getValue()==null||item.getValue()<1)continue;
+                db.execSQL("INSERT OR IGNORE INTO sync_student_versions(uuid,seq) VALUES(?,?)",new Object[]{item.getKey(),item.getValue()});
+                db.execSQL("UPDATE sync_student_versions SET seq=?,snapshot=NULL WHERE uuid=? AND seq<?",new Object[]{item.getValue(),item.getKey(),item.getValue()});
+            }
+        }
+    }
+    @Override
     public void close() {
         // DatabaseHelper là singleton dùng chung toàn ứng dụng, không đóng kết nối ở đây
         // để tránh gây IllegalStateException cho các Activity và luồng nền khác.
@@ -110,7 +121,11 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         if (payloadText != null && !payloadText.trim().isEmpty()) {
                             payload = new JsonParser().parse(payloadText).getAsJsonObject();
                         } else {
-                            payload = loadPayload(db, tableName, uuid);
+                            if("students".equals(tableName)&&"UPDATE".equals(operation)&&com.iritech.irissample.SyncVersionStore.profileOnly(db,changeId)) {
+                                try(Cursor profile=db.query("students",new String[]{"student_id","full_name","email","phone"},"uuid=?",new String[]{uuid},null,null,null,"1")) {
+                                    payload=profile.moveToFirst()?cursorToJson(profile):null;
+                                }
+                            } else payload = loadPayload(db, tableName, uuid);
                         }
                     } catch (RuntimeException e) {
                         android.util.Log.w("SYNC_REPO", "Invalid payload for change_id=" + changeId, e);
@@ -142,6 +157,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
 
                 changes.add(change);
+                if ("students".equals(tableName)) change.setExpectedSeq(com.iritech.irissample.SyncVersionStore.base(db,changeId));
             }
         }
 
@@ -381,6 +397,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                                 new String[]{String.valueOf(deferred.getLong(0))});
                         if (saved.isDelete()) deleteRemoteChange(db, saved);
                         else upsertRemoteChange(db, saved);
+                        com.iritech.irissample.SyncVersionStore.remember(db,saved);
                     }
                 }
 
@@ -412,6 +429,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     } else {
                         upsertRemoteChange(db, change);
                     }
+                    com.iritech.irissample.SyncVersionStore.remember(db,change);
                 }
 
                 // Lưu last_seq trong cùng transaction

@@ -84,6 +84,14 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         reportMode = getIntent().getBooleanExtra("report_mode", false);
         reportStudent = reportMode ? getIntent().getStringExtra("report_student") : null;
         teacherReport = getIntent().getBooleanExtra("teacher_report", false);
+        if(state==null&&reportMode&&!teacherReport){
+            try{
+                reportFrom=AttendanceReportFilter.date(getIntent().getStringExtra("assistant_from"));
+                reportTo=AttendanceReportFilter.date(getIntent().getStringExtra("assistant_to"));
+                AttendanceReportFilter.dates(reportFrom,reportTo);
+                if(getIntent().hasExtra("assistant_student"))reportStudent=AttendanceReportFilter.student(getIntent());
+            }catch(IllegalArgumentException error){finish();return;}
+        }
         Bundle identity = getIntent().getBundleExtra("identity");
         if (identity == null || subjectId == null) { finish(); return; }
         start.set(Calendar.SECOND, 0); start.set(Calendar.MILLISECOND, 0);
@@ -117,15 +125,20 @@ public class AttendanceSessionActivity extends AppCompatActivity {
                 () -> { if (allowed()) startActivity(AttendanceInsightsActivity.intent(this, subjectId)); });
         if (!teacherReport) button(root,getString(R.string.pdf_title),
                 () -> {if(allowed())startActivity(AttendancePdfActivity.intent(this,subjectId));});
+        if (!teacherReport) button(root,getString(R.string.cross_title),
+                () -> {if(allowed())startActivity(CrossDeviceActivity.intent(this,subjectId));});
         message = text(root, ""); FeatureUi.status(message);
         refresh = button(root, getString(R.string.session_reload), this::load);
         refresh.setId(R.id.sessionReload);
         body = column(); root.addView(body);
         try {
             repository = createRepository(subjectId, identity);
+            if(getIntent().getStringExtra("assistant_student")!=null)
+                AttendanceReportFilter.requireStudent(this,subjectId,reportStudent);
             if (!allowed()) return;
             load();
         } catch (IllegalArgumentException invalid) { message.setText(R.string.session_invalid_server); refresh.setEnabled(false); }
+        catch(SecurityException invalid){finish();}
     }
 
     protected AttendanceSessionRepository createRepository(String subject, Bundle identity) {

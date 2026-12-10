@@ -31,7 +31,7 @@
  <string name="sync_center_running">Đang đồng bộ…</string>
  <string name="sync_center_idle">Chưa có lượt đồng bộ đang chạy</string>
  <string name="sync_center_conflicts">Rà soát dữ liệu đang chờ</string>
- <string name="sync_center_conflict_notice">Cập nhật đang đợi có thể do bản sửa cục bộ chưa gửi hoặc thiếu bản ghi liên quan; không phải tất cả đều là xung đột. Giao thức hiện dùng thời điểm cập nhật, chưa có gộp theo phiên bản. Mở hồ sơ để rà soát, giữ nguyên hàng đợi và liên hệ quản trị nếu dữ liệu không thống nhất.</string>
+ <string name="sync_center_conflict_notice">Cập nhật đang đợi có thể do bản sửa cục bộ chưa gửi hoặc thiếu bản ghi liên quan. Mở công cụ liên thiết bị để so sánh và hợp nhất từng trường hồ sơ theo phiên bản. Cần backend hỗ trợ hợp đồng phiên bản; điện thoại cũ vẫn dùng giao thức thời gian. Giữ hàng đợi khi chưa xác nhận được kết quả.</string>
  <string name="sync_center_review">Rà soát hồ sơ: %1$s</string>
  <string name="sync_center_review_empty">Chưa tìm thấy hồ sơ sinh viên chồng lấn trong phạm vi bạn được sửa khi rà soát 200 cập nhật đang đợi gần nhất. Tối đa 20 hồ sơ được hiển thị.</string>
  <string name="sync_center_result_success">Hoàn tất</string>

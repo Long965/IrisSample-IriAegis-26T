@@ -1,5 +1,7 @@
 # Trợ lý tiếng Việt và tìm kiếm trên app
 
+Bổ sung 10/12/2026: bản mới có nút micro, parser tham số môn/sinh viên/ngày và đích phân tích/PDF/báo cáo/lịch. Xem [ASSISTANT-VOICE-GRADES.md](ASSISTANT-VOICE-GRADES.md) để dùng ví dụ mới, công thức điểm và các giới hạn. Các mô tả “chưa hỗ trợ giọng nói/lọc thời gian” bên dưới là phạm vi bản đầu; Student cá nhân và các câu ngoài tập hỗ trợ vẫn cần làm rõ. Kết quả kiểm chứng mới xem HANDOFF.md, không suy từ số kiểm thử cũ.
+
 Phạm vi: nhóm app tự thực hiện, không thêm hoặc sửa API/backend của nhóm khác.
 Mã nằm trong SmartSearchActivity, SmartSearchEngine, SmartSearchRepository,
 AssistantIntentModel và AssistantPlan. Trạng thái build/test chính xác xem HANDOFF.md.

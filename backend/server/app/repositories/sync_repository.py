@@ -339,6 +339,9 @@ class SyncRepository(BaseRepository):
 
             now = BaseRepository.get_current_time()
             incoming_updated_at = BaseRepository.parse_datetime(merged_item.get("updated_at")) or now
+            versioned_student = table_name == "students" and "expected_seq" in change
+            if versioned_student:
+                incoming_updated_at = now
             if operation == "DELETE":
                 incoming_deleted_at = BaseRepository.parse_datetime(merged_item.get("deleted_at")) or incoming_updated_at
                 merged_item["deleted_at"] = incoming_deleted_at
@@ -358,7 +361,7 @@ class SyncRepository(BaseRepository):
                         elif (
                             incoming_updated_at is not None
                             and existing.updated_at is not None
-                            and incoming_updated_at < existing.updated_at
+                            and incoming_updated_at < existing.updated_at and not versioned_student
                         ):
                             skipped_counts[table_name] += 1
                         else:
@@ -381,6 +384,8 @@ class SyncRepository(BaseRepository):
                             applied_counts[table_name] += 1
                             _record_sync_audit(request_id, actor, table_name, existing,
                                                "DELETE" if operation == "DELETE" else "UPDATE")
+                            if versioned_student:
+                                existing.seq = db.session.execute(sa.select(sa.func.nextval("global_sync_seq"))).scalar_one()
                     else:
                         if operation == "DELETE":
                             # Bản ghi cần xóa chưa từng tồn tại trên Server -> coi như đã xử lý xong
@@ -435,6 +440,7 @@ class SyncRepository(BaseRepository):
             "status": "ok",
             "success": len(failed_change_ids) == 0 or len(synced_change_ids) > 0,
             "synced_change_ids": synced_change_ids,
+            "student_versions": {row.uuid: int(row.seq) for row in Student.query.filter(Student.uuid.in_(synced_uuids)).all()},
             "failed_change_ids": failed_change_ids,
             "synced_uuids": synced_uuids,
             "failed_uuids": failed_uuids,
@@ -457,6 +463,32 @@ class SyncRepository(BaseRepository):
         payload = canonical_sync_payload(payload)
         authorize_sync_push(payload, actor)
         request_id = str(uuid4())
+        if isinstance(payload.get("changes"), list):
+            # New clients pin Student edits to the exact server snapshot they
+            # edited. Legacy clients retain their historical timestamp contract.
+            conflicts = []
+            for change in payload["changes"]:
+                if change["table_name"] != "students" or "expected_seq" not in change:
+                    continue
+                expected = change["expected_seq"]
+                if type(expected) is not int or expected < -1:
+                    raise ValueError("Invalid expected Student sequence.")
+                item = {**change.get("payload", {}), "uuid": change.get("uuid")}
+                current = SyncRepository._find_existing("students", Student, item)
+                actual = int(current.seq) if current is not None else 0
+                if expected != actual:
+                    conflicts.append({"change_id": str(change.get("change_id")),
+                                      "uuid": change.get("uuid"), "current_seq": actual})
+            if conflicts:
+                db.session.rollback()
+                return {"success": False, "synced_change_ids": [], "synced_uuids": [],
+                        "failed_change_ids": [str(c.get("change_id") or c.get("uuid")) for c in payload["changes"]],
+                        "conflicts": conflicts, "error_message": "VERSION_CONFLICT: review Student edits in Sync Center."}
+            # A matched revision supersedes wall-clock LWW for opted-in rows.
+            # Use server time rather than a potentially skewed phone clock.
+            for change in payload["changes"]:
+                if change["table_name"] == "students" and "expected_seq" in change:
+                    change["updated_at"] = BaseRepository.to_epoch_ms(BaseRepository.get_current_time())
         if not isinstance(payload, dict):
             raise ValueError("Body JSON phải là một object.")
 

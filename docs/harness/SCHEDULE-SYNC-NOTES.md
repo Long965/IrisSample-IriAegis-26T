@@ -1,5 +1,7 @@
 # Smart Schedule / Sync Center client handoff
 
+2026-12-10 follow-up: Student name/email/phone revision merge and explicit Local Face-to-session reconciliation are implemented in the new increment; see [CROSS-DEVICE-COLLABORATION.md](CROSS-DEVICE-COLLABORATION.md). Historical missing-version/mapping statements below describe the preceding delivery. Both updated clients and the new backend/migration are required; legacy clients retain timestamp behavior. This does not add generic all-table conflict merging or certified server biometrics.
+
 Implementation: Android Java/XML, existing DatabaseHelper, AccessPolicy, WorkManager and sync API. No new backend endpoint, schema migration, recognition model or attendance rule is introduced.
 
 ## Schedule

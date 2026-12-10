@@ -15,6 +15,8 @@ final class AttendancePdfRepository {
     private final ExistingStudentEnrollmentRepository identity;
     private final AttendanceSessionRepository online;
     private final boolean server;
+    private String restrictedStudent;
+    void restrictStudent(String student){require();AttendanceReportFilter.requireStudent(context,subject,student);restrictedStudent=student;}
     AttendancePdfRepository(Context context,String subject,Bundle identity){this(context,subject,identity,null);}
     AttendancePdfRepository(Context context,String subject,Bundle identity,okhttp3.Interceptor transport){
         this.context=context.getApplicationContext();this.subject=subject;this.captured=new Bundle(identity);
@@ -24,6 +26,7 @@ final class AttendancePdfRepository {
     boolean authorized(){
         if(subject==null||subject.trim().isEmpty()||!identity.sameIdentity()
                 ||!AccessPolicy.can(DatabaseHelper.getInstance(context),AccessPolicy.Action.ATTENDANCE,subject))return false;
+        try{AttendanceReportFilter.requireStudent(context,subject,restrictedStudent);}catch(SecurityException error){return false;}
         try(Cursor c=DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery("SELECT 1 FROM subjects WHERE subject_id=?",new String[]{subject})){
             return c.moveToFirst()&&(!server||online.authorized());
         }
@@ -48,12 +51,18 @@ final class AttendancePdfRepository {
         try{return AttendancePdfSnapshot.date(key.substring(0,4)+"-"+key.substring(4,6)+"-"+key.substring(6,8));}catch(IllegalArgumentException e){return null;}
     }
     AttendancePdfSnapshot load(String school,String period,String from,String to,double threshold)throws IOException{
+        return load(school,period,from,to,threshold,AttendanceGradeSettings.load(context,subject),null);
+    }
+    AttendancePdfSnapshot load(String school,String period,String from,String to,double threshold,AttendanceGradePolicy policy,String student)throws IOException{
         from=AttendancePdfSnapshot.date(from);to=AttendancePdfSnapshot.date(to);
         if(from!=null&&to!=null&&from.compareTo(to)>0)throw new IllegalArgumentException("Reversed dates");
-        require();List<AttendancePdfSnapshot.Row> rows=server?server(from,to):local(from,to);
+        require();AttendanceReportFilter.requireStudent(context,subject,student);
+        List<AttendancePdfSnapshot.Row> rows=server?server(from,to):local(from,to);
+        if(student!=null){List<AttendancePdfSnapshot.Row> filtered=new ArrayList<>();for(var row:rows)if(student.equals(row.id))filtered.add(row);rows=filtered;}
         String actor=server?captured.getString("account"):DatabaseHelper.getInstance(context).getAdminIdByEmail(captured.getString("email"));
-        require();return new AttendancePdfSnapshot(UUID.randomUUID().toString(),subject,course()[0],school,period,from,to,actor,
-                server?AttendancePdfSnapshot.Source.SERVER_SESSIONS:AttendancePdfSnapshot.Source.LOCAL_DAILY,System.currentTimeMillis(),threshold,rows);
+        require();AttendanceReportFilter.requireStudent(context,subject,student);
+        return new AttendancePdfSnapshot(UUID.randomUUID().toString(),subject,course()[0],school,period,from,to,actor,
+                server?AttendancePdfSnapshot.Source.SERVER_SESSIONS:AttendancePdfSnapshot.Source.LOCAL_DAILY,System.currentTimeMillis(),threshold,rows,policy);
     }
     private List<AttendancePdfSnapshot.Row> local(String from,String to){
         synchronized(DatabaseWriteLock.class){require();
@@ -91,7 +100,7 @@ final class AttendancePdfRepository {
                 if(total<0){total=report.total;opened=report.opened_sessions;}
                 if(total>2000||total!=report.total||opened!=report.opened_sessions)throw new IOException("Report changed");
                 for(var row:report.students){if(!ids.add(row.student_id))throw new IOException("Repeated report page");
-                    result.add(new AttendancePdfSnapshot.Row(row.student_id,"",row.eligible_sessions,row.present_sessions,
+                    result.add(new AttendancePdfSnapshot.Row(row.student_id,"",row.eligible_sessions,row.counts.get("ON_TIME"),row.counts.get("LATE"),
                             row.counts.get("ABSENT"),row.counts.get("EXCUSED"),row.counts.get("UNRECORDED")));}
                 if(result.size()>total)throw new IOException("Invalid report length");
                 if(result.size()==total)return result;

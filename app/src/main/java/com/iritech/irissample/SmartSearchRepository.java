@@ -73,5 +73,14 @@ final class SmartSearchRepository {
         }
     }
 
+    boolean enrolled(String course,String student){
+        requireCurrent();
+        DatabaseHelper helper=DatabaseHelper.getInstance(context);
+        if(!AccessPolicy.can(helper,AccessPolicy.Action.ATTENDANCE,course))return false;
+        try(Cursor row=helper.getReadableDatabase().rawQuery("SELECT 1 FROM enrollments e JOIN students s ON s.student_id=e.student_id WHERE e.subject_id=? AND e.student_id=? AND s.deleted_at IS NULL",new String[]{course,student})){
+            return row.moveToFirst()&&current();
+        }
+    }
+
     private void requireCurrent() { if (!current()) throw new SecurityException("Search session changed"); }
 }

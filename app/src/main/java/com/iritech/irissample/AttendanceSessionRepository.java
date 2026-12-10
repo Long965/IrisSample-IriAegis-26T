@@ -30,6 +30,8 @@ final class AttendanceSessionRepository {
     private final String subjectId;
     private final Bundle identity;
     private final Api api;
+    private final CollaborationApi collaboration;
+    CollaborationApi collaboration() { requireAccess(); return collaboration; }
     private final boolean teacherReport;
 
     static Bundle identity(Context context) {
@@ -68,9 +70,11 @@ final class AttendanceSessionRepository {
         OkHttpClient client = builder.build();
         String server = identity.getString("server");
         if (server == null || server.trim().isEmpty()) throw new IllegalArgumentException("Missing server");
-        api = new Retrofit.Builder().baseUrl(SyncApiFactory.normalizeAndValidateBaseUrl(server))
+        Retrofit retrofit = new Retrofit.Builder().baseUrl(SyncApiFactory.normalizeAndValidateBaseUrl(server))
                 .callbackExecutor(command -> new android.os.Handler(android.os.Looper.getMainLooper()).post(command))
-                .client(client).addConverterFactory(GsonConverterFactory.create()).build().create(Api.class);
+                .client(client).addConverterFactory(GsonConverterFactory.create()).build();
+        api=retrofit.create(Api.class);
+        collaboration=retrofit.create(CollaborationApi.class);
     }
 
     boolean authorized() {
@@ -158,6 +162,9 @@ final class AttendanceSessionRepository {
     }
 
     Call<DynamicQrProtocol.Capabilities> qrCapabilities() { requireCourse(); return api.qrCapabilities(); }
+    Call<DynamicQrProtocol.ContextResponse> contextPolicy(){requireAccess();return api.contextPolicy(subjectId);}
+    Call<DynamicQrProtocol.ContextResponse> saveContextPolicy(int version,AttendanceContextPolicy.Policy policy){
+        requireAccess();if(!policy.valid())throw new IllegalArgumentException();return api.saveContextPolicy(subjectId,new DynamicQrProtocol.ContextUpdate(version,policy));}
     Call<DynamicQrProtocol.Ticket> qrTicket(Session row) {
         requireAccess(); requireSession(row);
         if(!"OPEN".equals(row.state))throw new IllegalStateException("Session is not open");
@@ -167,6 +174,8 @@ final class AttendanceSessionRepository {
     }
 
     interface Api {
+        @GET("api/v1/subjects/{s}/context-policy") Call<DynamicQrProtocol.ContextResponse> contextPolicy(@Path("s") String subject);
+        @retrofit2.http.PUT("api/v1/subjects/{s}/context-policy") Call<DynamicQrProtocol.ContextResponse> saveContextPolicy(@Path("s") String subject,@Body DynamicQrProtocol.ContextUpdate body);
         @GET("api/v1/attendance/qr/capabilities") Call<DynamicQrProtocol.Capabilities> qrCapabilities();
         @POST("api/v1/subjects/{s}/sessions/{id}/qr/tickets") Call<DynamicQrProtocol.Ticket> qrTicket(
                 @Path("s") String subject,@Path("id") String session,@Body DynamicQrProtocol.TicketRequest body);

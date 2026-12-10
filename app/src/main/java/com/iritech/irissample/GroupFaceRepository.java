@@ -36,9 +36,17 @@ final class GroupFaceRepository {
     }
 
     boolean recordVerified(String id) {
+        return recordVerified(id,"GROUP_FACE");
+    }
+    boolean recordVerified(String id,String kind) {
         synchronized (DatabaseWriteLock.class) {
             if (!enrolled(id)) return false;
-            return AttendanceRecorder.record(context, id, subject);
+            var db=DatabaseHelper.getInstance(context).getWritableDatabase();db.beginTransaction();
+            try {
+                if(!AttendanceRecorder.record(context,id,subject))return false;
+                LocalAttendanceBridge.capture(context,db,id,subject,kind);
+                db.setTransactionSuccessful();return true;
+            }finally{db.endTransaction();}
         }
     }
 

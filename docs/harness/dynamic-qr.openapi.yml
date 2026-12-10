@@ -1,15 +1,12 @@
 openapi: 3.0.3
 info:
-  title: IriAegis Dynamic QR - proposed integration contract
-  version: 1.0.0-proposed
-  description: >-
-    PROPOSED, not deployed. See DYNAMIC-QR-BACKEND-CONTRACT.md for mandatory
-    role, transaction, replay, proximity, idempotency and independent server
-    Face512/liveness requirements. Keep enabled=false until a trusted verifier
-    can independently verify fresh Student/exchange-bound liveness. A cropped
-    JPEG or client boolean alone is insufficient. Local app features are separate.
+  title: IriAegis Dynamic QR and Student context - local implementation
+  version: 1.1.0-local
+  description: Implemented local source, not deployed. Capability remains disabled
+    until compatible server Face512, independently trusted bound liveness and shared
+    rate limits are ready. See STUDENT-CONTEXT-QR.md.
 security:
-  - bearerAuth: []
+- bearerAuth: []
 paths:
   /api/v1/attendance/qr/capabilities:
     get:
@@ -20,18 +17,22 @@ paths:
           description: Capability discovery, disabled until fully supported
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Capabilities'}
-        default: {$ref: '#/components/responses/Failure'}
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/subjects/{subject}/sessions/{session}/qr/tickets:
     parameters:
-      - in: path
-        name: subject
-        required: true
-        schema: {$ref: '#/components/schemas/Identifier'}
-      - in: path
-        name: session
-        required: true
-        schema: {$ref: '#/components/schemas/Identifier'}
+    - in: path
+      name: subject
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    - in: path
+      name: session
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
     post:
       operationId: issueDynamicQrTicket
       summary: Assigned staff issues a signed short-lived ticket for an OPEN session
@@ -41,17 +42,22 @@ paths:
           application/json:
             schema:
               type: object
-              required: [expected_session_version]
+              required:
+              - expected_session_version
               additionalProperties: false
               properties:
-                expected_session_version: {type: integer, minimum: 1}
+                expected_session_version:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: Signed ticket, TTL 15000-30000 ms, Cache-Control no-store
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Ticket'}
-        default: {$ref: '#/components/responses/Failure'}
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/student/me/qr-check-ins/prepare:
     post:
       operationId: prepareOwnDynamicQrCheckIn
@@ -63,26 +69,32 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [ticket, client_event_id]
+              required:
+              - ticket
+              - client_event_id
               properties:
-                ticket: {$ref: '#/components/schemas/OpaqueTicket'}
-                client_event_id: {type: string, format: uuid}
+                ticket:
+                  $ref: '#/components/schemas/OpaqueTicket'
+                client_event_id:
+                  type: string
+                  format: uuid
       responses:
         '200':
           description: Student/session/event-bound exchange, TTL at most 120000 ms
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Exchange'}
-        default: {$ref: '#/components/responses/Failure'}
+              schema:
+                $ref: '#/components/schemas/Exchange'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/student/me/qr-check-ins:
     post:
       operationId: submitOwnDynamicQrCheckIn
       summary: Independently verify evidence and atomically commit own attendance
-      description: >-
-        Student only. No staff assertion endpoint and no trusted client face/liveness
-        boolean. Independently verified fresh liveness must already be bound to
-        this Student/exchange by a trusted verifier before success. Return 503 if
-        that path is unavailable. Idempotency is per authenticated Student/event;
+      description: Student only. No staff assertion endpoint and no trusted client
+        face/liveness boolean. Independently verified fresh liveness must already
+        be bound to this Student/exchange by a trusted verifier before success. Return
+        503 if that path is unavailable. Idempotency is per authenticated Student/event;
         compare semantic fields and photo digest, not the changing MIME boundary.
       requestBody:
         required: true
@@ -91,59 +103,167 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [exchange_id, client_event_id, evidence_kind, photo]
+              required:
+              - exchange_id
+              - client_event_id
+              - evidence_kind
+              - photo
+              - context
               properties:
-                exchange_id: {type: string, format: uuid}
-                client_event_id: {type: string, format: uuid}
+                exchange_id:
+                  type: string
+                  format: uuid
+                client_event_id:
+                  type: string
+                  format: uuid
                 evidence_kind:
                   type: string
-                  enum: [LOCAL_ACTIVE_PASSIVE_PHOTO_V1]
+                  enum:
+                  - LOCAL_ACTIVE_PASSIVE_PHOTO_V1
                   description: Capture input type, never a server liveness proof
                 photo:
                   type: string
                   format: binary
                   description: App-owned JPEG crop, maximum 2097152 bytes
+                context:
+                  type: string
+                  description: JSON serialization of ContextEnvelope; immutable on
+                    ambiguous retry
+                  maxLength: 8192
             encoding:
-              photo: {contentType: image/jpeg}
+              photo:
+                contentType: image/jpeg
+              context:
+                contentType: application/json
       responses:
         '200':
-          description: Previously committed idempotent result or committed verified check-in
+          description: Previously committed idempotent result or committed verified
+            check-in
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Receipt'}
+              schema:
+                $ref: '#/components/schemas/Receipt'
         '201':
           description: Newly committed verified check-in
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Receipt'}
-        default: {$ref: '#/components/responses/Failure'}
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/subjects/{subject}/context-policy:
+    parameters:
+    - in: path
+      name: subject
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    get:
+      summary: Assigned staff reads classroom policy
+      responses: &id001
+        '200':
+          description: Current policy/version; configured=false/version0 if not created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      summary: Assigned staff updates policy with optimistic version; invalidates
+        older exchanges
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_version
+              - policy
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 0
+                policy:
+                  $ref: '#/components/schemas/ContextInput'
+      responses: *id001
+  /api/v1/subjects/{subject}/sessions/{session}/context-policy:
+    parameters:
+    - in: path
+      name: subject
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    - in: path
+      name: session
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+    get:
+      summary: Assigned staff reads classroom policy
+      responses: &id002
+        '200':
+          description: Current policy/version; configured=false/version0 if not created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      summary: Assigned staff updates policy with optimistic version; invalidates
+        older exchanges
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - expected_version
+              - policy
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 0
+                policy:
+                  $ref: '#/components/schemas/ContextInput'
+      responses: *id002
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Existing session token; server must enforce role, revocation and own-account scope
+      description: Existing session token; server must enforce role, revocation and
+        own-account scope
   responses:
     Failure:
-      description: >-
-        401 session; 403 role/roster/proximity; 404/501 unsupported; 409 closed,
-        version, already-recorded or idempotency conflict; 410 expired exchange;
+      description: 401 session; 403 role/roster/proximity; 404/501 unsupported; 409
+        closed, version, already-recorded or idempotency conflict; 410 expired exchange;
         413 oversized image; 422 invalid evidence; 429 rate limit; 503 unavailable
         verifier. Never count an unknown response or timeout as success.
       content:
         application/json:
           schema:
             type: object
-            required: [code]
+            required:
+            - code
             properties:
-              code: {type: string, maxLength: 100}
+              code:
+                type: string
+                maxLength: 100
   schemas:
     Protocol:
       type: string
-      enum: [IRIAEGIS_QR_V1]
+      enum:
+      - IRIAEGIS_QR_V1
     Verification:
       type: string
-      enum: [SERVER_FACE512_LIVENESS_V1]
+      enum:
+      - SERVER_FACE512_LIVENESS_V1
     Identifier:
       type: string
       minLength: 1
@@ -152,55 +272,279 @@ components:
       type: string
       minLength: 32
       maxLength: 768
-      pattern: '^[A-Za-z0-9_.-]+$'
+      pattern: ^[A-Za-z0-9_.-]+$
     Times:
       type: object
-      required: [server_time_ms, expires_at_ms]
+      required:
+      - server_time_ms
+      - expires_at_ms
       properties:
-        server_time_ms: {type: integer, format: int64, minimum: 1}
-        expires_at_ms: {type: integer, format: int64, minimum: 1}
+        server_time_ms:
+          type: integer
+          format: int64
+          minimum: 1
+        expires_at_ms:
+          type: integer
+          format: int64
+          minimum: 1
     Bindings:
       type: object
-      required: [protocol, verification_contract, student_id, subject_id, session_id, exchange_id, client_event_id]
+      required:
+      - protocol
+      - verification_contract
+      - student_id
+      - subject_id
+      - session_id
+      - exchange_id
+      - client_event_id
       properties:
-        protocol: {$ref: '#/components/schemas/Protocol'}
-        verification_contract: {$ref: '#/components/schemas/Verification'}
-        student_id: {$ref: '#/components/schemas/Identifier'}
-        subject_id: {$ref: '#/components/schemas/Identifier'}
-        session_id: {$ref: '#/components/schemas/Identifier'}
-        exchange_id: {type: string, format: uuid}
-        client_event_id: {type: string, format: uuid}
+        protocol:
+          $ref: '#/components/schemas/Protocol'
+        verification_contract:
+          $ref: '#/components/schemas/Verification'
+        student_id:
+          $ref: '#/components/schemas/Identifier'
+        subject_id:
+          $ref: '#/components/schemas/Identifier'
+        session_id:
+          $ref: '#/components/schemas/Identifier'
+        exchange_id:
+          type: string
+          format: uuid
+        client_event_id:
+          type: string
+          format: uuid
     Capabilities:
       type: object
-      required: [protocol, enabled, capture_contract, verification_contract]
+      required:
+      - protocol
+      - enabled
+      - capture_contract
+      - verification_contract
+      - context_contract
       properties:
-        protocol: {$ref: '#/components/schemas/Protocol'}
-        enabled: {type: boolean, example: false}
+        protocol:
+          $ref: '#/components/schemas/Protocol'
+        enabled:
+          type: boolean
+          example: false
         capture_contract:
           type: string
-          enum: [LOCAL_ACTIVE_PASSIVE_PHOTO_V1]
-        verification_contract: {$ref: '#/components/schemas/Verification'}
+          enum:
+          - LOCAL_ACTIVE_PASSIVE_PHOTO_V1
+        verification_contract:
+          $ref: '#/components/schemas/Verification'
+        context_contract:
+          type: string
+          enum:
+          - IRIAEGIS_CONTEXT_V1
     Ticket:
       allOf:
-        - {$ref: '#/components/schemas/Times'}
-        - type: object
-          required: [protocol, subject_id, session_id, session_version, ticket]
-          properties:
-            protocol: {$ref: '#/components/schemas/Protocol'}
-            subject_id: {$ref: '#/components/schemas/Identifier'}
-            session_id: {$ref: '#/components/schemas/Identifier'}
-            session_version: {type: integer, minimum: 1}
-            ticket: {$ref: '#/components/schemas/OpaqueTicket'}
+      - $ref: '#/components/schemas/Times'
+      - type: object
+        required:
+        - protocol
+        - subject_id
+        - session_id
+        - session_version
+        - ticket
+        properties:
+          protocol:
+            $ref: '#/components/schemas/Protocol'
+          subject_id:
+            $ref: '#/components/schemas/Identifier'
+          session_id:
+            $ref: '#/components/schemas/Identifier'
+          session_version:
+            type: integer
+            minimum: 1
+          ticket:
+            $ref: '#/components/schemas/OpaqueTicket'
     Exchange:
       allOf:
-        - {$ref: '#/components/schemas/Times'}
-        - {$ref: '#/components/schemas/Bindings'}
+      - $ref: '#/components/schemas/Times'
+      - $ref: '#/components/schemas/Bindings'
+      - type: object
+        required:
+        - context_policy
+        properties:
+          context_policy:
+            $ref: '#/components/schemas/ContextPolicy'
     Receipt:
       allOf:
-        - {$ref: '#/components/schemas/Bindings'}
-        - type: object
-          required: [recorded, method, status]
-          properties:
-            recorded: {type: boolean, enum: [true]}
-            method: {type: string, enum: [QR_FACE]}
-            status: {type: string, enum: [ON_TIME, LATE]}
+      - $ref: '#/components/schemas/Bindings'
+      - type: object
+        required:
+        - recorded
+        - method
+        - status
+        properties:
+          recorded:
+            type: boolean
+            enum:
+            - true
+          method:
+            type: string
+            enum:
+            - QR_FACE
+          status:
+            type: string
+            enum:
+            - ON_TIME
+            - LATE
+    ContextPolicy:
+      type: object
+      required:
+      - contract
+      - version
+      - mode
+      - bssids
+      additionalProperties: false
+      properties:
+        contract:
+          type: string
+          enum:
+          - IRIAEGIS_CONTEXT_V1
+        version:
+          type: integer
+          minimum: 1
+        mode:
+          type: string
+          enum:
+          - 'OFF'
+          - GPS
+          - WIFI
+          - BOTH
+          - ANY
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        radius_m:
+          type: number
+          minimum: 10
+          maximum: 2000
+          nullable: true
+        bssids:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
+        min_rssi:
+          type: integer
+          minimum: -100
+          maximum: -20
+          nullable: true
+    ContextInput:
+      type: object
+      required:
+      - contract
+      - mode
+      - bssids
+      additionalProperties: false
+      properties:
+        contract:
+          type: string
+          enum:
+          - IRIAEGIS_CONTEXT_V1
+        mode:
+          type: string
+          enum:
+          - 'OFF'
+          - GPS
+          - WIFI
+          - BOTH
+          - ANY
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        radius_m:
+          type: number
+          minimum: 10
+          maximum: 2000
+          nullable: true
+        bssids:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$
+        min_rssi:
+          type: integer
+          minimum: -100
+          maximum: -20
+          nullable: true
+    ContextSignals:
+      type: object
+      additionalProperties: false
+      properties:
+        lat:
+          type: number
+          nullable: true
+        lon:
+          type: number
+          nullable: true
+        accuracy:
+          type: number
+          nullable: true
+        age_ms:
+          type: integer
+          format: int64
+          nullable: true
+        wifi_age_ms:
+          type: integer
+          format: int64
+          nullable: true
+        bssid:
+          type: string
+          nullable: true
+        rssi:
+          type: integer
+          nullable: true
+        mock:
+          type: boolean
+          nullable: true
+    ContextEnvelope:
+      type: object
+      required:
+      - policy_version
+      - signals
+      additionalProperties: false
+      properties:
+        policy_version:
+          type: integer
+          minimum: 1
+        signals:
+          $ref: '#/components/schemas/ContextSignals'
+    ContextResponse:
+      type: object
+      required:
+      - configured
+      - version
+      - policy
+      properties:
+        configured:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+        policy:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/ContextPolicy'

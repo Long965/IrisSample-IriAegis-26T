@@ -54,6 +54,7 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
         if (!repository.authorized()) { finish(); return; }
         LinearLayout content = FeatureUi.screen(this, getString(R.string.group_face_title));
         FeatureUi.text(content, getString(R.string.group_face_supervised));
+        FeatureUi.button(content,getString(R.string.live_group_title)).setOnClickListener(v->{if(allowed())startActivity(LiveGroupActivity.intent(this,subject));});
         preview = new SurfaceView(this); preview.getHolder().addCallback(this);
         content.addView(preview, new LinearLayout.LayoutParams(-1, FeatureUi.dp(this, 240)));
         capture = FeatureUi.button(content, getString(R.string.group_face_capture));
@@ -232,9 +233,10 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
             status.setText(R.string.group_face_not_recorded); kiosk.setChecked(false); return;
         }
         busy = true;
+        final String sourceKind=kiosk.isChecked()?"KIOSK_FACE":"GROUP_FACE";
         worker.execute(() -> {
             boolean success = false;
-            try { success = repository.recordVerified(id); }
+            try { success = repository.recordVerified(id,sourceKind); }
             catch (RuntimeException ignored) { }
             boolean written = success;
             handler.post(() -> {

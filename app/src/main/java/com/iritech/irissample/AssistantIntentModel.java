@@ -50,6 +50,8 @@ final class AssistantIntentModel {
         String normalized = SmartSearchEngine.normalize(text);
         if (normalized.isEmpty() || normalized.matches(".*\\b(xoa|them|sua|doi|gui|reset|password|mat khau)\\b.*")
                 || normalized.matches(".*\\bva (mo|xem|tim|xoa|gui)\\b.*")) return unknown;
+        AssistantPlan command=AssistantCommandParser.parse(text,student);
+        if(command!=null)return command;
         String entity = "";
         String classification = normalized;
         java.util.regex.Matcher named = java.util.regex.Pattern.compile(

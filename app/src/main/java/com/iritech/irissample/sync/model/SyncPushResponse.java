@@ -28,6 +28,8 @@ public class SyncPushResponse implements Serializable {
 
     @SerializedName("error_message")
     private String errorMessage;
+    @SerializedName("student_versions") private java.util.Map<String,Long> studentVersions;
+    public java.util.Map<String,Long> getStudentVersions() { return studentVersions==null?java.util.Collections.emptyMap():studentVersions; }
 
     public SyncPushResponse() {
         this.syncedChangeIds = new ArrayList<>();

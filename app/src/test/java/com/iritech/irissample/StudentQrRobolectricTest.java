@@ -24,7 +24,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=29,application=Application.class)
 public class StudentQrRobolectricTest {
     private Application app;private StudentQrModel model;private OkHttpClient client;
-    private volatile boolean enabled=true,wrongStudent,wrongReceipt,failFirstUpload;
+    private volatile boolean enabled=true,wrongStudent,wrongReceipt,failFirstUpload,missingPolicy,gpsRequired;
     private volatile int status=200,posts,uploads;private volatile String event;
     private final List<byte[]> uploadBodies=new ArrayList<>();private final List<String> paths=new ArrayList<>();
     private final Gson gson=new Gson();
@@ -36,12 +36,15 @@ public class StudentQrRobolectricTest {
         StudentSession.login(app,identity,"synthetic-access","synthetic-refresh",()->true);
         client=new OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor(chain->{
             String path=chain.request().url().encodedPath();synchronized(paths){paths.add(path);}String json;
-            if(path.endsWith("/capabilities")){json="{\"enabled\":"+enabled+",\"protocol\":\""+DynamicQrProtocol.PROTOCOL+"\",\"capture_contract\":\""+DynamicQrProtocol.CAPTURE+"\",\"verification_contract\":\""+DynamicQrProtocol.VERIFICATION+"\"}";}
+            if(path.endsWith("/capabilities")){json="{\"enabled\":"+enabled+",\"protocol\":\""+DynamicQrProtocol.PROTOCOL+"\",\"capture_contract\":\""+DynamicQrProtocol.CAPTURE+"\",\"verification_contract\":\""+DynamicQrProtocol.VERIFICATION+"\",\"context_contract\":\""+AttendanceContextPolicy.CONTRACT+"\"}";}
             else if(path.endsWith("/prepare")){
                 posts++;okio.Buffer buffer=new okio.Buffer();chain.request().body().writeTo(buffer);event=new JsonParser().parse(buffer.readUtf8()).getAsJsonObject().get("client_event_id").getAsString();
                 var e=new DynamicQrProtocol.Exchange();e.protocol=DynamicQrProtocol.PROTOCOL;e.verification_contract=DynamicQrProtocol.VERIFICATION;
                 e.student_id=wrongStudent?"OTHER":"OWN";e.subject_id="C";e.session_id="S";e.exchange_id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";e.client_event_id=event;
                 e.server_time_ms=100000;e.expires_at_ms=220000;json=gson.toJson(e);
+                if(!missingPolicy){e.context_policy=new AttendanceContextPolicy.RemotePolicy();e.context_policy.contract=AttendanceContextPolicy.CONTRACT;e.context_policy.bssids=new ArrayList<>();e.context_policy.mode=gpsRequired?AttendanceContextPolicy.Mode.GPS:AttendanceContextPolicy.Mode.OFF;
+                    e.context_policy.lat=10.0;e.context_policy.lon=106.0;e.context_policy.radius_m=100.0;e.context_policy.version=3;}
+                json=gson.toJson(e);
             }else{
                 posts++;uploads++;okio.Buffer buffer=new okio.Buffer();chain.request().body().writeTo(buffer);synchronized(uploadBodies){uploadBodies.add(buffer.readByteArray());}
                 if(failFirstUpload&&uploads==1)throw new IOException("Synthetic lost response");
@@ -81,6 +84,7 @@ public class StudentQrRobolectricTest {
         synchronized(paths){assertTrue(paths.stream().allMatch(p->p.equals("/api/v1/attendance/qr/capabilities")||p.startsWith("/api/v1/student/me/qr-check-ins")));}
         String body=new String(uploadBodies.get(0),java.nio.charset.StandardCharsets.ISO_8859_1);assertFalse(body.contains("liveness_passed"));assertFalse(body.contains("face_matched"));
         assertFalse(body.contains("embedding"));assertTrue(body.contains(DynamicQrProtocol.CAPTURE));
+        assertTrue(body.contains("name=\"context\""));assertTrue(body.contains("\"policy_version\":3"));
     }
     @Test public void ambiguousRetryRetainsEventAndPhotoPayload()throws Exception{
         failFirstUpload=true;prepare();assertTrue(model.capture());model.captured("OWN",photo());until(()->model.state.getValue()==StudentQrModel.Phase.UNCERTAIN);
@@ -125,6 +129,11 @@ public class StudentQrRobolectricTest {
         try{var save=FaceCaptureActivity.class.getDeclaredMethod("savePhotoAndReturn",Bitmap.class,float[].class,float[].class,long.class);save.setAccessible(true);
             save.invoke(activity,image,null,null,gate.session());assertFalse(activity.isFinishing());assertEquals(0,Shadows.shadowOf(activity).getResultCode());
         }finally{image.recycle();}
+    }
+    @Test public void missingPolicyNeverOpensCaptureAndGpsCannotBorrowTeacherOffSettings()throws Exception{
+        missingPolicy=true;prepare();assertEquals(StudentQrModel.Phase.ERROR,model.state.getValue());assertFalse(model.capture());assertEquals(0,uploads);
+        missingPolicy=false;gpsRequired=true;prepare();assertEquals(StudentQrModel.Phase.CAPTURE,model.state.getValue());
+        assertFalse(model.capture());assertFalse(model.contextMessage().isEmpty());assertEquals(0,uploads);
     }
     @After public void cleanup(){model.onCleared();client.dispatcher().cancelAll();StudentSession.clear();AccessPolicy.clearSession(app);FaceDatabase.closeInstance();DatabaseHelper.resetInstance();app.deleteDatabase("attendance.db");}
 }

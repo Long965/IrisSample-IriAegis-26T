@@ -58,16 +58,21 @@ final class AttendancePdfRenderer {
                 paragraph(text,10,INK,523);
             }
             if(!any)paragraph("Chưa có trường hợp đạt ngưỡng rà soát trong dữ liệu báo cáo.",10,MUTED,523);
+            heading("ĐIỂM CHUYÊN CẦN THAM KHẢO",12);
+            paragraph(data.gradePolicy.description(),10,INK,523);
+            paragraph("Điểm /10 = 10 × tổng trọng số / số buổi có kết quả. Chưa ghi nhận không nằm trong mẫu số. Điểm chưa hoàn chỉnh nếu còn buổi chưa ghi; không phải điểm chính thức. Local không đủ phân loại đúng giờ/muộn nên không tự quy đổi điểm.",10,MUTED,523);
             next();heading("BẢNG TỔNG HỢP SINH VIÊN",14);tableHeader();
             if(data.rows.isEmpty())paragraph("Chưa có sinh viên trong phạm vi báo cáo.",11,MUTED,523);
             int index=0;for(var row:data.rows){check();
-                String label=row.id+(row.name.isEmpty()?"":"\n"+row.name);
-                float h=Math.max(32,height(label,9,204)+12);
+                String label=row.id+(row.name.isEmpty()?"":"\n"+row.name)
+                        +(row.onTime<0?"":"\nĐúng giờ "+row.onTime+" · Muộn "+row.late);
+                float h=Math.max(32,height(label,9,164)+12);
                 if(y+h>780){next();heading("BẢNG TỔNG HỢP · TIẾP",14);tableHeader();}
                 fill.setColor(index++%2==0?Color.rgb(241,246,250):Color.WHITE);canvas.drawRect(36,y,559,y+h,fill);
-                textAt(label,42,y+6,9,INK,204);
-                String[] values={String.valueOf(row.eligible),String.valueOf(row.present),String.valueOf(row.absent),String.valueOf(row.excused),String.valueOf(row.unrecorded),row.percent()==null?"—":String.format(Locale.ROOT,"%.1f%%",row.percent())};
-                float[] xs={253,296,339,382,425,491};int[] widths={38,38,38,38,61,62};
+                textAt(label,42,y+6,9,INK,164);
+                Double score=row.grade(data.gradePolicy);
+                String[] values={String.valueOf(row.eligible),String.valueOf(row.present),String.valueOf(row.absent),String.valueOf(row.excused),String.valueOf(row.unrecorded),row.percent()==null?"—":String.format(Locale.ROOT,"%.1f%%",row.percent()),score==null?"Chưa đủ dữ liệu":String.format(Locale.ROOT,"%.2f",score)};
+                float[] xs={217,250,283,316,360,407,469};int[] widths={28,28,28,38,42,55,83};
                 for(int i=0;i<values.length;i++)textAt(values[i],xs[i],y+8,9,INK,widths[i]);y+=h;
             }
             finish();return PdfRasterDocument.write(pages);
@@ -75,8 +80,8 @@ final class AttendancePdfRenderer {
     }
     private void tableHeader(){
         fill.setColor(INK);canvas.drawRect(36,y,559,y+37,fill);
-        textAt("Mã / Họ tên",42,y+8,9,Color.WHITE,204);
-        String[] labels={"Lượt","Có mặt","Vắng","Có phép","Chưa ghi","Tỷ lệ"};float[] xs={253,296,339,382,425,491};int[] w={38,38,38,38,61,62};
+        textAt("Mã / Họ tên",42,y+8,9,Color.WHITE,164);
+        String[] labels={"Lượt","Có mặt","Vắng","Có phép","Chưa ghi","Tỷ lệ","Điểm /10"};float[] xs={217,250,283,316,360,407,469};int[] w={28,28,28,38,42,55,83};
         for(int i=0;i<labels.length;i++)textAt(labels[i],xs[i],y+8,8,Color.WHITE,w[i]);y+=37;
     }
     private void next()throws IOException{if(page!=null)finish();check();pageNumber++;if(pageNumber>150)throw new IOException("Too many pages");

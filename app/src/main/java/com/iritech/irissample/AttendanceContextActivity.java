@@ -19,7 +19,9 @@ public class AttendanceContextActivity extends AppCompatActivity {
     private ExistingStudentEnrollmentRepository identity;
     private SharedPreferences prefs;
     private Spinner mode;
-    private EditText lat, lon, radius, wifi;
+    private EditText lat, lon, radius, wifi,rssi;
+    private AttendanceContextGuard.Monitor contextMonitor;
+    private AttendanceSessionRepository serverRepository;private retrofit2.Call<?> serverPending;private Integer serverVersion;private int serverGeneration;
     private TextView status;
     private LocationManager manager;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -57,8 +59,15 @@ public class AttendanceContextActivity extends AppCompatActivity {
         lat = input(content, R.string.context_lat, prefs.getString("lat", ""));
         lon = input(content, R.string.context_lon, prefs.getString("lon", ""));
         radius = input(content, R.string.context_radius, prefs.getString("radius", "100"));
-        wifi = input(content, R.string.context_bssid, prefs.getString("bssid", ""));
+        wifi = input(content, R.string.context_bssid, prefs.getString("bssids",prefs.getString("bssid", "")));
+        rssi=input(content,R.string.context_rssi,prefs.getString("min_rssi",""));
         status = FeatureUi.text(content, ""); FeatureUi.status(status);
+        if(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()){
+            serverRepository=new AttendanceSessionRepository(this,subject,captured);
+            FeatureUi.text(content,getString(R.string.context_server_notice));
+            FeatureUi.button(content,getString(R.string.context_server_load)).setOnClickListener(v->server(false));
+            FeatureUi.button(content,getString(R.string.context_server_save)).setOnClickListener(v->server(true));
+        }
         FeatureUi.button(content, getString(R.string.context_here)).setOnClickListener(v -> {
             if (!allowed()) { finish(); return; }
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -68,8 +77,7 @@ public class AttendanceContextActivity extends AppCompatActivity {
         FeatureUi.button(content, getString(R.string.context_save)).setOnClickListener(v -> save());
         FeatureUi.button(content, getString(R.string.context_check)).setOnClickListener(v -> {
             if (!allowed()) { finish(); return; }
-            status.setText(AttendanceContextGuard.check(this, subject) == AttendanceContextPolicy.Verdict.PASS
-                    ? R.string.context_ok : R.string.context_blocked);
+            status.setText(AttendanceContextGuard.explanation(this,AttendanceContextGuard.details(this,subject)));
         });
     }
 
@@ -86,24 +94,47 @@ public class AttendanceContextActivity extends AppCompatActivity {
                 && AccessPolicy.can(DatabaseHelper.getInstance(this), AccessPolicy.Action.ATTENDANCE, subject);
     }
 
-    private void save() {
-        if (!allowed()) { finish(); return; }
-        AttendanceContextPolicy.Mode selected = AttendanceContextPolicy.Mode.values()[mode.getSelectedItemPosition()];
-        try {
-            if (selected == AttendanceContextPolicy.Mode.GPS || selected == AttendanceContextPolicy.Mode.BOTH) {
-                double latitude = Double.parseDouble(lat.getText().toString().trim());
-                double longitude = Double.parseDouble(lon.getText().toString().trim());
-                double meters = Double.parseDouble(radius.getText().toString().trim());
-                if (!AttendanceContextPolicy.coordinates(latitude, longitude) || Double.isNaN(meters)
-                        || meters < 10 || meters > 2000) throw new IllegalArgumentException();
-            }
-            if ((selected == AttendanceContextPolicy.Mode.WIFI || selected == AttendanceContextPolicy.Mode.BOTH)
-                    && !AttendanceContextPolicy.validBssid(wifi.getText().toString().trim())) throw new IllegalArgumentException();
-            prefs.edit().putString("mode", selected.name()).putString("lat", lat.getText().toString().trim())
-                    .putString("lon", lon.getText().toString().trim()).putString("radius", radius.getText().toString().trim())
-                    .putString("bssid", wifi.getText().toString().trim()).apply();
+    private AttendanceContextPolicy.Policy readPolicy(){
+        AttendanceContextPolicy.Policy p=new AttendanceContextPolicy.Policy();p.mode=AttendanceContextPolicy.Mode.values()[mode.getSelectedItemPosition()];
+        if(p.mode==AttendanceContextPolicy.Mode.GPS||p.mode==AttendanceContextPolicy.Mode.BOTH||p.mode==AttendanceContextPolicy.Mode.ANY){
+            p.lat=Double.valueOf(lat.getText().toString().trim());p.lon=Double.valueOf(lon.getText().toString().trim());p.radius_m=Double.valueOf(radius.getText().toString().trim());}
+        String bssids=wifi.getText().toString().trim();if(!bssids.isEmpty())for(String b:bssids.split("[\\s,;]+"))p.bssids.add(b);
+        String minimum=rssi.getText().toString().trim();p.min_rssi=minimum.isEmpty()?null:Integer.valueOf(minimum);
+        if(!p.valid())throw new IllegalArgumentException();return p;
+    }
+    private void save(){
+        if(!allowed()){finish();return;}
+        try{AttendanceContextPolicy.Policy p=readPolicy();
+            prefs.edit().putString("mode",p.mode.name()).putString("lat",lat.getText().toString().trim())
+                .putString("lon",lon.getText().toString().trim()).putString("radius",radius.getText().toString().trim())
+                .putString("bssids",wifi.getText().toString().trim()).putString("min_rssi",rssi.getText().toString().trim()).apply();
+            if(contextMonitor!=null)contextMonitor.close();contextMonitor=new AttendanceContextGuard.Monitor(this,subject);
             status.setText(R.string.context_saved);
-        } catch (IllegalArgumentException error) { status.setText(R.string.context_invalid); }
+        }catch(IllegalArgumentException error){status.setText(R.string.context_invalid);}
+    }
+    private void server(boolean save){
+        if(!allowed()||serverRepository==null||!serverRepository.authorized()||serverPending!=null)return;
+        if(save&&serverVersion==null){status.setText(R.string.context_server_failed);return;}
+        try{
+            retrofit2.Call<DynamicQrProtocol.ContextResponse> call=save?serverRepository.saveContextPolicy(serverVersion,readPolicy()):serverRepository.contextPolicy();
+            serverPending=call;int request=serverGeneration;
+            call.enqueue(new retrofit2.Callback<DynamicQrProtocol.ContextResponse>(){
+                public void onResponse(retrofit2.Call<DynamicQrProtocol.ContextResponse> c,retrofit2.Response<DynamicQrProtocol.ContextResponse> r){
+                    if(r.errorBody()!=null)r.errorBody().close();
+                    if(request!=serverGeneration||serverPending!=c||!allowed()||!serverRepository.authorized())return;serverPending=null;
+                    DynamicQrProtocol.ContextResponse value=r.body();
+                    if(!r.isSuccessful()||value==null||value.version<0||value.configured&&(value.policy==null||!value.policy.valid()||value.policy.version!=value.version)
+                            ||!value.configured&&value.version!=0||save&&!value.configured){serverVersion=null;status.setText(R.string.context_server_failed);return;}
+                    serverVersion=value.version;
+                    if(!save&&value.configured){AttendanceContextPolicy.Policy p=value.policy;mode.setSelection(p.mode.ordinal());
+                        lat.setText(p.lat==null?"":p.lat.toString());lon.setText(p.lon==null?"":p.lon.toString());radius.setText(p.radius_m==null?"":p.radius_m.toString());
+                        wifi.setText(android.text.TextUtils.join(", ",p.bssids));rssi.setText(p.min_rssi==null?"":p.min_rssi.toString());}
+                    status.setText(getString(save?R.string.context_server_saved:R.string.context_server_loaded,value.version));
+                }
+                public void onFailure(retrofit2.Call<DynamicQrProtocol.ContextResponse> c,Throwable t){if(request==serverGeneration&&serverPending==c&&allowed()){
+                    serverPending=null;serverVersion=null;status.setText(R.string.context_server_failed);}}
+            });
+        }catch(IllegalArgumentException|IllegalStateException error){status.setText(R.string.context_invalid);}
     }
 
     private void locate() {
@@ -143,8 +174,8 @@ public class AttendanceContextActivity extends AppCompatActivity {
         if (code == 91 && allowed() && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED) locate();
     }
-    @Override protected void onResume() { super.onResume(); if (identity != null && !allowed()) finish(); }
-    @Override protected void onPause() { stopLocation(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (identity != null && !allowed()) finish();else if(prefs!=null)contextMonitor=new AttendanceContextGuard.Monitor(this,subject); }
+    @Override protected void onPause() { serverGeneration++;if(serverPending!=null){serverPending.cancel();serverPending=null;serverVersion=null;}stopLocation();if(contextMonitor!=null){contextMonitor.close();contextMonitor=null;} super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBundle("identity", getIntent().getBundleExtra("identity")); super.onSaveInstanceState(state);
     }

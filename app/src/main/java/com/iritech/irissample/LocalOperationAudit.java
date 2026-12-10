@@ -20,7 +20,7 @@ final class LocalOperationAudit implements AutoCloseable {
         DATABASE_BACKUP_EXPORT, DATABASE_BACKUP_IMPORT, SESSION_REPORT_EXPORT, TEACHER_REPORT_EXPORT,
         STUDENT_ROSTER_EXPORT, STUDENT_TEMPLATE_EXPORT,
         LEGACY_ATTENDANCE_EXPORT, LEGACY_ATTENDANCE_ATTACHMENT_PREPARE,
-        ATTENDANCE_PDF_EXPORT, REPORT_CHECKSUM_EXPORT }
+        ATTENDANCE_PDF_EXPORT, REPORT_CHECKSUM_EXPORT, ATTENDANCE_GRADE_CSV_EXPORT }
     static final class Operation {
         final String id, scope, actor, action, targetType, targetId;
         Operation(String scope, String actor, Action action) {
@@ -78,7 +78,7 @@ final class LocalOperationAudit implements AutoCloseable {
                     || action == Action.STUDENT_ROSTER_EXPORT || action == Action.STUDENT_TEMPLATE_EXPORT
                     || action == Action.LEGACY_ATTENDANCE_EXPORT
                     || action == Action.LEGACY_ATTENDANCE_ATTACHMENT_PREPARE
-                    || action == Action.ATTENDANCE_PDF_EXPORT || action == Action.REPORT_CHECKSUM_EXPORT)
+                    || action == Action.ATTENDANCE_PDF_EXPORT || action == Action.REPORT_CHECKSUM_EXPORT || action == Action.ATTENDANCE_GRADE_CSV_EXPORT)
                 throw new IllegalArgumentException("Report authorization required");
             DatabaseHelper database = DatabaseHelper.getInstance(context);
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
@@ -114,6 +114,13 @@ final class LocalOperationAudit implements AutoCloseable {
             if(repository==null)throw new SecurityException();repository.require();
             return beginStudentExport(checksum?Action.REPORT_CHECKSUM_EXPORT:Action.ATTENDANCE_PDF_EXPORT,
                     "PDF_REPORT",java.util.UUID.fromString(reportId).toString());
+        }
+    }
+
+    Operation beginGradeCsvExport(AttendancePdfRepository repository,String reportId){
+        synchronized(DatabaseWriteLock.class){
+            if(repository==null)throw new SecurityException();repository.require();
+            return beginStudentExport(Action.ATTENDANCE_GRADE_CSV_EXPORT,"GRADE_CSV_REPORT",java.util.UUID.fromString(reportId).toString());
         }
     }
 

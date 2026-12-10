@@ -1,0 +1,602 @@
+openapi: 3.0.3
+info:
+  title: IriAegis cross-device collaboration - local implementation
+  version: 1.0.0-local
+paths:
+  /api/v1/sync/revision-capabilities:
+    get:
+      operationId: collaborationRevisionCapabilities
+      description: Staff discovery. New clients must stop before Student push when
+        unsupported; legacy clients keep historical timestamp semantics.
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationCapabilities'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+  /api/v1/subjects/{subject}/students/{student}/revision:
+    get:
+      operationId: collaborationGetStudentRevision
+      description: collaborationGetStudentRevision
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationRevision'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: collaborationMergeStudentRevision
+      description: Teacher-reviewed three-way merge of name/email/phone. Pin server
+        seq; no credential/photo/biometric mutation. Same event retries identical
+        body.
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationRevision'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollaborationMerge'
+  /api/v1/subjects/{subject}/sessions/{session}/local-imports:
+    post:
+      operationId: collaborationImportLocalFace
+      description: Explicit reviewed mapping only; original teacher, current enrollment/frozen
+        roster, OPEN version, source capture window, duplicate guards. Atomic1-50.
+        FACE is a trusted teacher assertion, not server liveness or Iris.
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationImportReceipt'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+        '201':
+          description: Committed with audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationImportReceipt'
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: session
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollaborationImport'
+  /api/v1/student/me/exceptions:
+    get:
+      operationId: collaborationListOwnExceptions
+      description: collaborationListOwnExceptions
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationExceptionPage'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+      parameters:
+      - name: offset
+        in: query
+        schema: &id001
+          type: integer
+          format: int64
+          minimum: 0
+    post:
+      operationId: collaborationSubmitOwnException
+      description: Identity from Student token. Evidence is manual review material,
+        never proof of liveness. UUID retry binds entire upload.
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationException'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+        '201':
+          description: Committed with audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationException'
+        '413':
+          description: Upload too large
+        '429':
+          description: At most3 pending requests per account/session
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CollaborationSubmit'
+  /api/v1/subjects/{subject}/exceptions:
+    get:
+      operationId: collaborationListCourseExceptions
+      description: collaborationListCourseExceptions
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationExceptionPage'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offset
+        in: query
+        schema: *id001
+  /api/v1/subjects/{subject}/exceptions/{request}/decision:
+    post:
+      operationId: collaborationDecideException
+      description: Current teacher only. Attendance APPROVED needs explicit status
+        and result/session versions, writes MANUAL + history + decision + audit atomically.
+        FACE_UPDATE only authorizes protected follow-up, never replaces templates.
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Validated result or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationException'
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+        '201':
+          description: Committed with audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaborationException'
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: request
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollaborationDecision'
+  /api/v1/subjects/{subject}/exceptions/{request}/evidence:
+    get:
+      operationId: collaborationReadExceptionEvidence
+      description: collaborationReadExceptionEvidence
+      security:
+      - CollaborationBearer: []
+      responses:
+        '200':
+          description: Authorized bounded normalized JPEG; no-store; view audited
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Session ended
+        '403':
+          description: Current scope denied
+        '404':
+          description: Not found
+        '409':
+          description: Version/state/source/event conflict; reload and review, no
+            overwrite
+        '422':
+          description: Strict validation failed
+      parameters:
+      - name: subject
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: request
+        in: path
+        required: true
+        schema:
+          type: string
+components:
+  schemas:
+    CollaborationProfileFields:
+      type: object
+      additionalProperties: false
+      properties: &id002
+        full_name:
+          type: string
+          nullable: true
+          maxLength: 255
+        email:
+          type: string
+          nullable: true
+          maxLength: 255
+        phone:
+          type: string
+          nullable: true
+          maxLength: 50
+      required:
+      - full_name
+      - email
+      - phone
+    CollaborationRevision:
+      type: object
+      additionalProperties: false
+      properties:
+        student_id:
+          type: string
+        uuid:
+          type: string
+        seq: *id001
+        fields:
+          $ref: '#/components/schemas/CollaborationProfileFields'
+      required:
+      - student_id
+      - uuid
+      - seq
+      - fields
+    CollaborationMerge:
+      type: object
+      additionalProperties: false
+      properties:
+        event_id: &id003
+          type: string
+          format: uuid
+        expected_seq: *id001
+        fields:
+          type: object
+          minProperties: 1
+          additionalProperties: false
+          properties: *id002
+      required:
+      - event_id
+      - expected_seq
+      - fields
+    CollaborationSource:
+      type: object
+      additionalProperties: false
+      properties:
+        source_event_id:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f-]{36}$
+        student_id:
+          type: string
+          maxLength: 255
+        source_actor:
+          type: string
+          maxLength: 255
+        source_kind:
+          type: string
+          enum:
+          - GROUP_FACE
+          - KIOSK_FACE
+        captured_at:
+          type: string
+          format: date-time
+      required:
+      - source_event_id
+      - student_id
+      - source_actor
+      - source_kind
+      - captured_at
+    CollaborationImport:
+      type: object
+      additionalProperties: false
+      properties:
+        event_id: *id003
+        expected_session_version: *id001
+        records:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CollaborationSource'
+      required:
+      - event_id
+      - expected_session_version
+      - records
+    CollaborationImportReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        event_id: *id003
+        session_id: *id003
+        source_event_ids:
+          type: array
+          uniqueItems: true
+          items: *id003
+      required:
+      - event_id
+      - session_id
+      - source_event_ids
+    CollaborationDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        event_id: *id003
+        decision:
+          type: string
+          enum:
+          - APPROVED
+          - REJECTED
+        note:
+          type: string
+          minLength: 10
+          maxLength: 1000
+        status:
+          type: string
+          nullable: true
+          enum:
+          - ON_TIME
+          - LATE
+          - EXCUSED
+          - ABSENT
+          - null
+        expected_result_version: *id001
+        expected_session_version: *id001
+      required:
+      - event_id
+      - decision
+      - note
+      - status
+      - expected_result_version
+      - expected_session_version
+    CollaborationException:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id003
+        student_id:
+          type: string
+        subject_id:
+          type: string
+        session_id: *id003
+        kind:
+          type: string
+          enum:
+          - ATTENDANCE
+          - FACE_UPDATE
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+        note:
+          type: string
+          nullable: true
+        face_update_authorized:
+          type: boolean
+      required:
+      - request_id
+      - student_id
+      - subject_id
+      - session_id
+      - kind
+      - reason
+      - created_at
+      - status
+      - note
+      - face_update_authorized
+    CollaborationExceptionPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CollaborationException'
+        offset: *id001
+        has_more:
+          type: boolean
+      required:
+      - items
+      - offset
+      - has_more
+    CollaborationSubmit:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id: *id003
+        subject_id:
+          type: string
+          maxLength: 255
+        session_id: *id003
+        kind:
+          type: string
+          enum:
+          - ATTENDANCE
+          - FACE_UPDATE
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 1000
+        photo:
+          type: string
+          format: binary
+          description: JPEG/PNG32-1024px,100 bytes-256KiB, full multipart <=280000bytes;
+            normalized server-side
+      required:
+      - request_id
+      - subject_id
+      - session_id
+      - kind
+      - reason
+      - photo
+    CollaborationCapabilities:
+      type: object
+      additionalProperties: false
+      properties:
+        contract:
+          type: string
+          enum:
+          - IRIAEGIS_SYNC_REVISION_V1
+        enabled:
+          type: boolean
+        tables:
+          type: array
+          items:
+            type: string
+            enum:
+            - students
+      required:
+      - contract
+      - enabled
+      - tables
+  securitySchemes:
+    CollaborationBearer:
+      type: http
+      scheme: bearer

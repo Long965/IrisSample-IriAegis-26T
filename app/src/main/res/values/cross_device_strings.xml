@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cross_title">Công cụ liên thiết bị</string>
+    <string name="cross_student_notice">Gửi yêu cầu kèm ảnh minh chứng tới giảng viên. Đây là luồng ngoại lệ có duyệt, không thay thế liveness. Cần kết nối server đã cập nhật.</string>
+    <string name="cross_staff_notice">Duyệt ngoại lệ, hợp nhất hồ sơ hoặc liên kết điểm danh Local vào buổi online. Mọi thay đổi cần đúng quyền và xác nhận server.</string>
+    <string name="cross_new_request">Tạo yêu cầu ngoại lệ</string>
+    <string name="cross_my_requests">Yêu cầu của tôi</string>
+    <string name="cross_reviews">Duyệt yêu cầu sinh viên</string>
+    <string name="cross_import">Liên kết điểm danh nhóm / Kiosk Local</string>
+    <string name="cross_queue">Hàng đợi điểm danh đã liên kết</string>
+    <string name="cross_merge">Hợp nhất hồ sơ sinh viên</string>
+    <string name="cross_loading">Đang tải…</string>
+    <string name="cross_error">Chưa xác nhận được kết quả. Kiểm tra kết nối và backend, rồi tải lại để đối chiếu trước khi gửi tiếp.</string>
+    <string name="cross_conflict">Dữ liệu đã thay đổi hoặc không thuộc buổi này. Tải lại và kiểm tra trước khi xác nhận.</string>
+    <string name="cross_empty">Chưa có yêu cầu.</string>
+    <string name="cross_evidence">Xem ảnh minh chứng</string>
+    <string name="cross_decide">Duyệt / từ chối</string>
+    <string name="cross_choose_session">Chọn đúng buổi đang mở. Giờ hiển thị theo timestamp UTC của server.</string>
+    <string name="cross_photo_notice">Chụp ảnh minh chứng tại lớp và nêu rõ lý do. Ảnh được gửi tới server để giảng viên xem; ảnh không chứng minh liveness.</string>
+    <string name="cross_form_error">Cần ảnh và lý do ít nhất 10 ký tự.</string>
+    <string name="cross_review_notice">Đối chiếu ảnh, danh tính và tình hình tại lớp. Duyệt điểm danh ghi phương thức Thủ công và nhật ký. Duyệt cập nhật mặt chỉ cho phép chuyển sang quy trình cập nhật có bảo vệ, không tự thay mẫu. Có thể chọn Từ chối.</string>
+    <string name="cross_confirm">Xác nhận</string>
+    <string name="cross_import_notice">Chỉ chọn lượt đúng sinh viên và đúng buổi, do chính tài khoản giảng viên này giám sát. Server kiểm tra thời gian chụp, danh sách buổi và kết quả trùng. Không tự suy ra buổi từ ngày. Chỉ lượt nhóm/Kiosk ghi sau nâng cấp mới có nguồn đủ điều kiện.</string>
+    <string name="cross_bind">Xác nhận liên kết và xếp hàng</string>
+    <string name="cross_route">Tự liên kết các lượt nhóm / Kiosk tiếp theo</string>
+    <string name="cross_route_notice">Ghi nhớ buổi này cho các lượt Local tiếp theo do cùng email giảng viên giám sát trong cửa sổ điểm danh. Khi quay lại đúng tài khoản/server và đồng bộ, các lượt được gửi tự động. Buổi đóng/đổi phiên bản hoặc kết quả trùng sẽ cần xem lại. Không tự đổi sang buổi khác.</string>
+    <string name="cross_route_saved">Đã ghi nhớ buổi đích. Có thể chuyển sang Local để quét nhóm/Kiosk; quay lại tài khoản server này để đồng bộ. Chỉ áp dụng lượt mới trong cửa sổ buổi.</string>
+    <string name="cross_stop_route">Dừng tự liên kết các lượt tiếp theo</string>
+    <string name="cross_route_stopped">Đã dừng tự liên kết. Các lượt đã xếp hàng vẫn giữ buổi đích để đối chiếu.</string>
+    <string name="cross_selected">Đã chọn %1$d lượt. Giữ nguyên buổi và nguồn khi thử lại.</string>
+    <string name="cross_queue_notice">Chờ gửi khác với đã điểm danh online. Khi có mạng, WorkManager gửi lại nội dung đã liên kết; chỉ chuyển thành Đồng bộ sau biên nhận hợp lệ. Không ghi đè kết quả đã có.</string>
+    <string name="cross_synced">Đã đồng bộ</string>
+    <string name="cross_review_state">Cần kiểm tra lại</string>
+    <string name="cross_pending">Chờ đồng bộ</string>
+    <string name="cross_released">Đã gỡ liên kết — giữ lịch sử</string>
+    <string name="cross_unbind">Gỡ liên kết bị từ chối để chọn lại</string>
+    <string name="cross_unbind_notice">Giữ lịch sử liên kết cũ, cho phép chọn lại nguồn bị server từ chối. Server vẫn chặn nguồn đã dùng và kết quả trùng.</string>
+    <string name="cross_enqueued">Đã yêu cầu đồng bộ khi có mạng. Bấm tải lại để xem biên nhận.</string>
+    <string name="cross_merge_notice">Hợp nhất từng trường hồ sơ theo bản gốc, bản trên máy và bản server. Khác trường được gợi ý kết hợp; cùng trường cần giảng viên xem lại. Không tự hợp nhất mật khẩu, ảnh hoặc mẫu sinh trắc học. Server cũ chưa có API sẽ báo lỗi và giữ hàng đợi.</string>
+    <string name="cross_merge_unsupported">Chưa đủ dữ liệu theo dõi hoặc đang có thay đổi ảnh, khuôn mặt, mật khẩu, tạo mới hay xóa. Giữ nguyên hàng đợi và dùng quy trình quản trị tương ứng; không hợp nhất các thay đổi đó bằng form hồ sơ.</string>
+    <string name="cross_merge_review">Kiểm tra từng giá trị sẽ lưu bên dưới. Server kiểm tra lại phiên bản; nếu dữ liệu đổi trong lúc xem sẽ yêu cầu tải lại.</string>
+    <string name="cross_compare">Gốc: %1$s
+Trên máy: %2$s
+Server: %3$s</string>
+    <string name="cross_unknown">Chưa có bản gốc</string>
+    <string name="cross_confirm_merge">Lưu bản hợp nhất đã kiểm tra</string>
+    <string name="cross_merged">Đã lưu bản hợp nhất và cập nhật điều kiện phiên bản. Hàng đợi còn lại được giữ để đồng bộ an toàn.</string>
+    <string-array name="cross_profile_fields"><item>Họ tên</item><item>Email liên hệ</item><item>Số điện thoại</item></string-array>
+    <string-array name="cross_outcomes"><item>Duyệt — Đúng giờ</item><item>Duyệt — Đi muộn</item><item>Duyệt — Có phép</item><item>Duyệt — Không phép</item><item>Từ chối</item></string-array>
+</resources>

@@ -16,7 +16,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 
 /** Own-account, online-only state. Rotation retains the same exchange/event, never staff SQLite. */
 public final class StudentQrModel extends AndroidViewModel {
-    enum Phase { INITIAL,CHECKING,UNAVAILABLE,READY,PREPARING,CAPTURE,CAPTURING,UPLOADING,UNCERTAIN,SUCCESS,ERROR,EXPIRED,ENDED }
+    enum Phase { INITIAL,CHECKING,UNAVAILABLE,READY,PREPARING,CAPTURE,CAPTURING,CONTEXT,UPLOADING,UNCERTAIN,SUCCESS,ERROR,EXPIRED,ENDED }
     final MutableLiveData<Phase> state=new MutableLiveData<>(Phase.INITIAL);
     final StudentSession session;
     private final DynamicQrApi api;
@@ -28,9 +28,12 @@ public final class StudentQrModel extends AndroidViewModel {
     private long deadline;
     private DynamicQrProtocol.Exchange exchange;
     private DynamicQrProtocol.Receipt receipt;
+    private final AttendanceContextSignals signals;
+    private DynamicQrProtocol.ContextEnvelope contextEvidence;
+    private AttendanceContextPolicy.Result contextResult;
     public StudentQrModel(@NonNull Application app){this(app,StudentSession.current(app),null);}
     StudentQrModel(Application app,StudentSession captured,DynamicQrApi transport){
-        super(app);session=captured;
+        super(app);session=captured;signals=new AttendanceContextSignals(app);
         if(session==null){api=null;return;}
         OkHttpClient client=session.client.newBuilder().followRedirects(false).followSslRedirects(false)
                 .retryOnConnectionFailure(false).addInterceptor(chain->{
@@ -42,7 +45,7 @@ public final class StudentQrModel extends AndroidViewModel {
     }
     boolean active(){return !closed&&session!=null&&StudentSession.current(getApplication())==session;}
     private boolean require(){if(active())return true;reset();state.setValue(Phase.ENDED);return false;}
-    private void reset(){generation++;if(pending!=null)pending.cancel();pending=null;clearPhoto();exchange=null;receipt=null;event=null;deadline=0;}
+    private void reset(){generation++;if(pending!=null)pending.cancel();pending=null;clearPhoto();exchange=null;receipt=null;event=null;deadline=0;contextEvidence=null;contextResult=null;}
     private void clearPhoto(){if(photo!=null)Arrays.fill(photo,(byte)0);photo=null;}
     void checkCapabilities(){
         if(!require())return;Phase phase=state.getValue();
@@ -81,14 +84,29 @@ public final class StudentQrModel extends AndroidViewModel {
     DynamicQrProtocol.Receipt receipt(){return receipt;}
     boolean capture(){
         if(!require()||state.getValue()!=Phase.CAPTURE||expire())return false;
+        if(!checkContext())return false;
         state.setValue(Phase.CAPTURING);return true;
     }
+    void resumeSignals(){if(active()&&exchange!=null&&exchange.context_policy.mode!=AttendanceContextPolicy.Mode.OFF)signals.start();}
+    void pauseSignals(){signals.close();}
+    String contextMessage(){return contextResult==null||contextResult.verdict==AttendanceContextPolicy.Verdict.PASS?"":AttendanceContextGuard.explanation(getApplication(),contextResult);}
+    private boolean checkContext(){
+        if(exchange==null)return false;AttendanceContextPolicy.Evidence sample=signals.sample(exchange.context_policy);
+        contextResult=AttendanceContextPolicy.assess(exchange.context_policy,sample);
+        if(contextResult.verdict!=AttendanceContextPolicy.Verdict.PASS){
+            if(contextResult.reason==AttendanceContextPolicy.Reason.WIFI_STALE)signals.refresh();
+            state.setValue(state.getValue());return false;}
+        contextEvidence=new DynamicQrProtocol.ContextEnvelope(exchange.context_policy.version,sample);return true;
+    }
+    void submitWithContext(){if(require()&&state.getValue()==Phase.CONTEXT&&!expire()&&photo!=null&&checkContext())submit();}
     void captureCancelled(){if(require())fail(Phase.ERROR);}
     void captured(String student,String path){
         try{
             if(!require()||state.getValue()!=Phase.CAPTURING||expire())return;
             if(!session.studentId.equals(student))throw new java.io.IOException("Wrong capture identity");
-            photo=QrPhotoEvidence.read(getApplication(),path);submit();
+            photo=QrPhotoEvidence.read(getApplication(),path);state.setValue(Phase.CONTEXT);
+            // No signals are needed for an explicitly disabled server policy. Otherwise remeasure after returning to the visible screen.
+            if(exchange.context_policy.mode==AttendanceContextPolicy.Mode.OFF)submitWithContext();
         }catch(java.io.IOException|RuntimeException error){fail(Phase.ERROR);}
         finally{QrPhotoEvidence.delete(getApplication(),path);}
     }
@@ -99,12 +117,12 @@ public final class StudentQrModel extends AndroidViewModel {
     }
     void retry(){if(require()&&state.getValue()==Phase.UNCERTAIN&&!expire()&&photo!=null)submit();}
     private void submit(){
-        if(!require()||photo==null||exchange==null||expire())return;
+        if(!require()||photo==null||exchange==null||contextEvidence==null||expire())return;
         state.setValue(Phase.UPLOADING);
         MediaType text=MediaType.parse("text/plain; charset=utf-8");
         // RequestBody shares the retained bytes. Do not wipe them while an upload is in flight.
         Call<DynamicQrProtocol.Receipt> call=api.submit(RequestBody.create(text,exchange.exchange_id),RequestBody.create(text,event),
-                RequestBody.create(text,DynamicQrProtocol.CAPTURE),MultipartBody.Part.createFormData("photo","capture.jpg",
+                RequestBody.create(text,DynamicQrProtocol.CAPTURE),RequestBody.create(MediaType.parse("application/json"),new com.google.gson.Gson().toJson(contextEvidence)),MultipartBody.Part.createFormData("photo","capture.jpg",
                         RequestBody.create(MediaType.parse("image/jpeg"),photo)));
         pending=call;int request=generation;call.enqueue(new Callback<DynamicQrProtocol.Receipt>(){
             public void onResponse(Call<DynamicQrProtocol.Receipt> c,Response<DynamicQrProtocol.Receipt> r){
@@ -120,5 +138,5 @@ public final class StudentQrModel extends AndroidViewModel {
         });
     }
     void sessionChanged(){if(!active()){reset();state.setValue(Phase.ENDED);}}
-    @Override protected void onCleared(){closed=true;reset();super.onCleared();}
+    @Override protected void onCleared(){closed=true;signals.close();reset();super.onCleared();}
 }
