@@ -259,6 +259,8 @@ public final class ServerFaceRequest extends AndroidViewModel {
                         : "Ảnh phải có đúng một khuôn mặt rõ nét. Hãy chụp lại, tránh có người khác trong khung hình.";
             case "FACE_ALREADY_REGISTERED":
                 return "Khuôn mặt này đã được đăng ký cho sinh viên khác.";
+            case "SUBJECT_REQUIRED":
+                return "Máy chủ yêu cầu môn học. Hãy chọn môn học rồi thử lại.";
             case "STUDENT_CONFLICT":
                 return "Mã sinh viên đã tồn tại trên máy chủ.";
             case "FACE_SERVICE_UNAVAILABLE":
@@ -276,10 +278,15 @@ public final class ServerFaceRequest extends AndroidViewModel {
         String serverCode = null;
         int colon = raw.indexOf(':');
         if (colon > 0) { serverCode = raw.substring(colon + 1); raw = raw.substring(0, colon); }
+        // Hai ma nay can noi dung tu server (truong bi loi, ma sinh vien trung mat).
+        if (("VALIDATION_ERROR".equals(serverCode) || "FACE_ALREADY_REGISTERED".equals(serverCode))
+                && message != null && !message.trim().isEmpty()) {
+            return message;
+        }
         String specific = serverReason(serverCode, checkin);
         if (specific != null) return specific;
         switch (raw) {
-            case "HTTP_422": return UserErrorMessages.from(null, checkin ? MISMATCH : "Ảnh khuôn mặt không hợp lệ. Hãy thử lại với ảnh khác.");
+            case "HTTP_422": return checkin ? MISMATCH : "Dữ liệu đăng ký không hợp lệ.";
             case "HTTP_503": return SERVER_BUSY;
             case "HTTP_400": fallback = checkin ? "Dữ liệu điểm danh không hợp lệ." : "Dữ liệu đăng ký không hợp lệ."; break;
             case "HTTP_409": fallback = checkin ? "Bản ghi điểm danh đã tồn tại. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên Server."; break;

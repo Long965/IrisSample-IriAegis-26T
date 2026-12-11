@@ -205,6 +205,33 @@
                     android:inputType="numberPassword" android:saveEnabled="false"
                     android:layout_marginBottom="24dp" />
 
+                <LinearLayout
+                    android:id="@+id/groupStudentSubject"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginBottom="24dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/lblStudentSubject"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:labelFor="@+id/spinnerStudentSubject"
+                        android:textSize="13sp"
+                        android:textColor="@color/colorTextSecondary"
+                        android:layout_marginBottom="4dp" />
+
+                    <Spinner
+                        android:id="@+id/spinnerStudentSubject"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:background="@drawable/spinner_background"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="36dp" />
+                </LinearLayout>
+
                 <Button
                     android:id="@+id/btnSaveStudent"
                     android:layout_width="match_parent"

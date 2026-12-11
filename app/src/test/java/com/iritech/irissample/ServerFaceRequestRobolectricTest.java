@@ -12,24 +12,36 @@ import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.Looper;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.iritech.irissample.sync.api.SyncApiFactory;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.data.ServerModeRepository;
 import com.iritech.irissample.sync.model.CheckinFaceResponse;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -268,6 +280,67 @@ public class ServerFaceRequestRobolectricTest {
         }
     }
 
+    @Test public void registrationSendsHashedPasswordAndShowsServerReason() throws Exception {
+        String[][] cases = {
+                {"422", "VALIDATION_ERROR", "\"message\":\"checkin_password phải là hash hợp lệ.\"",
+                        "checkin_password phải là hash hợp lệ."},
+                {"409", "FACE_ALREADY_REGISTERED", "\"details\":{\"student_id\":\"SV001\"}",
+                        "Khuôn mặt này đã được đăng ký cho sinh viên khác (mã SV001)."},
+                {"422", "SUBJECT_REQUIRED", "\"message\":\"subject required\"",
+                        "Máy chủ yêu cầu môn học. Hãy chọn môn học rồi thử lại."},
+                {"422", "SOMETHING_NEW", "\"message\":\"internal\"", "Dữ liệu đăng ký không hợp lệ."}};
+        for (String[] expected : cases) {
+            try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                server.setSoTimeout(30_000);
+                prefs.setServerUrl("http://127.0.0.1:" + server.getLocalPort() + "/");
+                ServerFaceRequest real = new ServerFaceRequest(app, new ServerModeRepository(app));
+                File photo = newPhoto();
+                real.register("QA_NEW", "QA", "", "", SUBJECT, "1234", photo);
+
+                String body = "{\"error\":{\"code\":\"" + expected[1] + "\"," + expected[2] + "}}";
+                String sent = answerOnce(server, expected[0], body);
+                long deadline = System.currentTimeMillis() + 10_000;
+                while (real.isUploading() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(20);
+                    idle();
+                }
+
+                assertEquals(expected[3], real.state().getValue().message);
+                assertTrue(sent.contains("name=\"subject_id\""));
+                Matcher hash = Pattern.compile("\\$checkin\\$1\\$[0-9]+\\$[0-9a-f]{32}\\$[0-9a-f]{64}").matcher(sent);
+                assertTrue(hash.find());
+                assertTrue(CheckinCredential.verify("1234", hash.group()));
+                FacePhotoFiles.deleteTemp(photo.getPath());
+            } finally {
+                SyncApiFactory.clearCache();
+            }
+        }
+    }
+
+    private static String answerOnce(ServerSocket server, String status, String json) throws Exception {
+        try (Socket socket = server.accept()) {
+            socket.setSoTimeout(30_000);
+            InputStream in = socket.getInputStream();
+            StringBuilder head = new StringBuilder();
+            while (head.indexOf("\r\n\r\n") < 0) {
+                int next = in.read();
+                assertTrue(next >= 0);
+                head.append((char) next);
+            }
+            Matcher length = Pattern.compile("(?i)content-length: (\\d+)").matcher(head);
+            assertTrue(length.find());
+            byte[] body = new byte[Integer.parseInt(length.group(1))];
+            new DataInputStream(in).readFully(body);
+            byte[] reply = json.getBytes(StandardCharsets.UTF_8);
+            OutputStream out = socket.getOutputStream();
+            out.write(("HTTP/1.1 " + status + " Error\r\nContent-Type: application/json\r\nContent-Length: "
+                    + reply.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(reply);
+            out.flush();
+            return new String(body, StandardCharsets.UTF_8);
+        }
+    }
+
     private ActivityController<StudentListActivity> attendanceController() {
         DatabaseHelper db = signedInDatabase();
         ContentValues enrollment = new ContentValues();
@@ -300,6 +373,7 @@ public class ServerFaceRequestRobolectricTest {
                 assertFalse(save.isEnabled());
                 assertEquals(photo, repository.photo);
                 assertEquals("1234", repository.password);
+                assertEquals(SUBJECT, repository.subject);
                 repository.registration.onError("raw service response", error);
                 idle();
                 assertTrue(save.isEnabled());
@@ -323,6 +397,55 @@ public class ServerFaceRequestRobolectricTest {
             assertEquals(android.app.Activity.RESULT_OK, shadowOf(screen).getResultCode());
             assertFalse(photo.exists());
             assertEquals(1, countRows(db, DatabaseHelper.TABLE_STUDENTS));
+        }
+    }
+
+    @Test public void registrationFromGlobalListRequiresASubject() throws Exception {
+        signedInDatabase();
+        try (ActivityController<AddStudentActivity> controller = registrationController()) {
+            AddStudentActivity screen = controller.get();
+            completeRegistrationForm(screen, "QA_NO_SUBJECT");
+            Spinner subjects = screen.findViewById(R.id.spinnerStudentSubject);
+            assertEquals(View.VISIBLE, screen.findViewById(R.id.groupStudentSubject).getVisibility());
+            assertEquals(2, subjects.getCount());
+            subjects.setSelection(0);
+            idle();
+            screen.findViewById(R.id.btnSaveStudent).performClick();
+            idle();
+
+            assertEquals(0, repository.calls);
+            TextView feedback = screen.findViewById(com.google.android.material.R.id.snackbar_text);
+            assertEquals("Vui lòng chọn môn học", feedback.getText().toString());
+        }
+    }
+
+    @Test public void teacherPicksOnlyOwnSubjectBeforeCameraAndSave() throws Exception {
+        DatabaseHelper db = signedInDatabase();
+        ContentValues role = new ContentValues();
+        role.put(DatabaseHelper.COL_ADMIN_ROLE, "ADMIN");
+        db.getWritableDatabase().update(DatabaseHelper.TABLE_ADMIN, role, null, null);
+        ContentValues other = new ContentValues();
+        other.put(DatabaseHelper.COL_SUBJECT_ID, "QA_OTHER");
+        other.put(DatabaseHelper.COL_SUBJECT_NAME, "Other teacher");
+        other.put(DatabaseHelper.COL_TIME_SLOT, "Thứ 3 - 07:00 đến 09:00");
+        db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_SUBJECTS, null, other);
+        ContentValues owner = new ContentValues();
+        owner.put(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID, db.getAdminIdByEmail(ADMIN));
+        db.getWritableDatabase().update(DatabaseHelper.TABLE_SUBJECTS, owner,
+                DatabaseHelper.COL_SUBJECT_ID + "=?", new String[]{SUBJECT});
+
+        try (ActivityController<AddStudentActivity> controller = registrationController()) {
+            AddStudentActivity screen = controller.get();
+            assertEquals(2, ((Spinner) screen.findViewById(R.id.spinnerStudentSubject)).getCount());
+            screen.findViewById(R.id.cardAvatar).performClick();
+            android.widget.ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
+            choices.performItemClick(choices.getChildAt(0), 0, choices.getItemIdAtPosition(0));
+            assertNull(shadowOf(screen).getNextStartedActivityForResult());
+
+            completeRegistrationForm(screen, "QA_TEACHER_STUDENT");
+            screen.findViewById(R.id.btnSaveStudent).performClick();
+            assertEquals(1, repository.calls);
+            assertEquals(SUBJECT, repository.subject);
         }
     }
 
@@ -367,6 +490,8 @@ public class ServerFaceRequestRobolectricTest {
         ((EditText) screen.findViewById(R.id.edtStudentId)).setText(id);
         ((EditText) screen.findViewById(R.id.edtStudentName)).setText("Nguyễn Văn A");
         ((EditText) screen.findViewById(R.id.edtCheckinPassword)).setText("1234");
+        ((Spinner) screen.findViewById(R.id.spinnerStudentSubject)).setSelection(1);
+        idle();
         screen.findViewById(R.id.cardAvatar).performClick();
         android.widget.ListView choices = ShadowAlertDialog.getLatestAlertDialog().getListView();
         choices.performItemClick(choices.getChildAt(0), 0, choices.getItemIdAtPosition(0));
@@ -424,7 +549,7 @@ public class ServerFaceRequestRobolectricTest {
     private static final class FakeRepository extends ServerModeRepository {
         int calls;
         File photo;
-        String uuid, time, date, password;
+        String uuid, time, date, password, subject;
         ApiCallback<CheckinFaceResponse> checkin;
         ApiCallback<JsonObject> registration;
 
@@ -443,6 +568,7 @@ public class ServerFaceRequestRobolectricTest {
         @Override public void registerStudentOnline(String id, String name, String email, String phone,
                                                     String subject, String password, File photo, ApiCallback<JsonObject> callback) {
             calls++;
+            this.subject = subject;
             this.photo = photo;
             this.password = password;
             registration = callback;
