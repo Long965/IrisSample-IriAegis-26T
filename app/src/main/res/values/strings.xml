@@ -22,4 +22,8 @@
     <string name="student_search_empty">Không tìm thấy sinh viên phù hợp</string>
     <string name="student_search_empty_hint">Thử đổi hoặc xóa từ khóa tìm kiếm</string>
     <string name="report_email_sending">Đang gửi…</string>
+    <string name="student_subject_label">Môn học</string>
+    <string name="student_subject_prompt">Chọn môn học</string>
+    <string name="student_subject_required">Vui lòng chọn môn học</string>
+    <string name="student_subject_empty">Chưa có môn học nào. Hãy tạo môn học hoặc đồng bộ dữ liệu trước.</string>
 </resources>
