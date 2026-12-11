@@ -36,7 +36,7 @@ public class StreamSecurityHelper {
      * Kiểm tra toàn diện môi trường thiết bị trước khi mở Camera Liveness.
      */
     public static SecurityCheckResult checkEnvironment(Context context) {
-        // Lớp 1: Chặn máy ảo
+        //  máy Lớp 1: Chặnảo
 
         if (isEmulator()) {
             Log.w(TAG, "Blocked: Emulator detected");
@@ -44,12 +44,12 @@ public class StreamSecurityHelper {
         }
 
         // Lớp 2: Chặn thiết bị đã Root / Magisk
-        if (isRooted()) {
-            Log.w(TAG, "Blocked: Rooted device detected");
+            if (isRooted()) {
+                Log.w(TAG, "Blocked: Rooted device detected");
             return new SecurityCheckResult(false, "Phát hiện thiết bị đã Root! Không đảm bảo an toàn sinh trắc học.");
         }
 
-        // Lớp 3: Chặn công cụ Hook / Camera ảo (VCAM, Xposed, LSPosed, Frida)
+        // Lớp 3: Chặn công cụ Hoo Cak /mera ảo (VCAM, Xposed, LSPosed, Frida)
         String hookThreat = detectHookOrVirtualCam(context);
         if (hookThreat != null) {
             Log.w(TAG, "Blocked: Hook/VCAM detected - " + hookThreat);
@@ -66,9 +66,7 @@ public class StreamSecurityHelper {
         return new SecurityCheckResult(true, "An toàn");
     }
 
-    // =========================================================================
-    // LỚP 1: PHÁT HIỆN MÁY ẢO (EMULATOR)
-    // =========================================================================
+
     public static boolean isEmulator() {
         String fingerprint = safeLower(Build.FINGERPRINT);
         String model = safeLower(Build.MODEL);
