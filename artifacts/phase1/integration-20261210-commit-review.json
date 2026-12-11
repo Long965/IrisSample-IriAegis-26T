@@ -1,9 +1,0 @@
-﻿{
-    "kind":  "LIMITED_PRECOMMIT_SECRET_PATTERN_CHECK",
-    "scannedFiles":  102,
-    "matchedFiles":  [
-
-                     ],
-    "verdict":  "PASS",
-    "limitations":  "Pattern check only; no matched values or file contents logged."
-}

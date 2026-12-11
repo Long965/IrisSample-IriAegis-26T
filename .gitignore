@@ -55,3 +55,13 @@ docs/
 # Generated Docker test artifacts
 /artifacts/docker-tests/
 /artifacts/backend-tests/
+
+# Local logs, screenshots and AI working notes
+/artifacts/
+/output/
+/build_log.txt
+/AGENTS.md
+/.codex/
+/docs/harness/HANDOFF.md
+/docs/harness/CHECKLIST.md
+/docs/harness/START-HERE.md

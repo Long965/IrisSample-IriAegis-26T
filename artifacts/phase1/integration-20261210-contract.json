@@ -1,9 +1,0 @@
-{
-  "verdict": "PASS",
-  "kind": "STATIC_ONLY",
-  "proposedRoutes": 4,
-  "resolvedLocalReferences": 27,
-  "serverImplemented": false,
-  "liveRequests": 0,
-  "clientMatchesProposedRoutes": true
-}

@@ -1,7 +1,0 @@
-# FeatureUi resource compile follow-up - 2026-12-10
-
-User reports javac missing R.drawable.button_primary/button_secondary from D:/Source-Code/IrisSample-Android-Team2. That checkout is not available here. Current workspace D:/HKDN/IrisSample-Android-Team2 contains both tracked drawable XML files and the shared ButtonPrimary/ButtonSecondary styles. Exact failure cannot be reproduced from absence of those files here; do not claim the other checkout was inspected or fixed.
-
-FeatureUi now obtains android:background from the corresponding shared style and recycles the TypedArray. It no longer directly references either drawable symbol in Java, and uses the same existing resource-defined appearance. No dynamic string lookup or missing-resource fallback. Patch contains only FeatureUi.java and is available as feature-ui-resource-20261210.patch for the other checkout.
-
-Verification PASS: assembleDebug exit0,BUILD SUCCESSFUL1m49s, includes compileDebugJavaWithJavac. Diff whitespace check PASS. Logs/exit/source+APK hashes in feature-ui-resource-20261210-summary.json. APK SHA25666a3fa751ec44dbfbfb5df22f5ec4cd7982bebe782ed7943763a3322dfb6b446. No new unit/lint/device tests for this bounded change. Preflight had no wrapper/test worker; user's JDK17 daemon preserved. No device/emulator operations, commit/push or other checkout changes. Existing prior134/75 evidence certifies earlier source only, not this changed file. Project temporary workflow remains CLOSED; bounded requested build fix delivered with patch for reported checkout.
