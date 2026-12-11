@@ -63,6 +63,7 @@ let latestFaceBBox = null;
 // Biến bảo mật luồng & phiên xác thực (Challenge Token)
 let activeMediaStream = null;
 let currentChallengeToken = null;
+let currentFlashColors = [];
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.getElementById('canvas-hidden');
@@ -201,7 +202,9 @@ function checkFaceInOval(bbox) {
 function onFaceMeshResults(results) {
     if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
         latestFaceBBox = null;
-        if (currentState !== State.IDLE && currentState !== State.COMPLETED && currentState !== State.FAILED) {
+        if (currentState !== State.IDLE && currentState !== State.COMPLETED && currentState !== State.FAILED && currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
             instructionText.innerText = "Không tìm thấy khuôn mặt, vui lòng nhìn thẳng camera";
         }
@@ -225,6 +228,8 @@ function onFaceMeshResults(results) {
 
     // 0b. Kiểm tra khuôn mặt nằm trong khung
     if (!checkFaceInOval(m.bbox)) {
+        faceOvalRing.style.borderColor = "";
+        faceOvalRing.style.boxShadow = "";
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
         instructionText.innerText = "Vui lòng đặt khuôn mặt vừa vặn vào trong khung";
         return;
@@ -383,24 +388,49 @@ async function triggerEdgeFlashChallenge() {
     changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt...");
     const bboxSnapshot = latestFaceBBox || { x: 0.3, y: 0.2, w: 0.4, h: 0.5 };
 
+    const flashSequence = (Array.isArray(currentFlashColors) && currentFlashColors.length > 0)
+        ? currentFlashColors
+        : [
+            { id: "red", name: "Đỏ", hex: "#FF0000", rgb: [255, 0, 0] },
+            { id: "green", name: "Xanh lá", hex: "#00E640", rgb: [0, 230, 64] },
+            { id: "blue", name: "Xanh dương", hex: "#0000FF", rgb: [0, 0, 255] },
+        ];
+
     // 1. Thu mẫu Baseline (150ms)
     await new Promise(r => setTimeout(r, 150));
+    if (currentState !== State.FLASH_CHALLENGE) return;
     const baselineBlob = await captureWebcamBlob();
 
-    // 2. Nháy viền ĐỎ (#FF0000), giữa mặt trong suốt
-    faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-red";
-    await new Promise(r => setTimeout(r, 350));
-    const redBlob = await captureWebcamBlob();
-
-    // 3. Nháy viền XANH DƯƠNG (#0000FF), giữa mặt trong suốt
-    faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-blue";
-    await new Promise(r => setTimeout(r, 350));
-    const blueBlob = await captureWebcamBlob();
+    // 2. Nháy lần lượt 3-4 màu ngẫu nhiên từ bộ 12 màu, giữa mặt trong suốt
+    const flashBlobs = [];
+    for (let i = 0; i < flashSequence.length; i++) {
+        if (currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
+            return;
+        }
+        const color = flashSequence[i];
+        const [r, g, b] = color.rgb || [255, 255, 255];
+        instructionText.innerText = `Bước 3/3: Giữ thẳng mặt (${i + 1}/${flashSequence.length} - ${color.name || color.id})...`;
+        faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4";
+        faceOvalRing.style.borderColor = color.hex;
+        faceOvalRing.style.boxShadow = `0 0 0 9999px rgba(${r}, ${g}, ${b}, 0.95)`;
+        await new Promise(r => setTimeout(r, 450));
+        if (currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
+            return;
+        }
+        flashBlobs.push({ color, blob: await captureWebcamBlob() });
+    }
 
     // Trả về màu mặc định
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
+    if (currentState !== State.FLASH_CHALLENGE) return;
 
-    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI
+    // 3. Gửi lên FastAPI kèm challenge_token và chuỗi ảnh Flash để đối chiếu mặt vs nền + MiniVision AI
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
@@ -411,14 +441,16 @@ async function triggerEdgeFlashChallenge() {
     formData.append("bbox_w", bboxSnapshot.w);
     formData.append("bbox_h", bboxSnapshot.h);
     formData.append("baseline_file", baselineBlob, "base.jpg");
-    formData.append("red_flash_file", redBlob, "red.jpg");
-    formData.append("blue_flash_file", blueBlob, "blue.jpg");
+    flashBlobs.forEach((item, idx) => {
+        formData.append("flash_files", item.blob, `flash_${idx}_${item.color.id}.jpg`);
+    });
 
     try {
         const res = await fetch("/api/v1/verify-liveness", { method: "POST", body: formData });
         const data = await res.json();
         clearTimeout(timeoutTimer);
         currentChallengeToken = null;
+        currentFlashColors = [];
 
         if (data.success) {
             changeState(State.COMPLETED, data.message);
@@ -432,6 +464,7 @@ async function triggerEdgeFlashChallenge() {
         fetchLogs();
     } catch (e) {
         currentChallengeToken = null;
+        currentFlashColors = [];
         failLiveness("Lỗi kết nối server FastAPI");
     }
 }
@@ -583,18 +616,19 @@ async function startCheckinMode() {
 
     // Xin Challenge Token dùng 1 lần từ FastAPI (Lớp 3: Chống Replay / Postman)
     try {
-        const cRes = await fetch("/api/v1/liveness/challenge");
+        const cRes = await fetch(`/api/v1/liveness/challenge?entity_id=${encodeURIComponent(entityId)}`);
         const cData = await cRes.json();
         if (!cData.success || !cData.challenge_token) {
             throw new Error("Token không hợp lệ");
         }
         currentChallengeToken = cData.challenge_token;
+        currentFlashColors = Array.isArray(cData.colors) ? cData.colors : [];
     } catch (e) {
         alert("❌ Không lấy được phiên bảo mật từ Server!");
         return;
     }
 
-    resetLivenessState();
+    resetLivenessState(true);
     changeState(State.WAITING_FOR_FACE, "Vui lòng đưa khuôn mặt vào khung hình");
     updateStepUI('step-1', 'active', 'Đang định vị...');
 
@@ -607,6 +641,10 @@ async function startCheckinMode() {
 
 async function failLiveness(reason) {
     clearTimeout(timeoutTimer);
+    currentChallengeToken = null;
+    currentFlashColors = [];
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     changeState(State.FAILED, `❌ ${reason}`);
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
 
@@ -619,7 +657,7 @@ async function failLiveness(reason) {
     fetchLogs();
 }
 
-function resetLivenessState() {
+function resetLivenessState(keepSession = false) {
     clearTimeout(timeoutTimer);
     currentState = State.IDLE;
     initialOpenFrames = 0;
@@ -635,7 +673,13 @@ function resetLivenessState() {
     prevYaw = null; prevPitch = null; prevRoll = null;
     prevNoseX = null; prevNoseY = null; prevEAR = null;
 
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
+    if (!keepSession) {
+        currentChallengeToken = null;
+        currentFlashColors = [];
+    }
     ['step-1', 'step-2', 'step-3', 'step-4'].forEach(id => updateStepUI(id, '', 'Chờ...'));
     instructionText.innerText = "Chọn đối tượng và nhấn Xác thực Liveness (Check-in)";
 }

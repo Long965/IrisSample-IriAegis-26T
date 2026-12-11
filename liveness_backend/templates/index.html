@@ -37,10 +37,9 @@
             <video id="webcam" class="w-full h-full object-cover transform -scale-x-100" autoplay playsinline muted></video>
             <canvas id="canvas-hidden" class="hidden"></canvas>
 
-            <!-- Khung Oval đục lỗ ở giữa: Viền ngoài đổi sang Đỏ/Xanh khi Flash, giữa mặt luôn trong suốt -->
+            <!-- Khung Oval đục lỗ ở giữa: Viền ngoài đổi theo chuỗi 12 màu ngẫu nhiên khi Flash, giữa mặt luôn trong suốt -->
             <div class="absolute inset-0 pointer-events-none z-20 flex items-center justify-center overflow-hidden">
-                <div id="face-oval-ring" class="w-56 h-72 rounded-[50%] border-4 border-white transition-colors duration-100"
-                     style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.70);">
+                <div id="face-oval-ring" class="w-56 h-72 rounded-[50%] border-4 border-white transition-colors duration-100">
                 </div>
             </div>
 

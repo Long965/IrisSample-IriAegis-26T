@@ -1,6 +1,8 @@
 import os
 import time
 import uuid
+import math
+import random
 import sqlite3
 import logging
 from datetime import datetime
@@ -57,6 +59,55 @@ haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_f
 # Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
 ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
 CHALLENGE_TTL_SECONDS = 35  # Khớp timeout 25s của client + thời gian upload
+
+# Bộ 12 màu Flash và bảng xung đột màu gần giống nhau (tránh chọn cùng lượt)
+FLASH_COLORS_12: List[Dict[str, Any]] = [
+    {"id": "red",     "name": "Đỏ",          "hex": "#FF0000", "rgb": [255, 0, 0]},
+    {"id": "orange",  "name": "Cam",         "hex": "#FF6A00", "rgb": [255, 106, 0]},
+    {"id": "yellow",  "name": "Vàng",        "hex": "#FFD500", "rgb": [255, 213, 0]},
+    {"id": "lime",    "name": "Xanh chanh",  "hex": "#66FF00", "rgb": [102, 255, 0]},
+    {"id": "green",   "name": "Xanh lá",     "hex": "#00E640", "rgb": [0, 230, 64]},
+    {"id": "teal",    "name": "Xanh ngọc",   "hex": "#00C896", "rgb": [0, 200, 150]},
+    {"id": "cyan",    "name": "Lục lam",     "hex": "#00E5FF", "rgb": [0, 229, 255]},
+    {"id": "sky",     "name": "Xanh da trời","hex": "#0088FF", "rgb": [0, 136, 255]},
+    {"id": "blue",    "name": "Xanh dương",  "hex": "#0000FF", "rgb": [0, 0, 255]},
+    {"id": "indigo",  "name": "Chàm",        "hex": "#6A00FF", "rgb": [106, 0, 255]},
+    {"id": "purple",  "name": "Tím",         "hex": "#B400FF", "rgb": [180, 0, 255]},
+    {"id": "magenta", "name": "Hồng cánh sen","hex": "#FF00AA", "rgb": [255, 0, 170]},
+]
+
+FLASH_COLOR_CONFLICTS: Dict[str, set] = {
+    "red":     {"red", "orange", "magenta"},
+    "orange":  {"orange", "red", "yellow"},
+    "yellow":  {"yellow", "orange", "lime"},
+    "lime":    {"lime", "yellow", "green"},
+    "green":   {"green", "lime", "teal"},
+    "teal":    {"teal", "green", "cyan"},
+    "cyan":    {"cyan", "teal", "sky"},
+    "sky":     {"sky", "cyan", "blue"},
+    "blue":    {"blue", "sky", "indigo"},
+    "indigo":  {"indigo", "blue", "purple"},
+    "purple":  {"purple", "indigo", "magenta"},
+    "magenta": {"magenta", "purple", "red"},
+}
+
+
+def select_random_flash_colors(count: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Chọn ngẫu nhiên 3-4 màu từ bộ 12 màu, đảm bảo không chọn 2 màu gần giống nhau."""
+    target_count = count if count in (3, 4) else random.choice([3, 4])
+    pool = list(FLASH_COLORS_12)
+    random.shuffle(pool)
+    chosen: List[Dict[str, Any]] = []
+    blocked: set = set()
+    for color in pool:
+        if color["id"] in blocked:
+            continue
+        chosen.append(color)
+        blocked |= FLASH_COLOR_CONFLICTS.get(color["id"], {color["id"]})
+        if len(chosen) == target_count:
+            return chosen
+    # Fallback an toàn nếu shuffle rơi vào nhánh hẹp
+    return [FLASH_COLORS_12[0], FLASH_COLORS_12[4], FLASH_COLORS_12[8]][:target_count]
 
 
 # ==================== CƠ SỞ DỮ LIỆU SQLITE (attendance.db) ====================
@@ -337,38 +388,90 @@ def extract_face_core_rgb(img_bgr: np.ndarray, bx: float, by: float, bw: float, 
     return float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0])
 
 
-def evaluate_red_blue_ratio_cycle(
-        rgb_base: Tuple[float, float, float],
-        rgb_red: Tuple[float, float, float],
-        rgb_blue: Tuple[float, float, float]
-) -> Tuple[bool, float, str]:
-    r_red, g_red, b_red = rgb_red
-    r_blue, g_blue, b_blue = rgb_blue
-    r_base, _, b_base = rgb_base
+def extract_background_rgb(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> Tuple[float, float, float]:
+    """Lấy giá trị RGB trung bình của vùng phông nền xung quanh khuôn mặt."""
+    h, w, _ = img_bgr.shape
+    mask = np.ones((h, w), dtype=bool)
+    pad_x, pad_y = bw * 0.12, bh * 0.12
+    x1 = int(max(0, (bx - pad_x) * w))
+    y1 = int(max(0, (by - pad_y) * h))
+    x2 = int(min(w, (bx + bw + pad_x) * w))
+    y2 = int(min(h, (by + bh + pad_y) * h))
+    mask[y1:y2, x1:x2] = False
+    bg_pixels = img_bgr[mask]
+    if bg_pixels.size == 0:
+        # Fallback về 4 góc ảnh nếu mặt chiếm toàn khung
+        corners = np.concatenate([
+            img_bgr[:max(4, h // 10), :max(4, w // 10)].reshape(-1, 3),
+            img_bgr[:max(4, h // 10), -max(4, w // 10):].reshape(-1, 3),
+        ], axis=0)
+        mean_bgr = np.mean(corners, axis=0)
+    else:
+        mean_bgr = np.mean(bg_pixels, axis=0)
+    return float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0])
 
-    if (0.299 * r_red + 0.587 * g_red + 0.114 * b_red) > 240.0 and (0.299 * r_blue + 0.587 * g_blue + 0.114 * b_blue) > 240.0:
+
+def _centered_unit_rgb(rgb: Tuple[float, float, float]) -> np.ndarray:
+    vec = np.array(rgb, dtype=np.float32)
+    centered = vec - float(np.mean(vec))
+    norm = float(np.linalg.norm(centered))
+    return centered / norm if norm > 1e-6 else np.zeros(3, dtype=np.float32)
+
+
+def evaluate_multicolor_flash_cycle(
+        rgb_base_face: Tuple[float, float, float],
+        rgb_base_bg: Tuple[float, float, float],
+        flash_samples: List[Tuple[Dict[str, Any], Tuple[float, float, float], Tuple[float, float, float]]]
+) -> Tuple[bool, float, str]:
+    """
+    Đối chiếu biến thiên màu vùng mặt vs phông nền theo chuỗi 3-4 màu ngẫu nhiên từ bộ 12 màu.
+    flash_samples: danh sách [(color_cfg, rgb_face, rgb_bg), ...]
+    """
+    if not flash_samples:
+        return False, 0.0, "Thiếu dữ liệu khung hình Flash!"
+
+    # Kiểm tra độ chói quá cao trên toàn bộ các frame Flash
+    lumas = [0.299 * f[0] + 0.587 * f[1] + 0.114 * f[2] for _, f, _ in flash_samples]
+    if all(l > 240.0 for l in lumas):
         return False, 0.0, "Phát hiện độ chói đèn nền màn hình quá cao"
 
-    ratio_red = r_red / (b_red + 1.0)
-    ratio_blue = r_blue / (b_blue + 1.0)
-    shift = ratio_red - ratio_blue
+    base_face = np.array(rgb_base_face, dtype=np.float32)
+    base_bg = np.array(rgb_base_bg, dtype=np.float32)
 
-    sum_red = r_red + g_red + b_red + 1e-3
-    sum_blue = r_blue + g_blue + b_blue + 1e-3
-    norm_r = (r_red / sum_red) - (r_blue / sum_blue)
-    norm_b = (b_blue / sum_blue) - (b_red / sum_red)
+    aligned_count = 0
+    global_spoof_count = 0
+    face_projections: List[float] = []
 
-    passed = (
-            (shift >= 0.008)
-            and (norm_r >= 0.0010)
-            and (norm_b >= 0.0010)
-            and (ratio_red > ratio_blue)
-            and ((r_red - r_base) >= -2.0)
-            and ((b_blue - b_base) >= -2.0)
-    )
+    for color_cfg, rgb_face, rgb_bg in flash_samples:
+        target_dir = _centered_unit_rgb(tuple(color_cfg["rgb"]))
+        face_delta = np.array(rgb_face, dtype=np.float32) - base_face
+        bg_delta = np.array(rgb_bg, dtype=np.float32) - base_bg
+
+        # Độ dịch chuyển màu mặt theo đúng hướng màu Flash kỳ vọng
+        face_proj = float(np.dot(face_delta, target_dir))
+        bg_proj = float(np.dot(bg_delta, target_dir))
+        face_projections.append(face_proj)
+
+        # Phông nền đổi màu mạnh hơn mặt theo cùng hướng -> nghi ngờ filter/ánh sáng môi trường đồng loạt
+        if bg_proj > 3.0 and bg_proj > max(face_proj, 0.0) * 1.6:
+            global_spoof_count += 1
+
+        # Mặt phản xạ đúng hướng màu Flash và không bị nền lấn át
+        if face_proj >= 0.30 and (face_proj - bg_proj) >= -1.5:
+            aligned_count += 1
+
+    avg_shift = float(np.mean(face_projections)) if face_projections else 0.0
+    required_pass = max(2, len(flash_samples) - 1)
+
+    if global_spoof_count >= required_pass:
+        return False, round(avg_shift, 4), "Phát hiện biến thiên phông nền bất thường! (Nghi ngờ giả lập ánh sáng)"
+
+    passed = (aligned_count >= required_pass) and (avg_shift >= 0.35)
     if not passed:
-        return False, round(shift, 4), "Phát hiện video giả mạo! (Không đạt phản xạ ánh sáng Flash)"
-    return True, round(shift, 4), "Hợp lệ"
+        return False, round(avg_shift, 4), (
+            f"Phát hiện video giả mạo! (Phản xạ Flash {aligned_count}/{len(flash_samples)} màu không đạt)"
+        )
+    return True, round(avg_shift, 4), "Hợp lệ"
 
 
 # ==================== CHECK TRÙNG & CHÍNH CHỦ ====================
@@ -539,16 +642,27 @@ async def get_attendance_logs(limit: int = 30):
 
 
 @app.get("/api/v1/liveness/challenge")
-async def create_liveness_challenge():
-    """Cấp Challenge Token dùng 1 lần (Lớp 3: Chống gọi thẳng API bằng Postman / Replay Attack)."""
+async def create_liveness_challenge(entity_id: Optional[str] = None):
+    """Cấp Challenge Token dùng 1 lần kèm 3-4 màu ngẫu nhiên từ bộ 12 màu."""
     now = time.time()
     expired = [k for k, v in ACTIVE_CHALLENGES.items() if now - v["created_at"] > CHALLENGE_TTL_SECONDS]
     for k in expired:
         ACTIVE_CHALLENGES.pop(k, None)
 
     token = str(uuid.uuid4())
-    ACTIVE_CHALLENGES[token] = {"created_at": now, "used": False}
-    return {"success": True, "challenge_token": token, "ttl": CHALLENGE_TTL_SECONDS}
+    colors = select_random_flash_colors()
+    ACTIVE_CHALLENGES[token] = {
+        "created_at": now,
+        "used": False,
+        "entity_id": entity_id,
+        "colors": colors,
+    }
+    return {
+        "success": True,
+        "challenge_token": token,
+        "ttl": CHALLENGE_TTL_SECONDS,
+        "colors": colors,
+    }
 
 
 @app.post("/api/v1/log-client-fail")
@@ -635,8 +749,9 @@ async def verify_liveness(
         bbox_w: float = Form(0.50),
         bbox_h: float = Form(0.60),
         baseline_file: UploadFile = File(...),
-        red_flash_file: UploadFile = File(...),
-        blue_flash_file: UploadFile = File(...)
+        flash_files: List[UploadFile] = File(default=[]),
+        red_flash_file: Optional[UploadFile] = File(None),
+        blue_flash_file: Optional[UploadFile] = File(None)
 ):
     users = fetch_all_users()
     target_user = next((u for u in users if u["entity_id"] == entity_id and u["folder"] == folder), None)
@@ -654,36 +769,67 @@ async def verify_liveness(
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
         return JSONResponse(status_code=200, content={"success": False, "is_matched": False, "requires_registration": True, "message": f"❌ {msg}"})
 
-    try:
-        img_base = decode_image(await baseline_file.read())
-        img_red = decode_image(await red_flash_file.read())
-        img_blue = decode_image(await blue_flash_file.read())
-    except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
-
     # 0a. Lớp 3: Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
     challenge = ACTIVE_CHALLENGES.get(challenge_token or "")
-    if not challenge or challenge["used"] or (time.time() - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
+    now_ts = time.time()
+    if not challenge or challenge["used"] or (now_ts - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
         msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
         return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+    if challenge.get("entity_id") and challenge["entity_id"] != entity_id:
+        msg = "Challenge Token không khớp tài khoản đang xác thực!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+    if now_ts - challenge["created_at"] < 1.2:
+        msg = "Thời gian hoàn thành quá nhanh (nghi ngờ gọi API tự động)!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
     challenge["used"] = True
-    
-    # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
-    if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
-        diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
-        diff_bb = float(np.mean(cv2.absdiff(img_base, img_blue)))
-        if diff_rb < 0.5 or diff_bb < 0.5:
+
+    expected_colors: List[Dict[str, Any]] = challenge.get("colors") or []
+    uploaded_flash = flash_files if flash_files else [f for f in (red_flash_file, blue_flash_file) if f is not None]
+
+    try:
+        img_base = decode_image(await baseline_file.read())
+        flash_imgs = [decode_image(await f.read()) for f in uploaded_flash]
+    except ValueError as ve:
+        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+
+    if not expected_colors or len(flash_imgs) != len(expected_colors):
+        msg = f"Số lượng khung hình Flash không khớp phiên Challenge ({len(flash_imgs)}/{len(expected_colors)})!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {msg}"})
+
+    # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng giữa các khung hình
+    prev_img = img_base
+    for img_f in flash_imgs:
+        if img_base.shape != img_f.shape or prev_img.shape != img_f.shape:
+            msg = "Kích thước khung hình không đồng nhất trong phiên Flash!"
+            save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+            return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {msg}"})
+        if float(np.mean(cv2.absdiff(img_base, img_f))) < 0.5:
             msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
             return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+        if float(np.mean(cv2.absdiff(prev_img, img_f))) < 0.35:
+            msg = "Phát hiện khung hình bị đóng băng giữa các nhịp Flash!"
+            save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+            return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+        prev_img = img_f
 
-    # 1. Kiểm tra Flash Red/Blue
-    rgb_base = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
-    rgb_red = extract_face_core_rgb(img_red, bbox_x, bbox_y, bbox_w, bbox_h)
-    rgb_blue = extract_face_core_rgb(img_blue, bbox_x, bbox_y, bbox_w, bbox_h)
+    # 1. Kiểm tra Flash 12 màu (đối chiếu biến thiên màu mặt vs phông nền)
+    rgb_base_face = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    rgb_base_bg = extract_background_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    flash_samples = [
+        (
+            color_cfg,
+            extract_face_core_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+            extract_background_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+        )
+        for color_cfg, img_f in zip(expected_colors, flash_imgs)
+    ]
 
-    flash_passed, shift_score, flash_msg = evaluate_red_blue_ratio_cycle(rgb_base, rgb_red, rgb_blue)
+    flash_passed, shift_score, flash_msg = evaluate_multicolor_flash_cycle(rgb_base_face, rgb_base_bg, flash_samples)
     if not flash_passed:
         save_liveness_log(entity_id, folder, full_name, "FAILED", flash_msg, shift_score=shift_score)
         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {flash_msg}"})

@@ -66,7 +66,7 @@ class AntiSpoofHelper:
     MODEL_FILE = "minivision_anti_spoof.tflite"
 
     # Ngưỡng xác suất đánh g ngiáười thật (Cân bằng an toàn >= 0.35f)
-    REAL_THRESHOLD = 0.35
+    REAL_THRESHOLD = 0.50
 
     def __init__(self, model_path: str):
         self._lock = threading.Lock()
@@ -209,7 +209,7 @@ class FaceMatchHelper:
     EMBEDDING_SIZE = 192
 
     # Ngưỡng khuyến nghị tối ưu cho MobileFaceNet: 0.75 (similarity > 0.75)
-    MATCH_THRESHOLD = 0.65
+    MATCH_THRESHOLD = 0.72
 
     def __init__(self, model_path: str):
         self._lock = threading.Lock()
