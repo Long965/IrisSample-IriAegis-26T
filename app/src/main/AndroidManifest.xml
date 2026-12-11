@@ -57,7 +57,7 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".RegisterAdminActivity"
+        <activity android:name=".RegisterAdminActivity" android:theme="@style/AppTheme.StudentDetail"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminListActivity" />
         <activity android:name=".LocalAuditActivity" android:exported="false"

@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
@@ -150,10 +151,97 @@ public class StudentListActivity extends AppCompatActivity {
         }
     };
 
+    /** Course screen: attendance stays on the surface, management sits behind the menu button. */
+    private void setUpCourseScreen() {
+        ((android.widget.LinearLayout.LayoutParams) findViewById(R.id.btnIdentify).getLayoutParams()).setMarginEnd(0);
+        try (android.database.Cursor subject = dbHelper.getSubjectById(currentSubjectId)) {
+            if (subject.moveToFirst()) ((TextView) findViewById(R.id.tvStudentListTitle)).setText(
+                    subject.getString(subject.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME)));
+        }
+        findViewById(R.id.layoutRosterAdd).setVisibility(View.GONE);
+        findViewById(R.id.layoutRosterFiles).setVisibility(View.GONE);
+        findViewById(R.id.btnExport).setVisibility(View.GONE);
+        findViewById(R.id.btnPhotoGroup).setOnClickListener(v -> openGroup(false));
+        findViewById(R.id.btnLiveGroup).setOnClickListener(v -> openGroup(true));
+        View more = findViewById(R.id.btnCourseMore);
+        more.setVisibility(View.VISIBLE);
+        more.setOnClickListener(v -> showCourseMenu());
+        updateGroupActions();
+    }
+
+    private void updateGroupActions() {
+        findViewById(R.id.layoutGroupActions).setVisibility(
+                currentSubjectId != null && !syncPrefs.isServerMode() ? View.VISIBLE : View.GONE);
+    }
+
+    private void openGroup(boolean live) {
+        if (syncPrefs.isServerMode()
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        startActivity(live ? LiveGroupActivity.intent(this, currentSubjectId)
+                : GroupFaceActivity.intent(this, currentSubjectId));
+    }
+
+    private void setUpAllStudentsScreen() {
+        findViewById(R.id.layoutRosterFiles).setVisibility(View.GONE);
+        View more = findViewById(R.id.btnCourseMore);
+        more.setVisibility(View.VISIBLE);
+        more.setOnClickListener(v -> {
+            List<CharSequence> labels = new ArrayList<>();
+            List<Runnable> actions = new ArrayList<>();
+            addButtonAction(labels, actions, R.id.btnCsvTemplate);
+            addButtonAction(labels, actions, R.id.btnExportRoster);
+            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.course_more)
+                    .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> actions.get(which).run())
+                    .show();
+        });
+    }
+
+    private void showCourseMenu() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        boolean online = syncPrefs.isServerMode();
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add(getString(R.string.context_title));
+        actions.add(() -> startActivity(AttendanceContextActivity.intent(this, currentSubjectId)));
+        if (!online) {
+            labels.add(getString(R.string.exception_title));
+            actions.add(() -> startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId)));
+        }
+        labels.add(getString(R.string.pdf_title));
+        actions.add(() -> startActivity(AttendancePdfActivity.intent(this, currentSubjectId)));
+        if (online) {
+            labels.add(getString(R.string.cross_title));
+            actions.add(() -> startActivity(CrossDeviceActivity.intent(this, currentSubjectId)));
+        }
+        labels.add(getString(R.string.course_sessions));
+        actions.add(() -> startActivity(AttendanceSessionActivity.intent(this, currentSubjectId)));
+        // The hidden buttons keep their own permission checks and enabled state.
+        addButtonAction(labels, actions, R.id.btnAddStudent);
+        addButtonAction(labels, actions, R.id.btnImportCsv);
+        addButtonAction(labels, actions, R.id.btnCsvTemplate);
+        addButtonAction(labels, actions, R.id.btnExportRoster);
+        addButtonAction(labels, actions, R.id.btnExport);
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.course_more)
+                .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
+                    if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)
+                            || online != syncPrefs.isServerMode()) return;
+                    actions.get(which).run();
+                }).show();
+    }
+
+    private void addButtonAction(List<CharSequence> labels, List<Runnable> actions, int id) {
+        Button button = findViewById(id);
+        boolean offered = id == R.id.btnExport || button.getVisibility() == View.VISIBLE;
+        if (!offered || !button.isEnabled()) return;
+        labels.add(button.getText());
+        actions.add(button::performClick);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_list);
+        FeatureUi.backArrow(this);
         for (int id : new int[] {R.id.btnExportRoster, R.id.btnCsvTemplate,
                 R.id.btnStudentBatchSelect, R.id.btnStudentBatchAssign})
             FeatureUi.styleButton(findViewById(id), false);
@@ -236,29 +324,8 @@ public class StudentListActivity extends AppCompatActivity {
         }
 
         if (isAllStudentsMode) currentSubjectId = null;
-        if (!isAllStudentsMode && layoutAttendanceActions instanceof android.view.ViewGroup) {
-            android.widget.Button contextButton = new androidx.appcompat.widget.AppCompatButton(this);
-            contextButton.setText(R.string.group_face_tools); FeatureUi.styleButton(contextButton, false);
-            android.view.ViewGroup contextParent = (android.view.ViewGroup) layoutAttendanceActions.getParent();
-            android.widget.LinearLayout.LayoutParams contextParams = new android.widget.LinearLayout.LayoutParams(-1, -2);
-            contextParent.addView(contextButton, contextParent.indexOfChild(layoutAttendanceActions), contextParams);
-            contextButton.setOnClickListener(v -> {
-                if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
-                boolean online = syncPrefs.isServerMode();
-                String[] choices = online ? new String[]{getString(R.string.context_title),getString(R.string.pdf_title),getString(R.string.cross_title)}
-                        : new String[]{getString(R.string.context_title), getString(R.string.group_face_title), getString(R.string.exception_title),getString(R.string.pdf_title)};
-                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.group_face_tools)
-                        .setItems(choices, (dialog, which) -> {
-                            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)
-                                    || online != syncPrefs.isServerMode()) return;
-                            if (online && which==2) startActivity(CrossDeviceActivity.intent(this,currentSubjectId));
-                            else if (which == 0) startActivity(AttendanceContextActivity.intent(this, currentSubjectId));
-                            else if (online || which == 3) startActivity(AttendancePdfActivity.intent(this,currentSubjectId));
-                            else if (which == 1) startActivity(GroupFaceActivity.intent(this, currentSubjectId));
-                            else startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId));
-                        }).show();
-            });
-        }
+        if (!isAllStudentsMode) setUpCourseScreen();
+        else setUpAllStudentsScreen();
         if (!isAllStudentsMode) { batchMode = false; batchSelected.clear(); }
         findViewById(R.id.layoutStudentBatch).setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
         findViewById(R.id.btnStudentBatchSelect).setOnClickListener(v -> {
@@ -702,7 +769,9 @@ public class StudentListActivity extends AppCompatActivity {
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
             } else {
                 tvEmptyMessage.setText("Chưa có sinh viên nào");
-                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Bấm 'Thêm sinh viên' hoặc 'Nhập CSV' để thêm sinh viên");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText(isAllStudentsMode
+                        ? "Bấm 'Thêm sinh viên' hoặc 'Nhập CSV' để thêm sinh viên"
+                        : "Bấm ⋮ để thêm sinh viên hoặc nhập CSV");
             }
         }
 
@@ -761,11 +830,13 @@ public class StudentListActivity extends AppCompatActivity {
         boolean changed;
         if (adapter == null) {
             adapter = new StudentAdapter(this, names, ids, subjects, photos, counts, countsInOwnScope, mStudentActionListener);
+            adapter.compactRows = true;
             listViewStudents.setAdapter(adapter);
             changed = true;
         } else {
             changed = adapter.updateData(names, ids, subjects, photos, counts, countsInOwnScope);
         }
+        findViewById(R.id.layoutStudentPager).setVisibility(pages > 1 ? View.VISIBLE : View.GONE);
         btnPreviousStudentPage.setEnabled(studentPage > 0);
         btnNextStudentPage.setEnabled(studentPage < pages - 1);
         tvStudentPage.setText(getString(R.string.student_page_summary, studentPage + 1, pages));
@@ -1206,6 +1277,7 @@ public class StudentListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (currentSubjectId != null && !isFinishing() && syncPrefs != null) updateGroupActions();
         contextMonitor = new AttendanceContextGuard.Monitor(this, currentSubjectId);
         reloadStudents(currentSubjectId);
         com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(

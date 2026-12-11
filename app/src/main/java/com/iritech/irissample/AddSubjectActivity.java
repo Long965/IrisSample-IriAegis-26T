@@ -62,6 +62,7 @@ public class AddSubjectActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add_subject);
+        FeatureUi.backArrow(this);
 
         // Khởi tạo views
         edtSubjectId = findViewById(R.id.edtSubjectId);

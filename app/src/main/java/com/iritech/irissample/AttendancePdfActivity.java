@@ -33,7 +33,7 @@ public class AttendancePdfActivity extends AppCompatActivity {
         if(!allowed()){finish();return;}
         try{filteredStudent=AttendanceReportFilter.student(getIntent());repository.restrictStudent(filteredStudent);}
         catch(IllegalArgumentException|SecurityException error){finish();return;}
-        LinearLayout content=FeatureUi.screen(this,getString(R.string.pdf_title));FeatureUi.text(content,getString(R.string.pdf_notice));
+        LinearLayout content=FeatureUi.screen(this,getString(R.string.pdf_title));FeatureUi.explain(FeatureUi.text(content,getString(R.string.pdf_notice)));
         String[] course=repository.course();FeatureUi.heading(FeatureUi.text(content,subject+" · "+course[0]));
         school=input(content,R.string.pdf_school,100,"");period=input(content,R.string.pdf_period,100,"");
         String initialFrom,initialTo;

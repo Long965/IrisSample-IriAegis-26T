@@ -54,7 +54,7 @@ public class AttendanceInsightsActivity extends AppCompatActivity {
             AttendanceReportFilter.dates(reportFrom,reportTo);
         }catch(IllegalArgumentException|SecurityException error){finish();return;}
         content = FeatureUi.screen(this, getString(R.string.insights_title));
-        FeatureUi.text(content, getString(R.string.insights_notice));
+        FeatureUi.explain(FeatureUi.text(content, getString(R.string.insights_notice)));
         fromField=dateInput(R.string.report_filter_from,reportFrom);toField=dateInput(R.string.report_filter_to,reportTo);
         if(reportStudent!=null)FeatureUi.text(content,getString(R.string.report_filter_student,reportStudent));
         TextView label = FeatureUi.text(content, getString(R.string.insights_threshold)); FeatureUi.label(label);

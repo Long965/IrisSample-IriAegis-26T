@@ -27,7 +27,7 @@ public class SyncCenterActivity extends AppCompatActivity {
         super.onCreate(state);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         Bundle identity=getIntent().getBundleExtra("identity");if(identity==null){finish();return;}
         repository=new SyncCenterRepository(this,identity);if(!repository.authorized()){finish();return;}
-        LinearLayout content=FeatureUi.screen(this,getString(R.string.sync_center_title));FeatureUi.text(content,getString(R.string.sync_center_notice));
+        LinearLayout content=FeatureUi.screen(this,getString(R.string.sync_center_title));FeatureUi.explain(FeatureUi.text(content,getString(R.string.sync_center_notice)));
         message=FeatureUi.text(content,"");FeatureUi.status(message);
         sync=FeatureUi.button(content,getString(R.string.sync_center_now));sync.setEnabled(false);
         sync.setOnClickListener(v->{if(!repository.authorized()||!sync.isEnabled())return;sync.setEnabled(false);

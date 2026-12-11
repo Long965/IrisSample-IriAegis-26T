@@ -1,0 +1,29 @@
+<resources>
+    <string name="home_today">Hôm nay</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_me">Tôi</string>
+    <string name="me_profile">Hồ sơ của tôi</string>
+    <string name="me_backup">Sao lưu và khôi phục</string>
+    <string name="me_server">Cấu hình máy chủ</string>
+    <string name="me_logout">Đăng xuất</string>
+    <string name="course_more">Chức năng khác</string>
+    <string name="course_sessions">Buổi học và báo cáo</string>
+    <string name="course_photo_group">Chụp nhóm</string>
+    <string name="course_live_group">Quét live</string>
+
+    <string name="subject_filters_open">Bộ lọc ▾</string>
+    <string name="subject_filters_close">Ẩn bộ lọc ▴</string>
+    <style name="AppNavItem">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/colorPrimaryDark</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

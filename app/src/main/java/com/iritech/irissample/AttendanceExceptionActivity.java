@@ -37,7 +37,7 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
         if(identity==null){finish();return;}
         repository=new AttendanceExceptionRepository(this,subject,identity);if(!allowed()){finish();return;}
         LinearLayout content=FeatureUi.screen(this,getString(R.string.exception_title));
-        FeatureUi.text(content,getString(R.string.exception_notice));
+        FeatureUi.explain(FeatureUi.text(content,getString(R.string.exception_notice)));
         student=input(content,R.string.exception_student,80);reason=input(content,R.string.exception_reason,1000);
         FeatureUi.label(FeatureUi.text(content,getString(R.string.exception_kind)));
         kind=new Spinner(this); FeatureUi.spinner(kind);

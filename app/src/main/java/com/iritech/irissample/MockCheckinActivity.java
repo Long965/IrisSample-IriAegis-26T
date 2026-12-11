@@ -94,6 +94,7 @@ public class MockCheckinActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_mock_checkin);
+        FeatureUi.backArrow(this);
 
         dbHelper = DatabaseHelper.getInstance(this);
         demoStore = new DemoAttendanceStore(this);

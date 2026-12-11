@@ -71,7 +71,7 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
         repository = new GroupFaceRepository(this, subject, identity);
         if (!repository.authorized()) { finish(); return; }
         LinearLayout content = FeatureUi.screen(this, getString(R.string.group_face_title));
-        FeatureUi.text(content, getString(R.string.group_face_supervised));
+        FeatureUi.explain(FeatureUi.text(content, getString(R.string.group_face_supervised)));
         FeatureUi.button(content,getString(R.string.live_group_title)).setOnClickListener(v->{if(allowed())startActivity(LiveGroupActivity.intent(this,subject));});
         preview = new SurfaceView(this); preview.getHolder().addCallback(this);
         content.addView(preview, new LinearLayout.LayoutParams(-1, FeatureUi.dp(this, 240)));

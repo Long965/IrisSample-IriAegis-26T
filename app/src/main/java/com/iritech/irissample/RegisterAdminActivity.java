@@ -66,6 +66,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         }
         if (!requireRegistrationAccess()) return;
         setContentView(R.layout.activity_register_admin);
+        if (!isCreatingSuperAdmin) FeatureUi.backArrow(this);
 
         // Khoi tao views
         editTextEmail = findViewById(R.id.editTextEmail);
@@ -116,8 +117,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
             editTextAdminCode.setVisibility(View.GONE); // Super Admin không cần mã số
         } else {
             // Da co Super Admin - dang tao Admin thuong
-            textViewTitle.setText("Thêm Admin mới");
-            textViewSubtitle.setText("Tạo tài khoản Admin cho giảng viên");
+            textViewTitle.setText("Thêm giảng viên");
+            textViewSubtitle.setText("Tạo tài khoản đăng nhập cho giảng viên");
             editTextAdminCode.setVisibility(View.VISIBLE); // Hiển thị field mã số
 
             // Lấy email Super Admin từ Intent (để xác thực khi tạo Admin mới)
@@ -303,7 +304,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             }
             String message = isCreatingSuperAdmin ?
                     "Tạo Super Admin thành công!" :
-                    "Thêm Admin mới thành công!";
+                    "Thêm giảng viên thành công!";
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
 
             if (isCreatingSuperAdmin) {

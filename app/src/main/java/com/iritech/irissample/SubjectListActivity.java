@@ -69,10 +69,33 @@ public class SubjectListActivity extends AppCompatActivity {
     private int selectedAssignment;
     private retrofit2.Call<AdminStatusRepository.Directory> assignmentRequest;
 
+    private void setUpShell(boolean filtersOpen) {
+        showFilters(filtersOpen);
+        findViewById(R.id.btnSubjectFilters).setOnClickListener(v ->
+                showFilters(findViewById(R.id.layoutSubjectFilters).getVisibility() != View.VISIBLE));
+        findViewById(R.id.navHome).setOnClickListener(v -> openHome(false));
+        findViewById(R.id.navMe).setOnClickListener(v -> openHome(true));
+    }
+
+    private void showFilters(boolean open) {
+        findViewById(R.id.layoutSubjectFilters).setVisibility(open ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.btnSubjectFilters)).setText(
+                open ? R.string.subject_filters_close : R.string.subject_filters_open);
+    }
+
+    private void openHome(boolean me) {
+        startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("USER_EMAIL", AccessPolicy.email())
+                .putExtra("show_me", me));
+        finish();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_subject_list);
+        setUpShell(savedInstanceState != null && savedInstanceState.getBoolean("filters_open"));
 
         recyclerSubjects = findViewById(R.id.recyclerSubjects);
         layoutEmptyState = findViewById(R.id.layoutEmptyState);
@@ -258,6 +281,8 @@ public class SubjectListActivity extends AppCompatActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
+        outState.putBoolean("filters_open",
+                findViewById(R.id.layoutSubjectFilters).getVisibility() == View.VISIBLE);
         outState.putBundle("subject_list_identity", screenIdentity);
         outState.putString("subject_filter_instructor", selectedInstructorId);
         outState.putInt("subject_filter_assignment", selectedAssignment);

@@ -121,12 +121,15 @@ public class AttendanceSessionActivity extends AppCompatActivity {
         if (teacherReport) text(root, getString(R.string.teacher_report_scope));
         if (!teacherReport) button(root, getString(R.string.context_title),
                 () -> { if (allowed()) startActivity(AttendanceContextActivity.intent(this, subjectId)); });
+        boolean server = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
         if (!teacherReport) button(root, getString(R.string.insights_title),
-                () -> { if (allowed()) startActivity(AttendanceInsightsActivity.intent(this, subjectId)); });
+                () -> { if (allowed()) startActivity(AttendanceInsightsActivity.intent(this, subjectId)); })
+                .setVisibility(server ? View.VISIBLE : View.GONE);
         if (!teacherReport) button(root,getString(R.string.pdf_title),
                 () -> {if(allowed())startActivity(AttendancePdfActivity.intent(this,subjectId));});
         if (!teacherReport) button(root,getString(R.string.cross_title),
-                () -> {if(allowed())startActivity(CrossDeviceActivity.intent(this,subjectId));});
+                () -> {if(allowed())startActivity(CrossDeviceActivity.intent(this,subjectId));})
+                .setVisibility(server ? View.VISIBLE : View.GONE);
         message = text(root, ""); FeatureUi.status(message);
         refresh = button(root, getString(R.string.session_reload), this::load);
         refresh.setId(R.id.sessionReload);

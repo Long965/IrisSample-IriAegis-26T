@@ -48,7 +48,8 @@ public class SmartSearchActivity extends AppCompatActivity {
     private Runnable searchTask;
     private AssistantVoiceInput voice;
     private int voiceQueryVersion;
-    private boolean foreground;
+    private boolean foreground, voiceRequested;
+    private android.widget.ImageButton mic;
     private static final int MICROPHONE=92;
     private String microphoneRequestText;
 
@@ -76,7 +77,7 @@ public class SmartSearchActivity extends AppCompatActivity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         bar.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
-        android.widget.ImageButton mic = new android.widget.ImageButton(this);
+        mic = new android.widget.ImageButton(this);
         mic.setImageResource(R.drawable.ic_mic);
         mic.setBackgroundResource(R.drawable.input_background);
         mic.setContentDescription(getString(R.string.voice_start));
@@ -103,6 +104,7 @@ public class SmartSearchActivity extends AppCompatActivity {
             else voice.start();
         });
         if (saved != null) query.setText(saved.getString("query", ""));
+        voiceRequested = saved == null && getIntent().getBooleanExtra("start_voice", false);
         query.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
             search(); return true;
@@ -234,7 +236,11 @@ public class SmartSearchActivity extends AppCompatActivity {
         }
     }
 
-    private void loaded() { loading = false; moreCourses.setEnabled(true); search(); }
+    private void loaded() {
+        loading = false; moreCourses.setEnabled(true); search();
+        // Opened from the home-screen microphone: listen once, after the data is ready.
+        if (voiceRequested) { voiceRequested = false; mic.performClick(); }
+    }
     protected StudentSelfApi createStudentApi(StudentSession session) {
         return new Retrofit.Builder().baseUrl(session.server).client(session.client)
                 .addConverterFactory(GsonConverterFactory.create()).build().create(StudentSelfApi.class);

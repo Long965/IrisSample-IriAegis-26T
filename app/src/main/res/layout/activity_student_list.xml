@@ -12,25 +12,38 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:background="@color/colorBackground" android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter"
-        android:paddingTop="16dp"
-        android:paddingBottom="20dp">
+        android:gravity="center_vertical"
+        android:paddingStart="@dimen/ui_gutter"
+        android:paddingEnd="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/tvStudentListTitle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:ellipsize="end"
             android:text="Danh sách sinh viên"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary" />
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Quản lý thông tin sinh viên" android:textSize="15sp"
-            android:textColor="@color/colorTextSecondary"
-            android:layout_marginTop="4dp" />
+            android:id="@+id/btnCourseMore"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:text="⋮"
+            android:textSize="26sp"
+            android:textStyle="bold"
+            android:textColor="@color/colorPrimaryDark"
+            android:contentDescription="@string/course_more"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Thanh tìm kiếm -->
@@ -143,6 +156,7 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/layoutStudentPager"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
@@ -229,6 +243,7 @@
             android:padding="12dp">
 
             <com.iritech.irissample.EqualHeightButtonRow
+                android:id="@+id/layoutRosterAdd"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
@@ -254,7 +269,7 @@
                     android:layout_marginStart="6dp" />
             </com.iritech.irissample.EqualHeightButtonRow>
 
-            <com.iritech.irissample.EqualHeightButtonRow android:layout_width="match_parent" android:layout_height="wrap_content"
+            <com.iritech.irissample.EqualHeightButtonRow android:id="@+id/layoutRosterFiles" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:baselineAligned="false">
             <Button
                 android:id="@+id/btnExportRoster"
@@ -305,7 +320,7 @@
                 android:orientation="horizontal"
                 android:layout_marginTop="8dp">
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonIris"
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
                     android:id="@+id/btnIdentify"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
@@ -324,6 +339,22 @@
                     app:drawableStartCompat="@drawable/ic_export"
                     android:drawablePadding="4dp"
                     android:layout_marginStart="6dp" />
+            </com.iritech.irissample.EqualHeightButtonRow>
+
+            <!-- Local group check-in, shown under the main button -->
+            <com.iritech.irissample.EqualHeightButtonRow
+                android:id="@+id/layoutGroupActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp"
+                android:visibility="gone">
+                <Button android:id="@+id/btnPhotoGroup" style="@style/ButtonSecondary"
+                    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                    android:layout_marginEnd="6dp" android:text="@string/course_photo_group" />
+                <Button android:id="@+id/btnLiveGroup" style="@style/ButtonSecondary"
+                    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                    android:layout_marginStart="6dp" android:text="@string/course_live_group" />
             </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>
     </androidx.cardview.widget.CardView>

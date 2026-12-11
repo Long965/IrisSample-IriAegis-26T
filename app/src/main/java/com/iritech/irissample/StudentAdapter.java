@@ -23,6 +23,8 @@ public class StudentAdapter extends BaseAdapter {
     private ArrayList<Integer> courseCounts;
     private boolean countsInOwnScope;
     private boolean batchMode;
+    /** Inside one course each row keeps a single menu instead of three buttons. */
+    boolean compactRows;
     private final java.util.HashSet<String> batchSelected = new java.util.HashSet<>();
     private OnBatchSelectionListener batchListener;
     private OnStudentActionListener listener;
@@ -248,7 +250,27 @@ public class StudentAdapter extends BaseAdapter {
             });
         }
 
+        int full = compactRows ? View.GONE : View.VISIBLE;
+        holder.btnDetail.setVisibility(full);
+        holder.btnEdit.setVisibility(full);
+        if (holder.btnDelete != null) holder.btnDelete.setVisibility(full);
+        if (compactRows) holder.tvCourseCount.setVisibility(View.GONE);
+        convertView.findViewById(R.id.tvStudentIrisStatus).setVisibility(full);
+        View more = convertView.findViewById(R.id.btnRowMore);
+        more.setVisibility(compactRows ? View.VISIBLE : View.GONE);
+        more.setOnClickListener(v -> showRowMenu(studentName, holder));
+
         return convertView;
+    }
+
+    private void showRowMenu(String studentName, ViewHolder holder) {
+        View[] actions = {holder.btnDetail, holder.btnEdit, holder.btnDelete};
+        CharSequence[] labels = {context.getString(R.string.student_detail_open),
+                holder.btnEdit.getContentDescription(), holder.btnDelete.getContentDescription()};
+        new androidx.appcompat.app.AlertDialog.Builder(context)
+                .setTitle(studentName)
+                .setItems(labels, (dialog, which) -> actions[which].performClick())
+                .show();
     }
 
     private static class ViewHolder {

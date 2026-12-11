@@ -28,7 +28,7 @@ public class SmartScheduleActivity extends AppCompatActivity {
         repository=new SmartScheduleRepository(this,identity);
         if(!repository.authorized()){finish();return;}
         LinearLayout content=FeatureUi.screen(this,getString(R.string.schedule_title));
-        FeatureUi.text(content,getString(R.string.schedule_notice));
+        FeatureUi.explain(FeatureUi.text(content,getString(R.string.schedule_notice)));
         status=FeatureUi.text(content,"");FeatureUi.status(status);
         reminders=FeatureUi.button(content,"");reminders.setOnClickListener(v->{
             if(!repository.authorized())return;

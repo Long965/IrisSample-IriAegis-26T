@@ -160,6 +160,17 @@ public class MainActivity extends AppCompatActivity {
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
         findViewById(R.id.openSmartSearch).setOnClickListener(v ->
                 openMenuActivity(SmartSearchActivity.intent(this)));
+        findViewById(R.id.openVoiceSearch).setOnClickListener(v ->
+                openMenuActivity(SmartSearchActivity.intent(this).putExtra("start_voice", true)));
+        findViewById(R.id.navHome).setOnClickListener(v -> showTab(false));
+        findViewById(R.id.navMe).setOnClickListener(v -> showTab(true));
+        findViewById(R.id.navCourses).setOnClickListener(v -> findViewById(R.id.cardMonHoc).performClick());
+        findViewById(R.id.openProfile).setOnClickListener(v -> menuAction(R.id.action_profile));
+        findViewById(R.id.openBackup).setOnClickListener(v -> menuAction(R.id.action_backup_restore));
+        findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
+        findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
+        getOnBackPressedDispatcher().addCallback(this, meBack);
+        showTab(savedInstanceState != null && savedInstanceState.getBoolean("tab_me"));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 
@@ -179,7 +190,7 @@ public class MainActivity extends AppCompatActivity {
                     : R.string.dashboard_owned_counts, snapshot.subjects, snapshot.students);
             if (snapshot.global) text += "\n" + getString(R.string.dashboard_instructors, snapshot.instructors);
             DashboardSessionSummary sessions = snapshot.sessions;
-            if (sessions == null) text += "\n\n" + getString(snapshot.online
+            if (sessions == null) text += "\n" + getString(snapshot.online
                     ? R.string.dashboard_sessions_unavailable : R.string.dashboard_sessions_online);
             else text += "\n\n" + getString(R.string.dashboard_session_counts,
                     sessions.total_sessions, sessions.states.get("DRAFT"), sessions.states.get("OPEN"),
@@ -287,7 +298,7 @@ public class MainActivity extends AppCompatActivity {
                 message = "Bạn đang đăng nhập lần đầu tiên.\n\n" +
                         "Vui lòng cập nhật Avatar của bạn ngay bây giờ để sử dụng đầy đủ tính năng của hệ thống.";
             } else {
-                title   = "Chào mừng Admin!";
+                title   = "Chào mừng giảng viên!";
                 message = "Bạn đang đăng nhập lần đầu tiên.\n\n" +
                         "Vui lòng thực hiện các bước sau:\n" +
                         "1. Cập nhật Avatar\n" +
@@ -346,6 +357,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.hasExtra("show_me")) showTab(intent.getBooleanExtra("show_me", false));
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (dbHelper == null || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
@@ -370,6 +387,13 @@ public class MainActivity extends AppCompatActivity {
         if (cardQuanLyAdmin != null) cardQuanLyAdmin.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
                         ? View.VISIBLE : View.GONE);
+        if (cardQuanLyAdmin != null && cardMockCheckin != null) {
+            // A card that is alone in its row must line up with the cards above it.
+            ((android.view.ViewGroup.MarginLayoutParams) cardMockCheckin.getLayoutParams())
+                    .setMarginStart(cardQuanLyAdmin.getVisibility() == View.VISIBLE
+                            ? Math.round(6 * getResources().getDisplayMetrics().density) : 0);
+            cardMockCheckin.requestLayout();
+        }
         // A credential result can launch Admin before this onResume runs. Only
         // unlock after actually leaving for a destination and coming back.
         if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
@@ -393,7 +417,23 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
+        outState.putBoolean("tab_me", meBack.isEnabled());
         super.onSaveInstanceState(outState);
+    }
+
+    private final androidx.activity.OnBackPressedCallback meBack =
+            new androidx.activity.OnBackPressedCallback(false) {
+                @Override public void handleOnBackPressed() { showTab(false); }
+            };
+
+    private void showTab(boolean me) {
+        findViewById(R.id.tabHome).setVisibility(me ? View.GONE : View.VISIBLE);
+        findViewById(R.id.tabMe).setVisibility(me ? View.VISIBLE : View.GONE);
+        findViewById(R.id.navHome).setAlpha(me ? .55f : 1f);
+        findViewById(R.id.navMe).setAlpha(me ? 1f : .55f);
+        findViewById(R.id.openBackup).setVisibility(
+                "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
+        meBack.setEnabled(me);
     }
 
     private boolean canStartMenuAction() {
@@ -723,16 +763,17 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_main, menu);
-        MenuItem backupMenuItem = menu.findItem(R.id.action_backup_restore);
-        if (backupMenuItem != null) {
-            backupMenuItem.setVisible("SUPER_ADMIN".equals(currentUserRole));
-        }
+        // The same actions live in the "Tôi" tab, so the toolbar stays clean.
+        for (int i = 0; i < menu.size(); i++) menu.getItem(i).setVisible(false);
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
+        return menuAction(item.getItemId()) || super.onOptionsItemSelected(item);
+    }
+
+    private boolean menuAction(int id) {
         if (id == R.id.action_profile) {
             Intent intent = new Intent(this, ProfileActivity.class);
             intent.putExtra(ProfileActivity.IDENTITY, ExistingStudentEnrollmentRepository.identity(this));
@@ -777,7 +818,7 @@ public class MainActivity extends AppCompatActivity {
             }, "server-session-logout").start();
             return true;
         }
-        return super.onOptionsItemSelected(item);
+        return false;
     }
 
     private static void checkPermissions(final Context context) {
@@ -866,7 +907,7 @@ public class MainActivity extends AppCompatActivity {
                 KeyguardManager lock = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
                 if (lock != null && lock.isDeviceSecure()) {
                     Intent challenge = lock.createConfirmDeviceCredentialIntent(
-                            "Xác thực để quản lý Admin", "Nhập mã khóa thiết bị");
+                            "Xác thực để quản lý giảng viên", "Nhập mã khóa thiết bị");
                     if (challenge != null) {
                         adminDeviceCredentialPending = true;
                         startActivityForResult(challenge, REQUEST_ADMIN_DEVICE_CREDENTIAL);
@@ -876,7 +917,7 @@ public class MainActivity extends AppCompatActivity {
             }
             BiometricAuthHelper.showBiometricPrompt(
                     this,
-                    "Xác thực để quản lý Admin",
+                    "Xác thực để quản lý giảng viên",
                     "Sử dụng vân tay, khuôn mặt hoặc mã PIN thiết bị",
                     currentUserEmail,
                     dbHelper,

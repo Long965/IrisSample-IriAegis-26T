@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="exception_title">Yêu cầu xác minh ngoại lệ · Local</string>
+    <string name="exception_title">Xác minh ngoại lệ</string>
     <string name="exception_notice">Giảng viên lập yêu cầu trên máy này khi sinh viên cần hỗ trợ. Ảnh chụp và lý do là minh chứng để xem xét, không chứng minh đã qua liveness. Điểm danh thủ công được ghi riêng qua yêu cầu đã duyệt trong ngày, giữ kiểm tra lớp, trùng và ngữ cảnh đang bật. Duyệt cập nhật khuôn mặt chỉ cho phép mở hồ sơ để chụp lại theo luồng hiện có; không tự thay mẫu. Yêu cầu và quyết định được lưu trên máy, chưa gửi từ điện thoại sinh viên hay lên máy chủ.</string>
     <string name="exception_student">Mã sinh viên trong môn này</string>
     <string name="exception_reason">Lý do (10–1000 ký tự)</string>

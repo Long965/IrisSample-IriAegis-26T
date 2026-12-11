@@ -38,6 +38,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_server_settings);
+        FeatureUi.backArrow(this);
 
         prefs = new AndroidSyncPrefs(this);
 

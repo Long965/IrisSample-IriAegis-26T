@@ -47,7 +47,7 @@ public class AttendanceContextActivity extends AppCompatActivity {
         if (!allowed()) { finish(); return; }
         prefs = AttendanceContextGuard.preferences(this, subject);
         LinearLayout content = FeatureUi.screen(this, getString(R.string.context_title));
-        FeatureUi.text(content, getString(R.string.context_notice));
+        FeatureUi.explain(FeatureUi.text(content, getString(R.string.context_notice)));
         FeatureUi.text(content, subject);
         FeatureUi.label(FeatureUi.text(content, getString(R.string.context_mode)));
         mode = new Spinner(this); FeatureUi.spinner(mode);

@@ -5,6 +5,7 @@ import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -53,6 +54,76 @@ final class FeatureUi {
         toolbar.setNavigationContentDescription(R.string.feature_back);
         toolbar.setNavigationOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(activity, 56)));
+    }
+
+    /** Long explanations show two lines; tapping opens and closes them. */
+    static TextView explain(TextView view) {
+        Context context = view.getContext();
+        view.setTextIsSelectable(false);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        view.setMaxLines(2);
+        android.graphics.drawable.Drawable info = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_info_details);
+        if (info != null) {
+            info = info.mutate();
+            info.setTint(ContextCompat.getColor(context, R.color.colorPrimaryDark));
+            info.setBounds(0, 0, dp(context, 20), dp(context, 20));
+            view.setCompoundDrawablesRelative(null, null, info, null);
+            view.setCompoundDrawablePadding(dp(context, 8));
+        }
+        view.setMinimumHeight(dp(context, 48));
+        view.setOnClickListener(v -> view.setMaxLines(view.getMaxLines() == 2 ? Integer.MAX_VALUE : 2));
+        return view;
+    }
+
+    /** Adds a back arrow beside the large title of screens that have no toolbar. */
+    static void backArrow(AppCompatActivity activity) {
+        TextView title = firstTitle(activity.findViewById(android.R.id.content));
+        if (title == null || !(title.getParent() instanceof LinearLayout)) return;
+        LinearLayout parent = (LinearLayout) title.getParent();
+        int index = parent.indexOfChild(title);
+        if (parent.getOrientation() == LinearLayout.HORIZONTAL) {
+            parent.addView(backButton(activity), index);
+            return;
+        }
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        ViewGroup.LayoutParams old = title.getLayoutParams();
+        parent.removeView(title);
+        row.addView(backButton(activity));
+        row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        parent.addView(row, index, old);
+    }
+
+    /** Adds a back arrow above screens that start with a picture instead of a title. */
+    static void backArrowAbove(AppCompatActivity activity) {
+        View page = ((ViewGroup) activity.findViewById(android.R.id.content)).getChildAt(0);
+        if (!(page instanceof ViewGroup) || !(((ViewGroup) page).getChildAt(0) instanceof LinearLayout)) return;
+        ((LinearLayout) ((ViewGroup) page).getChildAt(0)).addView(backButton(activity), 0);
+    }
+
+    private static TextView firstTitle(View view) {
+        if (view instanceof TextView && !(view instanceof Button) && !(view instanceof EditText)) return (TextView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = firstTitle(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.ImageButton backButton(AppCompatActivity activity) {
+        android.widget.ImageButton back = new android.widget.ImageButton(activity);
+        back.setImageResource(R.drawable.ic_modern_back_dark);
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        activity.getTheme().resolveAttribute(androidx.appcompat.R.attr.selectableItemBackgroundBorderless, ripple, true);
+        back.setBackgroundResource(ripple.resourceId);
+        back.setContentDescription(activity.getString(R.string.feature_back));
+        back.setTag("screen-back");
+        back.setOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
+        back.setLayoutParams(new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
+        return back;
     }
 
     static TextView text(LinearLayout parent, CharSequence value) {

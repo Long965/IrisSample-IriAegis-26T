@@ -51,7 +51,7 @@ public class CrossDeviceActivity extends AppCompatActivity {
             }
         }catch(RuntimeException invalid){finish();return;}
         content=FeatureUi.screen(this,getString(R.string.cross_title));
-        FeatureUi.text(content,getString(student!=null?R.string.cross_student_notice:R.string.cross_staff_notice));
+        FeatureUi.explain(FeatureUi.text(content,getString(student!=null?R.string.cross_student_notice:R.string.cross_staff_notice)));
         message=FeatureUi.text(content,"");FeatureUi.status(message);
         if(student!=null) {
             FeatureUi.button(content,getString(R.string.cross_new_request)).setOnClickListener(v->sessions(0));

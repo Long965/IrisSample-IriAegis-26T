@@ -96,6 +96,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         documentTransfer = new BackupDocumentTransfer(this, capturedIdentity);
         if (!ensureSession()) return;
         setContentView(R.layout.activity_backup_restore);
+        FeatureUi.backArrow(this);
         
         // Khởi tạo helpers
         backupHelper = new BackupRestoreHelper(this);

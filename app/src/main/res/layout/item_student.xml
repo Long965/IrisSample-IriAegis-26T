@@ -56,7 +56,7 @@
             android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end" />
 
         <TextView
@@ -127,5 +127,19 @@
         android:scaleType="fitCenter"
         android:contentDescription="Xóa"
         app:tint="#EF6B73" />
+
+    <TextView
+        android:id="@+id/btnRowMore"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:text="⋮"
+        android:textSize="22sp"
+        android:textColor="@color/colorPrimaryDark"
+        android:contentDescription="@string/course_more"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
 
 </LinearLayout>

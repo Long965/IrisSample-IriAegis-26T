@@ -121,6 +121,7 @@ public class ProfileActivity extends AppCompatActivity {
                 : savedInstanceState.getBoolean("profile_first_login", false);
         if (!requireScreenAccess()) return;
         setContentView(R.layout.activity_profile);
+        FeatureUi.backArrowAbove(this);
 
         if (TextUtils.isEmpty(currentUserEmail)) {
             Toast.makeText(this, "Không tìm thấy thông tin người dùng", Toast.LENGTH_SHORT).show();
@@ -252,7 +253,7 @@ public class ProfileActivity extends AppCompatActivity {
 
             String role = cursor.getString(cursor.getColumnIndexOrThrow("role"));
             currentUserRole = role;
-            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Admin"));
+            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Giảng viên"));
 
             if ("SUPER_ADMIN".equals(role)) {
                 textViewEmployeeCode.setVisibility(View.GONE);

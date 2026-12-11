@@ -77,11 +77,11 @@ public class AttendanceReferenceRobolectricTest {
 
     @Test public void attendanceToolsPassCourseIdentityAndRejectRevokedSession() {
         StudentListActivity activity = launchStudentList();
-        TextView tools = findText(activity.getWindow().getDecorView(), activity.getString(R.string.group_face_tools));
+        View tools = activity.findViewById(R.id.btnCourseMore);
         assertNotNull(tools); tools.performClick();
         androidx.appcompat.app.AlertDialog dialog = (androidx.appcompat.app.AlertDialog)
                 org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        dialog.getListView().performItemClick(null, 2, 2);
+        dialog.getListView().performItemClick(null, 1, 1);
         Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(AttendanceExceptionActivity.class.getName(), launched.getComponent().getClassName());
         assertEquals(SUBJECT_ID, launched.getStringExtra("subject_id")); assertNotNull(launched.getBundleExtra("identity"));

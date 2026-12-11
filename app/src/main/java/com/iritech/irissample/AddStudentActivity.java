@@ -62,6 +62,7 @@ public class AddStudentActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_add_student);
+        FeatureUi.backArrow(this);
         edtStudentId = findViewById(R.id.edtStudentId);
         edtStudentName = findViewById(R.id.edtStudentName);
         edtStudentEmail = findViewById(R.id.edtStudentEmail);

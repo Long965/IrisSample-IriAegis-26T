@@ -6,7 +6,7 @@
     <string name="dashboard_session_results">Có mặt (đúng giờ + muộn): %1$d/%2$d lượt SV-buổi (%3$s)\nChưa ghi kết quả: %4$d\nMẫu số gồm mọi trạng thái theo danh sách lúc mở buổi lần đầu; chưa ghi không tự tính là vắng.</string>
     <string name="dashboard_global_counts">Toàn hệ thống\nMôn học: %1$d\nSinh viên đang hoạt động: %2$d</string>
     <string name="dashboard_owned_counts">Trong các môn bạn phụ trách\nMôn học: %1$d\nSinh viên đang ghi danh: %2$d</string>
-    <string name="dashboard_instructors">Tài khoản giảng viên (Admin): %1$d</string>
+    <string name="dashboard_instructors">Tài khoản giảng viên: %1$d</string>
     <string name="dashboard_unavailable">Số liệu chưa sẵn sàng. Đang tải hoặc cần mở lại màn hình để thử lại.</string>
     <string name="dashboard_data_note">Số môn/SV/GV từ dữ liệu hiện có trên máy; mỗi sinh viên được đếm một lần. Thống kê buổi học lấy riêng từ máy chủ theo quyền hiện tại. Iris: chưa có nguồn xác minh trạng thái.</string>
 </resources>

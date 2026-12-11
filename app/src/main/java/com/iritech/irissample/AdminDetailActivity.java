@@ -97,6 +97,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_detail);
+        FeatureUi.backArrowAbove(this);
 
         dbHelper = DatabaseHelper.getInstance(this);
 
@@ -311,7 +312,7 @@ public class AdminDetailActivity extends AppCompatActivity {
             oldDescription = cursor.getString(cursor.getColumnIndexOrThrow("description"));
 
             String role = cursor.getString(cursor.getColumnIndexOrThrow("role"));
-            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Admin"));
+            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Giảng viên"));
 
             int codeIdx = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
             if (codeIdx != -1) {

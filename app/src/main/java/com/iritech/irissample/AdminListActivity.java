@@ -58,6 +58,7 @@ public class AdminListActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_list);
+        FeatureUi.backArrow(this);
 
         dbHelper = DatabaseHelper.getInstance(this);
 
@@ -283,7 +284,7 @@ public class AdminListActivity extends AppCompatActivity {
             textViewFullName.setText(admin.fullName);
             textViewEmail.setText(admin.email);
             textViewPhone.setText(admin.phone != null && !admin.phone.isEmpty() ?
-                    admin.phone : "Chua co SDT");
+                    admin.phone : "Chưa có số điện thoại");
 
             // Hien thi ma so giang vien
             if (!TextUtils.isEmpty(admin.adminCode)) {

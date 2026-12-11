@@ -60,7 +60,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
         if(identity==null){finish();return;}repository=new GroupFaceRepository(this,subject,identity);
         if(!repository.authorized()){finish();return;}
         LinearLayout content=FeatureUi.screen(this,getString(R.string.live_group_title));
-        notice=FeatureUi.text(content,getString(R.string.live_group_notice));slim(notice,0,4);
+        notice=FeatureUi.explain(FeatureUi.text(content,getString(R.string.live_group_notice)));slim(notice,0,4);
         auto=new Switch(this);auto.setText(R.string.live_group_auto);content.addView(auto);
         auto.setOnCheckedChangeListener((v,enabled)->{
             if(!enabled){setAuto(false);return;}
