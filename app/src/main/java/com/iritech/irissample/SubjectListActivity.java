@@ -75,6 +75,7 @@ public class SubjectListActivity extends AppCompatActivity {
                 showFilters(findViewById(R.id.layoutSubjectFilters).getVisibility() != View.VISIBLE));
         findViewById(R.id.navHome).setOnClickListener(v -> openHome(false));
         findViewById(R.id.navMe).setOnClickListener(v -> openHome(true));
+        FeatureUi.markActiveNav(this, R.id.navCourses);
     }
 
     private void showFilters(boolean open) {

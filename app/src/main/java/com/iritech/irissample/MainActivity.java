@@ -429,8 +429,7 @@ public class MainActivity extends AppCompatActivity {
     private void showTab(boolean me) {
         findViewById(R.id.tabHome).setVisibility(me ? View.GONE : View.VISIBLE);
         findViewById(R.id.tabMe).setVisibility(me ? View.VISIBLE : View.GONE);
-        findViewById(R.id.navHome).setAlpha(me ? .55f : 1f);
-        findViewById(R.id.navMe).setAlpha(me ? 1f : .55f);
+        FeatureUi.markActiveNav(this, me ? R.id.navMe : R.id.navHome);
         findViewById(R.id.openBackup).setVisibility(
                 "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
         meBack.setEnabled(me);

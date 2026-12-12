@@ -23,7 +23,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
     private GroupFaceRepository repository;private String subject;
     private SurfaceView surface;private GroupFaceOverlayView overlay;private Camera camera;private Button confirm;private TextView status;
     private volatile boolean active,processing,committing;private volatile int epoch,lifecycleEpoch;
-    private int rotation,width,height;private long sampled,uiFrameTime;
+    private int rotation,width,height;private volatile boolean frontCamera;private long sampled,uiFrameTime;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LiveGroupGate gate=new LiveGroupGate(.65f,.35f);
@@ -72,6 +72,10 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
         FrameLayout frame=new FrameLayout(this);surface=new SurfaceView(this);surface.getHolder().addCallback(this);overlay=new GroupFaceOverlayView(this);
         frame.addView(surface,new FrameLayout.LayoutParams(-1,-1));frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
         content.addView(frame,new LinearLayout.LayoutParams(-1,FeatureUi.dp(this,CAMERA_DP)));cameraFrame=frame;
+        FeatureUi.button(content,getString(R.string.camera_switch)).setOnClickListener(v->{
+            if(!allowed()||committing||verifying!=null)return;
+            frontCamera=!frontCamera;release();restartTracking();open();
+        });
         status=FeatureUi.text(content,getString(R.string.live_group_wait));FeatureUi.status(status);slim(status,10,8);
         readyTitle=FeatureUi.text(content,getString(R.string.live_group_tap_manual));slim(readyTitle,0,6);readyTitle.setVisibility(View.GONE);
         readyRows=new LinearLayout(this);readyRows.setOrientation(LinearLayout.VERTICAL);content.addView(readyRows);
@@ -194,16 +198,21 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
         if(!allowed()||camera!=null||surface==null||surface.getHolder().getSurface()==null||!surface.getHolder().getSurface().isValid()||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return;
         try{
             Camera.CameraInfo info=new Camera.CameraInfo();int index=-1;
-            for(int i=0;i<Camera.getNumberOfCameras();i++){Camera.getCameraInfo(i,info);if(info.facing==Camera.CameraInfo.CAMERA_FACING_BACK){index=i;break;}}
+            for(int pass=0;pass<2&&index<0;pass++){
+                int wanted=frontCamera?Camera.CameraInfo.CAMERA_FACING_FRONT:Camera.CameraInfo.CAMERA_FACING_BACK;
+                for(int i=0;i<Camera.getNumberOfCameras();i++){Camera.getCameraInfo(i,info);if(info.facing==wanted){index=i;break;}}
+                if(index<0)frontCamera=!frontCamera; // no camera on that side: use the one the phone has
+            }
             if(index<0)throw new IllegalStateException();Camera.getCameraInfo(index,info);
-            rotation=(info.orientation-getWindowManager().getDefaultDisplay().getRotation()*90+360)%360;
+            int degrees=getWindowManager().getDefaultDisplay().getRotation()*90;
+            rotation=frontCamera?(info.orientation+degrees)%360:(info.orientation-degrees+360)%360;
             camera=Camera.open(index);Camera.Parameters p=camera.getParameters();Camera.Size chosen=null;
             for(Camera.Size size:p.getSupportedPreviewSizes())if(size.width>=640&&size.height>=480&&(long)size.width*size.height<=(light?LIGHT_PIXELS:FULL_PIXELS)
                     &&(chosen==null||size.width*size.height>chosen.width*chosen.height))chosen=size;
             if(chosen==null)throw new IllegalStateException();width=chosen.width;height=chosen.height;
             p.setPreviewSize(width,height);p.setPreviewFormat(ImageFormat.NV21);
             if(p.getSupportedFocusModes()!=null&&p.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO))p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO);
-            camera.setParameters(p);camera.setDisplayOrientation(rotation);camera.setPreviewDisplay(surface.getHolder());
+            camera.setParameters(p);camera.setDisplayOrientation(frontCamera?(360-rotation)%360:rotation);camera.setPreviewDisplay(surface.getHolder());
             camera.setPreviewCallback((bytes,source)->{
                 long now=SystemClock.elapsedRealtime();
                 if(!allowed()||!modelsReady||processing||committing||now-sampled<180)return;
@@ -290,7 +299,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
                 if(m.studentId!=null&&(recorded.contains(m.studentId)||identities.locked(evidence.get(i).track)))named.put(m.studentId,m.name);
                 else unnamed++;}
             final int strangers=unnamed;
-            main.post(()->{if(!allowed()||request!=epoch)return;uiFrameTime=captured;readyEntries=approved;renderReady();overlay.show(boxes,labels,colors,iw,ih,false);
+            main.post(()->{if(!allowed()||request!=epoch)return;uiFrameTime=captured;readyEntries=approved;renderReady();overlay.show(boxes,labels,colors,iw,ih,frontCamera);
                 if(autoMode)speakResult(announcer.frame(named,strangers,recorded,SystemClock.elapsedRealtime()));
                 if(SystemClock.elapsedRealtime()>=holdStatus)status.setText(autoMode?R.string.live_group_auto_wait:R.string.live_group_wait_retained);
                 individualRows.removeAllViews();

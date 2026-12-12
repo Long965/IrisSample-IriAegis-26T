@@ -26,6 +26,7 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
     private String subject, verifying, verifiedName;
     private Camera camera;
     private int rotation;
+    private boolean frontCamera;
     private SurfaceView preview;
     private LinearLayout rows;
     private ImageView image;
@@ -77,8 +78,14 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
         content.addView(preview, new LinearLayout.LayoutParams(-1, FeatureUi.dp(this, 240)));
         capture = FeatureUi.button(content, getString(R.string.group_face_capture));
         capture.setOnClickListener(v -> capture());
+        FeatureUi.button(content, getString(R.string.camera_switch)).setOnClickListener(v -> {
+            if (!allowed() || busy || capturing || verifying != null) return;
+            frontCamera = !frontCamera; handler.removeCallbacksAndMessages(null);
+            generation++; releaseCamera(); openCamera(); if (kiosk != null && kiosk.isChecked()) schedule();
+        });
         kiosk = new Switch(this); kiosk.setText(R.string.group_face_kiosk); content.addView(kiosk);
         kiosk.setOnCheckedChangeListener((v, enabled) -> {
+            frontCamera = enabled; // Kiosk faces the students; the teacher can still flip it.
             handler.removeCallbacksAndMessages(null);
             generation++; busy = false; capture.setEnabled(true); releaseCamera(); openCamera();
             if (enabled) new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -116,9 +123,17 @@ public class GroupFaceActivity extends AppCompatActivity implements SurfaceHolde
             int index = -1; Camera.CameraInfo info = new Camera.CameraInfo();
             for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
                 Camera.getCameraInfo(i, info);
-                int facing = kiosk != null && kiosk.isChecked()
+                int facing = frontCamera
                         ? Camera.CameraInfo.CAMERA_FACING_FRONT : Camera.CameraInfo.CAMERA_FACING_BACK;
                 if (info.facing == facing) { index = i; break; }
+            }
+            if (index < 0) { // The phone has no camera on that side: use the one it has.
+                frontCamera = !frontCamera;
+                for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
+                    Camera.getCameraInfo(i, info);
+                    if (info.facing == (frontCamera ? Camera.CameraInfo.CAMERA_FACING_FRONT
+                            : Camera.CameraInfo.CAMERA_FACING_BACK)) { index = i; break; }
+                }
             }
             if (index < 0) throw new IllegalStateException();
             Camera.getCameraInfo(index, info); camera = Camera.open(index);

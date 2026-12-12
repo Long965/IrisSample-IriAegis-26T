@@ -52,9 +52,9 @@
  </LinearLayout></ScrollView>
  </FrameLayout>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@color/colorCard">
-  <TextView android:id="@+id/navHome" style="@style/AppNavItem" android:drawableTop="@drawable/ic_home" android:text="@string/nav_home" />
-  <TextView android:id="@+id/navCourses" style="@style/AppNavItem" android:drawableTop="@drawable/ic_modern_course" android:text="@string/modern_courses" />
-  <TextView android:id="@+id/navMe" style="@style/AppNavItem" android:drawableTop="@drawable/ic_modern_people" android:text="@string/nav_me" />
+  <TextView android:id="@+id/navHome" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_home" android:text="@string/nav_home" />
+  <TextView android:id="@+id/navCourses" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_modern_course" android:text="@string/modern_courses" />
+  <TextView android:id="@+id/navMe" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_modern_people" android:text="@string/nav_me" />
  </LinearLayout>
  <Button android:id="@+id/btnMonHoc" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
  <Button android:id="@+id/btnQuanLyAdmin" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />

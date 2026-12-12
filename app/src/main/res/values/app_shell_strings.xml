@@ -11,6 +11,7 @@
     <string name="course_photo_group">Chụp nhóm</string>
     <string name="course_live_group">Quét live</string>
 
+    <string name="camera_switch">Đổi camera trước/sau</string>
     <string name="subject_filters_open">Bộ lọc ▾</string>
     <string name="subject_filters_close">Ẩn bộ lọc ▴</string>
     <style name="AppNavItem">

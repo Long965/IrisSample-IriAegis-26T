@@ -108,26 +108,115 @@ public final class StudentDetailActivity extends AppCompatActivity {
     }
 
     private void information(StudentDetailRepository.Profile profile) {
+        // Header card: round photo on the left, name, code and a status badge on the right.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        FeatureUi.card(header);
         ImageView avatar = new ImageView(this);
         avatar.setContentDescription("Ảnh đại diện sinh viên");
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
         if (state.avatar == null) avatar.setImageResource(android.R.drawable.ic_menu_myplaces);
         else avatar.setImageBitmap(state.avatar);
-        LinearLayout.LayoutParams imageSize = new LinearLayout.LayoutParams(dp(96), dp(96));
-        imageSize.bottomMargin = dp(16); content.addView(avatar, imageSize);
-        text(value(profile.name), true);
-        text("Mã sinh viên: " + profile.id, false);
-        text("Email: " + value(profile.email), false);
-        text("Điện thoại: " + value(profile.phone), false);
-        text("Trạng thái: " + (profile.disabled ? "Đã vô hiệu hóa — giữ lịch sử" : "Đang hoạt động"), false);
-        text("Môn đang tham gia trong phạm vi xem: " + profile.courses.size(), false);
-        if (!profile.disabled) button("Chỉnh sửa thông tin", () -> edit(profile));
+        avatar.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        avatar.setClipToOutline(true);
+        LinearLayout.LayoutParams imageSize = new LinearLayout.LayoutParams(dp(72), dp(72));
+        imageSize.setMarginEnd(dp(16));
+        header.addView(avatar, imageSize);
+        LinearLayout who = new LinearLayout(this);
+        who.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(this);
+        name.setText(value(profile.name));
+        name.setTextSize(20);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        name.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextPrimary));
+        name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setTextIsSelectable(true);
+        who.addView(name);
+        TextView code = new TextView(this);
+        code.setText("Mã sinh viên: " + profile.id);
+        code.setTextSize(14);
+        code.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextSecondary));
+        code.setTextIsSelectable(true);
+        LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-2, -2);
+        codeParams.topMargin = dp(2); who.addView(code, codeParams);
+        who.addView(badge(profile.disabled), badgeParams());
+        header.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(header);
+
+        // One card for the contact details instead of one box per line.
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        FeatureUi.card(details);
+        detailRow(details, "Email", value(profile.email), true);
+        detailRow(details, "Điện thoại", value(profile.phone), true);
+        detailRow(details, "Môn đang tham gia", String.valueOf(profile.courses.size()), false);
+        content.addView(details);
+
+        if (!profile.disabled) {
+            Button edit = FeatureUi.button(content, "Chỉnh sửa thông tin");
+            FeatureUi.primary(edit);
+            edit.setOnClickListener(clicked -> { if (model.sameIdentity()) edit(profile); else finish(); });
+        }
         if (!profile.disabled && profile.superAdmin) {
             if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
                 button(getString(R.string.student_account_title), () ->
                         startActivity(StudentAccountActivity.intent(this, studentId)));
-            } else text(getString(R.string.feature_student_account_online), false);
+            } else {
+                TextView note = FeatureUi.text(content, getString(R.string.feature_student_account_online));
+                FeatureUi.explain(note);
+            }
         }
+    }
+
+    private TextView badge(boolean disabled) {
+        TextView badge = new TextView(this);
+        badge.setText(disabled ? "Đã vô hiệu hóa" : "Đang hoạt động");
+        badge.setTextSize(12);
+        badge.setTypeface(null, android.graphics.Typeface.BOLD);
+        int tone = androidx.core.content.ContextCompat.getColor(this,
+                disabled ? R.color.colorTextSecondary : R.color.colorPrimaryDark);
+        badge.setTextColor(tone);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setCornerRadius(dp(12));
+        pill.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tone, 32));
+        badge.setBackground(pill);
+        badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+        return badge;
+    }
+
+    private LinearLayout.LayoutParams badgeParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.topMargin = dp(8);
+        return params;
+    }
+
+    /** A small grey label over its value; thin divider below unless it is the last row. */
+    private void detailRow(LinearLayout parent, String label, String value, boolean divider) {
+        TextView title = new TextView(this);
+        title.setText(label);
+        title.setTextSize(12);
+        title.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextSecondary));
+        parent.addView(title);
+        TextView body = new TextView(this);
+        body.setText(value);
+        body.setTextSize(16);
+        body.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextPrimary));
+        body.setTextIsSelectable(true);
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, -2);
+        bodyParams.topMargin = dp(2);
+        parent.addView(body, bodyParams);
+        if (!divider) return;
+        View line = new View(this);
+        line.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
+                androidx.core.content.ContextCompat.getColor(this, R.color.colorTextSecondary), 40));
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1));
+        lineParams.topMargin = dp(12); lineParams.bottomMargin = dp(12);
+        parent.addView(line, lineParams);
     }
 
     private void edit(StudentDetailRepository.Profile profile) {

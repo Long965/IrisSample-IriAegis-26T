@@ -275,4 +275,17 @@ final class FeatureUi {
         });
         view.setVisibility(view.length() == 0 ? View.GONE : View.VISIBLE);
     }
+
+    /** Bottom bar: only the screen the user is on is bright and bold; the others are dim. */
+    static void markActiveNav(android.app.Activity activity, int activeId) {
+        int[] ids = {R.id.navHome, R.id.navCourses, R.id.navMe};
+        for (int id : ids) {
+            android.widget.TextView item = activity.findViewById(id);
+            if (item == null) continue;
+            boolean active = id == activeId;
+            item.setAlpha(active ? 1f : 0.5f);
+            item.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            item.setSelected(active);
+        }
+    }
 }
