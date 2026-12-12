@@ -19,6 +19,8 @@ public interface StudentDao {
     int updateEmbedding(String id, byte[] embedding);
     @Query("UPDATE students SET embedding_512 = :embedding512 WHERE student_id = :id")
     int updateEmbedding512(String id, byte[] embedding512);
+    @Query("UPDATE students SET embedding_512 = :embedding512, embedding_512_source_sha = :sourceSha WHERE student_id = :id")
+    int updateEmbedding512WithSource(String id, byte[] embedding512, String sourceSha);
     @Query("DELETE FROM students WHERE student_id = :id") int deleteById(String id);
     @Query("SELECT student_id AS entity_id, 'students' AS user_type, full_name, photo_path, "
             + "embedding AS embedding_blob, 0 AS updated_at FROM students WHERE embedding IS NOT NULL "
