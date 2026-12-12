@@ -45,21 +45,11 @@ public class ServerModeRepository {
         /** Doc errorBody (chi doc duoc mot lan) va ghi log ma loi de debug. */
         static ServerError read(String path, Response<?> response) {
             ServerError result = new ServerError();
-            try (okhttp3.ResponseBody body = response.errorBody()) {
-                if (body != null) {
-                    JsonObject error = new JsonParser().parse(body.string())
-                            .getAsJsonObject().getAsJsonObject("error");
-                    String code = text(error, "code");
-                    if (code.matches("[A-Z0-9_]{1,64}")) result.code = code;
-                    result.message = text(error, "message");
-                    JsonElement details = error.get("details");
-                    if (details != null && details.isJsonObject()) {
-                        result.studentId = text(details.getAsJsonObject(), "student_id");
-                    }
-                }
-            } catch (IOException | RuntimeException ignored) {
-                // Body sai dinh dang khong duoc che mat ma HTTP.
-            }
+            com.iritech.irissample.network.ApiError.Parsed error =
+                    com.iritech.irissample.network.ApiError.parse(response);
+            if (error.code.matches("[A-Z0-9_]{1,64}")) result.code = error.code;
+            result.message = error.message;
+            if (error.details != null) result.studentId = text(error.details, "student_id");
             Log.w(TAG, "POST " + path + " http=" + response.code() + " error.code=" + result.code);
             return result;
         }

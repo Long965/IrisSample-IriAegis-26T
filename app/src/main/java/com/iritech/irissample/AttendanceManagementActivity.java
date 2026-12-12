@@ -546,6 +546,35 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         Toast.LENGTH_LONG).show();
                 return;
             }
+            if (useServer) {
+                // The server reads attendance and selected recipients from its own database.
+                Toast.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
+                final CharSequence serverButtonText = btnSendEmail.getText();
+                btnSendEmail.setEnabled(false);
+                btnSendEmail.setText(R.string.report_email_sending);
+                EmailService.sendSubjectReport(this, currentSubjectId, filterStartDate, filterEndDate,
+                        new EmailService.EmailCallback() {
+                    @Override public void onSuccess() {
+                        runOnUiThread(() -> {
+                            if (isDestroyed() || isFinishing()) return;
+                            btnSendEmail.setEnabled(true);
+                            btnSendEmail.setText(serverButtonText);
+                            Toast.makeText(AttendanceManagementActivity.this,
+                                    "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
+                        });
+                    }
+                    @Override public void onError(String error) {
+                        runOnUiThread(() -> {
+                            if (isDestroyed() || isFinishing()) return;
+                            btnSendEmail.setEnabled(true);
+                            btnSendEmail.setText(serverButtonText);
+                            Toast.makeText(AttendanceManagementActivity.this,
+                                    "Gửi email thất bại: " + error, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+                return;
+            }
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
             if (!isFileExported) {
                 Toast.makeText(this, "Vui lòng xuất file báo cáo trước khi gửi email!", Toast.LENGTH_LONG).show();
@@ -604,36 +633,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 }
                 return;
             }
-            String htmlBody = "<html><body><h3>Kính gửi</h3><p>Đây là báo cáo lịch sử dữ liệu điểm danh được gửi tự động từ ứng dụng quản lý.</p></body></html>";
-
-            Toast.makeText(this, "Đang tiến hành gửi email...", Toast.LENGTH_SHORT).show();
-            final CharSequence sendButtonText = btnSendEmail.getText();
-            btnSendEmail.setEnabled(false);
-            btnSendEmail.setText(R.string.report_email_sending);
-
-            EmailService.sendAttendanceReportEmail(this, recipients, subject, htmlBody, tempCsvFile, new EmailService.EmailCallback() {
-                @Override
-                public void onSuccess() {
-                    runOnUiThread(() -> {
-                        if (isDestroyed() || isFinishing()) return;
-                        btnSendEmail.setEnabled(true);
-                        btnSendEmail.setText(sendButtonText);
-                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
-                    });
-                    if (tempCsvFile.exists()) tempCsvFile.delete();
-                }
-
-                @Override
-                public void onError(String error) {
-                    runOnUiThread(() -> {
-                        if (isDestroyed() || isFinishing()) return;
-                        btnSendEmail.setEnabled(true);
-                        btnSendEmail.setText(sendButtonText);
-                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email thất bại: " + error, Toast.LENGTH_SHORT).show();
-                    });
-                    if (tempCsvFile.exists()) tempCsvFile.delete();
-                }
-            });
         });
     }
 

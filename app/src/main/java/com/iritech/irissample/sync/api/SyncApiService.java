@@ -27,8 +27,13 @@ public interface SyncApiService {
     @GET("api/v1/sync/status")
     Call<JsonObject> getSyncStatus();
 
-    @POST("api/v1/email/report")
-    Call<JsonObject> sendReportEmail(@Body JsonObject request);
+    /** Server reads attendance and selected recipients from its DB; answers 202 with a job_id. */
+    @POST("api/v1/subjects/{subject_id}/send-report")
+    Call<JsonObject> sendSubjectReport(@retrofit2.http.Path("subject_id") String subjectId,
+                                       @Body JsonObject request);
+
+    @GET("api/v1/jobs/{job_id}")
+    Call<JsonObject> getJob(@retrofit2.http.Path("job_id") String jobId);
 
     @POST("api/v1/email/account-notification")
     Call<JsonObject> sendAccountNotification(@Body JsonObject request);
