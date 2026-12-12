@@ -62,3 +62,6 @@ docs/
 /.codex/
 /AGENTS.md
 build_log.txt
+/TV*_*.md
+/MOD*_*.md
+/docs/fix-*.md
