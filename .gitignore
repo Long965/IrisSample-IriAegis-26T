@@ -65,3 +65,5 @@ build_log.txt
 /TV*_*.md
 /MOD*_*.md
 /docs/fix-*.md
+/docs/*_REPORT.md
+*_REPORT.md
