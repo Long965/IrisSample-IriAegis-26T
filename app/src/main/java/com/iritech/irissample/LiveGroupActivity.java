@@ -41,6 +41,13 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
     /** Automatic mode: stricter identity rules, then a cancellable wait before saving. */
     static final long AUTO_WAIT_MS=3000;private static final int CAMERA_DP=360,AUTO_CAMERA_DP=320;static final double AUTO_MARGIN=.05;
     private static final int AUTO_FRAMES=5;
+    /** Automatic strictness: normal, strict, exam. Provisional values, not measured on a real class. */
+    private static final double[] LEVEL_MARGIN={AUTO_MARGIN,.08,.12};
+    private static final int[] LEVEL_FRAMES={AUTO_FRAMES,7,9};
+    private volatile int level;private Spinner levelPicker;
+    private volatile boolean voiceOn=true;private TextView progress;private long progressAt;
+    private double autoMargin(){return LEVEL_MARGIN[Math.max(0,Math.min(level,LEVEL_MARGIN.length-1))];}
+    private int autoFrames(){return LEVEL_FRAMES[Math.max(0,Math.min(level,LEVEL_FRAMES.length-1))];}
     private volatile boolean autoMode;private Switch auto;private TextView notice,readyTitle;private View cameraFrame;private long holdStatus;
     private final Map<String,Long> countdown=new HashMap<>();
     private final Map<String,TextView> timers=new HashMap<>();
@@ -50,7 +57,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
     private final Set<String> dismissed=new HashSet<>();
     private final Runnable expiry=new Runnable(){public void run(){if(!active)return;
         if(SystemClock.elapsedRealtime()-uiFrameTime>LiveGroupGate.FRESH_MS){if(overlay!=null)overlay.clear();if(individualRows!=null)individualRows.removeAllViews();}
-        renderReady();
+        renderReady();refreshProgress();
         main.postDelayed(this,250);
     }};
     static Intent intent(Context c,String subject){return new Intent(c,LiveGroupActivity.class).putExtra("subject_id",subject).putExtra("identity",ExistingStudentEnrollmentRepository.identity(c));}
@@ -69,6 +76,14 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
                     .setNegativeButton(android.R.string.cancel,(d,w)->auto.setChecked(false))
                     .setOnCancelListener(d->auto.setChecked(false)).show();
         });
+        levelPicker=new Spinner(this);levelPicker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{getString(R.string.live_group_level_normal),getString(R.string.live_group_level_strict),getString(R.string.live_group_level_exam)}));
+        levelPicker.setVisibility(View.GONE);content.addView(levelPicker);
+        levelPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){if(position!=level){level=position;reset();}}
+            @Override public void onNothingSelected(AdapterView<?> parent){}});
+        CheckBox voice=new CheckBox(this);voice.setText(R.string.live_group_voice);voice.setChecked(true);content.addView(voice);
+        voice.setOnCheckedChangeListener((v,on)->{voiceOn=on;if(!on&&speech!=null)speech.stop();});
         FrameLayout frame=new FrameLayout(this);surface=new SurfaceView(this);surface.getHolder().addCallback(this);overlay=new GroupFaceOverlayView(this);
         frame.addView(surface,new FrameLayout.LayoutParams(-1,-1));frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
         content.addView(frame,new LinearLayout.LayoutParams(-1,FeatureUi.dp(this,CAMERA_DP)));cameraFrame=frame;
@@ -77,6 +92,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
             frontCamera=!frontCamera;release();restartTracking();open();
         });
         status=FeatureUi.text(content,getString(R.string.live_group_wait));FeatureUi.status(status);slim(status,10,8);
+        progress=FeatureUi.text(content,"");slim(progress,0,4);progress.setVisibility(View.GONE);
         readyTitle=FeatureUi.text(content,getString(R.string.live_group_tap_manual));slim(readyTitle,0,6);readyTitle.setVisibility(View.GONE);
         readyRows=new LinearLayout(this);readyRows.setOrientation(LinearLayout.VERTICAL);content.addView(readyRows);
         confirm=FeatureUi.button(content,getString(R.string.live_group_confirm_count,0));confirm.setEnabled(false);confirm.setOnClickListener(v->review());
@@ -109,12 +125,12 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
         readyRows.addView(row);return what;
     }
     private boolean allowed(){return active&&!isFinishing()&&repository!=null&&repository.authorized();}
-    private void reset(){epoch++;countdown.clear();recorded.clear();announcer.clear();final int frames=autoMode?AUTO_FRAMES:3;ready=Collections.emptyList();readyEntries=Collections.emptyList();dismissed.clear();if(confirm!=null)confirm.setEnabled(false);if(readyRows!=null)readyRows.removeAllViews();shownList=null;if(readyTitle!=null)readyTitle.setVisibility(View.GONE);if(overlay!=null)overlay.clear();if(individualRows!=null)individualRows.removeAllViews();if(!worker.isShutdown())worker.execute(()->{gate.clear();identities.clear();identities.ready.clear();identities.required=frames;});}
+    private void reset(){epoch++;countdown.clear();recorded.clear();announcer.clear();final int frames=autoMode?autoFrames():3;ready=Collections.emptyList();readyEntries=Collections.emptyList();dismissed.clear();if(confirm!=null)confirm.setEnabled(false);if(readyRows!=null)readyRows.removeAllViews();shownList=null;if(readyTitle!=null)readyTitle.setVisibility(View.GONE);if(overlay!=null)overlay.clear();if(individualRows!=null)individualRows.removeAllViews();if(!worker.isShutdown())worker.execute(()->{gate.clear();identities.clear();identities.ready.clear();identities.required=frames;});}
     /** Camera interruption: discard in-progress evidence but keep students who already passed. */
     private void restartTracking(){epoch++;countdown.clear();if(overlay!=null)overlay.clear();if(individualRows!=null)individualRows.removeAllViews();if(!worker.isShutdown())worker.execute(()->{gate.clear();identities.dropTracks();});}
     private void setAuto(boolean enabled){
         if(autoMode==enabled)return;autoMode=enabled;reset();
-        confirm.setVisibility(enabled?View.GONE:View.VISIBLE);
+        confirm.setVisibility(enabled?View.GONE:View.VISIBLE);levelPicker.setVisibility(enabled?View.VISIBLE:View.GONE);
         notice.setText(enabled?R.string.live_group_auto_short:R.string.live_group_notice);
         cameraFrame.getLayoutParams().height=FeatureUi.dp(this,enabled?AUTO_CAMERA_DP:CAMERA_DP);cameraFrame.requestLayout();
     }
@@ -149,8 +165,18 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
         }
     }
     private void notice(String message){holdStatus=SystemClock.elapsedRealtime()+AUTO_WAIT_MS;status.setText(message);}
+    /** "Đã ghi x/y": counted from saved attendance, refreshed at most every 3 seconds on the worker thread. */
+    private void refreshProgress(){
+        long now=SystemClock.elapsedRealtime();if(progress==null||now-progressAt<3000||worker.isShutdown())return;progressAt=now;
+        worker.execute(()->{
+            int total=0,done=0;
+            try{for(String[] s:repository.students()){total++;if(repository.recordedToday(s[0]))done++;}}catch(RuntimeException ignored){return;}
+            final int t=total,d=done;
+            main.post(()->{if(!isFinishing()&&progress!=null){progress.setText(getString(R.string.live_group_progress,d,t));progress.setVisibility(t==0?View.GONE:View.VISIBLE);}});
+        });
+    }
     private void say(String message){
-        if(speechReady&&speech!=null)speech.speak(message,android.speech.tts.TextToSpeech.QUEUE_ADD,null,"auto");
+        if(voiceOn&&speechReady&&speech!=null)speech.speak(message,android.speech.tts.TextToSpeech.QUEUE_ADD,null,"auto");
     }
     private void speakResult(LiveGroupAnnouncer.Speech result){
         if(result==null)return;List<String> parts=new ArrayList<>();
@@ -266,7 +292,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
                     try{vector=model.getFaceEmbedding(aligned);
                         // A cache can expire during identify; reload only in that case.
                         var found=GroupFaceMatcher.match(Collections.singletonList(vector),candidates==null?repository.candidates():candidates).get(0);
-                        return autoMode&&found.studentId!=null&&found.margin<AUTO_MARGIN?new GroupFaceMatcher.Match(null,null,true):found;
+                        return autoMode&&found.studentId!=null&&found.margin<autoMargin()?new GroupFaceMatcher.Match(null,null,true):found;
                     }finally{if(vector!=null)Arrays.fill(vector,0);aligned.recycle();}
                 }));real.add(live);
             }
@@ -345,7 +371,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
             boolean done=saved;main.post(()->{committing=false;if(!allowed()||request!=lifecycleEpoch)return;
                 if(done)forget(id);
                 status.setText(done?getString(R.string.live_group_spoken,1):getString(R.string.live_group_retry));
-                if(done&&speechReady&&speech!=null)speech.speak(getString(R.string.live_group_spoken,1),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"individual-saved");});
+                if(done&&voiceOn&&speechReady&&speech!=null)speech.speak(getString(R.string.live_group_spoken,1),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"individual-saved");});
         });
     }
     private void commit(List<String> expected){
@@ -361,7 +387,7 @@ public class LiveGroupActivity extends AppCompatActivity implements SurfaceHolde
                         ()->active&&request==epoch&&identities.ready.ids(SystemClock.elapsedRealtime()).containsAll(expected)&&AttendanceContextGuard.check(this,subject)==AttendanceContextPolicy.Verdict.PASS);
             }catch(RuntimeException ignored){}finally{gate.clear();identities.clear();}
             boolean done=saved;main.post(()->{committing=false;if(request!=epoch||!active)return;reset();status.setText(done?R.string.live_group_saved:R.string.live_group_retry);
-                if(done&&speechReady&&speech!=null)speech.speak(getString(R.string.live_group_spoken,expected.size()),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"group-saved");});
+                if(done&&voiceOn&&speechReady&&speech!=null)speech.speak(getString(R.string.live_group_spoken,expected.size()),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"group-saved");});
         });
     }
     private void release(){if(camera!=null){Camera old=camera;camera=null;try{old.setPreviewCallback(null);old.stopPreview();}catch(RuntimeException ignored){}try{old.release();}catch(RuntimeException ignored){}}}

@@ -24,7 +24,7 @@
     <string name="live_group_ambiguous">Chưa rõ là ai</string>
     <string name="live_group_too_many">Quá 5 người trong khung. Hãy chia nhóm nhỏ.</string>
     <string name="live_group_auto">Tự động điểm danh</string>
-    <string name="live_group_auto_notice">Máy sẽ tự lưu điểm danh mà không chờ giảng viên xác nhận. Mỗi lượt tối đa 5 người: nhìn thẳng, chớp mắt, rồi đứng yên 3 giây. Cả nhóm đạt thì máy nói “Cảm ơn”; ai chưa đạt máy gọi tên. Nếu tên hiện sai, chạm vào tên đó để hủy. Chế độ thử nghiệm: vẫn có thể nhận nhầm và không bảo đảm chống video phát lại; hãy kiểm tra lại lịch sử điểm danh.</string>
+    <string name="live_group_auto_notice">Máy sẽ tự lưu điểm danh mà không chờ giảng viên xác nhận. Nên đặt điện thoại lên giá đỡ cho khỏi rung. Mỗi lượt tối đa 5 người: nhìn thẳng, chớp mắt, rồi đứng yên 3 giây. Cả nhóm đạt thì máy nói “Cảm ơn”; ai chưa đạt máy gọi tên. Nếu tên hiện sai, chạm vào tên đó để hủy. Chế độ thử nghiệm: vẫn có thể nhận nhầm và không bảo đảm chống video phát lại; hãy kiểm tra lại lịch sử điểm danh.</string>
     <string name="live_group_auto_wait">Nhìn thẳng và chớp mắt.</string>
     <string name="live_group_auto_pending">%1$d giây</string>
     <string name="live_group_cancelled">Đã hủy %1$s. Vui lòng điểm danh thủ công.</string>
@@ -33,7 +33,12 @@
     <string name="live_group_auto_done">Đã điểm danh</string>
     <string name="live_group_auto_unsure">Chưa chắc • điểm danh thủ công</string>
     <string name="live_group_thanks">Cảm ơn</string>
-    <string name="live_group_failed">%1$s không đạt</string>
+    <string name="live_group_failed">%1$s chưa đạt, hãy nhìn thẳng và chớp mắt</string>
+    <string name="live_group_voice">Đọc kết quả bằng giọng nói</string>
+    <string name="live_group_progress">Đã ghi %1$d/%2$d sinh viên</string>
+    <string name="live_group_level_normal">Mức thường</string>
+    <string name="live_group_level_strict">Mức chặt (khó nhận nhầm hơn)</string>
+    <string name="live_group_level_exam">Mức thi (chặt nhất, chậm hơn)</string>
     <string name="live_group_failed_unknown">Có người chưa nhận diện được</string>
     <string name="live_group_auto_short">Thử nghiệm: máy tự lưu, vẫn có thể nhận nhầm.</string>
     <string name="live_group_tap_auto">Tự lưu sau 3 giây · chạm vào tên nếu sai</string>
