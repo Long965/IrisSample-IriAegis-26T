@@ -48,6 +48,13 @@ def is_sync_checkin_hash(value: object) -> bool:
     return current is not None and 600_000 <= int(current[1]) <= 1_200_000
 
 
+def hash_checkin_password_if_needed(value: str) -> str:
+    """Giữ nguyên mật khẩu điểm danh đã được client băm (tránh băm hai lần); băm nếu là văn bản thô."""
+    if is_sync_checkin_hash(value):
+        return value
+    return hash_password(value)
+
+
 def verify_password(plain_password: str, stored_hash: str) -> bool:
     if not plain_password or not stored_hash:
         return False

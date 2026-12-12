@@ -28,6 +28,7 @@ from app.auth import (
     create_jwt_token,
     decode_jwt_token,
     extract_bearer_token,
+    hash_checkin_password_if_needed,
     hash_password,
     verify_password,
 )
@@ -568,7 +569,7 @@ def register_student():
             return error_response("STUDENT_EXISTS", "Mã sinh viên đã tồn tại.", 409)
 
         student = Student(student_id=student_id, full_name=full_name, email=email or None,
-                          phone=phone or None, checkin_password=hash_password(password) if password else None)
+                          phone=phone or None, checkin_password=hash_checkin_password_if_needed(password) if password else None)
         face_512 = None
         if multipart:
             dimension = enrollment_dimension()
