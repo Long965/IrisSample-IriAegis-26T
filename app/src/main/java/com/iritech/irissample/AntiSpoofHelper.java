@@ -219,6 +219,42 @@ public class AntiSpoofHelper {
         }
     }
 
+    /**
+     * Phân tích chuỗi từ 8 đến 16 frame liên tiếp để đánh giá tính ổn định qua nhiều khung hình.
+     * Tính điểm trung bình (average scoring) hoặc bỏ phiếu đa số.
+     */
+    public AntiSpoofResult classifyFaceSequence(java.util.List<Bitmap> faceFrames) {
+        if (faceFrames == null || faceFrames.isEmpty()) {
+            return new AntiSpoofResult(false, 0.0f, 1.0f);
+        }
+
+        float totalRealScore = 0.0f;
+        float totalSpoofScore = 0.0f;
+        int validFramesCount = 0;
+
+        for (Bitmap frame : faceFrames) {
+            if (frame != null) {
+                AntiSpoofResult result = classifyFace(frame);
+                totalRealScore += result.getRealScore();
+                totalSpoofScore += result.getSpoofScore();
+                validFramesCount++;
+            }
+        }
+
+        if (validFramesCount == 0) {
+            return new AntiSpoofResult(false, 0.0f, 1.0f);
+        }
+
+        float avgRealScore = totalRealScore / validFramesCount;
+        float avgSpoofScore = totalSpoofScore / validFramesCount;
+        boolean isReal = avgRealScore >= REAL_THRESHOLD;
+
+        Log.d(TAG, String.format("Kết quả chuỗi %d frames -> AvgRealScore: %.3f, AvgSpoofScore: %.3f => isReal: %b",
+                validFramesCount, avgRealScore, avgSpoofScore, isReal));
+
+        return new AntiSpoofResult(isReal, avgRealScore, avgSpoofScore);
+    }
+
     private float[] softmax(float[] logits) {
         float[] probs = new float[logits.length];
         float max = logits[0];
