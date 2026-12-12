@@ -82,6 +82,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_CHECKIN_PASSWORD = "checkin_password";
     public static final String COL_FACE_EMBEDDING = "embedding";
     public static final String COL_FACE_EMBEDDING_512 = "embedding_512";
+    public static final String COL_FACE_EMBEDDING_512_SOURCE_SHA = "embedding_512_source_sha";
 
     // Bảng ENROLLMENTS
     public static final String TABLE_ENROLLMENTS = "enrollments";
@@ -246,7 +247,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 20 || newVersion != 25) {
+        if (oldVersion < 20 || newVersion != 26) {
             throw new android.database.sqlite.SQLiteException(
                     "Unsupported database migration " + oldVersion + " -> " + newVersion);
         }
@@ -258,6 +259,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         if (!hasColumn(db, TABLE_STUDENTS, "embedding_512")) {
             db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
+        }
+        if (!hasColumn(db, TABLE_STUDENTS, COL_FACE_EMBEDDING_512_SOURCE_SHA)) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512_source_sha TEXT");
         }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
@@ -272,7 +276,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         // Room shares attendance.db. Its schema identity must match the schema
         // produced by StudentEntity and FaceEmbeddingEntity after this upgrade.
         db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'acea21e07fa10315256498111db7b832')");
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42,'ba275a4b3cfbf755c7ce5ed0e2c1be40')");
         try (Cursor violations = db.rawQuery("PRAGMA foreign_key_check", null)) {
             if (violations.moveToFirst()) {
                 throw new android.database.sqlite.SQLiteException("Foreign key violation during CV1 migration");

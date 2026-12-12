@@ -372,6 +372,15 @@ public final class FaceRepository {
         }
         registrationLock.lock();
         try {
+            StudentEntity student = database.studentDao().getById(id);
+            String sourceSha = null;
+            if (student != null && student.photoPath != null) {
+                sourceSha = com.iritech.irissample.sync.data.StudentPhotoCodec
+                        .sha256File(new java.io.File(student.photoPath));
+            }
+            if (sourceSha != null) {
+                return database.studentDao().updateEmbedding512WithSource(id, blob, sourceSha) == 1;
+            }
             return database.studentDao().updateEmbedding512(id, blob) == 1;
         } finally { registrationLock.unlock(); }
     }
