@@ -92,6 +92,31 @@ final class UserErrorMessages {
         return "Không thể gửi email báo cáo. Vui lòng thử lại.";
     }
 
+    /** Message for a failed /subjects/{id}/email-recipients call. */
+    static String recipientError(String code, int status) {
+        switch (code == null ? "" : code) {
+            case "EMAIL_RECIPIENT_CONFLICT":
+                return "Email này đã có trong danh sách người nhận trên máy chủ.";
+            case "EMAIL_RECIPIENT_NOT_FOUND":
+                return "Người nhận không còn trên máy chủ.";
+            case "SUBJECT_NOT_FOUND":
+                return "Máy chủ không có môn học này. Hãy đồng bộ rồi thử lại.";
+            case "FORBIDDEN":
+                return "Tài khoản không có quyền quản lý người nhận báo cáo.";
+            case "VALIDATION_ERROR":
+                return "Email người nhận không hợp lệ.";
+            case "INVALID_TOKEN":
+            case "MISSING_TOKEN":
+            case "UNAUTHORIZED":
+                return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+            case "NETWORK_ERROR":
+                return "Không kết nối được máy chủ.";
+        }
+        if (status == 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+        if (status == 404 || status == 405) return "Máy chủ đã chọn không hỗ trợ API người nhận báo cáo.";
+        return "Máy chủ không xử lý được yêu cầu người nhận. Vui lòng thử lại.";
+    }
+
     static String passwordResetFailure(Throwable failure) {
         if (failure instanceof SocketTimeoutException) {
             return "Máy chủ phản hồi quá chậm. Vui lòng thử lại.";
