@@ -3590,6 +3590,93 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CombinedErrorResponse'
+  /email/account-notification:
+    post:
+      tags:
+      - Email Reports
+      summary: Gửi email thông báo thay đổi tài khoản Admin
+      description: 'Android gọi sau khi tạo, sửa hoặc xóa tài khoản Admin. Gửi đồng bộ, trả `200 {"sent": true}`. `event` thuộc `account_created`, `account_updated`, `account_deleted`, `profile_updated`. Với `profile_updated` server luôn gửi về email của chính tài khoản đang đăng nhập và bỏ qua `recipient`. Các `event` còn lại chỉ SUPER_ADMIN được dùng.'
+      x-status: implemented
+      security:
+      - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - event
+              - recipient
+              - name
+              properties:
+                event:
+                  type: string
+                  enum:
+                  - account_created
+                  - account_updated
+                  - account_deleted
+                  - profile_updated
+                recipient:
+                  type: string
+                  format: email
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                details:
+                  type: string
+                  maxLength: 1000
+                  default: ''
+      responses:
+        '200':
+          description: Đã gửi email
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                    example: true
+                required:
+                - sent
+        '400':
+          description: 'Mã lỗi: INVALID_JSON.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 'Mã lỗi: INVALID_TOKEN, MISSING_TOKEN, UNAUTHORIZED.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CombinedErrorResponse'
+        '403':
+          description: 'Mã lỗi: FORBIDDEN (không phải SUPER_ADMIN nhưng `event` khác `profile_updated`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 'Mã lỗi: ADMIN_NOT_FOUND.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: 'Mã lỗi: VALIDATION_ERROR.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'Mã lỗi: EMAIL_NOT_CONFIGURED, EMAIL_SEND_FAILED.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /import/csv:
     post:
       tags:

@@ -3,7 +3,7 @@ import io
 from app import create_app, db
 from app.models import Admin, Subject, Student, Enrollment
 from app.repositories.base_repository import BaseRepository
-from app.auth import hash_password
+from app.auth import hash_checkin_password_if_needed, hash_password
 from app.csv_validation import required_csv_columns, valid_contact, valid_time_slot
 
 
@@ -96,7 +96,7 @@ def process_csv_import(csv_content: str, import_type: str = None, default_subjec
                     if row.get("phone"):
                         student.phone = row["phone"]
                     if row.get("checkin_password"):
-                        student.checkin_password = hash_password(row["checkin_password"])
+                        student.checkin_password = hash_checkin_password_if_needed(row["checkin_password"])
                     if "photo_path" in row:
                         photo = row["photo_path"]
                         student.photo_path = None if (not photo or photo.upper() == "NULL") else photo

@@ -56,11 +56,22 @@ public class EmailService {
                         || !response.body().has("sent") || !response.body().get("sent").getAsBoolean()) {
                     Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ", "
                             + com.iritech.irissample.network.ApiError.code(response) + ")");
+                    showAccountEmailFailure(appContext, UserErrorMessages.emailError(response));
                 }
             } catch (Exception error) {
                 Log.w(TAG, "Account email was not sent", error);
+                showAccountEmailFailure(appContext,
+                        "Không kết nối được máy chủ để gửi email thông báo tài khoản.");
             }
         }, "account-email").start();
+    }
+
+    /** Tells the user that the account notification email failed; the account change itself is kept. */
+    private static void showAccountEmailFailure(Context appContext, String message) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                android.widget.Toast.makeText(appContext,
+                        "Đã lưu tài khoản nhưng chưa gửi được email thông báo: " + message,
+                        android.widget.Toast.LENGTH_LONG).show());
     }
 
     private static final long JOB_POLL_INTERVAL_MS = 2_000L;
