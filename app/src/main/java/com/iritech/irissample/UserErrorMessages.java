@@ -63,6 +63,60 @@ final class UserErrorMessages {
                 : "Không thể đặt lại mật khẩu. Vui lòng thử lại.";
     }
 
+    /** Message for a failed /email/report or /email/account-notification call, by contract error code. */
+    static String emailError(Response<?> response) {
+        switch (ApiError.code(response)) {
+            case "EMAIL_NOT_CONFIGURED":
+                return "Máy chủ chưa cấu hình gửi email.";
+            case "EMAIL_SEND_FAILED":
+                return "Máy chủ không gửi được email. Vui lòng thử lại sau.";
+            case "FORBIDDEN":
+                return "Tài khoản không có quyền gửi email này.";
+            case "NO_RECIPIENTS":
+                return "Môn học chưa có người nhận nào được chọn trên máy chủ.";
+            case "SUBJECT_NOT_FOUND":
+                return "Máy chủ không có môn học này. Hãy đồng bộ rồi thử lại.";
+            case "JOB_NOT_FOUND":
+                return "Máy chủ không còn tác vụ gửi báo cáo này.";
+            case "VALIDATION_ERROR":
+                return "Người nhận hoặc nội dung email không hợp lệ.";
+            case "INVALID_TOKEN":
+            case "MISSING_TOKEN":
+            case "UNAUTHORIZED":
+                return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+        }
+        int status = response.code();
+        if (status == 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+        if (status == 404 || status == 405) return "Máy chủ đã chọn không hỗ trợ API gửi email.";
+        if (status >= 500) return "Máy chủ không gửi được email. Vui lòng thử lại sau.";
+        return "Không thể gửi email báo cáo. Vui lòng thử lại.";
+    }
+
+    /** Message for a failed /subjects/{id}/email-recipients call. */
+    static String recipientError(String code, int status) {
+        switch (code == null ? "" : code) {
+            case "EMAIL_RECIPIENT_CONFLICT":
+                return "Email này đã có trong danh sách người nhận trên máy chủ.";
+            case "EMAIL_RECIPIENT_NOT_FOUND":
+                return "Người nhận không còn trên máy chủ.";
+            case "SUBJECT_NOT_FOUND":
+                return "Máy chủ không có môn học này. Hãy đồng bộ rồi thử lại.";
+            case "FORBIDDEN":
+                return "Tài khoản không có quyền quản lý người nhận báo cáo.";
+            case "VALIDATION_ERROR":
+                return "Email người nhận không hợp lệ.";
+            case "INVALID_TOKEN":
+            case "MISSING_TOKEN":
+            case "UNAUTHORIZED":
+                return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+            case "NETWORK_ERROR":
+                return "Không kết nối được máy chủ.";
+        }
+        if (status == 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+        if (status == 404 || status == 405) return "Máy chủ đã chọn không hỗ trợ API người nhận báo cáo.";
+        return "Máy chủ không xử lý được yêu cầu người nhận. Vui lòng thử lại.";
+    }
+
     static String passwordResetFailure(Throwable failure) {
         if (failure instanceof SocketTimeoutException) {
             return "Máy chủ phản hồi quá chậm. Vui lòng thử lại.";

@@ -31,6 +31,8 @@ public class EmailRecipientAdapter extends RecyclerView.Adapter<EmailRecipientAd
     public interface OnRecipientActionListener {
         void onDeleteClick(EmailRecipient recipient);
         void onSelectionChanged(int selectedCount);
+        /** One recipient's checkbox changed (also fired per recipient by selectAll). */
+        default void onRecipientSelectionChanged(EmailRecipient recipient) { }
     }
 
     public EmailRecipientAdapter(Context context, List<EmailRecipient> recipients) {
@@ -69,6 +71,7 @@ public class EmailRecipientAdapter extends RecyclerView.Adapter<EmailRecipientAd
             boolean isChecked = holder.checkBox.isChecked();
             recipient.setSelected(isChecked);
             if (listener != null) {
+                listener.onRecipientSelectionChanged(recipient);
                 listener.onSelectionChanged(getSelectedCount());
             }
         });
@@ -120,7 +123,9 @@ public class EmailRecipientAdapter extends RecyclerView.Adapter<EmailRecipientAd
      */
     public void selectAll(boolean select) {
         for (EmailRecipient recipient : recipients) {
+            boolean changed = recipient.isSelected() != select;
             recipient.setSelected(select);
+            if (changed && listener != null) listener.onRecipientSelectionChanged(recipient);
         }
         notifyDataSetChanged();
         if (listener != null) {

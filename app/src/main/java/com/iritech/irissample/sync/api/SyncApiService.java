@@ -27,8 +27,30 @@ public interface SyncApiService {
     @GET("api/v1/sync/status")
     Call<JsonObject> getSyncStatus();
 
-    @POST("api/v1/email/report")
-    Call<JsonObject> sendReportEmail(@Body JsonObject request);
+    /** Server reads attendance and selected recipients from its DB; answers 202 with a job_id. */
+    @POST("api/v1/subjects/{subject_id}/send-report")
+    Call<JsonObject> sendSubjectReport(@retrofit2.http.Path("subject_id") String subjectId,
+                                       @Body JsonObject request);
+
+    @GET("api/v1/subjects/{subject_id}/email-recipients")
+    Call<JsonObject> listEmailRecipients(@retrofit2.http.Path("subject_id") String subjectId,
+                                         @Query("limit") int limit);
+
+    @POST("api/v1/subjects/{subject_id}/email-recipients")
+    Call<JsonObject> addEmailRecipient(@retrofit2.http.Path("subject_id") String subjectId,
+                                       @Body JsonObject request);
+
+    @retrofit2.http.PUT("api/v1/subjects/{subject_id}/email-recipients/{email_id}")
+    Call<JsonObject> updateEmailRecipient(@retrofit2.http.Path("subject_id") String subjectId,
+                                          @retrofit2.http.Path("email_id") int emailId,
+                                          @Body JsonObject request);
+
+    @retrofit2.http.DELETE("api/v1/subjects/{subject_id}/email-recipients/{email_id}")
+    Call<Void> deleteEmailRecipient(@retrofit2.http.Path("subject_id") String subjectId,
+                                    @retrofit2.http.Path("email_id") int emailId);
+
+    @GET("api/v1/jobs/{job_id}")
+    Call<JsonObject> getJob(@retrofit2.http.Path("job_id") String jobId);
 
     @POST("api/v1/email/account-notification")
     Call<JsonObject> sendAccountNotification(@Body JsonObject request);

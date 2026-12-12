@@ -47,6 +47,7 @@ import com.iritech.irissample.adapter.AttendanceRecordAdapter;
 import com.iritech.irissample.adapter.EmailRecipientAdapter;
 import com.iritech.irissample.model.AttendanceRecord;
 import com.iritech.irissample.model.EmailRecipient;
+import com.iritech.irissample.sync.data.EmailRecipientRemote;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
@@ -465,7 +466,45 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
     }
 
+    private EmailRecipientRemote recipientRemote;
+
+    private EmailRecipientRemote.Result<Boolean> recipientSyncResult(String action) {
+        return new EmailRecipientRemote.Result<Boolean>() {
+            @Override public void onSuccess(Boolean value) { }
+            @Override public void onError(String code, int status) {
+                runOnUiThread(() -> Toast.makeText(AttendanceManagementActivity.this,
+                        "Không " + action + " được người nhận trên máy chủ: "
+                                + UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show());
+            }
+        };
+    }
+
+    /** Server mode: the recipients live on the server, show those instead of an empty list. */
+    private void loadServerRecipients() {
+        if (!recipientRemote.isAvailable() || !emailRecipientList.isEmpty()) return;
+        recipientRemote.load(currentSubjectId, new EmailRecipientRemote.Result<List<EmailRecipient>>() {
+            @Override public void onSuccess(List<EmailRecipient> items) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    emailRecipientList.clear();
+                    emailRecipientList.addAll(items);
+                    emailAdapter.notifyDataSetChanged();
+                    checkEmailListEmptyState();
+                    updateSelectedCount(emailAdapter.getSelectedCount());
+                });
+            }
+            @Override public void onError(String code, int status) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    Toast.makeText(AttendanceManagementActivity.this,
+                            UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
     private void setupEmailComponent() {
+        recipientRemote = new EmailRecipientRemote(this);
         recyclerEmailList.setLayoutManager(new LinearLayoutManager(this));
         recyclerEmailList.setHasFixedSize(true);
         recyclerEmailList.setItemViewCacheSize(20);
@@ -474,6 +513,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         emailAdapter.setOnRecipientActionListener(new EmailRecipientAdapter.OnRecipientActionListener() {
             @Override
             public void onDeleteClick(EmailRecipient recipient) {
+                if (recipientRemote.isAvailable() && recipient.getEmailId() > 0) {
+                    recipientRemote.delete(currentSubjectId, recipient.getEmailId(), recipientSyncResult("xoá"));
+                }
                 emailRecipientList.remove(recipient);
                 emailAdapter.notifyDataSetChanged();
                 checkEmailListEmptyState();
@@ -484,7 +526,15 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             public void onSelectionChanged(int selectedCount) {
                 updateSelectedCount(selectedCount);
             }
+
+            @Override
+            public void onRecipientSelectionChanged(EmailRecipient recipient) {
+                if (recipientRemote.isAvailable() && recipient.getEmailId() > 0) {
+                    recipientRemote.setSelected(currentSubjectId, recipient, recipientSyncResult("cập nhật"));
+                }
+            }
         });
+        loadServerRecipients();
 
         recyclerEmailList.setAdapter(emailAdapter);
 
@@ -508,6 +558,23 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             recipient.setSelected(true);
 
             emailRecipientList.add(recipient);
+            if (recipientRemote.isAvailable()) {
+                recipientRemote.add(currentSubjectId, recipient, new EmailRecipientRemote.Result<EmailRecipient>() {
+                    @Override public void onSuccess(EmailRecipient saved) {
+                        runOnUiThread(() -> recipient.setEmailId(saved.getEmailId()));
+                    }
+                    @Override public void onError(String code, int status) {
+                        runOnUiThread(() -> {
+                            emailRecipientList.remove(recipient);
+                            emailAdapter.notifyDataSetChanged();
+                            checkEmailListEmptyState();
+                            updateSelectedCount(emailAdapter.getSelectedCount());
+                            Toast.makeText(AttendanceManagementActivity.this,
+                                    UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+            }
             emailAdapter.notifyDataSetChanged();
             checkEmailListEmptyState();
             updateSelectedCount(emailAdapter.getSelectedCount());
@@ -544,6 +611,35 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     || syncPrefs.getAuthToken().trim().isEmpty())) {
                 Toast.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
                         Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (useServer) {
+                // The server reads attendance and selected recipients from its own database.
+                Toast.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
+                final CharSequence serverButtonText = btnSendEmail.getText();
+                btnSendEmail.setEnabled(false);
+                btnSendEmail.setText(R.string.report_email_sending);
+                EmailService.sendSubjectReport(this, currentSubjectId, filterStartDate, filterEndDate,
+                        new EmailService.EmailCallback() {
+                    @Override public void onSuccess() {
+                        runOnUiThread(() -> {
+                            if (isDestroyed() || isFinishing()) return;
+                            btnSendEmail.setEnabled(true);
+                            btnSendEmail.setText(serverButtonText);
+                            Toast.makeText(AttendanceManagementActivity.this,
+                                    "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
+                        });
+                    }
+                    @Override public void onError(String error) {
+                        runOnUiThread(() -> {
+                            if (isDestroyed() || isFinishing()) return;
+                            btnSendEmail.setEnabled(true);
+                            btnSendEmail.setText(serverButtonText);
+                            Toast.makeText(AttendanceManagementActivity.this,
+                                    "Gửi email thất bại: " + error, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
                 return;
             }
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
@@ -604,36 +700,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 }
                 return;
             }
-            String htmlBody = "<html><body><h3>Kính gửi</h3><p>Đây là báo cáo lịch sử dữ liệu điểm danh được gửi tự động từ ứng dụng quản lý.</p></body></html>";
-
-            Toast.makeText(this, "Đang tiến hành gửi email...", Toast.LENGTH_SHORT).show();
-            final CharSequence sendButtonText = btnSendEmail.getText();
-            btnSendEmail.setEnabled(false);
-            btnSendEmail.setText(R.string.report_email_sending);
-
-            EmailService.sendAttendanceReportEmail(this, recipients, subject, htmlBody, tempCsvFile, new EmailService.EmailCallback() {
-                @Override
-                public void onSuccess() {
-                    runOnUiThread(() -> {
-                        if (isDestroyed() || isFinishing()) return;
-                        btnSendEmail.setEnabled(true);
-                        btnSendEmail.setText(sendButtonText);
-                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
-                    });
-                    if (tempCsvFile.exists()) tempCsvFile.delete();
-                }
-
-                @Override
-                public void onError(String error) {
-                    runOnUiThread(() -> {
-                        if (isDestroyed() || isFinishing()) return;
-                        btnSendEmail.setEnabled(true);
-                        btnSendEmail.setText(sendButtonText);
-                        Toast.makeText(AttendanceManagementActivity.this, "Gửi email thất bại: " + error, Toast.LENGTH_SHORT).show();
-                    });
-                    if (tempCsvFile.exists()) tempCsvFile.delete();
-                }
-            });
         });
     }
 

@@ -54,7 +54,8 @@ public class EmailService {
                         .sendAccountNotification(body).execute();
                 if (!response.isSuccessful() || response.body() == null
                         || !response.body().has("sent") || !response.body().get("sent").getAsBoolean()) {
-                    Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ")");
+                    Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ", "
+                            + com.iritech.irissample.network.ApiError.code(response) + ")");
                 }
             } catch (Exception error) {
                 Log.w(TAG, "Account email was not sent", error);
@@ -62,49 +63,70 @@ public class EmailService {
         }, "account-email").start();
     }
 
-    public static void sendAttendanceReportEmail(Context context, String[] recipients,
-                                                  String subject, String htmlBody, File csvFile,
-                                                  EmailCallback callback) {
+    private static final long JOB_POLL_INTERVAL_MS = 2_000L;
+    private static final int JOB_POLL_ATTEMPTS = 30;
+
+    /**
+     * Asks the server to email the attendance report of a subject. The server takes attendance
+     * and the selected recipients from its database, answers 202 with a job_id, and the job is
+     * polled via GET /jobs/{id} until it finishes. Dates are dd/MM/yyyy or yyyy-MM-dd; null omits.
+     */
+    public static void sendSubjectReport(Context context, String subjectId, String dateFrom,
+                                         String dateTo, EmailCallback callback) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
         if (!prefs.isServerMode() || prefs.getAuthToken() == null
                 || prefs.getAuthToken().trim().isEmpty()) {
             if (callback != null) callback.onError("Cần đăng nhập Server để gửi email báo cáo");
             return;
         }
+        Context appContext = context.getApplicationContext();
         new Thread(() -> {
             try {
-                if (csvFile == null || !csvFile.isFile() || csvFile.length() > 2_000_000)
-                    throw new IllegalArgumentException("File CSV không hợp lệ hoặc vượt quá 2 MB");
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                try (FileInputStream input = new FileInputStream(csvFile)) {
-                    byte[] chunk = new byte[8192];
-                    int read;
-                    while ((read = input.read(chunk)) != -1) bytes.write(chunk, 0, read);
-                }
                 JsonObject body = new JsonObject();
-                JsonArray addresses = new JsonArray();
-                for (String address : recipients) addresses.add(address);
-                body.add("recipients", addresses);
-                body.addProperty("subject", subject);
-                body.addProperty("html", htmlBody);
-                body.addProperty("csv_base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
-                SyncApiFactory.initialize(context);
-                Response<JsonObject> response = SyncApiFactory.createService(prefs)
-                        .sendReportEmail(body).execute();
-                if (response.code() == 503)
-                    throw new IllegalStateException("Máy chủ chưa cấu hình SMTP hoặc không gửi được email");
-                if (!response.isSuccessful() || response.body() == null
-                        || !response.body().has("sent") || !response.body().get("sent").getAsBoolean())
-                    throw new IllegalStateException("Máy chủ chưa xác nhận gửi email (HTTP " + response.code() + ")");
-                if (callback != null) callback.onSuccess();
+                String from = com.iritech.irissample.network.ReportJob.isoDate(dateFrom);
+                String to = com.iritech.irissample.network.ReportJob.isoDate(dateTo);
+                if (from != null) body.addProperty("date_from", from);
+                if (to != null) body.addProperty("date_to", to);
+                SyncApiFactory.initialize(appContext);
+                com.iritech.irissample.sync.api.SyncApiService service = SyncApiFactory.createService(prefs);
+                Response<JsonObject> accepted = service.sendSubjectReport(subjectId, body).execute();
+                if (!accepted.isSuccessful())
+                    throw new ReportEmailException(UserErrorMessages.emailError(accepted));
+                String jobId = com.iritech.irissample.network.ReportJob.jobId(accepted.body());
+                if (jobId.isEmpty())
+                    throw new ReportEmailException("Máy chủ chưa trả mã tác vụ gửi báo cáo");
+                for (int attempt = 0; attempt < JOB_POLL_ATTEMPTS; attempt++) {
+                    Thread.sleep(JOB_POLL_INTERVAL_MS);
+                    Response<JsonObject> status = service.getJob(jobId).execute();
+                    if (!status.isSuccessful())
+                        throw new ReportEmailException(UserErrorMessages.emailError(status));
+                    switch (com.iritech.irissample.network.ReportJob.state(status.body())) {
+                        case DONE:
+                            if (callback != null) callback.onSuccess();
+                            return;
+                        case FAILED:
+                            throw new ReportEmailException("Máy chủ không gửi được email báo cáo");
+                        default:
+                    }
+                }
+                throw new ReportEmailException(
+                        "Máy chủ vẫn đang gửi báo cáo, hãy kiểm tra lại hộp thư sau ít phút");
+            } catch (ReportEmailException e) {
+                Log.w(TAG, "Report email rejected: " + e.getMessage());
+                if (callback != null) callback.onError(e.getMessage());
             } catch (Exception e) {
                 Log.e(TAG, "Report email failed", e);
-                if (callback != null) callback.onError("Không thể gửi email báo cáo. Vui lòng kiểm tra kết nối và cấu hình gửi email trên máy chủ.");
+                if (callback != null) callback.onError("Không thể gửi email báo cáo. Vui lòng kiểm tra kết nối.");
             }
         }, "report-email").start();
     }
-    
+
     private static final String TAG = "EmailService";
+
+    /** Server answered, but not with a sent confirmation; message is safe to show. */
+    private static final class ReportEmailException extends RuntimeException {
+        ReportEmailException(String message) { super(message); }
+    }
     
     // Brevo SMTP Configuration
     private static final String SMTP_HOST = "smtp-relay.brevo.com";
