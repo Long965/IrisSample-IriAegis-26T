@@ -67,3 +67,5 @@ build_log.txt
 /docs/fix-*.md
 /docs/*_REPORT.md
 *_REPORT.md
+/PERMISSIONS.md
+/FACE_CAPTURE_LIVENESS.md
