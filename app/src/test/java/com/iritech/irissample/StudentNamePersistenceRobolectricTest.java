@@ -37,9 +37,15 @@ public class StudentNamePersistenceRobolectricTest {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('M1','Math')");
             StudentRepository repo = new StudentRepository(FaceDatabase.getInstance(context));
             StudentEntity original = student("S1", "Nguyễn, Văn An", "123456");
-            original.photoPath = "original.jpg"; original.embedding = new float[]{1, 2, 3};
+            original.photoPath = "original.jpg";
+            original.embedding = new float[192]; original.embedding[0] = 1;
+            original.embedding512 = new float[512]; original.embedding512[7] = 1;
             repo.saveWithPassword(original, "M1", false, true);
             StudentEntity before = repo.getById("S1");
+            assertNotNull(before.embedding); assertEquals(192, before.embedding.length);
+            assertNotNull(before.embedding512); assertEquals(512, before.embedding512.length);
+            assertArrayEquals(original.embedding, before.embedding, 0);
+            assertArrayEquals(original.embedding512, before.embedding512, 0);
             assertEquals("Nguyễn Văn An", before.fullName);
             db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Enrolled' WHERE student_id='S1' AND subject_id='M1'");
             repo.saveWithPassword(student("S1", "Phạm, Văn; Nam", ""), "M1", true, false);
@@ -50,6 +56,7 @@ public class StudentNamePersistenceRobolectricTest {
             assertTrue(CheckinCredential.verify("123456", after.checkinPassword));
             assertEquals(before.uuid, after.uuid); assertEquals(before.photoPath, after.photoPath);
             assertArrayEquals(before.embedding, after.embedding, 0);
+            assertArrayEquals(before.embedding512, after.embedding512, 0);
             try (Cursor enrollment = db.getReadableDatabase().rawQuery("SELECT student_id,subject_id,enrollment_status FROM enrollments", null)) {
                 assertEquals(1, enrollment.getCount()); assertTrue(enrollment.moveToFirst());
                 assertEquals("S1", enrollment.getString(0)); assertEquals("M1", enrollment.getString(1));

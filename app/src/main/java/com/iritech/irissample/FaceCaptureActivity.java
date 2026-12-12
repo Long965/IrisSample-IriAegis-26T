@@ -433,14 +433,17 @@ public class FaceCaptureActivity extends AppCompatActivity
                         if (livenessEnabled) livenessLogic.start(); else startTimeoutCount();
                     }
                 });
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 Log.e(TAG, "Face initialization failed", e);
+                String missingMbf = "Sinh viên chưa có embedding MBF 512D. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.";
+                String message = missingMbf.equals(e.getMessage()) ? missingMbf
+                        : "Không thể xử lý khuôn mặt. Vui lòng thử lại.";
                 runOnUiThread(() -> {
                     if (stopped) return;
-                    tvStatus.setText("Không thể xử lý khuôn mặt. Vui lòng thử lại.");
+                    tvStatus.setText(message);
                     if (MODE_CHECKIN.equals(mode)) {
                         Toast.makeText(FaceCaptureActivity.this,
-                                "Không thể xử lý khuôn mặt. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+                                message, Toast.LENGTH_LONG).show();
                         setResult(RESULT_CANCELED);
                         finish();
                     }

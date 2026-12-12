@@ -2,6 +2,8 @@ package com.iritech.irissample;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import org.junit.After;
 import org.junit.Before;
@@ -10,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Arrays;
@@ -17,6 +20,7 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class FaceReferenceGuardRobolectricTest {
     private Context context;
     private DatabaseHelper db;
@@ -59,11 +63,40 @@ public class FaceReferenceGuardRobolectricTest {
         insertStudent("QA_LEGACY", null);
         File dir = new File(context.getExternalFilesDir(null), FaceCaptureActivity.FOLDER_STUDENTS);
         assertTrue(dir.exists() || dir.mkdirs());
-        try (FileOutputStream out = new FileOutputStream(new File(dir, "avatar_QA_LEGACY.jpg"))) {
-            out.write(new byte[]{1, 2, 3});
+        File photo = new File(dir, "avatar_QA_LEGACY.jpg");
+        Bitmap bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+        try {
+            bitmap.eraseColor(Color.BLUE);
+            try (FileOutputStream out = new FileOutputStream(photo)) {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out));
+            }
+            assertTrue(photo.length() > 3);
+            assertTrue(FaceReferenceGuard.hasReferenceFace(context, db, "QA_LEGACY"));
+        } finally {
+            bitmap.recycle(); photo.delete();
         }
+    }
 
-        assertTrue(FaceReferenceGuard.hasReferenceFace(context, db, "QA_LEGACY"));
+    @Test public void corruptLegacyPhotoWithoutEmbeddingIsRejectedByNativeDecoder() throws Exception {
+        insertStudent("QA_BAD_PHOTO", null);
+        File dir = new File(context.getExternalFilesDir(null), FaceCaptureActivity.FOLDER_STUDENTS);
+        assertTrue(dir.exists() || dir.mkdirs());
+        File photo = new File(dir, "avatar_QA_BAD_PHOTO.jpg");
+        try {
+            try (FileOutputStream out = new FileOutputStream(photo)) { out.write(new byte[]{1, 2, 3}); }
+            assertFalse(FaceReferenceGuard.hasReferenceFace(context, db, "QA_BAD_PHOTO"));
+        } finally { photo.delete(); }
+    }
+
+    @Test public void strictMbfGuardRejectsLegacySizedAndInvalid512Blobs() {
+        insertStudent("QA_BAD_MBF", null);
+        byte[][] invalid = {FaceEmbeddingConverter.fromFloatArray(vector()), new byte[2047], new byte[2048]};
+        for (byte[] blob : invalid) {
+            ContentValues values = new ContentValues(); values.put("embedding_512", blob);
+            db.getWritableDatabase().update("students", values, "student_id=?", new String[]{"QA_BAD_MBF"});
+            assertFalse(FaceReferenceGuard.hasMbf512ReferenceFace(context, db, "QA_BAD_MBF"));
+            assertFalse(FaceReferenceGuard.hasReferenceFace(context, db, "QA_BAD_MBF"));
+        }
     }
 
     private void insertStudent(String studentId, float[] embedding) {
