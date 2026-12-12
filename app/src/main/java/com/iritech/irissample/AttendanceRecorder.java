@@ -12,6 +12,9 @@ import java.util.TimeZone;
 /** Single transactional writer used after face verification. */
 final class AttendanceRecorder {
     static boolean record(Context context, String studentId, String subjectId) {
+        if (studentId == null || studentId.trim().isEmpty()
+                || subjectId == null || subjectId.trim().isEmpty())
+            throw new IllegalArgumentException("Thiếu sinh viên hoặc môn học");
         DatabaseHelper helper = DatabaseHelper.getInstance(context);
         if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subjectId)
                 || !AccessPolicy.canEditStudent(helper, subjectId, studentId))
@@ -28,8 +31,9 @@ final class AttendanceRecorder {
                     new String[]{studentId, subjectId})) {
                 if (!enrolled.moveToFirst()) throw new IllegalStateException("Sinh viên không thuộc môn học");
             }
-            try (Cursor existing = db.rawQuery("SELECT 1 FROM checkin_history WHERE student_id=? AND subject_id=? AND checkin_date=?",
-                    new String[]{studentId, subjectId, date.format(now)})) {
+            try (Cursor existing = db.rawQuery("SELECT 1 FROM checkin_history WHERE student_id=? AND subject_id=? AND "
+                    + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) + "=?",
+                    new String[]{studentId, subjectId, DatabaseHelper.dateKey(date.format(now))})) {
                 if (existing.moveToFirst()) return false;
             }
             ContentValues row = new ContentValues();

@@ -78,6 +78,12 @@ public class StudentManagementActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_management);
+        if (savedInstanceState != null) {
+            pendingStudentId = savedInstanceState.getString("pendingStudentId");
+            pendingSubjectId = savedInstanceState.getString("pendingSubjectId");
+            pendingStudentName = savedInstanceState.getString("pendingStudentName");
+            pendingSubjectName = savedInstanceState.getString("pendingSubjectName");
+        }
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
@@ -141,7 +147,6 @@ public class StudentManagementActivity extends AppCompatActivity {
             }
         });
     }
-
     // ==================== LOAD DATA ====================
 
     private void loadStudents() {
@@ -568,6 +573,10 @@ public class StudentManagementActivity extends AppCompatActivity {
 
         // Kết quả chụp khuôn mặt
         if (requestCode == REQUEST_FACE_CAPTURE) {
+            final String studentId = pendingStudentId, subjectId = pendingSubjectId;
+            final String studentName = pendingStudentName, subjectName = pendingSubjectName;
+            pendingStudentId = null;
+            pendingSubjectId = null;
             if (resultCode != RESULT_OK || data == null) {
                 Toast.makeText(this, "Điểm danh bị hủy", Toast.LENGTH_SHORT).show();
                 return;
@@ -582,7 +591,20 @@ public class StudentManagementActivity extends AppCompatActivity {
                 return;
             }
 
-            SQLiteDatabase wdb = dbHelper.getWritableDatabase();
+            if (studentId == null || subjectId == null
+                    || !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID))) {
+                Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            studentWorker.execute(() -> {
+            try {
+            if (!AttendanceRecorder.record(this, studentId, subjectId)) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                            "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
             // Ghi điểm danh
             java.util.Calendar cal = java.util.Calendar.getInstance(
                     java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
@@ -597,26 +619,34 @@ public class StudentManagementActivity extends AppCompatActivity {
                     cal.get(java.util.Calendar.MINUTE),
                     cal.get(java.util.Calendar.SECOND));
 
-            ContentValues cvCheckin = new ContentValues();
-            cvCheckin.put(DatabaseHelper.COL_STUDENT_ID, pendingStudentId);
-            cvCheckin.put(DatabaseHelper.COL_SUBJECT_ID, pendingSubjectId);
-            cvCheckin.put(DatabaseHelper.COL_CHECKIN_TIME, time);
-            cvCheckin.put(DatabaseHelper.COL_CHECKIN_DATE, date);
-            if (wdb.insert(DatabaseHelper.TABLE_CHECKIN_HISTORY, null, cvCheckin) == -1) {
-                Toast.makeText(this, "Không thể lưu điểm danh", Toast.LENGTH_LONG).show();
-                return;
-            }
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-
+            runOnUiThread(() -> {
+            if (isDestroyed() || isFinishing()) return;
             new AlertDialog.Builder(this)
                     .setTitle("Điểm danh thành công!")
-                    .setMessage("Sinh viên: " + pendingStudentName + "\n" +
-                            "Môn học: "   + pendingSubjectName  + "\n" +
+                    .setMessage("Sinh viên: " + studentName + "\n" +
+                            "Môn học: "   + subjectName  + "\n" +
                             "Thời gian: " + time + "\n" +
                             "Ngày: "      + date)
                     .setPositiveButton("OK", null)
                     .show();
+            });
+            } catch (RuntimeException failure) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                            UserErrorMessages.from(failure, "Không thể lưu điểm danh"), Toast.LENGTH_LONG).show();
+                });
+            }
+            });
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("pendingStudentId", pendingStudentId);
+        state.putString("pendingSubjectId", pendingSubjectId);
+        state.putString("pendingStudentName", pendingStudentName);
+        state.putString("pendingSubjectName", pendingSubjectName);
+        super.onSaveInstanceState(state);
     }
 
     // ==================== IMPORT CSV ====================
