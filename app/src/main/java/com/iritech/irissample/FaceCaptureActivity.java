@@ -233,6 +233,19 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_face_capture);
 
+        // Chống giả lập luồng camera: chặn emulator, root, hook và camera ảo
+        // trước khi Activity tăng độ sáng màn hình hay mở camera.
+        StreamSecurityHelper.SecurityCheckResult secResult = StreamSecurityHelper.checkEnvironment(this);
+        if (!secResult.isSafe) {
+            Toast.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
+            Intent result = new Intent();
+            result.putExtra(RESULT_FACE_MATCHED, false);
+            result.putExtra(RESULT_LIVENESS_FAILED, true);
+            setResult(RESULT_OK, result);
+            finish();
+            return;
+        }
+
         entityId          = getIntent().getStringExtra(EXTRA_STUDENT_ID);
         existingPhotoPath = getIntent().getStringExtra(EXTRA_EXISTING_PHOTO);
         String mode       = getIntent().getStringExtra(EXTRA_MODE);

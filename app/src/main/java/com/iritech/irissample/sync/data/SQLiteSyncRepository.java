@@ -11,6 +11,8 @@ import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512EmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.sync.model.SyncChange;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -786,6 +788,15 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     throw new IllegalArgumentException("Invalid student face embedding during pull");
                 }
             }
+            // MBF 512D is optional on pull: a malformed vector is dropped so one bad
+            // value cannot block the whole student row; an absent one leaves the local vector alone.
+            JsonElement faceEmbedding512 = payload.get("face_embedding_512");
+            if (faceEmbedding512 != null && !faceEmbedding512.isJsonNull()) {
+                byte[] embedding512 = decodeRemoteFaceEmbedding512(faceEmbedding512);
+                if (embedding512 != null) {
+                    values.put(DatabaseHelper.COL_FACE_EMBEDDING_512, embedding512);
+                }
+            }
         }
 
         values.put("uuid", uuid);
@@ -846,6 +857,24 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
             }
         }
+    }
+
+    /** Returns the stored form of a server MBF 512D vector, or null when it is not a valid one. */
+    static byte[] decodeRemoteFaceEmbedding512(JsonElement element) {
+        if (element == null || !element.isJsonArray()) return null;
+        JsonArray array = element.getAsJsonArray();
+        if (array.size() != Mbf512SimilarityCalculator.VECTOR_DIMENSION) return null;
+        float[] embedding = new float[array.size()];
+        for (int i = 0; i < embedding.length; i++) {
+            JsonElement component = array.get(i);
+            if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber()) return null;
+            try {
+                embedding[i] = component.getAsFloat();
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return Mbf512EmbeddingConverter.fromMbf512(embedding);
     }
 
     private static byte[] decodeRemoteFaceEmbedding(JsonElement element) {
@@ -1013,6 +1042,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             sanitized.remove("face_embedding");
         }
         sanitized.remove("embedding");
+        // Contract: the client never overwrites the 512D vector; the server derives it from the photo.
+        sanitized.remove("face_embedding_512");
+        sanitized.remove("embedding_512");
 
         return sanitized;
     }
