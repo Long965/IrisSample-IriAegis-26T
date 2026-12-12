@@ -55,3 +55,10 @@ docs/
 # Generated Docker test artifacts
 /artifacts/docker-tests/
 /artifacts/backend-tests/
+
+# Local evidence / build logs (do not commit)
+/artifacts/
+/output/
+/.codex/
+/AGENTS.md
+build_log.txt
