@@ -4,12 +4,16 @@ import android.content.Context;
 import android.database.Cursor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.database.face.Mbf512EmbeddingConverter;
 import com.iritech.irissample.sync.model.SyncChange;
 import java.util.Collections;
+import android.graphics.Bitmap;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -68,6 +72,27 @@ public class Mbf512SyncPullTest {
         }
     }
 
+    private String photoPayload(JsonObject payload, int color) {
+        Bitmap bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(color);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out);
+        bitmap.recycle();
+        byte[] bytes = out.toByteArray();
+        String sha = StudentPhotoCodec.sha256(bytes);
+        payload.addProperty("photo_base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+        payload.addProperty("photo_sha256", sha);
+        return sha;
+    }
+
+    private String storedSourceSha() {
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT embedding_512_source_sha FROM students WHERE student_id='MBF1'", null)) {
+            assertTrue(c.moveToFirst());
+            return c.isNull(0) ? null : c.getString(0);
+        }
+    }
+
     @Test public void validVectorIsStoredAndReadsBackExactly() {
         JsonObject payload = new JsonObject();
         JsonArray v = vector(512, 0.1f);
@@ -118,5 +143,99 @@ public class Mbf512SyncPullTest {
         assertNull(SQLiteSyncRepository.decodeRemoteFaceEmbedding512(null));
         assertNull(SQLiteSyncRepository.decodeRemoteFaceEmbedding512(new JsonPrimitive(1)));
         assertNotNull(SQLiteSyncRepository.decodeRemoteFaceEmbedding512(vector(512, 0.5f)));
+    }
+
+    @Test public void validVectorWithPhotoStoresSourceSha() {
+        JsonObject payload = new JsonObject();
+        String sha = photoPayload(payload, 0xff0000ff);
+        payload.add("face_embedding_512", vector(512, 0.6f));
+        pull(payload);
+        assertNotNull(stored512());
+        assertEquals(sha, storedSourceSha());
+    }
+
+    @Test public void changedPhotoWithoutValidVectorClearsOldVector() {
+        JsonObject first = new JsonObject();
+        photoPayload(first, 0xff00ff00);
+        first.add("face_embedding_512", vector(512, 0.7f));
+        pull(first);
+        assertNotNull(stored512());
+
+        JsonObject changed = new JsonObject();
+        photoPayload(changed, 0xffff0000);
+        pull(changed);
+        assertNull(stored512());
+        assertNull(storedSourceSha());
+    }
+
+    @Test public void deletedPhotoClearsPhotoAndVector() {
+        JsonObject first = new JsonObject();
+        photoPayload(first, 0xffabcdef);
+        first.add("face_embedding_512", vector(512, 0.8f));
+        pull(first);
+
+        JsonObject deleted = new JsonObject();
+        deleted.addProperty("photo_deleted", true);
+        pull(deleted);
+        assertNull(stored512());
+        assertNull(storedSourceSha());
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT photo_path FROM students WHERE student_id='MBF1'", null)) {
+            assertTrue(c.moveToFirst());
+            assertTrue(c.isNull(0));
+        }
+    }
+
+    @Test public void nullPhotoFieldsClearPhotoAndVector() {
+        JsonObject first = new JsonObject();
+        photoPayload(first, 0xff123456);
+        first.add("face_embedding_512", vector(512, 0.9f));
+        pull(first);
+
+        JsonObject cleared = new JsonObject();
+        cleared.add("photo_base64", JsonNull.INSTANCE);
+        cleared.add("photo_sha256", JsonNull.INSTANCE);
+        pull(cleared);
+        assertNull(stored512());
+        assertNull(storedSourceSha());
+    }
+
+    @Test public void rebuildQueueWritesValidVectorAndDoesNotRollbackStudent() {
+        JsonObject payload = new JsonObject();
+        photoPayload(payload, 0xffc0ffee);
+        pull(payload);
+
+        float[] vector = new float[512];
+        for (int i = 0; i < vector.length; i++) vector[i] = 0.1f + i * 0.0001f;
+        int rebuilt = repo.rebuildMissingMbf512Embeddings(path -> vector);
+        assertEquals(1, rebuilt);
+        assertNotNull(stored512());
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT full_name FROM students WHERE student_id='MBF1'", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("Test Student", c.getString(0));
+        }
+    }
+
+    @Test public void rebuildQueueExtractorErrorKeepsStudentAndRetriesLater() {
+        JsonObject payload = new JsonObject();
+        photoPayload(payload, 0xff0badc0);
+        pull(payload);
+
+        int failed = repo.rebuildMissingMbf512Embeddings(path -> {
+            throw new IllegalStateException("detector unavailable");
+        });
+        assertEquals(0, failed);
+        assertNull(stored512());
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT full_name FROM students WHERE student_id='MBF1'", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("Test Student", c.getString(0));
+        }
+
+        float[] vector = new float[512];
+        for (int i = 0; i < vector.length; i++) vector[i] = 0.2f;
+        assertEquals(1, repo.rebuildMissingMbf512Embeddings(path -> vector));
+        assertNotNull(stored512());
     }
 }

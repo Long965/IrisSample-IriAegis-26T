@@ -24,6 +24,22 @@ public final class StudentPhotoCodec {
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
+    public static String sha256File(File file) {
+        if (file == null || !file.isFile()) return null;
+        try (InputStream in = new FileInputStream(file);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (out.size() + count > MAX_BYTES) return null;
+                out.write(buffer, 0, count);
+            }
+            return sha256(out.toByteArray());
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
     private static byte[] read(File file) throws IOException {
         if (file.length() > MAX_BYTES) throw new IOException("Ảnh quá lớn");
         try (InputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -96,7 +112,7 @@ public final class StudentPhotoCodec {
                 throw new IOException("Mã kiểm tra ảnh không khớp");
             BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-            if (!"image/jpeg".equals(bounds.outMimeType) || bounds.outWidth <= 0 || bounds.outHeight <= 0
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0
                     || Math.max(bounds.outWidth, bounds.outHeight) > 1024) throw new IOException("Ảnh không hợp lệ");
             Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
             if (decoded == null) throw new IOException("Ảnh bị hỏng");

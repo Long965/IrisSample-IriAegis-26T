@@ -93,7 +93,10 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         syncPrefs = new AndroidSyncPrefs(this);
         onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
-        if (!isOnlineRegistration()) worker.execute(this::initializeLocalPhotoTools);
+        if (!isOnlineRegistration()) worker.execute(() -> {
+            try { initializeLocalPhotoTools(); }
+            catch (Exception | LinkageError e) { fail(e); }
+        });
         spinnerSubject = findViewById(R.id.spinnerStudentSubject);
         if (needsSubjectChoice()) showSubjectChoices();
         edtCheckinPassword.setSaveEnabled(false);
@@ -189,7 +192,7 @@ public class AddStudentActivity extends AppCompatActivity {
                 ? R.string.student_subject_required : R.string.student_subject_empty), false);
     }
 
-    private void initializeLocalPhotoTools() {
+    void initializeLocalPhotoTools() {
         if (faceDetector == null) {
             faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
                     .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
@@ -391,7 +394,7 @@ public class AddStudentActivity extends AppCompatActivity {
 
                     // Chỉ so sánh MBF với MBF; không so sánh chéo 192D và 512D.
                     float[] previousMbf = repo.getEmbedding512(id);
-                    if (previousMbf != null
+                    if (Mbf512SimilarityCalculator.isValidEmbedding(previousMbf)
                             && !Mbf512SimilarityCalculator.isMatch(previousMbf, mbfVector)) {
                         throw new IllegalArgumentException("Khuôn mặt MBF không khớp với sinh viên hiện tại");
                     }
@@ -401,7 +404,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     }
 
                     stageSelectedPhoto(crop, vector, mbfVector);
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     fail(e);
                 } finally {
                     if (aligned != null && !aligned.isRecycled()) aligned.recycle();
@@ -543,7 +546,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     setResult(RESULT_OK);
                     finish();
                 });
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 if (committedPhoto != null) new File(committedPhoto).delete();
                 fail(e);
             }
@@ -557,7 +560,7 @@ public class AddStudentActivity extends AppCompatActivity {
     }
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private void ui(Runnable action) { runOnUiThread(() -> { if (!destroyed && !isFinishing()) action.run(); }); }
-    private void fail(Exception e) {
+    private void fail(Throwable e) {
         Log.e("AddStudentActivity", "Student operation failed", e);
         ui(() -> { setBusy(false); toast(UserErrorMessages.from(e, "Không thể lưu dữ liệu. Hãy thử lại.")); });
     }

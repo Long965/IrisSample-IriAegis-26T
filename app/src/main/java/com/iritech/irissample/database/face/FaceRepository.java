@@ -112,9 +112,16 @@ public final class FaceRepository {
             StudentEntity original = students.getById(student.studentId);
             String originalPhoto = original == null ? null : original.photoPath;
             if (newPhoto || (students.getById(student.studentId) == null && (student.embedding != null || student.embedding512 != null))) {
+                if (student.embedding512 != null && !Mbf512SimilarityCalculator.isValidEmbedding(student.embedding512))
+                    throw new IllegalArgumentException("Vector MBF 512D không hợp lệ");
+                if (student.embedding512 != null && original != null
+                        && !Mbf512SimilarityCalculator.isValidEmbedding(original.embedding512)
+                        && FaceSimilarityCalculator.isValidEmbedding(original.embedding)
+                        && !FaceSimilarityCalculator.isValidEmbedding(student.embedding))
+                    throw new IllegalArgumentException("Cần xác minh khuôn mặt với hồ sơ 192D cũ");
                 if (student.embedding != null) {
                     float[] previous = getEmbedding(student.studentId, "students");
-                    if (previous != null && !FaceSimilarityCalculator.isMatch(previous, student.embedding)) {
+                    if (FaceSimilarityCalculator.isValidEmbedding(previous) && !FaceSimilarityCalculator.isMatch(previous, student.embedding)) {
                         throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
                     }
                     DuplicateCheckResult duplicate = checkDuplicateFace(student.embedding, "students", student.studentId);
@@ -122,7 +129,7 @@ public final class FaceRepository {
                 }
                 if (student.embedding512 != null) {
                     float[] previous512 = getEmbedding512(student.studentId);
-                    if (previous512 != null && !Mbf512SimilarityCalculator.isMatch(previous512, student.embedding512)) {
+                    if (Mbf512SimilarityCalculator.isValidEmbedding(previous512) && !Mbf512SimilarityCalculator.isMatch(previous512, student.embedding512)) {
                         throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
                     }
                     DuplicateCheckResult duplicate512 = checkDuplicateFaceMbf512(student.embedding512, student.studentId);
@@ -385,6 +392,15 @@ public final class FaceRepository {
         }
         registrationLock.lock();
         try {
+            StudentEntity student = database.studentDao().getById(id);
+            String sourceSha = null;
+            if (student != null && student.photoPath != null) {
+                sourceSha = com.iritech.irissample.sync.data.StudentPhotoCodec
+                        .sha256File(new java.io.File(student.photoPath));
+            }
+            if (sourceSha != null) {
+                return database.studentDao().updateEmbedding512WithSource(id, blob, sourceSha) == 1;
+            }
             return database.studentDao().updateEmbedding512(id, blob) == 1;
         } finally { registrationLock.unlock(); }
     }

@@ -59,6 +59,9 @@ public class StudentListActivity extends AppCompatActivity {
     private static final int REQUEST_ONLINE_FACE_CAPTURE = 1003;
 
     private String selectedStudentId = null;
+    private String pendingLocalStudentId;
+    private final java.util.concurrent.ExecutorService attendanceWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private String currentSubjectId  = null;
     private int mResultCode;
     private static final int PERMISSIONS_REQUEST_WRITE_EXTERNAL_STORAGE = 100;
@@ -140,6 +143,7 @@ public class StudentListActivity extends AppCompatActivity {
             selectedStudentId = savedInstanceState.getString("selectedStudentId");
             studentPage = savedInstanceState.getInt("studentPage", 0);
             pendingOnlineStudentId = savedInstanceState.getString("pendingOnlineStudentId");
+            pendingLocalStudentId = savedInstanceState.getString("pendingLocalStudentId");
         }
 
         //LicenseInfo licenseInfo = LicenseInfo.getInstance();
@@ -638,12 +642,11 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private String checkinDateColumn() {
-        return syncPrefs.isServerMode() ? DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE)
-                : DatabaseHelper.COL_CHECKIN_DATE;
+        return DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE);
     }
 
     private String checkinDateValue(String date) {
-        return syncPrefs.isServerMode() ? DatabaseHelper.dateKey(date) : date;
+        return DatabaseHelper.dateKey(date);
     }
 
     private void markAttendance(String studentId) {
@@ -671,11 +674,25 @@ public class StudentListActivity extends AppCompatActivity {
             return;
         }
 
-        if (!AttendanceRecorder.record(this, studentId, currentSubjectId)) return;
-        com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-
-        showAttendanceSuccess(studentId, currentTime, currentDate);
-        applyFilters();
+        final String subjectId = currentSubjectId;
+        attendanceWorker.execute(() -> {
+            try {
+                boolean recorded = AttendanceRecorder.record(this, studentId, subjectId);
+                if (recorded) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    if (recorded) {
+                        showAttendanceSuccess(studentId, currentTime, currentDate);
+                        applyFilters();
+                    } else Toast.makeText(this, "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                });
+            } catch (RuntimeException failure) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                            UserErrorMessages.from(failure, "Không thể lưu điểm danh"), Toast.LENGTH_LONG).show();
+                });
+            }
+        });
     }
 
     private void showAttendanceSuccess(String studentId, String currentTime, String currentDate) {
@@ -709,6 +726,7 @@ public class StudentListActivity extends AppCompatActivity {
         outState.putString("selectedStudentId", selectedStudentId);
         outState.putInt("studentPage", studentPage);
         outState.putString("pendingOnlineStudentId", pendingOnlineStudentId);
+        outState.putString("pendingLocalStudentId", pendingLocalStudentId);
     }
 
     @Override
@@ -730,6 +748,8 @@ public class StudentListActivity extends AppCompatActivity {
         }
 
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
+            String expectedStudentId = pendingLocalStudentId;
+            pendingLocalStudentId = null;
             if (syncPrefs.isServerMode()) return;
             if (resultCode == RESULT_OK && data != null) {
                 String photoPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
@@ -737,11 +757,10 @@ public class StudentListActivity extends AppCompatActivity {
 
                 if (isFaceMatched && photoPath == null) {
                     String capturedStudentId = data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID);
-                    if (capturedStudentId == null || capturedStudentId.isEmpty()) {
-                        capturedStudentId = selectedStudentId;
-                    }
-                    if (capturedStudentId != null && !capturedStudentId.isEmpty()) {
+                    if (expectedStudentId != null && expectedStudentId.equals(capturedStudentId)) {
                         markAttendance(capturedStudentId);
+                    } else {
+                        Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
                     }
                 } else {
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
@@ -825,6 +844,7 @@ public class StudentListActivity extends AppCompatActivity {
             }
         }
 
+        pendingLocalStudentId = studentId;
         Intent intent = new Intent(StudentListActivity.this, FaceCaptureActivity.class);
         intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId);
         intent.putExtra(FaceCaptureActivity.EXTRA_EXISTING_PHOTO, existingPhotoPath);
@@ -1039,6 +1059,11 @@ public class StudentListActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
+    }
+
+    @Override protected void onDestroy() {
+        attendanceWorker.shutdown();
+        super.onDestroy();
     }
 
     private void deleteStudentPhotoFile(String studentId) {

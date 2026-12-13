@@ -72,7 +72,7 @@ public class LivenessLogicTest {
     }
 
     @Test
-    public void testFlashChallengeCompletion() {
+    public void testBlinkSequenceOnlyReachesHeadShakeWithoutCompletingLiveness() {
         livenessLogic.start();
         livenessLogic.processFaceValues(0.95f, 0.95f, 0.0f);
 
@@ -84,5 +84,6 @@ public class LivenessLogicTest {
         livenessLogic.processFaceValues(0.95f, 0.95f, 0.0f);
 
         assertEquals(LivenessLogic.State.HEAD_SHAKE_REQUESTED, livenessLogic.getCurrentState());
+        assertFalse(livenessLogic.isCompleted());
     }
 }
