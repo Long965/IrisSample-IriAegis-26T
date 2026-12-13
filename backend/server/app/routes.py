@@ -553,7 +553,12 @@ def _face_unavailable(exc):
 def register_student():
     multipart = request.mimetype == "multipart/form-data"
     try:
-        fields = _face_fields(allow_json=True)
+        try:
+            fields = _face_fields(allow_json=True)
+        except InvalidFace:
+            raise
+        except ValueError as exc:
+            return error_response("INVALID_REQUEST", str(exc), 400)
         student_id = _face_field(fields, "student_id", 255, required=True)
         full_name = _face_field(fields, "full_name", 255, required=True)
         email = _face_field(fields, "email", 255)
@@ -566,7 +571,7 @@ def register_student():
         if error:
             return error
         if db.session.get(Student, student_id) is not None:
-            return error_response("STUDENT_EXISTS", "Mã sinh viên đã tồn tại.", 409)
+            return error_response("STUDENT_CONFLICT", "Mã sinh viên đã tồn tại.", 409)
 
         student = Student(student_id=student_id, full_name=full_name, email=email or None,
                           phone=phone or None, checkin_password=hash_checkin_password_if_needed(password) if password else None)
@@ -596,7 +601,7 @@ def register_student():
     except FaceUnavailable as exc:
         return _face_unavailable(exc)
     except ValueError as exc:
-        return error_response("VALIDATION_ERROR", str(exc), 400)
+        return error_response("VALIDATION_ERROR", str(exc), 422)
     except ProgrammingError as exc:
         if getattr(exc.orig, "pgcode", None) != "42P01":
             raise
@@ -604,7 +609,7 @@ def register_student():
     except IntegrityError:
         db.session.rollback()
         if db.session.get(Student, student_id) is not None:
-            return error_response("STUDENT_EXISTS", "Mã sinh viên đã tồn tại.", 409)
+            return error_response("STUDENT_CONFLICT", "Mã sinh viên đã tồn tại.", 409)
         raise
 
 
