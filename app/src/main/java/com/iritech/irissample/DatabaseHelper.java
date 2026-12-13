@@ -1128,6 +1128,25 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         return null;
     }
+    /** Older versions stored the typed check-in password; hash those rows without waiting for a check-in. */
+    @androidx.annotation.WorkerThread
+    public int hashPlaintextCheckinPasswords() {
+        SQLiteDatabase db = getWritableDatabase();
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        try (Cursor cursor = db.rawQuery("SELECT student_id, checkin_password FROM students "
+                + "WHERE checkin_password != '' AND checkin_password NOT LIKE '$%'", null)) {
+            while (cursor.moveToNext()) rows.add(new String[]{cursor.getString(0), cursor.getString(1)});
+        }
+        int hashed = 0;
+        for (String[] row : rows) {
+            if (PasswordHash.isHash(row[1])) continue;
+            ContentValues values = new ContentValues();
+            values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(row[1]));
+            hashed += db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", row);
+        }
+        return hashed;
+    }
+
     public Cursor getAllStudents() {
         SQLiteDatabase db = this.getReadableDatabase();
         return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " ORDER BY " + COL_FULL_NAME, null);

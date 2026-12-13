@@ -166,6 +166,13 @@ public class MainActivity extends AppCompatActivity {
         }
 
         checkFirstLoginAndShowDialog();
+        new Thread(() -> {
+            try {
+                dbHelper.hashPlaintextCheckinPasswords();
+            } catch (RuntimeException failure) {
+                Log.w("MainActivity", "Could not hash old check-in passwords", failure);
+            }
+        }, "hash-checkin-passwords").start();
 
         try {
             PackageInfo pInfo = this.getPackageManager().getPackageInfo(this.getPackageName(), 0);

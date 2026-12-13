@@ -223,6 +223,8 @@ public class ProfileActivity extends AppCompatActivity {
 
             if ("SUPER_ADMIN".equals(role)) {
                 textViewEmployeeCode.setVisibility(View.GONE);
+                ((TextView) findViewById(R.id.textViewEmailHint))
+                        .setText("* Email Super Admin không thể thay đổi");
             } else {
                 int codeIdx = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
                 if (codeIdx != -1) {

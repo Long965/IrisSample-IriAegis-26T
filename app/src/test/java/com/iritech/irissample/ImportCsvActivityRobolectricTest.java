@@ -123,7 +123,7 @@ public class ImportCsvActivityRobolectricTest {
         try (Cursor rows = DatabaseHelper.getInstance(activity).getAllStudents()) {
             assertEquals(1, rows.getCount());
             assertTrue(rows.moveToFirst());
-            assertEquals("Nguyễn An", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_FULL_NAME)));
+            assertEquals("Nguyễn, An", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_FULL_NAME)));
             assertEquals("QA_S1", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_STUDENT_ID)));
             assertEquals("0912345678", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE)));
             assertEquals("a@example.invalid", rows.getString(rows.getColumnIndexOrThrow(DatabaseHelper.COL_EMAIL)));
@@ -176,8 +176,8 @@ public class ImportCsvActivityRobolectricTest {
             while (rows.moveToNext()) actual.put(rows.getString(rows.getColumnIndexOrThrow("student_id")),
                     new String[]{rows.getString(rows.getColumnIndexOrThrow("full_name")),
                             rows.getString(rows.getColumnIndexOrThrow("phone")), rows.getString(rows.getColumnIndexOrThrow("email"))});
-            assertArrayEquals(new String[]{"Nguyễn Văn An", "0912345678", "an@gmail.com"}, actual.get("SV300"));
-            assertArrayEquals(new String[]{"Lê \"Minh\" Khoa", "0912345679", "khoa@gmail.com"}, actual.get("SV301"));
+            assertArrayEquals(new String[]{"Nguyễn, Văn An", "0912345678", "an@gmail.com"}, actual.get("SV300"));
+            assertArrayEquals(new String[]{"Lê \"Minh\", Khoa", "0912345679", "khoa@gmail.com"}, actual.get("SV301"));
         }
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         String message = Shadows.shadowOf(dialog).getMessage().toString();

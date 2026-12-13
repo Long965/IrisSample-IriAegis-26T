@@ -11,6 +11,7 @@
         android:padding="20dp">
 
         <TextView
+            android:id="@+id/dialogLblStudentId"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Mã sinh viên *"
@@ -32,6 +33,7 @@
             android:layout_marginBottom="12dp" />
 
         <TextView
+            android:id="@+id/dialogLblStudentName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Họ và tên *"

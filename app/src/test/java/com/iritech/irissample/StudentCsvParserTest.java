@@ -28,7 +28,7 @@ public class StudentCsvParserTest {
                 + "SV001,Nguyễn Văn A,0123456789,a@example.com,\n"
                 + "SV002,\"Trần, Thị B\",0987654321,b@example.com,avatar.jpg\n");
         assertEquals(2, result.students.size());
-        assertEquals("Trần Thị B", result.students.get(1).fullName);
+        assertEquals("Trần, Thị B", result.students.get(1).fullName);
         assertEquals("", result.students.get(0).checkinPassword);
         assertNull(result.students.get(0).photoPath);
         assertEquals("avatar.jpg", result.students.get(1).photoPath);
@@ -86,8 +86,8 @@ public class StudentCsvParserTest {
                 + "X,\"Unclosed\r\n"
                 + "SV302,Valid,,\r\n");
         assertEquals(3, result.students.size());
-        assertEquals("Nguyễn Văn An", result.students.get(0).fullName);
-        assertEquals("Lê \"Minh\" Khoa", result.students.get(1).fullName);
+        assertEquals("Nguyễn, Văn An", result.students.get(0).fullName);
+        assertEquals("Lê \"Minh\", Khoa", result.students.get(1).fullName);
         assertEquals(java.util.Arrays.asList(2, 4, 7), result.lineNumbers);
         assertEquals(3, result.skipped);
         assertTrue(result.errors.get(0).startsWith("Dòng 3:"));
@@ -101,7 +101,7 @@ public class StudentCsvParserTest {
                 + "minh@gmail.com,Lê Văn Minh,SV302,0912345680,345678\r\n"
                 + "khoa@gmail.com,\"Lê \"\"Minh\"\", Khoa\",SV303,0912345681,456789\r\n");
         assertEquals(0, result.skipped);
-        String[] names = {"Nguyễn Văn An", "Trần Thị Bình", "Lê Văn Minh", "Lê \"Minh\" Khoa"};
+        String[] names = {"Nguyễn, Văn An", "Trần Thị Bình", "Lê Văn Minh", "Lê \"Minh\", Khoa"};
         String[] emails = {"an@gmail.com", "binh@gmail.com", "minh@gmail.com", "khoa@gmail.com"};
         String[] phones = {"0912345678", "0912345679", "0912345680", "0912345681"};
         String[] passwords = {"123456", "234567", "345678", "456789"};

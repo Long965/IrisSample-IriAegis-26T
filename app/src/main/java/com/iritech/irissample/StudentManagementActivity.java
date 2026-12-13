@@ -209,6 +209,11 @@ public class StudentManagementActivity extends AppCompatActivity {
         EditText edtPwd = dialogView.findViewById(R.id.dialogEdtStudentPassword);
         CheckBox chkShowPwd = dialogView.findViewById(R.id.chkShowStudentPassword);
         TextView tvLabelPassword = dialogView.findViewById(R.id.tvLabelPassword);
+        ((TextView) dialogView.findViewById(R.id.dialogLblStudentId))
+                .setText(StudentFormValidation.label(this, R.string.student_id_label, true));
+        ((TextView) dialogView.findViewById(R.id.dialogLblStudentName))
+                .setText(StudentFormValidation.label(this, R.string.student_name_label, true));
+        tvLabelPassword.setText(StudentFormValidation.label(this, R.string.student_password_label, true));
         edtPwd.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) edtPwd.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
 
