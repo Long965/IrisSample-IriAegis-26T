@@ -462,11 +462,6 @@ public class AdminDetailActivity extends AppCompatActivity {
         layoutActionButtons.setVisibility(View.VISIBLE);
         layoutPasswordSection.setVisibility(View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        editTextEmail.setEnabled(true);
-        editTextEmail.setFocusableInTouchMode(true);
-        editTextEmail.setClickable(true);
-        editTextEmail.setTextColor(getColor(R.color.colorTextPrimary));
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
