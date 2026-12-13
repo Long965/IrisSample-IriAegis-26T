@@ -1708,8 +1708,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 DuplicateCheckResult duplicateMbf =
                         repo.checkDuplicateFaceMbf512(mbfEmbedding, entityId);
                 if (duplicateMbf.isDuplicate()) {
-                    throw new IllegalArgumentException("Khuôn mặt MBF đã tồn tại: "
-                            + duplicateMbf.getMatchedEntityId());
+                    showDuplicateFace(duplicateMbf);
+                    return;
                 }
             } else if (mbfEnabled && FOLDER_ADMINS.equals(targetFolder)) {
                 // Admin: luu 512D MBF. Khong bao gio so sanh cheo 192D voi 512D.
@@ -1776,6 +1776,18 @@ public class FaceCaptureActivity extends AppCompatActivity
 
 
     // ==================== CÁC HÀM BỔ TRỢ ====================
+
+    /** A duplicate is a real answer, so it must not be hidden behind the generic capture error. */
+    private void showDuplicateFace(DuplicateCheckResult duplicate) {
+        String message = UserErrorMessages.fromValidation(duplicate.getMessage(),
+                "Khuôn mặt đã được đăng ký cho tài khoản khác.");
+        runOnUiThread(() -> {
+            if (stopped) return;
+            resetCaptureState();
+            tvStatus.setText(message);
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        });
+    }
 
     /** Match stored vectors; display photos are not part of the matching decision. */
     private DuplicateCheckResult checkDuplicateFace(float[] newEmbedding, String currentEntityId) {
