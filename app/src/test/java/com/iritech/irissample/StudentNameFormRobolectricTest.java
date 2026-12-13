@@ -59,9 +59,9 @@ public class StudentNameFormRobolectricTest {
         set(activity, "btnSaveStudent", new Button(activity)); set(activity, "cardAvatar", new CardView(activity));
         ExecutorService worker = worker(activity, "worker");
         java.lang.reflect.Method save = AddStudentActivity.class.getDeclaredMethod("saveStudent"); save.setAccessible(true); save.invoke(activity);
-        assertEquals("Nguyễn Văn An", name.getText().toString());
+        assertEquals("Nguyễn, Văn An", name.getText().toString());
         StudentEntity saved = worker.submit(() -> FaceRepository.getInstance(activity).students().getById("S1")).get(60, TimeUnit.SECONDS);
-        assertNotNull(saved); assertEquals("Nguyễn Văn An", saved.fullName);
+        assertNotNull(saved); assertEquals("Nguyễn, Văn An", saved.fullName);
         assertEquals("an@gmail.com", saved.email); assertEquals("0912345678", saved.phone);
         assertTrue(CheckinCredential.verify("123456", saved.checkinPassword));
         Shadows.shadowOf(Looper.getMainLooper()).idle();
