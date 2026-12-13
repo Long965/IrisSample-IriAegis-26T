@@ -5,6 +5,20 @@ public class DuplicateCheckResult {
     private final String matchedEntityId;
     private final String matchedName;
     private final double similarity;
+    private boolean lecturer;
+
+    public static DuplicateCheckResult lecturerDuplicate(String entityId, String name, double similarity) {
+        DuplicateCheckResult result = duplicate(entityId, name, similarity);
+        result.lecturer = true;
+        return result;
+    }
+
+    /** Warning for the person registering; see UserErrorMessages for the accepted wording. */
+    public String getMessage() {
+        return lecturer
+                ? "Khuôn mặt trùng với giảng viên " + matchedName + ". Không thể đăng ký cho sinh viên."
+                : "Khuôn mặt đã tồn tại: " + matchedEntityId;
+    }
 
     public DuplicateCheckResult(boolean isDuplicate, String matchedEntityId, String matchedName, double similarity) {
         this.isDuplicate = isDuplicate;

@@ -400,8 +400,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     }
                     DuplicateCheckResult duplicateMbf = repo.checkDuplicateFaceMbf512(mbfVector, id);
                     if (duplicateMbf.isDuplicate()) {
-                        throw new IllegalArgumentException("Khuôn mặt MBF đã tồn tại: "
-                                + duplicateMbf.getMatchedEntityId());
+                        throw new IllegalArgumentException(duplicateMbf.getMessage());
                     }
 
                     stageSelectedPhoto(crop, vector, mbfVector);
@@ -536,7 +535,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     StudentEntity student = new StudentEntity(id, name, email, phone,
                             photoChanged ? committedPhoto : staged, password, vector, mbfVector);
                     DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
-                    if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                    if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 }
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 saved = true;

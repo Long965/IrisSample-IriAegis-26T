@@ -360,10 +360,23 @@ public final class FaceRepository {
         } finally { registrationLock.unlock(); }
     }
 
+    /** A student face must not belong to another student or to any lecturer. */
     @WorkerThread public DuplicateCheckResult checkDuplicateFaceMbf512(float[] embedding512, String excludeId) {
         registrationLock.lock();
         try {
-            return Mbf512FaceMatcher.findBestMatch(embedding512, getMbf512Candidates(), excludeId);
+            DuplicateCheckResult student =
+                    Mbf512FaceMatcher.findBestMatch(embedding512, getMbf512Candidates(), excludeId);
+            if (student.isDuplicate()) return student;
+            List<Mbf512Candidate> lecturers = new ArrayList<>();
+            // A legacy 192D vector is skipped by the matcher: it cannot be compared with MBF 512D.
+            for (FaceEmbeddingEntity face : getEmbeddings("admins")) {
+                lecturers.add(new Mbf512Candidate(face.getEntityId(), face.getFullName(),
+                        FaceEmbeddingConverter.toFloatArray(face.getEmbeddingBlob())));
+            }
+            // excludeId is a student ID, so it never excludes a lecturer.
+            DuplicateCheckResult lecturer = Mbf512FaceMatcher.findBestMatch(embedding512, lecturers, null);
+            return lecturer.isDuplicate() ? DuplicateCheckResult.lecturerDuplicate(lecturer.getMatchedEntityId(),
+                    lecturer.getMatchedName(), lecturer.getSimilarity()) : student;
         } finally { registrationLock.unlock(); }
     }
 

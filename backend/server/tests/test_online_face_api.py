@@ -99,7 +99,7 @@ def test_register_checkin_and_sync(online_api, monkeypatch, dimension):
     assert "face_embedding" not in response.get_json()
     assert _register(client, headers, subject, student_id, _image()).status_code == 409
     assert _register(client, headers, subject + "_OTHER", student_id + "_OTHER", _image()).status_code == 403
-    assert _register(client, headers, subject, student_id + "_BAD", _image(), "").status_code == 400
+    assert _register(client, headers, subject, student_id + "_BAD", _image(), "").status_code == 422
 
     # Existing enrollments select their original model after the default changes.
     monkeypatch.setenv("FACE_ENROLL_DIMENSION", str(512 if dimension == 192 else 192))
@@ -130,6 +130,30 @@ def test_register_checkin_and_sync(online_api, monkeypatch, dimension):
         assert row.photo_data.startswith(b"\xff\xd8")
         assert Enrollment.query.filter_by(student_id=student_id, subject_id=subject).count() == 1
         assert CheckinHistory.query.filter_by(student_id=student_id).count() == 1
+
+
+def test_create_student_error_codes_follow_openapi(online_api):
+    """MOD04-FUNCT-NEW-001/002."""
+    app, client, subject, headers = online_api
+    student_id = subject + "_CODES"
+
+    def create(**kwargs):
+        return client.post("/api/v1/students", headers=headers, **kwargs)
+
+    body = {"student_id": student_id, "full_name": "Sinh viên QA", "subject_id": subject}
+    assert create(json=body).status_code == 201
+    repeated = create(json=body)
+    assert (repeated.status_code, repeated.get_json()["error"]["code"]) == (409, "STUDENT_CONFLICT")
+    with app.app_context():
+        assert Student.query.filter_by(student_id=student_id).count() == 1
+
+    for invalid in ({"full_name": "Sinh viên QA", "subject_id": subject}, dict(body, student_id="  "),
+                    dict(body, student_id=123), dict(body, email="khong-hop-le")):
+        response = create(json=invalid)
+        assert (response.status_code, response.get_json()["error"]["code"]) == (422, "VALIDATION_ERROR"), invalid
+
+    for broken in (create(data="{", content_type="application/json"), create(data="x", content_type="text/plain")):
+        assert (broken.status_code, broken.get_json()["error"]["code"]) == (400, "INVALID_REQUEST")
 
 
 def test_missing_model_fails_without_creating_profile(online_api, monkeypatch):

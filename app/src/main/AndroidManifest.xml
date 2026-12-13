@@ -13,7 +13,9 @@
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">
 
-        <activity android:name=".ServerSettingsActivity" android:exported="false"
+        <activity android:name=".ServerSettingsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
             android:label="Cấu hình máy chủ"
             android:windowSoftInputMode="adjustResize" />
 
@@ -29,6 +31,7 @@
 
         <activity
             android:name="com.iritech.irissample.LoginActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask">
@@ -52,40 +55,56 @@
         </activity>
 
         <activity android:name=".RegisterAdminActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AdminListActivity" />
+        <activity android:name=".AdminListActivity"
+            android:screenOrientation="portrait" />
         <activity android:name=".AdminDetailActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SubjectListActivity" />
-        <activity android:name=".StudentListActivity" />
+        <activity android:name=".SubjectListActivity"
+            android:screenOrientation="portrait" />
+        <activity android:name=".StudentListActivity"
+            android:screenOrientation="portrait" />
         <activity android:name=".AddSubjectActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ImportCsvActivity"
+            android:screenOrientation="portrait"
             android:theme="@style/AppTheme.CsvImport"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AddStudentActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ForgotPasswordActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MockCheckinActivity"
+            android:screenOrientation="portrait"
             android:label="Mock Checkin - DEMO Mode"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".StudentManagementActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".FaceCaptureActivity" />
+        <activity android:name=".FaceCaptureActivity"
+            android:screenOrientation="portrait" />
         <!-- AttendanceManagementActivity - Quản lý export CSV và gửi email báo cáo điểm danh -->
         <activity android:name=".AttendanceManagementActivity"
+            android:screenOrientation="portrait"
             android:label="Quản lý điểm danh"
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName=".StudentListActivity" />
         
         <!-- BackupRestoreActivity - Quản lý backup/restore database (chỉ Super Admin) -->
         <activity android:name=".BackupRestoreActivity"
+            android:screenOrientation="portrait"
             android:label="Backup &amp; Restore Database" />
         
         <activity android:name=".ResetPasswordActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
