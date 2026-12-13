@@ -1,7 +1,3 @@
-/**
- * Web Liveness State Machine - Port 1:1 từ LivenessLogic.java & FaceCaptureActivity_3.java
- * Đã tích hợp Stream Security (Chặn Camera ảo, Bot/JS Hook & Challenge Token)
- */
 
 const State = {
     IDLE: 'IDLE',

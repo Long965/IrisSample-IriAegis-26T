@@ -8,8 +8,10 @@ const VIRTUAL_CAM_KEYWORDS = [
     ".y4m", ".mjpeg", ".mp4", ".avi", ".mkv", "file_device"
 ];
 
+
 function checkWebStreamSecurity(mediaStream) {
     // Lớp 1: Kiểm tra luồng & tên thiết bị Camera ảo (Device Label)
+
     //return { isSafe: true, reason: "Tạm tắt để test" };
 
     if (!mediaStream) {

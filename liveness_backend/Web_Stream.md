@@ -1,6 +1,6 @@
 # TÀI LIỆU NGHIÊN CỨU & KIỂM THỬ CHỐNG GIẢ LẬP LUỒNG CAMERA TRÊN WEB (PYTHON FASTAPI)
 
-Tài liệu này mô tả các kỹ thuật tấn công giả lập luồng camera (Stream Injection) vào hệ thống nhận diện thực thể sống (Liveness Detection) trên nền tảng Web (`liveness_backend`), hướng dẫn thực hiện tấn công mẫu và cơ chế phòng thủ 4 lớp kết hợp giữa Frontend JavaScript (`stream_security.js`) và Backend Python (`main.py`).
+Tài liệu này mô tả các kỹ thuật tấn công giả lập luồng camera (Stream Injection) vào hệ thống nhận diện thực thể sống (Liveness Detection) trên nền tảng Web (`liveness_backend`), hướng dẫn thực hiện tấn công mẫu và cơ chế phòng thủ 4 lớp kết hợp giữa Frontend JavaScript (`stream_security.js`) và Backend Python (`main.py`)
 
 ---
 
