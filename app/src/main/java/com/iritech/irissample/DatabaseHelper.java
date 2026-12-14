@@ -1217,6 +1217,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+    /**
+     * App từng ghi "Not Enrolled" cho mọi lượt ghi danh, trong khi server chỉ nhận điểm danh của
+     * lượt "Enrolled". Sửa dòng cũ; trigger đưa thay đổi vào outbox để server được sửa theo.
+     */
+    @androidx.annotation.WorkerThread
+    public int repairEnrollmentStatus() {
+        ContentValues values = new ContentValues();
+        values.put(COL_ENROLLMENT_STATUS, "Enrolled");
+        return getWritableDatabase().update(TABLE_ENROLLMENTS, values,
+                COL_ENROLLMENT_STATUS + " = ?", new String[]{"Not Enrolled"});
+    }
+
     public Cursor getAbsentStudents(String subjectId, String startDate, String endDate) {
         SQLiteDatabase db = this.getReadableDatabase();
         StringBuilder sql = new StringBuilder(

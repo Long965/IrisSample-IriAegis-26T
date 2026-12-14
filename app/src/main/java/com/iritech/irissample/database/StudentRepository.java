@@ -22,7 +22,7 @@ public final class StudentRepository {
             ContentValues values = new ContentValues();
             values.put("student_id", studentId);
             values.put("subject_id", subjectId);
-            values.put("enrollment_status", "Not Enrolled");
+            values.put("enrollment_status", "Enrolled");
             database.getOpenHelper().getWritableDatabase().insert(
                     "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values);
         });
@@ -78,7 +78,7 @@ public final class StudentRepository {
                     ContentValues values = new ContentValues();
                     values.put("student_id", input.studentId);
                     values.put("subject_id", subjectId);
-                    values.put("enrollment_status", "Not Enrolled");
+                    values.put("enrollment_status", "Enrolled");
                     // IGNORE only an already existing enrollment; FK/other errors still fail the transaction.
                     database.getOpenHelper().getWritableDatabase().insert(
                             "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values);

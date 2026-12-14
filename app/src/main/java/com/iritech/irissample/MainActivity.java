@@ -169,6 +169,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 dbHelper.hashPlaintextCheckinPasswords();
+                dbHelper.repairEnrollmentStatus();
             } catch (RuntimeException failure) {
                 Log.w("MainActivity", "Could not hash old check-in passwords", failure);
             }
