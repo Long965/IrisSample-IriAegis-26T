@@ -13,8 +13,17 @@ public class DuplicateCheckResult {
         return result;
     }
 
+    private boolean student;
+
+    public static DuplicateCheckResult studentDuplicate(String entityId, String name, double similarity) {
+        DuplicateCheckResult result = duplicate(entityId, name, similarity);
+        result.student = true;
+        return result;
+    }
+
     /** Warning for the person registering; see UserErrorMessages for the accepted wording. */
     public String getMessage() {
+        if (student) return "Khuôn mặt trùng với sinh viên " + matchedName + ". Không thể đăng ký cho giảng viên.";
         return lecturer
                 ? "Khuôn mặt trùng với giảng viên " + matchedName + ". Không thể đăng ký cho sinh viên."
                 : "Khuôn mặt đã tồn tại: " + matchedEntityId;

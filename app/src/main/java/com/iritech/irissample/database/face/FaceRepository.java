@@ -67,7 +67,16 @@ public final class FaceRepository {
     @WorkerThread public DuplicateCheckResult checkDuplicateFace(float[] embedding, String type, String excludeId) {
         registrationLock.lock();
         try {
-            return FaceMatcher.findBestMatch(embedding, getEmbeddings(type), type, excludeId);
+            DuplicateCheckResult result =
+                    FaceMatcher.findBestMatch(embedding, getEmbeddings(type), type, excludeId);
+            if (result.isDuplicate() || !"admins".equals(type)
+                    || embedding.length != Mbf512SimilarityCalculator.VECTOR_DIMENSION) return result;
+            // A lecturer face must not belong to a student either, whoever was registered first.
+            // excludeId is an admin ID, so it never excludes a student.
+            DuplicateCheckResult student =
+                    Mbf512FaceMatcher.findBestMatch(embedding, getMbf512Candidates(), null);
+            return student.isDuplicate() ? DuplicateCheckResult.studentDuplicate(student.getMatchedEntityId(),
+                    student.getMatchedName(), student.getSimilarity()) : result;
         } finally { registrationLock.unlock(); }
     }
 

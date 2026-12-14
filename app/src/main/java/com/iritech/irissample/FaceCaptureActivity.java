@@ -1060,14 +1060,21 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
     }
 
-    /** Cắt vùng rộng (~2.7x) quanh mặt. KHÔNG recycle src. Trả bản copy nếu trùng src. */
+    /**
+     * Cắt vùng rộng (tối đa 2.7x) quanh mặt theo đúng tiền xử lý của MiniVision: khung hình không
+     * đủ chỗ thì giảm tỉ lệ, chạm mép thì dời vùng cắt vào trong, không cắt cụt (cắt cụt làm ảnh
+     * bị bóp méo khi thu về 80x80). KHÔNG recycle src. Trả bản copy nếu trùng src.
+     */
     private static Bitmap cropExpandedFace(Bitmap src, Rect bounds) {
-        int half = (int) (Math.max(bounds.width(), bounds.height()) * 2.7f / 2.0f);
-        int ex = Math.max(0, bounds.centerX() - half);
-        int ey = Math.max(0, bounds.centerY() - half);
-        int ew = Math.min(src.getWidth()  - ex, half * 2);
-        int eh = Math.min(src.getHeight() - ey, half * 2);
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null;
+        float scale = Math.min(2.7f, Math.min(
+                (src.getWidth() - 1f) / bounds.width(),
+                (src.getHeight() - 1f) / bounds.height()));
+        int ew = (int) (bounds.width() * scale);
+        int eh = (int) (bounds.height() * scale);
         if (ew <= 0 || eh <= 0) return null;
+        int ex = Math.max(0, Math.min(bounds.centerX() - ew / 2, src.getWidth() - ew));
+        int ey = Math.max(0, Math.min(bounds.centerY() - eh / 2, src.getHeight() - eh));
         Bitmap out = Bitmap.createBitmap(src, ex, ey, ew, eh);
         if (out == src) out = src.copy(Bitmap.Config.ARGB_8888, false);
         return out;
@@ -1731,8 +1738,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 }
                 DuplicateCheckResult duplicateAdmin = repo.checkDuplicateFace(mbfEmbedding, "admins", entityId);
                 if (duplicateAdmin.isDuplicate()) {
-                    throw new IllegalArgumentException("Khuôn mặt đã tồn tại: "
-                            + duplicateAdmin.getMatchedEntityId());
+                    showDuplicateFace(duplicateAdmin);
+                    return;
                 }
             } else {
                 // Luồng legacy vẫn giữ embedding 192D riêng.
