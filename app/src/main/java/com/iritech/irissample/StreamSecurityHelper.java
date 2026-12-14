@@ -158,9 +158,7 @@ public class StreamSecurityHelper {
         return false;
     }
 
-    // =========================================================================
     // LỚP 3: PHÁT HIỆN HOOK (XPOSED / LSPOSED / FRIDA) & APP CAMERA ẢO (VCAM)
-    // =========================================================================
     private static String detectHookOrVirtualCam(Context context) {
         // 3.1 Kiểm tra các package khả nghi đã cài trên máy
         String[] suspiciousPackages = {
