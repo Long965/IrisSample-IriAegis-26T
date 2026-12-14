@@ -446,7 +446,7 @@ public class ProfileActivity extends AppCompatActivity {
                         throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 }
                 DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 String staged = FacePhotoFiles.stage(this, "admins", crop);
                 if (faceDestroyed) FacePhotoFiles.deleteTemp(staged);
                 else runOnUiThread(() -> {
@@ -622,7 +622,7 @@ public class ProfileActivity extends AppCompatActivity {
                 DuplicateCheckResult duplicate = repo.updateAdmin(currentUserEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 FacePhotoFiles.deleteTemp(stagedPhoto);
                 postFaceUi(() -> {

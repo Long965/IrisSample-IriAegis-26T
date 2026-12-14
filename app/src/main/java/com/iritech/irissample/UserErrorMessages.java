@@ -137,7 +137,8 @@ final class UserErrorMessages {
     static String fromValidation(String message, String fallback) {
         if (message == null) return fallback;
         if (message.startsWith("Khuôn mặt đã tồn tại:")) return "Khuôn mặt đã được đăng ký cho tài khoản khác.";
-        if (message.startsWith("Khuôn mặt trùng với giảng viên ")) return message;
+        if (message.startsWith("Khuôn mặt trùng với giảng viên ")
+                || message.startsWith("Khuôn mặt trùng với sinh viên ")) return message;
         if (message.startsWith("File CSV có cột trùng tên: ")) return message;
         switch (message) {
             case "Thiếu mã hoặc tên sinh viên":

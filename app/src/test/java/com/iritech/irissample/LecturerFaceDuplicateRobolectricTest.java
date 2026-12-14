@@ -88,6 +88,23 @@ public class LecturerFaceDuplicateRobolectricTest {
                 UserErrorMessages.fromValidation(warning, "fallback"));
     }
 
+    @Test public void lecturerFaceMatchingAStudentIsRefused() throws Exception {
+        StudentEntity student = new StudentEntity("SV001", "Sinh Vien A", "", "", null, "1234",
+                null, vector(2));
+        student.embedding512 = vector(2);
+        onWorker(() -> repo.saveStudent(student, null, false, false));
+
+        DuplicateCheckResult result = onWorker(() -> repo.checkDuplicateFace(vector(2), "admins", "GV001"));
+
+        assertTrue(result.isDuplicate());
+        assertEquals("Khuôn mặt trùng với sinh viên Sinh Vien A. Không thể đăng ký cho giảng viên.",
+                UserErrorMessages.fromValidation(result.getMessage(), "fallback"));
+    }
+
+    @Test public void lecturerFaceUnlikeAnyStudentIsAccepted() throws Exception {
+        assertFalse(onWorker(() -> repo.checkDuplicateFace(vector(3), "admins", "GV001")).isDuplicate());
+    }
+
     private DuplicateCheckResult check(float[] embedding, String excludeId) throws Exception {
         return onWorker(() -> repo.checkDuplicateFaceMbf512(embedding, excludeId));
     }
