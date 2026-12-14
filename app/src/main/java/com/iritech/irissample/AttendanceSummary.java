@@ -1,0 +1,148 @@
+package com.iritech.irissample;
+
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Tổng hợp chuyên cần của một môn học. App không lưu lịch học, nên "tổng số buổi" là số ngày
+ * môn đó có ít nhất một lượt điểm danh (cùng cách tính với chế độ "Theo kì").
+ */
+final class AttendanceSummary {
+    /** Vắng quá mức này (phần trăm) là mức đỏ. */
+    static final int DANGER_PERCENT = 20;
+    /** Vắng từ mức này đến hết mức đỏ là mức vàng (sắp quá). */
+    static final int WARNING_PERCENT = 15;
+
+    enum Level { OK, WARNING, DANGER }
+
+    static final class Row {
+        final String studentId;
+        final String fullName;
+        final String email;
+        final int attended;
+        final int total;
+
+        Row(String studentId, String fullName, String email, int attended, int total) {
+            this.studentId = studentId;
+            this.fullName = fullName;
+            this.email = email;
+            this.attended = attended;
+            this.total = total;
+        }
+
+        int absent() {
+            return total - attended;
+        }
+
+        int absentPercent() {
+            return total == 0 ? 0 : Math.round(absent() * 100f / total);
+        }
+
+        /** So sánh bằng số nguyên để tỉ lệ làm tròn không đổi mức cảnh báo. */
+        Level level() {
+            if (absent() * 100 > DANGER_PERCENT * total) return Level.DANGER;
+            if (absent() > 0 && absent() * 100 >= WARNING_PERCENT * total) return Level.WARNING;
+            return Level.OK;
+        }
+    }
+
+    final int totalSessions;
+    /** Vắng nhiều nhất đứng đầu, cùng số buổi vắng thì theo họ tên. */
+    final List<Row> rows;
+
+    private AttendanceSummary(int totalSessions, List<Row> rows) {
+        this.totalSessions = totalSessions;
+        this.rows = rows;
+    }
+
+    /** startDate/endDate (dd/MM/yyyy hoặc yyyy-MM-dd) giới hạn theo kì; thiếu một bên thì lấy tất cả. */
+    static AttendanceSummary load(SQLiteDatabase db, String subjectId, String startDate, String endDate) {
+        String start = startDate == null || endDate == null ? null : DatabaseHelper.dateKey(startDate);
+        String end = start == null ? null : DatabaseHelper.dateKey(endDate);
+
+        Set<String> sessions = new HashSet<>();
+        Map<String, Set<String>> daysByStudent = new HashMap<>();
+        try (Cursor cursor = db.rawQuery("SELECT student_id, " + DatabaseHelper.sqlDateKey("checkin_date")
+                + " FROM checkin_history WHERE subject_id=?", new String[]{subjectId})) {
+            while (cursor.moveToNext()) {
+                String day = cursor.getString(1);
+                if (day == null || day.isEmpty()) continue;
+                if (start != null && (day.compareTo(start) < 0 || day.compareTo(end) > 0)) continue;
+                sessions.add(day);
+                Set<String> days = daysByStudent.get(cursor.getString(0));
+                if (days == null) daysByStudent.put(cursor.getString(0), days = new HashSet<>());
+                days.add(day);
+            }
+        }
+
+        List<Row> rows = new ArrayList<>();
+        try (Cursor cursor = db.rawQuery("SELECT s.student_id, s.full_name, s.email FROM enrollments e "
+                + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=?",
+                new String[]{subjectId})) {
+            while (cursor.moveToNext()) {
+                Set<String> days = daysByStudent.get(cursor.getString(0));
+                rows.add(new Row(cursor.getString(0), text(cursor.getString(1)), text(cursor.getString(2)),
+                        days == null ? 0 : days.size(), sessions.size()));
+            }
+        }
+        Collections.sort(rows, (a, b) -> a.absent() != b.absent()
+                ? Integer.compare(b.absent(), a.absent()) : a.fullName.compareToIgnoreCase(b.fullName));
+        return new AttendanceSummary(sessions.size(), rows);
+    }
+
+    int count(Level level) {
+        int count = 0;
+        for (Row row : rows) if (row.level() == level) count++;
+        return count;
+    }
+
+    static String label(Level level) {
+        if (level == Level.DANGER) return "Quá " + DANGER_PERCENT + "%";
+        return level == Level.WARNING ? "Sắp quá" : "";
+    }
+
+    /** CSV dấu chấm phẩy, có BOM để Excel đọc đúng tiếng Việt. */
+    String toCsv(String subjectId, String subjectName) {
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        line(csv, "DANH SÁCH CHUYÊN CẦN");
+        line(csv, "Mã môn học: " + subjectId);
+        line(csv, "Tên môn học: " + text(subjectName));
+        line(csv, "Số buổi đã điểm danh: " + totalSessions);
+        line(csv, "");
+        line(csv, "Mã Sinh Viên", "Họ Tên", "Email", "Số buổi có mặt", "Số buổi vắng",
+                "Tổng số buổi", "Tỉ lệ vắng", "Cảnh báo");
+        for (Row row : rows) {
+            line(csv, row.studentId, row.fullName, row.email, String.valueOf(row.attended),
+                    String.valueOf(row.absent()), String.valueOf(row.total),
+                    row.absentPercent() + "%", label(row.level()));
+        }
+        return csv.toString();
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static void line(StringBuilder csv, String... fields) {
+        for (int i = 0; i < fields.length; i++) {
+            if (i > 0) csv.append(';');
+            String value = fields[i];
+            // Ô bắt đầu bằng các ký tự này bị Excel hiểu là công thức.
+            if (!value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0) value = "'" + value;
+            if (value.indexOf(';') >= 0 || value.indexOf('"') >= 0
+                    || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
+                value = "\"" + value.replace("\"", "\"\"") + "\"";
+            }
+            csv.append(value);
+        }
+        csv.append("\r\n");
+    }
+}

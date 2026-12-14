@@ -91,6 +91,10 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FaceCaptureActivity"
             android:screenOrientation="portrait" />
+        <activity android:name=".AttendanceWarningActivity"
+            android:screenOrientation="portrait"
+            android:label="Cảnh báo chuyên cần"
+            android:parentActivityName=".AttendanceManagementActivity" />
         <!-- AttendanceManagementActivity - Quản lý export CSV và gửi email báo cáo điểm danh -->
         <activity android:name=".AttendanceManagementActivity"
             android:screenOrientation="portrait"

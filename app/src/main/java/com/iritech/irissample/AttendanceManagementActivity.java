@@ -167,6 +167,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         setupViewModeTabs();
         setupEmailComponent();
         setupAttendanceComponent();
+        findViewById(R.id.btnAttendanceWarning).setOnClickListener(v -> startActivity(
+                new Intent(this, AttendanceWarningActivity.class).putExtra("subject_id", currentSubjectId)));
 
         btnSelectDateRange.setText("Ngày: " + todayStr);
 

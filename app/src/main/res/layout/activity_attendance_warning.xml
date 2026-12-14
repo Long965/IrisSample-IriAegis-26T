@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/colorBackground"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_warning_header"
+        android:orientation="vertical"
+        android:paddingBottom="20dp">
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:theme="@style/AppTheme.AppBarOverlay"
+            app:popupTheme="@style/AppTheme.PopupOverlay"
+            app:title="Cảnh báo chuyên cần"
+            app:titleTextColor="@android:color/white" />
+
+        <TextView
+            android:id="@+id/textWarningSubject"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:textColor="@android:color/white"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingStart="15dp"
+            android:paddingEnd="15dp">
+
+            <LinearLayout style="@style/WarningStatTile">
+
+                <TextView
+                    android:id="@+id/textStatSessions"
+                    style="@style/WarningStatValue"
+                    android:textColor="@color/colorPrimaryDark" />
+
+                <TextView
+                    style="@style/WarningStatLabel"
+                    android:text="Buổi học" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/WarningStatTile">
+
+                <TextView
+                    android:id="@+id/textStatDanger"
+                    style="@style/WarningStatValue"
+                    android:textColor="@color/colorDangerText" />
+
+                <TextView
+                    style="@style/WarningStatLabel"
+                    android:text="Quá 20%" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/WarningStatTile">
+
+                <TextView
+                    android:id="@+id/textStatWarning"
+                    style="@style/WarningStatValue"
+                    android:textColor="@color/colorWarningText" />
+
+                <TextView
+                    style="@style/WarningStatLabel"
+                    android:text="Sắp quá" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/chipGroupWarning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipAll"
+            style="@style/WarningFilterChip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Tất cả" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDanger"
+            style="@style/WarningFilterChip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Quá 20%" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipWarning"
+            style="@style/WarningFilterChip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Sắp quá" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerWarning"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp" />
+
+        <TextView
+            android:id="@+id/textWarningEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="24dp"
+            android:textColor="@color/colorTextSecondary"
+            android:textSize="15sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnExportWarning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:minHeight="56dp"
+        android:text="Xuất danh sách ra file"
+        android:textAllCaps="false"
+        android:textColor="@android:color/white"
+        android:textSize="15sp"
+        android:letterSpacing="0"
+        app:backgroundTint="@color/colorPrimaryDark"
+        app:cornerRadius="28dp"
+        app:icon="@drawable/ic_export"
+        app:iconGravity="textStart"
+        app:iconTint="@android:color/white" />
+</LinearLayout>

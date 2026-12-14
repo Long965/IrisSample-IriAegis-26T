@@ -162,6 +162,18 @@
                             android:textAllCaps="false"
                             android:textColor="@android:color/white"
                             android:background="@drawable/button_primary" />
+
+                        <Button
+                            android:id="@+id/btnAttendanceWarning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="48dp"
+                            android:text="Cảnh báo chuyên cần"
+                            android:textSize="15sp"
+                            android:textAllCaps="false"
+                            android:textColor="@color/colorPrimaryDark"
+                            android:background="@drawable/button_secondary" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
             </LinearLayout>
