@@ -4,7 +4,7 @@ Hệ thống Xác thực Liveness Detection & Anti-Spoofing chạy trên nền t
 
 ---
 
-### 🚀 1. Hướng dẫn Cài đặt & Khởi chạy Server Python
+###  1. Hướng dẫn Cài đặt & Khởi chạy Server Python
 
 #### Bước 1: Mở Terminal tại thư mục `liveness_backend`
 ```bash
@@ -41,7 +41,7 @@ python main.py
 
 ---
 
-### 📂 3. Cấu trúc Dự án Backend:
+### 3. Cấu trúc Dự án Backend:
 ```
 liveness_backend/
 ├── main.py                   # Server FastAPI xử lý API /api/v1/verify-liveness

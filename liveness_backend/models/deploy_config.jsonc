@@ -1,0 +1,51 @@
+{
+  "model_name": "mobilenetv3_large_100",
+  "onnx_file": "deepfake_6ch.onnx",
+  "input_name": "input_6ch",
+  "output_name": "fake_prob",
+  // kích thước dữ liệu đầu vào
+  "input_shape": [1, 6, 224, 224], 
+  "channel_order": [
+    "R(t)",
+    "G(t)",
+    "B(t)",
+    "abs(R(t)-R(t-k))",
+    "abs(G(t)-G(t-k))",
+    "abs(B(t)-B(t-k))"
+  ],
+
+  "frame_gap_k": 4,
+  "bbox_expand_ratio": 0.25,
+
+  // giá trị trung bình sd điều chỉnh dữ liệu 
+  "mean_6ch": [
+    0.48500001430511475,
+    0.4560000002384186,
+    0.4059999883174896,
+    0.0,
+    0.0,
+    0.0
+  ],
+  // độ lệch chuẩn dùng để điều chỉnh mức độ phân tán 
+  "std_6ch": [
+    0.2290000021457672,
+    0.2240000069141388,
+    0.22499999403953552,
+    0.25,
+    0.25,
+    0.25
+  ],
+
+  "threshold": 0.6479, 
+  "temporal_smoothing_window": 6, // dự đoán theo thời gian 
+  "metrics_test": {
+    "video_accuracy": 0.9614,
+    "video_f1": 0.9772,
+    "video_roc_auc": 0.9889,
+    "onnx_max_diff": 1.01e-06,
+    "cpu_ms_per_pair": 4.55,
+    "onnx_size_mb": 16.04
+  }
+}
+// onnx : chứa model AI đã được huấn luyện để nhận diện deepfake 
+// json : chứa thông số 

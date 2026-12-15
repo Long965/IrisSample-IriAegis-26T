@@ -1,3 +1,7 @@
+ /**
+ * Web Liveness State Machine - Port 1:1 từ LivenessLogic.java & FaceCaptureActivity_3.java
+ * Đã tích hợp Stream Security (Chặn Camera ảo, Bot/JS Hook & Challenge Token)
+ */
 
 const State = {
     IDLE: 'IDLE',
@@ -31,6 +35,10 @@ const MAX_FRAME_YAW_DELTA_NORMAL = 35.0;
 const MIN_3D_PERSPECTIVE_VARIANCE = 0.015;
 const MIN_NOSE_PARALLAX_VARIANCE = 0.05;
 const DEFAULT_TIMEOUT_MS = 25000;
+
+// Cấu hình Frames (deploy_config.json: k=4, window=6 => 10 frame)
+const VIDEO_AI_FRAME_COUNT = 10;
+const VIDEO_AI_FRAME_INTERVAL_MS = 50; // ~20 FPS (~0.45 giây, k=4 tương đương ~200ms)
 
 let currentState = State.IDLE;
 let timeoutTimer = null;
@@ -78,7 +86,7 @@ async function fetchUsers() {
         if (data.success && data.users && data.users.length > 0) {
             usersList = data.users;
             userSelect.innerHTML = usersList.map(u => {
-                const statusTag = u.has_photo ? '✅ Đã có ảnh' : '⚠️ Chưa có ảnh';
+                const statusTag = u.has_photo ? 'Đã có ảnh' : 'Chưa có ảnh';
                 return `<option value="${u.entity_id}" data-folder="${u.folder}">[${u.folder.toUpperCase()}] ${u.entity_id} - ${u.full_name} (${statusTag})</option>`;
             }).join('');
         } else {
@@ -108,7 +116,7 @@ async function fetchLogs() {
                     </span>
                 </td>
                 <td class="p-2 text-right text-indigo-400">
-                    ${(l.real_score || 0).toFixed(2)} / ${(l.shift_score || 0).toFixed(3)}
+                    ${(l.real_score || 0).toFixed(2)} / ${l.video_fake_prob != null ? Number(l.video_fake_prob).toFixed(2) : '-'} / ${(l.shift_score || 0).toFixed(3)}
                 </td>
             </tr>
         `).join('') || `<tr><td colspan="3" class="p-4 text-center text-slate-500">Chưa có dữ liệu</td></tr>`;
@@ -356,7 +364,7 @@ function checkHeadShake(m) {
 
     if (hasTurnedLeft && hasTurnedRight) {
         if (!has3DPerspectiveShift) {
-            instructionText.innerText = "⚠️ Hãy lắc đầu thật 3D sang trái và phải";
+            instructionText.innerText = "Hãy lắc đầu thật 3D sang trái và phải";
             return;
         }
         if (Math.abs(m.yaw) > HEAD_CENTER_ANGLE) {
@@ -373,13 +381,36 @@ function checkHeadShake(m) {
     }
 }
 
-// ==================== EDGE FLASH CHALLENGE (KHÔNG CHE MẶT) + GỌI FASTAPI ====================
+// ==================== EDGE FLASH CHALLENGE + VIDEO AI FRAMES + GỌI FASTAPI ====================
+
+async function captureVideoFrameSequence(count = VIDEO_AI_FRAME_COUNT, intervalMs = VIDEO_AI_FRAME_INTERVAL_MS) {
+    const frames = [];
+    for (let i = 0; i < count; i++) {
+        const t0 = performance.now();
+        const blob = await captureWebcamBlob(0.90);
+        if (blob) frames.push(blob);
+        if (i < count - 1) {
+            const elapsed = performance.now() - t0;
+            const waitMs = Math.max(0, intervalMs - elapsed);
+            if (waitMs > 0) {
+                await new Promise(r => setTimeout(r, waitMs));
+            }
+        }
+    }
+    return frames;
+}
 
 async function triggerEdgeFlashChallenge() {
-    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt...");
+    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Đang thu chuỗi khung hình AI, giữ thẳng mặt...");
+    updateStepUI('step-4', 'active', `Thu ${VIDEO_AI_FRAME_COUNT} frame AI...`);
     const bboxSnapshot = latestFaceBBox || { x: 0.3, y: 0.2, w: 0.4, h: 0.5 };
 
+    // 0. Trích xuất chuỗi N khung hình liên tiếp trong ánh sáng bình thường (trước khi nháy Flash)
+    const videoFrames = await captureVideoFrameSequence();
+
     // 1. Thu mẫu Baseline (150ms)
+    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt (Flash Challenge)...");
+    updateStepUI('step-4', 'active', 'Đang nháy Flash...');
     await new Promise(r => setTimeout(r, 150));
     const baselineBlob = await captureWebcamBlob();
 
@@ -395,8 +426,9 @@ async function triggerEdgeFlashChallenge() {
 
     // Trả về màu mặc định
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
+    updateStepUI('step-4', 'active', 'Đang chấm MiniVision + Video AI...');
 
-    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI
+    // 4. Gửi lên FastAPI kèm challenge_token + chuỗi video_frames để chấm Flash + MiniVision + Video AI
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
@@ -409,6 +441,9 @@ async function triggerEdgeFlashChallenge() {
     formData.append("baseline_file", baselineBlob, "base.jpg");
     formData.append("red_flash_file", redBlob, "red.jpg");
     formData.append("blue_flash_file", blueBlob, "blue.jpg");
+    videoFrames.forEach((blob, idx) => {
+        formData.append("video_frames", blob, `frame_${idx}.jpg`);
+    });
 
     try {
         const res = await fetch("/api/v1/verify-liveness", { method: "POST", body: formData });
@@ -416,13 +451,18 @@ async function triggerEdgeFlashChallenge() {
         clearTimeout(timeoutTimer);
         currentChallengeToken = null;
 
+        const m = data.metrics || {};
         if (data.success) {
             changeState(State.COMPLETED, data.message);
-            updateStepUI('step-4', 'completed', `Real: ${data.metrics.real_score}`);
+            const aiTag = m.video_checked ? ` | Fake: ${Number(m.video_fake_prob).toFixed(2)}` : '';
+            updateStepUI('step-4', 'completed', `MV: ${m.real_score}${aiTag}`);
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
         } else {
             changeState(State.FAILED, data.message);
-            updateStepUI('step-4', 'failed', 'Từ chối');
+            const failTag = (m.video_checked && !m.video_is_real)
+                ? `Video AI Fake: ${Number(m.video_fake_prob).toFixed(2)}`
+                : 'Từ chối';
+            updateStepUI('step-4', 'failed', failTag);
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
         }
         fetchLogs();
@@ -437,7 +477,7 @@ async function captureRegisterMode() {
     if (typeof checkWebStreamSecurity === 'function') {
         const sec = checkWebStreamSecurity(activeMediaStream);
         if (!sec.isSafe) {
-            const msg = `❌ ${sec.reason}`;
+            const msg = ` ${sec.reason}`;
             instructionText.innerText = msg;
             alert(msg);
             return;
@@ -445,7 +485,7 @@ async function captureRegisterMode() {
     }
 
     if (!latestFaceBBox) {
-        const msg = "❌ Không tìm thấy khuôn mặt! Vui lòng đưa mặt vào khung hình trước khi chụp.";
+        const msg = " Không tìm thấy khuôn mặt! Vui lòng đưa mặt vào khung hình trước khi chụp.";
         instructionText.innerText = msg;
         alert(msg);
         return;
@@ -454,7 +494,7 @@ async function captureRegisterMode() {
     const { entityId, folder } = getSelectedEntity();
     const bboxSnapshot = latestFaceBBox;
 
-    instructionText.innerText = "⏳ Đang chụp ảnh đăng ký và đối soát khuôn mặt...";
+    instructionText.innerText = "Đang chụp ảnh đăng ký và đối soát khuôn mặt...";
 
     try {
         const blob = await captureWebcamBlob();
@@ -473,7 +513,7 @@ async function captureRegisterMode() {
         try {
             data = JSON.parse(text);
         } catch (jErr) {
-            data = { success: false, message: `❌ Lỗi Server (${res.status}): ${text || 'Internal Server Error'}` };
+            data = { success: false, message: `Lỗi Server (${res.status}): ${text || 'Internal Server Error'}` };
         }
 
         instructionText.innerText = data.message;
@@ -484,8 +524,8 @@ async function captureRegisterMode() {
             if (entityId) userSelect.value = entityId;
         }
     } catch (e) {
-        alert("❌ Lỗi chụp đăng ký: " + e.message);
-        instructionText.innerText = "❌ Lỗi chụp đăng ký: " + e.message;
+        alert("Lỗi chụp đăng ký: " + e.message);
+        instructionText.innerText = "Lỗi chụp đăng ký: " + e.message;
     }
 }
 
@@ -500,7 +540,7 @@ async function uploadStudentPhotoFile(inputEl) {
     formData.append("folder", folder);
     formData.append("photo_file", file);
 
-    instructionText.innerText = "⏳ Đang tải ảnh lên và kiểm tra trùng khuôn mặt...";
+    instructionText.innerText = "Đang tải ảnh lên và kiểm tra trùng khuôn mặt...";
 
     try {
         const res = await fetch("/api/v1/upload-student-photo", { method: "POST", body: formData });
@@ -509,7 +549,7 @@ async function uploadStudentPhotoFile(inputEl) {
         try {
             data = JSON.parse(text);
         } catch (jErr) {
-            data = { success: false, message: `❌ Lỗi Server (${res.status}): ${text || 'Internal Server Error'}` };
+            data = { success: false, message: `Lỗi Server (${res.status}): ${text || 'Internal Server Error'}` };
         }
 
         instructionText.innerText = data.message;
@@ -520,13 +560,13 @@ async function uploadStudentPhotoFile(inputEl) {
             if (entityId) userSelect.value = entityId;
         }
     } catch (e) {
-        alert("❌ Lỗi tải ảnh lên server: " + e.message);
+        alert("Lỗi tải ảnh lên server: " + e.message);
     } finally {
         inputEl.value = "";
     }
 }
 
-function captureWebcamBlob() {
+function captureWebcamBlob(quality = 0.92) {
     return new Promise((resolve) => {
         const w = videoElement.videoWidth || 640;
         const h = videoElement.videoHeight || 480;
@@ -541,7 +581,7 @@ function captureWebcamBlob() {
         ctx.drawImage(videoElement, 0, 0, w, h);
         ctx.restore();
 
-        canvasElement.toBlob((blob) => resolve(blob), 'image/jpeg', 0.92);
+        canvasElement.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
     });
 }
 
@@ -553,14 +593,14 @@ async function startCheckinMode() {
 
     // Chặn nếu chưa chọn đối tượng hoặc đối tượng chưa có ảnh mẫu
     if (!selectedUser) {
-        const msg = "❌ Vui lòng chọn đối tượng trước khi xác thực!";
+        const msg =  "Vui lòng chọn đối tượng trước khi xác thực!";
         resetLivenessState();
         instructionText.innerText = msg;
         alert(msg);
         return;
     }
     if (!selectedUser.has_photo) {
-        const msg = `⚠️ ${selectedUser.full_name} (${entityId}) chưa có ảnh mẫu! Vui lòng chụp hoặc tải ảnh đăng ký trước khi check-in Liveness.`;
+        const msg = `${selectedUser.full_name} (${entityId}) chưa có ảnh mẫu! Vui lòng chụp hoặc tải ảnh đăng ký trước khi check-in Liveness.`;
         resetLivenessState();
         instructionText.innerText = msg;
         alert(msg);
@@ -572,7 +612,7 @@ async function startCheckinMode() {
         const sec = checkWebStreamSecurity(activeMediaStream);
         if (!sec.isSafe) {
             await failLiveness(sec.reason);
-            alert(`❌ ${sec.reason}`);
+            alert(`${sec.reason}`);
             return;
         }
     }
@@ -586,7 +626,7 @@ async function startCheckinMode() {
         }
         currentChallengeToken = cData.challenge_token;
     } catch (e) {
-        alert("❌ Không lấy được phiên bảo mật từ Server!");
+        alert("Không lấy được phiên bảo mật từ Server!");
         return;
     }
 
@@ -603,7 +643,7 @@ async function startCheckinMode() {
 
 async function failLiveness(reason) {
     clearTimeout(timeoutTimer);
-    changeState(State.FAILED, `❌ ${reason}`);
+    changeState(State.FAILED, `${reason}`);
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
 
     const { entityId, folder } = getSelectedEntity();
@@ -662,12 +702,12 @@ window.addEventListener('DOMContentLoaded', async () => {
             if (!sec.isSafe) {
                 stream.getTracks().forEach(t => t.stop());
                 faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
-                instructionText.innerText = `❌ ${sec.reason}`;
+                instructionText.innerText = `${sec.reason}`;
                 const btnCheckin = document.getElementById('btn-checkin');
                 const btnRegister = document.getElementById('btn-register');
                 if (btnCheckin) btnCheckin.disabled = true;
                 if (btnRegister) btnRegister.disabled = true;
-                alert(`❌ ${sec.reason}`);
+                alert(`${sec.reason}`);
                 return;
             }
         }
@@ -684,7 +724,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         });
         await camera.start();
     } catch (err) {
-        instructionText.innerText = `❌ Không thể khởi động Camera: ${err.message}`;
+        instructionText.innerText = `Không thể khởi động Camera: ${err.message}`;
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
     }
 });

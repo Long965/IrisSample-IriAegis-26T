@@ -1,10 +1,10 @@
-# 📖 HƯỚNG DẪN TEST CÁC API VÀ ĐỐI SOÁT KẾT QUẢ TRÊN SWAGGER UI
+# HƯỚNG DẪN TEST CÁC API VÀ ĐỐI SOÁT KẾT QUẢ TRÊN SWAGGER UI
 
 Tài liệu này hướng dẫn chi tiết cách kiểm tra và chạy thử toàn bộ **Các API Production (Khớp 1:1 mã nguồn Java Android)** trực tiếp trên giao diện **Swagger UI**.
 
 ---
 
-## 🚀 1. Khởi chạy Server & Mở Swagger UI
+## 1. Khởi chạy Server & Mở Swagger UI
 
 1. Mở **Terminal / Command Prompt** tại thư mục `liveness_backend`:
    ```bash
@@ -12,11 +12,11 @@ Tài liệu này hướng dẫn chi tiết cách kiểm tra và chạy thử to�
    python main.py
    ```
 2. Mở trình duyệt Web (Chrome / Edge) và truy cập vào đường dẫn:
-   👉 **[http://localhost:8000/docs](http://localhost:8000/docs)** *(hoặc `http://127.0.0.1:8000/docs`)*
+    **[http://localhost:8000/docs](http://localhost:8000/docs)** *(hoặc `http://127.0.0.1:8000/docs`)*
 
 ---
 
-## 📋 2. Hướng dẫn Chi tiết Test từng API
+## 2. Hướng dẫn Chi tiết Test từng API
 
 ---
 
@@ -125,7 +125,7 @@ Tài liệu này hướng dẫn chi tiết cách kiểm tra và chạy thử to�
 
 ---
 
-## 🛠️ 3. Tài liệu Kỹ thuật ReDoc UI
+##  3. Tài liệu Kỹ thuật ReDoc UI
 
 Ngoài Swagger UI (`/docs`), bạn có thể xem sơ đồ tài liệu ReDoc UI chuẩn quốc tế tại:
-👉 **[http://localhost:8000/redoc](http://localhost:8000/redoc)**
+ **[http://localhost:8000/redoc](http://localhost:8000/redoc)**
