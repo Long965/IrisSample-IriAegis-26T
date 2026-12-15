@@ -1,7 +1,8 @@
 """
-Port 1:1 của 2 lớp Java dùng model TFLite:
-  - AntiSpoofHelper.java  -> AntiSpoofHelper (minivision_anti_spoof.tflite)
-  - FaceMatchHelper.java  -> FaceMatchHelper (mobile_face_net.tflite)
+Port 1:1 của 3 lớp Java dùng model TFLite:
+  - AntiSpoofHelper.java          -> AntiSpoofHelper (minivision_anti_spoof.tflite)
+  - FaceMatchHelper.java          -> FaceMatchHelper (mobile_face_net.tflite)
+  - SpoofObjectDetectorHelper.java-> SpoofObjectDetectorHelper (efficientdet_lite0.tflite)
 
 Mọi thông số (kích thước input, chuẩn hóa màu, thứ tự kênh, softmax, mapping class,
 ngưỡng) giữ nguyên như code Android.
@@ -65,7 +66,7 @@ class AntiSpoofHelper:
 
     MODEL_FILE = "minivision_anti_spoof.tflite"
 
-    # Ngưỡng xác suất đánh g ngiáười thật (Cân bằng an toàn >= 0.35f)
+    # Ngưỡng xác suất đánh giá người thật (Cân bằng an toàn >= 0.35f)
     REAL_THRESHOLD = 0.35
 
     def __init__(self, model_path: str):
@@ -278,3 +279,135 @@ class FaceMatchHelper:
         if similarity is None or np.isnan(similarity):
             return False, None  # Java: NaN > 0.75 == false
         return bool(similarity > cls.MATCH_THRESHOLD), float(similarity)
+
+
+# =====================================================================================
+# 3. SpoofObjectDetectorHelper.java (EfficientDet-Lite0 - 2-Tensor Raw Anchors)
+# =====================================================================================
+
+@dataclass
+class SpoofObjectResult:
+    detected: bool
+    label: str
+    score: float
+
+    def to_dict(self) -> dict:
+        return {
+            "detected": self.detected,
+            "label": self.label,
+            "score": round(float(self.score), 4),
+        }
+
+
+class SpoofObjectDetectorHelper:
+    """Phát hiện thiết bị điện tử / vật thể gian lận (Screen & Bezel Detection)."""
+
+    MODEL_FILE = "efficientdet_lite0.tflite"
+    SCORE_THRESHOLD = 0.30      # Hạ ngưỡng tạm xuống 0.30 cho webcam laptop
+    MIN_ANCHOR_INDEX = 0
+
+    # 4 Class ID chuẩn COCO 90-class (0-indexed)
+    FORBIDDEN_IDS = [71, 72, 76, 83]
+    FORBIDDEN_NAMES = ["tv", "laptop", "cell phone", "book"]
+
+    def __init__(self, model_path: str):
+        self._lock = threading.Lock()
+        self.tflite = None
+        self.is_model_loaded = False
+
+        self.input_width = 320
+        self.input_height = 320
+        self.is_quantized_input = True
+        self._input_index = -1
+        self._scores_index = -1
+        self.num_anchors = 19206
+        self.num_classes = 90
+
+        try:
+            if not os.path.exists(model_path):
+                logger.warning("Chưa tìm thấy file %s", model_path)
+                return
+
+            try:
+                self.tflite = Interpreter(model_path=model_path, num_threads=2)
+            except TypeError:
+                self.tflite = Interpreter(model_path=model_path)
+
+            self.tflite.allocate_tensors()
+
+            # 1. Input tensor
+            in_det = self.tflite.get_input_details()[0]
+            self._input_index = in_det["index"]
+            in_shape = [int(v) for v in in_det["shape"]]
+            if len(in_shape) == 4:
+                self.input_height = in_shape[1]
+                self.input_width = in_shape[2]
+            self.is_quantized_input = (in_det["dtype"] == np.uint8)
+
+            # 2. Tự động tìm Output tensor chứa scores [1, 19206, 90]
+            for out_det in self.tflite.get_output_details():
+                shape = [int(v) for v in out_det["shape"]]
+                if len(shape) == 3 and shape[2] >= 80:
+                    self._scores_index = out_det["index"]
+                    self.num_anchors = shape[1]
+                    self.num_classes = shape[2]
+
+            self.is_model_loaded = (self._scores_index != -1)
+            logger.info(
+                "EfficientDet-Lite0 sẵn sàng=%s! Input=%dx%d, Quantized=%s, Anchors=%d, Classes=%d",
+                self.is_model_loaded, self.input_width, self.input_height,
+                self.is_quantized_input, self.num_anchors, self.num_classes
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.error("Lỗi nạp EfficientDet-Lite0: %s", e)
+            self.is_model_loaded = False
+
+    def detect_spoof_object(self, frame_bgr: Optional[np.ndarray]) -> SpoofObjectResult:
+        if not self.is_model_loaded or self.tflite is None or frame_bgr is None or frame_bgr.size == 0:
+            return SpoofObjectResult(False, "", 0.0)
+
+        try:
+            scaled = _resize_like_bitmap(frame_bgr, self.input_width, self.input_height)
+            rgb = cv2.cvtColor(scaled, cv2.COLOR_BGR2RGB)
+
+            if self.is_quantized_input:
+                input_tensor = np.ascontiguousarray(rgb[np.newaxis, ...], dtype=np.uint8)
+            else:
+                input_tensor = np.ascontiguousarray(
+                    ((rgb.astype(np.float32) - 127.5) / 127.5)[np.newaxis, ...],
+                    dtype=np.float32
+                )
+
+            with self._lock:
+                self.tflite.set_tensor(self._input_index, input_tensor)
+                self.tflite.invoke()
+                raw_scores = np.array(self.tflite.get_tensor(self._scores_index)[0], dtype=np.float32)
+
+            start_idx = self.MIN_ANCHOR_INDEX if self.num_anchors > self.MIN_ANCHOR_INDEX else 0
+            valid_ids = [cid for cid in self.FORBIDDEN_IDS if cid < self.num_classes]
+            sub_scores = raw_scores[start_idx:, valid_ids]
+
+            # Kiểm tra raw logits hay đã qua sigmoid
+            sample_vals = raw_scores[0, :min(10, self.num_classes)]
+            is_logit = bool(np.any((sample_vals < 0.0) | (sample_vals > 1.0)))
+            if is_logit:
+                probs = 1.0 / (1.0 + np.exp(-np.clip(sub_scores, -50.0, 50.0)))
+            else:
+                probs = sub_scores
+
+            # Lấy xác suất lớn nhất trong 4 nhãn cấm
+            max_per_class = np.max(probs, axis=0)
+            best_k = int(np.argmax(max_per_class))
+            best_score = float(max_per_class[best_k])
+            best_label = self.FORBIDDEN_NAMES[best_k]
+
+            logger.info("[SpoofObj] best=%s score=%.3f (threshold=%.2f)", best_label, best_score, self.SCORE_THRESHOLD)
+
+            if best_score >= self.SCORE_THRESHOLD:
+                logger.info("Phát hiện vật thể gian lận [%s] score=%.2f", best_label, best_score)
+                return SpoofObjectResult(True, best_label, best_score)
+
+            return SpoofObjectResult(False, "", best_score)
+        except Exception as e:  # noqa: BLE001
+            logger.error("Lỗi detect_spoof_object: %s", e)
+            return SpoofObjectResult(False, "", 0.0)

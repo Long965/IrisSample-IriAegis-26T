@@ -1,6 +1,4 @@
-/**
- * Web Stream Security Helper - Chặn Camera ảo (SplitCam/OBS/Fake), WebDriver & JS Hook
- */
+
 const VIRTUAL_CAM_KEYWORDS = [
     "virtual", "obs", "splitcam", "manycam", "snap camera",
     "iriun", "droidcam", "epoccam", "xsplit", "youcam",

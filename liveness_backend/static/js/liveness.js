@@ -1,4 +1,3 @@
-
 const State = {
     IDLE: 'IDLE',
     WAITING_FOR_FACE: 'WAITING_FOR_FACE',
@@ -15,11 +14,6 @@ const EYE_OPEN_THRESHOLD = 0.22;
 const HEAD_SHAKE_LEFT_ANGLE = -11.5;
 const HEAD_SHAKE_RIGHT_ANGLE = 11.5;
 const HEAD_CENTER_ANGLE = 10.0;
-
-// Cấu hình ước lượng khoảng cách camera (cm)
-const MAX_DISTANCE_CM = 40.0;
-const REAL_IPD_CM = 6.3;        // Khoảng cách trung bình giữa 2 đồng tử (cm)
-const FOCAL_LENGTH_NORM = 0.86; // Tiêu cự chuẩn hóa cho webcam phổ thông (~60° FOV)
 
 const STATIC_EULER_THRESHOLD = 0.01;
 const STATIC_NOSE_THRESHOLD = 0.0003; // Tọa độ chuẩn hóa [0..1] tương đương ~0.15px trên khung 640px
@@ -55,6 +49,11 @@ let prevYaw = null, prevPitch = null, prevRoll = null;
 let prevNoseX = null, prevNoseY = null;
 let prevEAR = null;
 let latestFaceBBox = null;
+
+// Biến phát hiện thiết bị điện tử / vật thể gian lận (~2 FPS)
+let isDetectingObject = false;
+let lastObjectDetectTimeMs = 0;
+const OBJECT_DETECT_INTERVAL_MS = 500; // 500ms/lần (~2 FPS)
 
 // Biến bảo mật luồng & phiên xác thực (Challenge Token)
 let activeMediaStream = null;
@@ -165,19 +164,7 @@ function getFaceMetrics(landmarks) {
 
     const roll = Math.atan2(rightEyeOuter.y - leftEyeOuter.y, rightEyeOuter.x - leftEyeOuter.x) * (180 / Math.PI);
 
-    // 4. Ước lượng khoảng cách từ khuôn mặt đến camera (cm)
-    let distanceCm = 0;
-    const leftIris = landmarks[468];
-    const rightIris = landmarks[473];
-    if (leftIris && rightIris) {
-        const ipdNorm = dist2D(leftIris, rightIris);
-        // Bù góc quay đầu (yaw) để khi lắc đầu không bị báo sai khoảng cách
-        const cosYaw = Math.max(0.5, Math.cos((yaw * Math.PI) / 180.0));
-        const adjustedIpd = ipdNorm / cosYaw;
-        distanceCm = (REAL_IPD_CM * FOCAL_LENGTH_NORM) / (adjustedIpd + 1e-6);
-    }
-
-    return { bbox, ear, yaw, pitch, roll, nose, leftEyeOuter, rightEyeOuter, distanceCm };
+    return { bbox, ear, yaw, pitch, roll, nose, leftEyeOuter, rightEyeOuter };
 }
 
 // Kiểm tra khuôn mặt nằm vừa vặn trong khung Oval (tương đương checkFaceInCircle trên Android)
@@ -192,9 +179,67 @@ function checkFaceInOval(bbox) {
     return centerOk && sizeOk;
 }
 
+// ==================== PHÁT HIỆN THIẾT BỊ ĐIỆN TỬ SONG SONG (~2 FPS) ====================
+
+async function scheduleWebObjectDetection() {
+    if (isDetectingObject) return;
+    if (
+        currentState === State.IDLE ||
+        currentState === State.COMPLETED ||
+        currentState === State.FAILED ||
+        currentState === State.FLASH_CHALLENGE
+    ) {
+        return;
+    }
+
+    const now = Date.now();
+    if (now - lastObjectDetectTimeMs < OBJECT_DETECT_INTERVAL_MS) return;
+
+    lastObjectDetectTimeMs = now;
+    isDetectingObject = true;
+
+    try {
+        const blob = await captureWebcamBlob();
+        if (!blob) return;
+
+        const formData = new FormData();
+        formData.append("image", blob, "frame.jpg");
+
+        const res = await fetch("/api/v1/ai/detect-spoof-object", {
+            method: "POST",
+            body: formData
+        });
+        const data = await res.json();
+
+        if (data && data.result) {
+            console.log("[WebObjectDetect]", data.result);
+        }
+
+        if (data.success && data.result && data.result.detected) {
+            if (
+                currentState !== State.IDLE &&
+                currentState !== State.COMPLETED &&
+                currentState !== State.FAILED
+            ) {
+                const msg = `Phát hiện thiết bị điện tử / vật thể lạ trước Camera! (${data.result.label})`;
+                changeState(State.FAILED, `❌ ${msg}`);
+                faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
+                await failLiveness(msg);
+            }
+        }
+    } catch (e) {
+        console.warn("Lỗi quét vật thể:", e);
+    } finally {
+        isDetectingObject = false;
+    }
+}
+
 // ==================== STATE MACHINE (1:1 LivenessLogic.java) ====================
 
 function onFaceMeshResults(results) {
+    // Chạy song song bộ phát hiện thiết bị điện tử (~2 FPS) ngay khi phiên Check-in đang hoạt động
+    scheduleWebObjectDetection();
+
     if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
         latestFaceBBox = null;
         if (currentState !== State.IDLE && currentState !== State.COMPLETED && currentState !== State.FAILED) {
@@ -212,14 +257,7 @@ function onFaceMeshResults(results) {
         return;
     }
 
-    // 0a. Kiểm tra khoảng cách khuôn mặt đến camera (> 40cm)
-    if (m.distanceCm > MAX_DISTANCE_CM) {
-        faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
-        instructionText.innerText = `Vui lòng đưa khuôn mặt lại gần camera hơn (~${Math.round(m.distanceCm)}cm > 40cm)`;
-        return;
-    }
-
-    // 0b. Kiểm tra khuôn mặt nằm trong khung
+    // 0. Kiểm tra khuôn mặt nằm trong khung
     if (!checkFaceInOval(m.bbox)) {
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
         instructionText.innerText = "Vui lòng đặt khuôn mặt vừa vặn vào trong khung";
@@ -396,7 +434,7 @@ async function triggerEdgeFlashChallenge() {
     // Trả về màu mặc định
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
 
-    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI
+    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI + Object Detection
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
@@ -630,6 +668,8 @@ function resetLivenessState() {
     consecutiveStaticFrames = 0;
     prevYaw = null; prevPitch = null; prevRoll = null;
     prevNoseX = null; prevNoseY = null; prevEAR = null;
+    isDetectingObject = false;
+    lastObjectDetectTimeMs = 0;
 
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
     ['step-1', 'step-2', 'step-3', 'step-4'].forEach(id => updateStepUI(id, '', 'Chờ...'));

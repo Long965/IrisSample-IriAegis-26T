@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
-
+from core.tflite_models import AntiSpoofHelper, FaceMatchHelper, SpoofObjectDetectorHelper
 from core.tflite_models import AntiSpoofHelper, FaceMatchHelper
 
 # Cấu hình Logging
@@ -25,6 +25,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_FILE = os.path.join(BASE_DIR, "attendance.db")
 MODEL_PATH = os.path.join(BASE_DIR, "models", "minivision_anti_spoof.tflite")
 FACE_MATCH_MODEL_PATH = os.path.join(BASE_DIR, "models", "mobile_face_net.tflite")
+OBJECT_DETECTOR_MODEL_PATH = os.path.join(BASE_DIR, "models", "efficientdet_lite0.tflite")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
 os.makedirs(os.path.join(UPLOAD_DIR, "students"), exist_ok=True)
@@ -53,6 +54,7 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 # Nạp 2 mô hình AI & bộ phát hiện khuôn mặt cho ảnh upload tĩnh
 anti_spoof_helper = AntiSpoofHelper(MODEL_PATH)
 face_match_helper = FaceMatchHelper(FACE_MATCH_MODEL_PATH)
+spoof_object_detector = SpoofObjectDetectorHelper(OBJECT_DETECTOR_MODEL_PATH)
 haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
 # Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
@@ -514,7 +516,8 @@ async def health_check():
         "status": "ONLINE",
         "database": os.path.exists(DB_FILE),
         "anti_spoof_model_loaded": anti_spoof_helper.is_model_loaded,
-        "face_match_model_loaded": face_match_helper.is_model_loaded
+        "face_match_model_loaded": face_match_helper.is_model_loaded,
+        "object_detector_loaded": spoof_object_detector.is_model_loaded
     }
 
 
@@ -679,6 +682,13 @@ async def verify_liveness(
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
             return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
+    # 0. Kiểm tra thiết bị điện tử / vật thể gian lận (Screen & Bezel Detection)
+    obj_res = spoof_object_detector.detect_spoof_object(img_base)
+    if obj_res.detected:
+        msg = f"Phát hiện thiết bị điện tử / vật thể lạ trước Camera! ({obj_res.label})"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+
     # 1. Kiểm tra Flash Red/Blue
     rgb_base = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
     rgb_red = extract_face_core_rgb(img_red, bbox_x, bbox_y, bbox_w, bbox_h)
@@ -728,6 +738,17 @@ async def verify_liveness(
 
 
 # ==================== API ĐỘC LẬP CHO 2 MODEL ====================
+
+@app.post("/api/v1/ai/detect-spoof-object")
+async def api_detect_spoof_object(image: UploadFile = File(...)):
+    """Quét thiết bị điện tử / vật thể lạ ở tần suất thấp (~2 FPS) từ Web Frontend."""
+    try:
+        img_bgr = decode_image(await image.read())
+    except ValueError as ve:
+        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+
+    res = spoof_object_detector.detect_spoof_object(img_bgr)
+    return {"success": True, "result": res.to_dict()}
 
 @app.post("/api/v1/ai/anti-spoof")
 async def api_anti_spoof(
