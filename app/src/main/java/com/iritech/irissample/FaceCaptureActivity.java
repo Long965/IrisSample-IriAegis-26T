@@ -1,6 +1,7 @@
 package com.iritech.irissample;
 
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -18,6 +19,7 @@ import android.hardware.Camera;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -91,6 +93,8 @@ public class FaceCaptureActivity extends AppCompatActivity
     private TextView    tvStatus;
     private Button      btnCapture;
     private Button      btnCancel;
+    private TextView    tvRealScore;
+    private ScoreLogger scoreLogger;
 
     // ── Camera & AI ───────────────────────────────────────────────────────────
     private Camera          camera;
@@ -124,6 +128,8 @@ public class FaceCaptureActivity extends AppCompatActivity
     private volatile AntiSpoofHelper antiSpoofHelper;
     private final Handler   livenessHandler = new Handler(Looper.getMainLooper());
     private volatile int    verifyFailCount = 0;
+    private volatile int    recordedScoreCount = 0;
+    private volatile String lastFrameSkipReason = "no_frame";
 
     // Red/Blue Flash Challenge: colorFlashPhase 0=tắt, 1=ĐỎ, 2=XANH, 3=baseline
     private volatile boolean isContinuousFlashing = false;
@@ -261,6 +267,13 @@ public class FaceCaptureActivity extends AppCompatActivity
         tvStatus    = findViewById(R.id.tvStatus);
         btnCapture  = findViewById(R.id.btnCapture);
         btnCancel   = findViewById(R.id.btnCancel);
+        tvRealScore = findViewById(R.id.tvRealScore);
+
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            if (tvRealScore != null) tvRealScore.setVisibility(View.VISIBLE);
+            scoreLogger = new ScoreLogger();
+            Toast.makeText(getApplicationContext(), "DEBUG logger ON", Toast.LENGTH_LONG).show();
+        }
 
         livenessEnabled = MODE_CHECKIN.equals(mode)
                 && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, true);
@@ -355,6 +368,9 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && scoreLogger != null && recordedScoreCount == 0 && livenessEnabled) {
+            scoreLogger.recordNoScore(this, lastFrameSkipReason, tvRealScore);
+        }
         stopped = true;
         stopTimeout();
         timeoutHandler.removeCallbacksAndMessages(null);
@@ -569,6 +585,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     .addOnSuccessListener(faces -> {
                         if (stopped) return;
                         if (faces == null || faces.size() != 1) {
+                            lastFrameSkipReason = (faces == null || faces.isEmpty()) ? "no_face" : "multiple_faces";
                             if (livenessEnabled && (faces == null || faces.isEmpty())) onLivenessFaceLost();
                             isProcessingFrame = false;
                             return;
@@ -839,6 +856,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         lastFaceEulerX = face.getHeadEulerAngleX();
 
         if (!checkFaceInCircle(lastFaceBounds, imageWidth, imageHeight)) {
+            lastFrameSkipReason = "not_in_oval";
             if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.WHITE);
             tvStatus.setText("Vui lòng đặt khuôn mặt vừa vặn vào trong khung");
             return false;
@@ -846,9 +864,13 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.GREEN);
 
         livenessLogic.processFace(face);
-        if (!livenessLogic.isCompleted()) return false;
+        if (!livenessLogic.isCompleted()) {
+            lastFrameSkipReason = "liveness_pending";
+            return false;
+        }
 
         if (Math.abs(face.getHeadEulerAngleY()) > 12.0f || Math.abs(face.getHeadEulerAngleX()) > 12.0f) {
+            lastFrameSkipReason = "head_pose_out";
             tvStatus.setText("Vui lòng giữ thẳng mặt nhìn vào camera...");
             return false;
         }
@@ -868,7 +890,17 @@ public class FaceCaptureActivity extends AppCompatActivity
                 failLivenessOnUi("Không thể kiểm tra chống giả mạo. Vui lòng thử lại.");
                 return false;
             }
+            long t0 = SystemClock.elapsedRealtime();
             AntiSpoofHelper.AntiSpoofResult r = helper.classifyFace(expanded);
+            long latencyMs = SystemClock.elapsedRealtime() - t0;
+
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && scoreLogger != null) {
+                recordedScoreCount++;
+                int cropW = expanded.getWidth();
+                int cropH = expanded.getHeight();
+                scoreLogger.record(this, r.getRealScore(), r.isReal(), latencyMs, cropW, cropH, tvRealScore);
+            }
+
             if (r.isReal()) return true;
             Log.w(TAG, "Spoof detected: " + r);
             failLivenessOnUi("Phát hiện video/ảnh giả mạo!");

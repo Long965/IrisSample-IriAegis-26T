@@ -14,6 +14,21 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/layoutBottom" />
 
+    <!-- Debug real score display -->
+    <TextView
+        android:id="@+id/tvRealScore"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginStart="16dp"
+        android:padding="6dp"
+        android:background="#80000000"
+        android:textColor="#FFEB3B"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <!-- Bottom controls -->
     <LinearLayout
         android:id="@+id/layoutBottom"
