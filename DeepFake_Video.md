@@ -1,4 +1,4 @@
-# Hệ thống Điểm danh Khuôn mặt & Chống giả mạo Đa tầng (Liveness Detection + Video Deepfake AI)
+# LIVENESS DETECTION - VIDEO DEEPFAKE AI
 
 Dự án xây dựng hệ thống **xác thực thực thể sống (Liveness Detection)**, **chống giả mạo video/ảnh/deepfake** và **so khớp khuôn mặt 1:1** phục vụ điểm danh, triển khai đồng bộ trên 2 nền tảng:
 
@@ -7,7 +7,7 @@ Dự án xây dựng hệ thống **xác thực thực thể sống (Liveness De
 
 ---
 
-## 1. Kiến trúc & Luồng hoạt động tổng quan
+## 1 - Kiến trúc & Luồng hoạt động tổng quan
 
 Luồng xác thực điểm danh trên nền tảng Web kết hợp **liveness chủ động phía trình duyệt** và **đa mô hình AI phía Backend FastAPI**:
 
@@ -41,42 +41,7 @@ flowchart LR
 
 ---
 
-## 2. Cấu trúc thư mục dự án
-
-```text
-IrisSample-IriAegis-26T/
-├── app/                                 # Ứng dụng Android (Java Native)
-│   └── src/main/
-│       ├── assets/                      # Model TFLite trên Android (MiniVision, MobileFaceNet, EfficientDet)
-│       └── java/com/iritech/irissample/ # Activities & Helpers (LivenessLogic, AntiSpoofHelper, SpoofObjectDetectorHelper...)
-├── liveness_backend/                    # Web Backend FastAPI & Giao diện Web App
-│   ├── main.py                          # FastAPI Server, SQLite, API check-in kết hợp MiniVision + Video AI
-│   ├── requirements.txt                 # Thư viện Python (FastAPI, OpenCV, ai-edge-litert, onnxruntime...)
-│   ├── attendance.db                    # CSDL SQLite (students, admin, checkin_history, liveness_logs)
-│   ├── core/
-│   │   ├── tflite_models.py             # Wrapper MiniVision & MobileFaceNet (TFLite)
-│   │   └── deepfake_model.py            # Wrapper BlazeFace TFLite + Video Deepfake 6ch (ONNX Runtime)
-│   ├── models/                          # Trọng số model AI & file cấu hình
-│   │   ├── minivision_anti_spoof.tflite
-│   │   ├── mobile_face_net.tflite
-│   │   ├── deepfake_6ch.onnx
-│   │   ├── blaze_face_short_range.tflite
-│   │   └── deploy_config.jsonc
-│   ├── templates/
-│   │   └── index.html                   # Giao diện Web điểm danh (Webcam, 4 bước, bảng lịch sử)
-│   ├── static/
-│   │   ├── css/style.css
-│   │   └── js/
-│   │       ├── liveness.js              # State machine Liveness + trích xuất 10 frame Video AI + gọi API
-│   │       └── stream_security.js       # Bảo mật luồng webcam trình duyệt
-│   └── uploads/                         # Ảnh đại diện mẫu (students/, admins/) và ảnh test (test/)
-├── Logic_Object.md                      # Tài liệu logic Object Detection (Android)
-└── object_detection.md                  # Hướng dẫn tích hợp Object Detection (Android)
-```
-
----
-
-## 3. Hướng dẫn cài đặt & khởi chạy (Web Backend)
+## 2 - Hướng dẫn cài đặt & khởi chạy (Web Backend)
 
 ### Yêu cầu môi trường
 - **Python 3.10+** (khuyến nghị 3.10 – 3.12)
@@ -103,7 +68,7 @@ Khi khởi động thành công, log sẽ hiển thị đã nạp đủ 4 model:
 
 ---
 
-## 4. Danh sách API chính
+## 3 - Danh sách API chính
 
 | Method | Endpoint | Mô tả |
 | :---: | :--- | :--- |
@@ -122,7 +87,7 @@ Khi khởi động thành công, log sẽ hiển thị đã nạp đủ 4 model:
 
 ---
 
-## 5. Hướng dẫn kiểm thử nhanh
+## 4-  Hướng dẫn kiểm thử nhanh
 
 ### 5.1. Kiểm thử trên Web App (`http://127.0.0.1:8000`)
 1. Chọn một đối tượng ở danh sách bên phải. Nếu báo **Chưa có ảnh**, bấm **Chụp Đăng ký** trước.
@@ -135,7 +100,7 @@ Khi khởi động thành công, log sẽ hiển thị đã nạp đủ 4 model:
 
 ---
 
-## 6. Hiệu năng đo thực tế trên CPU (50 lần / API)
+## 5 - Hiệu năng đo thực tế trên CPU (50 lần / API)
 
 Đo tự động không cần GPU (ONNX Runtime CPU + LiteRT CPU, tỷ lệ thành công 100%):
 
@@ -149,7 +114,7 @@ Khi khởi động thành công, log sẽ hiển thị đã nạp đủ 4 model:
 
 ---
 
-## 7. Tài liệu kỹ thuật liên quan
+## 8 - Tài liệu tham khảo liên quan
 
 - [Hướng dẫn kiểm thử Swagger](liveness_backend/SWAGGER_TEST_GUIDE.md)
 - [Công nghệ & Thuật toán Liveness](liveness_backend/TECHNICAL_STACK_AND_METHODS.md)
