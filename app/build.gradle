@@ -23,7 +23,7 @@ android {
     buildToolsVersion "29.0.2"
     defaultConfig {
         applicationId "com.iritech.android.irissample"
-        minSdkVersion 19
+        minSdkVersion 21
         versionCode 2020126
         versionName "2.0.20126"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -123,4 +123,6 @@ dependencies {
     // Thêm thư viện TensorFlow Lite để chạy model AI
     implementation 'org.tensorflow:tensorflow-lite:2.14.0'
     implementation 'org.tensorflow:tensorflow-lite-support:0.4.4'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
+
 }

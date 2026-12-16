@@ -79,12 +79,18 @@ public class FaceCaptureActivity extends AppCompatActivity
     private FaceOverlayView faceOverlayView; // Lớp phủ khung hình dáng khuôn mặt người
 
     // ── Camera & AI ───────────────────────────────────────────────────────────
-    private Camera          camera;
-    private FaceDetector    faceDetector;
-    private FaceMatchHelper faceMatchHelper;
-    private ExecutorService backgroundExecutor;
-    private LivenessLogic   livenessLogic;
-    private AntiSpoofHelper antiSpoofHelper;
+    private Camera              camera;
+    private FaceDetector        faceDetector;
+    private FaceMatchHelper     faceMatchHelper;
+    private ExecutorService     backgroundExecutor;
+    private LivenessLogic       livenessLogic;
+    private AntiSpoofHelper     antiSpoofHelper;
+    private DeepfakeSpoofHelper deepfakeSpoofHelper;
+
+    // Trạng thái chạy song song Deepfake 6 kênh (cập nhật callback trên main thread)
+    private volatile DeepfakeSpoofHelper.Status latestDeepfakeStatus = DeepfakeSpoofHelper.Status.PENDING;
+    private volatile float latestDeepfakeMeanProb = Float.NaN;
+    private volatile boolean isDeepfakeRejected = false;
 
     // ── Trạng thái Red/Blue Flash Challenge Continuous ────────────────────────
     // colorFlashPhase: 0=Wait/Off, 1=RED (#FF0000), 2=BLUE (#0000FF), 3=BASELINE (Trước khi nháy)
@@ -297,9 +303,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                     ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
-        faceMatchHelper    = new FaceMatchHelper(this);
-        antiSpoofHelper    = new AntiSpoofHelper(this);
-        backgroundExecutor = Executors.newSingleThreadExecutor();
+        faceMatchHelper     = new FaceMatchHelper(this);
+        antiSpoofHelper     = new AntiSpoofHelper(this);
+        deepfakeSpoofHelper = new DeepfakeSpoofHelper(this);
+        backgroundExecutor  = Executors.newSingleThreadExecutor();
 
         FaceDetectorOptions options = new FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -323,7 +330,8 @@ public class FaceCaptureActivity extends AppCompatActivity
             @Override
             public void onLivenessCompleted() {
                 verifyFailCount = 0;
-                runOnUiThread(() -> tvStatus.setText("✅ Liveness hợp lệ! Đang so khớp khuôn mặt..."));
+                resetDeepfakeCycle();
+                runOnUiThread(() -> tvStatus.setText("✅ Liveness hợp lệ! Đang kiểm tra chống giả mạo & so khớp khuôn mặt..."));
             }
 
             @Override
@@ -363,6 +371,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (isAutoCheckinMode) {
             btnCapture.setVisibility(View.GONE);
             btnCancel.setVisibility(View.GONE);
+            resetDeepfakeCycle();
             livenessLogic.start();
         } else {
             btnCapture.setVisibility(View.VISIBLE);
@@ -383,6 +392,15 @@ public class FaceCaptureActivity extends AppCompatActivity
         });
 
         checkCameraPermission();
+    }
+
+    private void resetDeepfakeCycle() {
+        latestDeepfakeStatus = DeepfakeSpoofHelper.Status.PENDING;
+        latestDeepfakeMeanProb = Float.NaN;
+        isDeepfakeRejected = false;
+        if (deepfakeSpoofHelper != null) {
+            deepfakeSpoofHelper.reset();
+        }
     }
 
     @Override
@@ -429,11 +447,12 @@ public class FaceCaptureActivity extends AppCompatActivity
         stopTimeout();
         stopContinuousColorFlash();
         releaseCamera();
-        if (livenessLogic   != null) livenessLogic.reset();
-        if (antiSpoofHelper != null) antiSpoofHelper.close();
-        if (faceDetector    != null) faceDetector.close();
-        if (faceMatchHelper != null) faceMatchHelper.close();
-        if (backgroundExecutor != null) backgroundExecutor.shutdown();
+        if (livenessLogic       != null) livenessLogic.reset();
+        if (antiSpoofHelper     != null) antiSpoofHelper.close();
+        if (deepfakeSpoofHelper != null) deepfakeSpoofHelper.close();
+        if (faceDetector        != null) faceDetector.close();
+        if (faceMatchHelper     != null) faceMatchHelper.close();
+        if (backgroundExecutor  != null) backgroundExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -916,6 +935,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         if (faces == null || faces.isEmpty()) {
                             lastFaceBounds = null;
                             isFaceInsideCircle = false;
+                            resetDeepfakeCycle();
                             runOnUiThread(() -> {
                                 if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.WHITE);
                             });
@@ -1015,6 +1035,39 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 int ew = Math.min(rotatedBitmap.getWidth()  - ex, maxDim * 2);
                                 int eh = Math.min(rotatedBitmap.getHeight() - ey, maxDim * 2);
 
+                                // 3. Gửi frame đã xoay/lật gương song song cho DeepfakeSpoofHelper (6 kênh)
+                                if (deepfakeSpoofHelper != null && deepfakeSpoofHelper.isModelLoaded() && !isDeepfakeRejected) {
+                                    Bitmap deepfakeFrameCopy = rotatedBitmap.copy(Bitmap.Config.ARGB_8888, false);
+                                    if (deepfakeFrameCopy != null) {
+                                        deepfakeSpoofHelper.processFrame(deepfakeFrameCopy, result -> {
+                                            latestDeepfakeStatus = result.getStatus();
+                                            latestDeepfakeMeanProb = result.getMeanFakeProb();
+                                            Log.i(TAG, "Deepfake result: " + result);
+
+                                            if (result.getStatus() == DeepfakeSpoofHelper.Status.FAKE
+                                                    && !isDeepfakeRejected && isSafeToCapture) {
+                                                isDeepfakeRejected = true;
+                                                stopTimeout();
+                                                stopContinuousColorFlash();
+                                                isSafeToCapture = false;
+                                                isProcessingFrame = false;
+                                                if (livenessLogic != null) {
+                                                    livenessLogic.fail(String.format(
+                                                            "Phát hiện video/ảnh giả mạo! (Deepfake: %.2f)",
+                                                            result.getMeanFakeProb()));
+                                                }
+                                            }
+                                        });
+                                        deepfakeFrameCopy.recycle();
+                                    }
+                                }
+
+                                if (isDeepfakeRejected) {
+                                    rotatedBitmap.recycle();
+                                    isProcessingFrame = false;
+                                    return;
+                                }
+
                                 if (tw > 0 && th > 0 && ew > 0 && eh > 0) {
                                     Bitmap tightFaceCrop    = Bitmap.createBitmap(rotatedBitmap, tx, ty, tw, th);
                                     Bitmap expandedFaceCrop = Bitmap.createBitmap(rotatedBitmap, ex, ey, ew, eh);
@@ -1042,6 +1095,13 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void verifyFaceAuto(Bitmap tightFaceCrop, Bitmap expandedFaceCrop) {
+        if (isDeepfakeRejected) {
+            if (!expandedFaceCrop.isRecycled()) expandedFaceCrop.recycle();
+            if (!tightFaceCrop.isRecycled()) tightFaceCrop.recycle();
+            isProcessingFrame = false;
+            return;
+        }
+
         // ── Bước 1: Kiểm tra Passive Liveness AI (MiniVision Anti-Spoofing) trên ảnh cắt rộng ──
         if (antiSpoofHelper != null && antiSpoofHelper.isModelLoaded()) {
             AntiSpoofHelper.AntiSpoofResult spoofResult = antiSpoofHelper.classifyFace(expandedFaceCrop);
@@ -1051,7 +1111,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 Log.w(TAG, "Phát hiện thiết bị giả mạo / quay lại màn hình! RealScore: " + spoofResult.getRealScore() + ", SpoofScore: " + spoofResult.getSpoofScore());
                 tightFaceCrop.recycle();
                 if (livenessLogic != null) {
-                    livenessLogic.fail(String.format("Phát hiện video/ảnh giả mạo! (Score: %.2f)", spoofResult.getSpoofScore()));
+                    livenessLogic.fail(String.format("Phát hiện video/ảnh giả mạo! RealScore: %.2f", spoofResult.getRealScore()));
                 }
                 isProcessingFrame = false;
                 return;
@@ -1060,7 +1120,27 @@ public class FaceCaptureActivity extends AppCompatActivity
             expandedFaceCrop.recycle();
         }
 
-        // ── Bước 2: So khớp khuôn mặt (MobileFaceNet) trên ảnh cắt sát mặt ──
+        // ── Bước 2: Chờ Deepfake 6 kênh chốt REAL (chạy song song với AntiSpoofHelper) ──
+        if (deepfakeSpoofHelper != null && deepfakeSpoofHelper.isModelLoaded()) {
+            if (latestDeepfakeStatus == DeepfakeSpoofHelper.Status.FAKE) {
+                tightFaceCrop.recycle();
+                if (!isDeepfakeRejected && livenessLogic != null) {
+                    isDeepfakeRejected = true;
+                    livenessLogic.fail(String.format(
+                            "Phát hiện video/ảnh giả mạo! (Deepfake: %.2f)", latestDeepfakeMeanProb));
+                }
+                isProcessingFrame = false;
+                return;
+            }
+            if (latestDeepfakeStatus != DeepfakeSpoofHelper.Status.REAL) {
+                tightFaceCrop.recycle();
+                runOnUiThread(() -> tvStatus.setText("Đang phân tích chống giả mạo bằng AI..."));
+                isProcessingFrame = false;
+                return;
+            }
+        }
+
+        // ── Bước 3: So khớp khuôn mặt (MobileFaceNet) khi cả 2 model đã xác nhận REAL ──
         if (existingPhotoPath == null || !new File(existingPhotoPath).exists()) {
             tightFaceCrop.recycle();
             isProcessingFrame = false;
@@ -1104,6 +1184,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             if (verifyFailCount >= MAX_VERIFY_RETRIES_PER_LIVENESS) {
                 verifyFailCount = 0;
+                resetDeepfakeCycle();
                 runOnUiThread(() -> tvStatus.setText("❌ Khuôn mặt không khớp! Vui lòng xác thực lại từ Bước 1/3..."));
                 surfaceView.postDelayed(() -> {
                     if (livenessLogic != null && isSafeToCapture) {
