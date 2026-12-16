@@ -18,6 +18,7 @@ public class StudentEntity {
     @ColumnInfo(name = "checkin_password") public String checkinPassword;
     @ColumnInfo(name = "embedding", typeAffinity = ColumnInfo.BLOB) public float[] embedding;
     @ColumnInfo(name = "embedding_512", typeAffinity = ColumnInfo.BLOB) public float[] embedding512;
+    @ColumnInfo(name = "embedding_512_source_sha") public String embedding512SourceSha;
     public String uuid;
     @ColumnInfo(name = "updated_at", defaultValue = "0") public long updatedAt;
     @ColumnInfo(name = "deleted_at") public Long deletedAt;

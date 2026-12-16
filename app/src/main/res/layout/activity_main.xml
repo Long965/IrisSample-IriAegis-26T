@@ -88,6 +88,9 @@
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
     </androidx.cardview.widget.CardView>
+    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary" android:id="@+id/btnDemoData"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:text="Tạo dữ liệu mẫu" android:visibility="gone" />
   <TextView android:id="@+id/homeQuick" style="@style/HomeTitle" android:text="@string/home_quick" />
   <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/openSchedule" style="@style/CompactRow">

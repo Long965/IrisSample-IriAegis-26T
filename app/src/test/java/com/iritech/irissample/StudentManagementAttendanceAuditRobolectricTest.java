@@ -63,7 +63,8 @@ public class StudentManagementAttendanceAuditRobolectricTest {
 
     private void result() {
         activity.onActivityResult(300, Activity.RESULT_OK,
-                new Intent().putExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, true));
+                new Intent().putExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, true)
+                        .putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, "S1"));
     }
 
     private int count(String table) {
@@ -102,7 +103,10 @@ public class StudentManagementAttendanceAuditRobolectricTest {
     }
 
     @Test public void recreatedActivityDoesNotAcceptUnrestoredRequest() throws Exception {
-        launch(); controller.recreate(); activity = controller.get(); result();
+        launch();
+        // Mở mới hoàn toàn (không có trạng thái đã lưu) thì kết quả cũ không được nhận.
+        activity = Robolectric.buildActivity(StudentManagementActivity.class, activity.getIntent()).setup().get();
+        result();
         assertEquals(0, count("checkin_history")); assertEquals(0, count("local_mutation_events"));
     }
 

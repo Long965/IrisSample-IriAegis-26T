@@ -77,6 +77,13 @@ public class StudentManagementActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_management);
+        if (savedInstanceState != null) {
+            pendingStudentId = savedInstanceState.getString("pendingStudentId");
+            pendingSubjectId = savedInstanceState.getString("pendingSubjectId");
+            pendingStudentName = savedInstanceState.getString("pendingStudentName");
+            pendingSubjectName = savedInstanceState.getString("pendingSubjectName");
+            pendingCheckinIdentity = savedInstanceState.getBundle("pendingCheckinIdentity");
+        }
 
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         currentUserRole  = getIntent().getStringExtra("USER_ROLE");
@@ -123,6 +130,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         btnCheckinByPassword.setOnClickListener(v -> showCheckinByPasswordDialog());
 
         loadStudents();
+        FirstTimeHint.show(this, "student_management", FirstTimeHint.STUDENT_HOLD);
     }
 
     // ==================== RECYCLER VIEW ====================
@@ -148,7 +156,6 @@ public class StudentManagementActivity extends AppCompatActivity {
             }
         });
     }
-
     // ==================== LOAD DATA ====================
 
     private void loadStudents() {
@@ -211,6 +218,11 @@ public class StudentManagementActivity extends AppCompatActivity {
         EditText edtPwd = dialogView.findViewById(R.id.dialogEdtStudentPassword);
         CheckBox chkShowPwd = dialogView.findViewById(R.id.chkShowStudentPassword);
         TextView tvLabelPassword = dialogView.findViewById(R.id.tvLabelPassword);
+        ((TextView) dialogView.findViewById(R.id.dialogLblStudentId))
+                .setText(StudentFormValidation.label(this, R.string.student_id_label, true));
+        ((TextView) dialogView.findViewById(R.id.dialogLblStudentName))
+                .setText(StudentFormValidation.label(this, R.string.student_name_label, true));
+        tvLabelPassword.setText(StudentFormValidation.label(this, R.string.student_password_label, true));
         edtPwd.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) edtPwd.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
 
@@ -588,6 +600,12 @@ public class StudentManagementActivity extends AppCompatActivity {
             pendingStudentId = pendingSubjectId = pendingStudentName = pendingSubjectName = null;
             pendingCheckinIdentity = null;
             if (identity == null || studentId == null || subjectId == null) return;
+            if (resultCode == RESULT_OK && data != null
+                    && !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID))) {
+                CheckinFeedback.failure(this);
+                Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+                return;
+            }
             if (resultCode != RESULT_OK || data == null) {
                 Toast.makeText(this, "Điểm danh bị hủy", Toast.LENGTH_SHORT).show();
                 return;
@@ -597,6 +615,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             boolean matched  = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
             if (!matched || photoPath != null) {
+                CheckinFeedback.failure(this);
                 Toast.makeText(this, "❌ Khuôn mặt không khớp, điểm danh thất bại",
                         Toast.LENGTH_LONG).show();
                 return;
@@ -608,11 +627,13 @@ public class StudentManagementActivity extends AppCompatActivity {
                             || !new ExistingStudentEnrollmentRepository(this, subjectId, identity).sameIdentity())
                         throw new SecurityException();
                     if (!AttendanceRecorder.record(this, studentId, subjectId)) {
+                        CheckinFeedback.failure(this);
                         Toast.makeText(this, "Sinh viên đã điểm danh trong ngày", Toast.LENGTH_LONG).show();
                         return;
                     }
                 }
             } catch (RuntimeException unavailable) {
+                CheckinFeedback.failure(this);
                 Toast.makeText(this, "Không thể lưu điểm danh; hãy kiểm tra quyền và thử lại", Toast.LENGTH_LONG).show();
                 return;
             }
@@ -632,15 +653,25 @@ public class StudentManagementActivity extends AppCompatActivity {
 
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
+            CheckinFeedback.success(this);
             new AlertDialog.Builder(this)
                     .setTitle("Điểm danh thành công!")
                     .setMessage("Sinh viên: " + studentName + "\n" +
                             "Môn học: "   + subjectName  + "\n" +
                             "Thời gian: " + time + "\n" +
-                            "Ngày: "      + date)
+                            "Ngày: "      + date + OfflineNote.of(this))
                     .setPositiveButton("OK", null)
                     .show();
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("pendingStudentId", pendingStudentId);
+        state.putString("pendingSubjectId", pendingSubjectId);
+        state.putString("pendingStudentName", pendingStudentName);
+        state.putString("pendingSubjectName", pendingSubjectName);
+        state.putBundle("pendingCheckinIdentity", pendingCheckinIdentity);
+        super.onSaveInstanceState(state);
     }
 
     // ==================== IMPORT CSV ====================

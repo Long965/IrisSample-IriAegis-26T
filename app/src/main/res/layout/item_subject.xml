@@ -122,6 +122,17 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- Số sinh viên bị cảnh báo chuyên cần -->
+        <TextView
+            android:id="@+id/txtAttendanceWarning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/colorDangerText"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Đường kẻ phân cách -->
         <View
             android:layout_width="match_parent"

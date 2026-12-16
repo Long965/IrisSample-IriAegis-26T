@@ -531,11 +531,6 @@ public class AdminDetailActivity extends AppCompatActivity {
         layoutActionButtons.setVisibility(View.VISIBLE);
         layoutPasswordSection.setVisibility(View.VISIBLE);
         layoutAvatarButtons.setVisibility(View.VISIBLE);
-        editTextEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        editTextEmail.setEnabled(true);
-        editTextEmail.setFocusableInTouchMode(true);
-        editTextEmail.setClickable(true);
-        editTextEmail.setTextColor(getColor(R.color.colorTextPrimary));
         editTextFullName.setEnabled(true);
         editTextDob.setEnabled(true);
         editTextPhone.setEnabled(true);
@@ -687,7 +682,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 DuplicateCheckResult duplicate = repo.updateAdmin(targetAdminEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 }
             } catch (Exception e) {
                 if (preparedPhoto != null) new File(preparedPhoto).delete();

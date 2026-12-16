@@ -24,6 +24,16 @@ public class UserErrorMessagesTest {
         assertEquals("Không thể lưu", UserErrorMessages.from(null, "Không thể lưu"));
     }
 
+    @Test public void emailErrorsFollowContractCodesInBothBodyShapes() {
+        assertEquals("Máy chủ chưa cấu hình gửi email.", UserErrorMessages.emailError(resetError(503, "EMAIL_NOT_CONFIGURED")));
+        assertEquals("Tài khoản không có quyền gửi email này.", UserErrorMessages.emailError(resetError(403, "FORBIDDEN")));
+        assertEquals("Người nhận hoặc nội dung email không hợp lệ.", UserErrorMessages.emailError(resetError(422, "VALIDATION_ERROR")));
+        assertEquals("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.", UserErrorMessages.emailError(Response.error(401,
+                ResponseBody.create(null, "{\"error\":\"INVALID_TOKEN\",\"message\":\"x\"}"))));
+        assertEquals("Máy chủ không gửi được email. Vui lòng thử lại sau.", UserErrorMessages.emailError(
+                Response.error(502, ResponseBody.create(null, "<html></html>"))));
+    }
+
     @Test public void recoveryDistinguishesConfigurationDeliveryAndInvalidToken() {
         assertEquals("Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.",
                 UserErrorMessages.passwordResetError(resetError(503, "EMAIL_NOT_CONFIGURED"), true));

@@ -27,7 +27,7 @@ public final class StudentRepository {
                 ContentValues values = new ContentValues();
                 values.put("student_id", studentId);
                 values.put("subject_id", subjectId);
-                values.put("enrollment_status", "Not Enrolled");
+                values.put("enrollment_status", "Enrolled");
                 boolean added = database.getOpenHelper().getWritableDatabase().insert(
                         "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values) != -1;
                 if (added) audit(com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_ENROLL,
@@ -118,7 +118,7 @@ public final class StudentRepository {
                     ContentValues values = new ContentValues();
                     values.put("student_id", input.studentId);
                     values.put("subject_id", subjectId);
-                    values.put("enrollment_status", "Not Enrolled");
+                    values.put("enrollment_status", "Enrolled");
                     // IGNORE only an already existing enrollment; FK/other errors still fail the transaction.
                     if (database.getOpenHelper().getWritableDatabase().insert(
                             "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values) != -1)

@@ -309,6 +309,17 @@ public class SyncManager {
                 }
 
                 repository.applyPulledChanges(changes, newSeq);
+                if (repository instanceof com.iritech.irissample.sync.data.SQLiteSyncRepository) {
+                    try {
+                        int rebuilt = ((com.iritech.irissample.sync.data.SQLiteSyncRepository) repository)
+                                .rebuildMissingMbf512Embeddings(null);
+                        if (rebuilt > 0) {
+                            logger.d(TAG, "Đã tái tạo " + rebuilt + " vector MBF 512D từ ảnh sau Pull.");
+                        }
+                    } catch (Exception rebuildFailure) {
+                        logger.e(TAG, "Tái tạo MBF 512D sau Pull thất bại; giữ nguyên trang đồng bộ.", rebuildFailure);
+                    }
+                }
                 if (changes != null) {
                     totalPulled += changes.size();
                     logger.d(TAG, "Trang " + pullPageCount + ": Đã cập nhật " + changes.size() + " bản ghi vào SQLite local.");

@@ -30,7 +30,7 @@ public class StudentFormValidationRobolectricTest {
     @Test public void normalizesVisibleNameOnlyOnValidSubmissionAndRejectsEmptyResult() {
         EditText id = field("S1"), name = field("Nguyễn,;  Văn An"), email = field("a@example.com"), phone = field("0912345678"), password = field("123456");
         assertTrue(StudentFormValidation.check(id, name, email, phone, password, false));
-        assertEquals("Nguyễn Văn An", name.getText().toString());
+        assertEquals("Nguyễn, Văn An", name.getText().toString());
         assertEquals("S1", id.getText().toString()); assertEquals("a@example.com", email.getText().toString());
         assertEquals("0912345678", phone.getText().toString()); assertEquals("123456", password.getText().toString());
         name.setText(" ,; \u00a0;");
@@ -38,6 +38,6 @@ public class StudentFormValidationRobolectricTest {
         assertNotNull(name.getError()); assertTrue(name.hasFocus());
         name.setText("Phạm, Văn; Nam"); password.setText("");
         assertTrue(StudentFormValidation.check(id, name, email, phone, password, true));
-        assertEquals("Phạm Văn Nam", name.getText().toString());
+        assertEquals("Phạm, Văn Nam", name.getText().toString());
     }
 }

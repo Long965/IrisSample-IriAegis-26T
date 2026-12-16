@@ -75,6 +75,10 @@ public class StudentMgmtAdapter extends RecyclerView.Adapter<StudentMgmtAdapter.
         }
         // ==============================================================================
 
+        holder.itemView.setOnLongClickListener(v -> {
+            CopyStudentInfo.show(v.getContext(), s.studentId);
+            return true;
+        });
         holder.btnEdit.setOnClickListener(v -> listener.onEdit(s));
         holder.btnDelete.setOnClickListener(v -> listener.onDelete(s));
     }

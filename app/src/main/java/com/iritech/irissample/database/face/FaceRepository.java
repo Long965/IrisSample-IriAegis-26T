@@ -69,7 +69,16 @@ public final class FaceRepository {
     @WorkerThread public DuplicateCheckResult checkDuplicateFace(float[] embedding, String type, String excludeId) {
         registrationLock.lock();
         try {
-            return FaceMatcher.findBestMatch(embedding, getEmbeddings(type), type, excludeId);
+            DuplicateCheckResult result =
+                    FaceMatcher.findBestMatch(embedding, getEmbeddings(type), type, excludeId);
+            if (result.isDuplicate() || !"admins".equals(type)
+                    || embedding.length != Mbf512SimilarityCalculator.VECTOR_DIMENSION) return result;
+            // A lecturer face must not belong to a student either, whoever was registered first.
+            // excludeId is an admin ID, so it never excludes a student.
+            DuplicateCheckResult student =
+                    Mbf512FaceMatcher.findBestMatch(embedding, getMbf512Candidates(), null);
+            return student.isDuplicate() ? DuplicateCheckResult.studentDuplicate(student.getMatchedEntityId(),
+                    student.getMatchedName(), student.getSimilarity()) : result;
         } finally { registrationLock.unlock(); }
     }
 
@@ -126,9 +135,16 @@ public final class FaceRepository {
                     StudentEntity original = students.getById(student.studentId);
                     originalPhoto[0] = original == null ? null : original.photoPath;
                     if (newPhoto || (students.getById(student.studentId) == null && (student.embedding != null || student.embedding512 != null))) {
+                        if (student.embedding512 != null && !Mbf512SimilarityCalculator.isValidEmbedding(student.embedding512))
+                            throw new IllegalArgumentException("Vector MBF 512D không hợp lệ");
+                        if (student.embedding512 != null && original != null && original.deletedAt == null
+                                && !Mbf512SimilarityCalculator.isValidEmbedding(original.embedding512)
+                                && FaceSimilarityCalculator.isValidEmbedding(original.embedding)
+                                && !FaceSimilarityCalculator.isValidEmbedding(student.embedding))
+                            throw new IllegalArgumentException("Cần xác minh khuôn mặt với hồ sơ 192D cũ");
                         if (student.embedding != null) {
                             float[] previous = getEmbedding(student.studentId, "students");
-                            if (previous != null && !FaceSimilarityCalculator.isMatch(previous, student.embedding)) {
+                            if (FaceSimilarityCalculator.isValidEmbedding(previous) && !FaceSimilarityCalculator.isMatch(previous, student.embedding)) {
                                 throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
                             }
                             DuplicateCheckResult duplicate = checkDuplicateFace(student.embedding, "students", student.studentId);
@@ -136,7 +152,7 @@ public final class FaceRepository {
                         }
                         if (student.embedding512 != null) {
                             float[] previous512 = getEmbedding512(student.studentId);
-                            if (previous512 != null && !Mbf512SimilarityCalculator.isMatch(previous512, student.embedding512)) {
+                            if (Mbf512SimilarityCalculator.isValidEmbedding(previous512) && !Mbf512SimilarityCalculator.isMatch(previous512, student.embedding512)) {
                                 throw new IllegalArgumentException("Khuôn mặt không khớp với sinh viên hiện tại");
                             }
                             DuplicateCheckResult duplicate512 = checkDuplicateFaceMbf512(student.embedding512, student.studentId);
@@ -179,9 +195,17 @@ public final class FaceRepository {
     private boolean storeEmbedding(String id, String type, String name, String path, byte[] blob) {
         if ("students".equals(type)) {
             float[] vector = FaceEmbeddingConverter.toFloatArray(blob);
-            return vector.length == Mbf512SimilarityCalculator.VECTOR_DIMENSION
-                    ? database.studentDao().updateEmbedding512(id, blob) == 1
-                    : database.studentDao().updateEmbedding(id, blob) == 1;
+            if (vector.length != Mbf512SimilarityCalculator.VECTOR_DIMENSION) {
+                return database.studentDao().updateEmbedding(id, blob) == 1;
+            }
+            // Ghi kèm dấu vân ảnh nguồn để đồng bộ biết vector 512D được tính từ ảnh nào.
+            StudentEntity student = database.studentDao().getById(id);
+            String sourceSha = student == null || student.photoPath == null ? null
+                    : com.iritech.irissample.sync.data.StudentPhotoCodec
+                            .sha256File(new java.io.File(student.photoPath));
+            return (sourceSha != null
+                    ? database.studentDao().updateEmbedding512WithSource(id, blob, sourceSha)
+                    : database.studentDao().updateEmbedding512(id, blob)) == 1;
         }
         database.faceEmbeddingDao().insertOrUpdate(new FaceEmbeddingEntity(
                 id, type, name, path, blob, System.currentTimeMillis()));
@@ -420,10 +444,23 @@ public final class FaceRepository {
         } finally { registrationLock.unlock(); }
     }
 
+    /** A student face must not belong to another student or to any lecturer. */
     @WorkerThread public DuplicateCheckResult checkDuplicateFaceMbf512(float[] embedding512, String excludeId) {
         registrationLock.lock();
         try {
-            return Mbf512FaceMatcher.findBestMatch(embedding512, getMbf512Candidates(), excludeId);
+            DuplicateCheckResult student =
+                    Mbf512FaceMatcher.findBestMatch(embedding512, getMbf512Candidates(), excludeId);
+            if (student.isDuplicate()) return student;
+            List<Mbf512Candidate> lecturers = new ArrayList<>();
+            // A legacy 192D vector is skipped by the matcher: it cannot be compared with MBF 512D.
+            for (FaceEmbeddingEntity face : getEmbeddings("admins")) {
+                lecturers.add(new Mbf512Candidate(face.getEntityId(), face.getFullName(),
+                        FaceEmbeddingConverter.toFloatArray(face.getEmbeddingBlob())));
+            }
+            // excludeId is a student ID, so it never excludes a lecturer.
+            DuplicateCheckResult lecturer = Mbf512FaceMatcher.findBestMatch(embedding512, lecturers, null);
+            return lecturer.isDuplicate() ? DuplicateCheckResult.lecturerDuplicate(lecturer.getMatchedEntityId(),
+                    lecturer.getMatchedName(), lecturer.getSimilarity()) : student;
         } finally { registrationLock.unlock(); }
     }
 

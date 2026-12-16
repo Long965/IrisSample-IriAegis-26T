@@ -12,6 +12,9 @@ import java.util.TimeZone;
 /** Single transactional writer used after face verification. */
 final class AttendanceRecorder {
     static boolean record(Context context, String studentId, String subjectId) {
+        if (studentId == null || studentId.trim().isEmpty()
+                || subjectId == null || subjectId.trim().isEmpty())
+            throw new IllegalArgumentException("Thiếu sinh viên hoặc môn học");
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (AttendanceContextGuard.check(context, subjectId) != AttendanceContextPolicy.Verdict.PASS)
                 return false;

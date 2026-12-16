@@ -235,6 +235,19 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_face_capture);
 
+        // Chống giả lập luồng camera: chặn emulator, root, hook và camera ảo
+        // trước khi Activity tăng độ sáng màn hình hay mở camera.
+        StreamSecurityHelper.SecurityCheckResult secResult = StreamSecurityHelper.checkEnvironment(this);
+        if (!secResult.isSafe) {
+            Toast.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
+            Intent result = new Intent();
+            result.putExtra(RESULT_FACE_MATCHED, false);
+            result.putExtra(RESULT_LIVENESS_FAILED, true);
+            setResult(RESULT_OK, result);
+            finish();
+            return;
+        }
+
         entityId          = getIntent().getStringExtra(EXTRA_STUDENT_ID);
         existingPhotoPath = getIntent().getStringExtra(EXTRA_EXISTING_PHOTO);
         String mode       = getIntent().getStringExtra(EXTRA_MODE);
@@ -434,14 +447,17 @@ public class FaceCaptureActivity extends AppCompatActivity
                         if (livenessEnabled) livenessLogic.start(); else startTimeoutCount();
                     }
                 });
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 Log.e(TAG, "Face initialization failed", e);
+                String missingMbf = "Sinh viên chưa có embedding MBF 512D. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.";
+                String message = missingMbf.equals(e.getMessage()) ? missingMbf
+                        : "Không thể xử lý khuôn mặt. Vui lòng thử lại.";
                 runOnUiThread(() -> {
                     if (stopped) return;
-                    tvStatus.setText("Không thể xử lý khuôn mặt. Vui lòng thử lại.");
+                    tvStatus.setText(message);
                     if (MODE_CHECKIN.equals(mode)) {
                         Toast.makeText(FaceCaptureActivity.this,
-                                "Không thể xử lý khuôn mặt. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+                                message, Toast.LENGTH_LONG).show();
                         setResult(RESULT_CANCELED);
                         finish();
                     }
@@ -1062,14 +1078,21 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
     }
 
-    /** Cắt vùng rộng (~2.7x) quanh mặt. KHÔNG recycle src. Trả bản copy nếu trùng src. */
+    /**
+     * Cắt vùng rộng (tối đa 2.7x) quanh mặt theo đúng tiền xử lý của MiniVision: khung hình không
+     * đủ chỗ thì giảm tỉ lệ, chạm mép thì dời vùng cắt vào trong, không cắt cụt (cắt cụt làm ảnh
+     * bị bóp méo khi thu về 80x80). KHÔNG recycle src. Trả bản copy nếu trùng src.
+     */
     private static Bitmap cropExpandedFace(Bitmap src, Rect bounds) {
-        int half = (int) (Math.max(bounds.width(), bounds.height()) * 2.7f / 2.0f);
-        int ex = Math.max(0, bounds.centerX() - half);
-        int ey = Math.max(0, bounds.centerY() - half);
-        int ew = Math.min(src.getWidth()  - ex, half * 2);
-        int eh = Math.min(src.getHeight() - ey, half * 2);
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null;
+        float scale = Math.min(2.7f, Math.min(
+                (src.getWidth() - 1f) / bounds.width(),
+                (src.getHeight() - 1f) / bounds.height()));
+        int ew = (int) (bounds.width() * scale);
+        int eh = (int) (bounds.height() * scale);
         if (ew <= 0 || eh <= 0) return null;
+        int ex = Math.max(0, Math.min(bounds.centerX() - ew / 2, src.getWidth() - ew));
+        int ey = Math.max(0, Math.min(bounds.centerY() - eh / 2, src.getHeight() - eh));
         Bitmap out = Bitmap.createBitmap(src, ex, ey, ew, eh);
         if (out == src) out = src.copy(Bitmap.Config.ARGB_8888, false);
         return out;
@@ -1713,8 +1736,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 DuplicateCheckResult duplicateMbf =
                         repo.checkDuplicateFaceMbf512(mbfEmbedding, entityId);
                 if (duplicateMbf.isDuplicate()) {
-                    throw new IllegalArgumentException("Khuôn mặt MBF đã tồn tại: "
-                            + duplicateMbf.getMatchedEntityId());
+                    showDuplicateFace(duplicateMbf);
+                    return;
                 }
             } else if (mbfEnabled && FOLDER_ADMINS.equals(targetFolder)) {
                 // Admin: luu 512D MBF. Khong bao gio so sanh cheo 192D voi 512D.
@@ -1733,8 +1756,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                 }
                 DuplicateCheckResult duplicateAdmin = repo.checkDuplicateFace(mbfEmbedding, "admins", entityId);
                 if (duplicateAdmin.isDuplicate()) {
-                    throw new IllegalArgumentException("Khuôn mặt đã tồn tại: "
-                            + duplicateAdmin.getMatchedEntityId());
+                    showDuplicateFace(duplicateAdmin);
+                    return;
                 }
             } else {
                 // Luồng legacy vẫn giữ embedding 192D riêng.
@@ -1781,6 +1804,18 @@ public class FaceCaptureActivity extends AppCompatActivity
 
 
     // ==================== CÁC HÀM BỔ TRỢ ====================
+
+    /** A duplicate is a real answer, so it must not be hidden behind the generic capture error. */
+    private void showDuplicateFace(DuplicateCheckResult duplicate) {
+        String message = UserErrorMessages.fromValidation(duplicate.getMessage(),
+                "Khuôn mặt đã được đăng ký cho tài khoản khác.");
+        runOnUiThread(() -> {
+            if (stopped) return;
+            resetCaptureState();
+            tvStatus.setText(message);
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        });
+    }
 
     /** Match stored vectors; display photos are not part of the matching decision. */
     private DuplicateCheckResult checkDuplicateFace(float[] newEmbedding, String currentEntityId) {

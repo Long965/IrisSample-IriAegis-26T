@@ -81,6 +81,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
         });
 
         radioServer.setOnClickListener(v -> {
+            DemoData.remove(DatabaseHelper.getInstance(this));
             if (!prefs.isServerMode() && !prefs.isInitialImportDone()) {
                 DatabaseHelper.getInstance(this).enqueueAllForSync();
                 prefs.setInitialImportDone(true);

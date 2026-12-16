@@ -4,11 +4,11 @@ package com.iritech.irissample.database;
 public final class StudentSchema {
     private StudentSchema() { }
 
-    public static final int VERSION = 26;
+    public static final int VERSION = 27;
     public static final String CREATE_STUDENTS = "CREATE TABLE IF NOT EXISTS students ("
             + "student_id TEXT NOT NULL PRIMARY KEY, full_name TEXT, email TEXT, phone TEXT, "
             + "photo_path TEXT, checkin_password TEXT, embedding BLOB, embedding_512 BLOB, uuid TEXT, "
-            + "updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER)";
+            + "updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER, embedding_512_source_sha TEXT)";
     public static final String CREATE_FACES = "CREATE TABLE IF NOT EXISTS face_embeddings ("
             + "entity_id TEXT NOT NULL, user_type TEXT NOT NULL, full_name TEXT, photo_path TEXT, "
             + "embedding_blob BLOB, updated_at INTEGER NOT NULL, PRIMARY KEY(entity_id, user_type))";

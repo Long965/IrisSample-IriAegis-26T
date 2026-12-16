@@ -219,6 +219,14 @@ public class MainActivity extends AppCompatActivity {
         }
 
         checkFirstLoginAndShowDialog();
+        new Thread(() -> {
+            try {
+                dbHelper.hashPlaintextCheckinPasswords();
+                dbHelper.repairEnrollmentStatus();
+            } catch (RuntimeException failure) {
+                Log.w("MainActivity", "Could not hash old check-in passwords", failure);
+            }
+        }, "hash-checkin-passwords").start();
 
         try {
             PackageInfo pInfo = this.getPackageManager().getPackageInfo(this.getPackageName(), 0);
@@ -260,6 +268,10 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(intent);
         });
 
+        findViewById(R.id.btnDemoData).setOnClickListener(v -> toggleDemoData());
+        seedDemoDataOnce();
+        showDemoButton();
+
         // Quản lý Admin (chỉ Super Admin)
         if ("SUPER_ADMIN".equals(currentUserRole)) {
             cardQuanLyAdmin.setVisibility(View.VISIBLE);
@@ -299,6 +311,49 @@ public class MainActivity extends AppCompatActivity {
         setSupportActionBar(toolbar);
 
         checkPermissions(this);
+    }
+
+    /** Chỉ có ở bản thử (debug) và khi chưa nối máy chủ. */
+    private boolean demoAllowed() {
+        return BuildConfig.DEBUG
+                && !new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                && AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null);
+    }
+
+    /** Mở app lần đầu là có sẵn môn mẫu; đã xóa thì không tự tạo lại. */
+    private void seedDemoDataOnce() {
+        android.content.SharedPreferences prefs = getSharedPreferences("demo_data", MODE_PRIVATE);
+        if (!demoAllowed() || prefs.getBoolean("seeded", false)) return;
+        DemoData.create(dbHelper, dbHelper.getAdminIdByEmail(currentUserEmail));
+        prefs.edit().putBoolean("seeded", true).apply();
+    }
+
+    private void showDemoButton() {
+        Button button = findViewById(R.id.btnDemoData);
+        boolean visible = demoAllowed();
+        button.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (visible) button.setText(DemoData.exists(dbHelper) ? "Xóa dữ liệu mẫu" : "Tạo dữ liệu mẫu");
+    }
+
+    private void toggleDemoData() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
+        if (!DemoData.exists(dbHelper)) {
+            boolean created = DemoData.create(dbHelper, dbHelper.getAdminIdByEmail(currentUserEmail));
+            Toast.makeText(this, created
+                    ? "Đã tạo \"Môn mẫu\" với 6 sinh viên. Vào Môn học để xem."
+                    : "Mã môn " + DemoData.SUBJECT_ID + " đang được dùng.", Toast.LENGTH_LONG).show();
+            showDemoButton();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Xóa dữ liệu mẫu")
+                .setMessage("Xóa môn mẫu, sinh viên mẫu và các lượt điểm danh thử của chúng?")
+                .setPositiveButton("Xóa", (dialog, which) -> {
+                    DemoData.remove(dbHelper);
+                    showDemoButton();
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     private void checkFirstLoginAndShowDialog() {

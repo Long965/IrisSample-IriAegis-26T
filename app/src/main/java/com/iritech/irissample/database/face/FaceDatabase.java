@@ -30,6 +30,12 @@ public abstract class FaceDatabase extends RoomDatabase {
             db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
         }
     };
+    public static final Migration MIGRATION_25_26 = new Migration(25, 26) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512_source_sha TEXT");
+        }
+    };
 
     public abstract FaceEmbeddingDao faceEmbeddingDao();
     public abstract StudentDao studentDao();

@@ -123,6 +123,20 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Xuất tệp CSV" />
+
+                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                            android:id="@+id/btnAttendanceWarning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Cảnh báo chuyên cần" />
+
+                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                            android:id="@+id/btnMissingToday"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Chưa điểm danh hôm nay" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
             </LinearLayout>

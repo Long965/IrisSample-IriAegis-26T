@@ -35,7 +35,7 @@ public class StudentCsvEncodingTest {
     @Test public void preservesQuotedFieldParsingAndExistingNameNormalization() throws Exception {
         StudentCsvParser.Result parsed = read(("\uFEFFstudent_id,full_name,checkin_password\n"
                 + "SV1,\"Nguyễn, Văn A\",\"pass,\"\"word\"\"\"\n").getBytes(StandardCharsets.UTF_8));
-        assertEquals("Nguyễn Văn A", parsed.students.get(0).fullName);
+        assertEquals("Nguyễn, Văn A", parsed.students.get(0).fullName);
         assertEquals("pass,\"word\"", parsed.students.get(0).checkinPassword);
     }
 

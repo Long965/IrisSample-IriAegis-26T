@@ -333,6 +333,10 @@ public class SubjectListActivity extends AppCompatActivity {
             }
         }
 
+        // Môn đang đến giờ học lên đầu; sắp xếp ổn định nên các môn còn lại giữ thứ tự cũ.
+        java.util.Collections.sort(subjectList, (a, b) -> Boolean.compare(
+                ClassTime.isNow(b.getTimeSlot()), ClassTime.isNow(a.getTimeSlot())));
+
         adapter.notifyDataSetChanged();
         updateEmptyState();
     }

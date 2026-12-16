@@ -18,7 +18,9 @@
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="${allowCleartextTraffic}">
 
-        <activity android:name=".ServerSettingsActivity" android:exported="false"
+        <activity android:name=".ServerSettingsActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
             android:label="Cấu hình máy chủ"
             android:windowSoftInputMode="adjustResize" />
 
@@ -34,6 +36,7 @@
 
         <activity
             android:name="com.iritech.irissample.LoginActivity"
+            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@style/AppTheme.Login"
             android:windowSoftInputMode="adjustResize"
@@ -57,83 +60,99 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".RegisterAdminActivity" android:theme="@style/AppTheme.StudentDetail"
+        <activity android:name=".RegisterAdminActivity" android:screenOrientation="portrait" android:theme="@style/AppTheme.StudentDetail"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AdminListActivity" />
-        <activity android:name=".LocalAuditActivity" android:exported="false"
+        <activity android:name=".AdminListActivity" android:screenOrientation="portrait" />
+        <activity android:name=".LocalAuditActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".AuditLogActivity" android:exported="false"
+        <activity android:name=".AuditLogActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AdminStatusActivity" android:exported="false"
+        <activity android:name=".AdminStatusActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminDetailActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SmartScheduleActivity" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
-        <activity android:name=".SyncCenterActivity" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
-        <activity android:name=".SmartSearchActivity" android:exported="false"
+        <activity android:name=".SmartScheduleActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
+        <activity android:name=".SyncCenterActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
+        <activity android:name=".SmartSearchActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
             android:label="@string/search_title" />
-        <activity android:name=".StudentQrActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".TeacherQrActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".QrScannerActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".AttendancePdfActivity" android:exported="false"
+        <activity android:name=".StudentQrActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".TeacherQrActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".QrScannerActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".AttendancePdfActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AttendanceExceptionActivity" android:exported="false"
+        <activity android:name=".AttendanceExceptionActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AttendanceContextActivity" android:exported="false"
+        <activity android:name=".AttendanceContextActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".LiveGroupActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".LiveGroupActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
         <activity android:name=".GroupFaceActivity" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
-        <activity android:name=".AttendanceInsightsActivity" android:exported="false"
+        <activity android:name=".AttendanceInsightsActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SubjectListActivity" />
-        <activity android:name=".StudentListActivity" />
-        <activity android:name=".AttendanceSessionActivity" android:exported="false"
+        <activity android:name=".SubjectListActivity" android:screenOrientation="portrait" />
+        <activity android:name=".StudentListActivity" android:screenOrientation="portrait" />
+        <activity android:name=".AttendanceSessionActivity" android:screenOrientation="portrait" android:exported="false"
             android:windowSoftInputMode="adjustResize" android:label="@string/session_title" />
-        <activity android:name=".StudentAccountActivity" android:exported="false"
+        <activity android:name=".StudentAccountActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_account_title" />
-        <activity android:name=".StudentDetailActivity" android:exported="false"
+        <activity android:name=".StudentDetailActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail"
             android:windowSoftInputMode="adjustResize" android:label="@string/student_detail_title" />
-        <activity android:name=".StudentSelfActivity" android:exported="false"
+        <activity android:name=".StudentSelfActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_self_title" />
         <activity android:name=".AddSubjectActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".CsvTemplateActivity" android:exported="false"
+        <activity android:name=".CsvTemplateActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.CsvImport" />
-        <activity android:name=".SubjectCsvImportActivity" android:exported="false"
+        <activity android:name=".SubjectCsvImportActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.CsvImport" />
-        <activity android:name=".TeacherCsvImportActivity" android:exported="false"
+        <activity android:name=".TeacherCsvImportActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.CsvImport" />
         <activity android:name=".ImportCsvActivity"
+            android:screenOrientation="portrait"
             android:theme="@style/AppTheme.CsvImport"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AddStudentActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ForgotPasswordActivity"
             android:theme="@style/AppTheme.PasswordRecovery"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MockCheckinActivity"
+            android:screenOrientation="portrait"
             android:label="Mock Checkin - DEMO Mode"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".StudentManagementActivity"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".FaceCaptureActivity" />
+        <activity android:name=".FaceCaptureActivity"
+            android:screenOrientation="portrait" />
+        <activity android:name=".AttendanceWarningActivity"
+            android:screenOrientation="portrait"
+            android:label="Cảnh báo chuyên cần"
+            android:parentActivityName=".AttendanceManagementActivity" />
         <!-- AttendanceManagementActivity - Quản lý export CSV và gửi email báo cáo điểm danh -->
         <activity android:name=".AttendanceManagementActivity"
+            android:screenOrientation="portrait"
             android:label="Quản lý điểm danh"
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName=".StudentListActivity" />
         
         <!-- BackupRestoreActivity - Quản lý backup/restore database (chỉ Super Admin) -->
         <activity android:name=".BackupRestoreActivity"
+            android:screenOrientation="portrait"
             android:label="Backup &amp; Restore Database" />
         
         <activity android:name=".ResetPasswordActivity"
             android:theme="@style/AppTheme.PasswordRecovery"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
@@ -144,7 +163,7 @@
     </activity>
 
 
-        <activity android:name=".CrossDeviceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CrossDeviceActivity" android:screenOrientation="portrait" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
     <uses-permission android:name="android.permission.CAMERA" />

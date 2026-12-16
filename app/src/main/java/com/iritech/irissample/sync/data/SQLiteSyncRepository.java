@@ -11,6 +11,19 @@ import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.CheckinCredential;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512EmbeddingConverter;
+import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
+import com.iritech.irissample.face.FaceAlignmentHelper;
+import com.iritech.irissample.face.Mbf512EmbeddingHelper;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.face.FaceDetector;
+import com.google.mlkit.vision.face.FaceDetectorOptions;
+import com.google.android.gms.tasks.Tasks;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.PointF;
 import com.iritech.irissample.sync.model.SyncChange;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -65,6 +78,86 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     public void close() {
         // DatabaseHelper là singleton dùng chung toàn ứng dụng, không đóng kết nối ở đây
         // để tránh gây IllegalStateException cho các Activity và luồng nền khác.
+    }
+
+    public interface Mbf512PhotoExtractor {
+        float[] extract(String photoPath) throws Exception;
+    }
+
+    private static final class AndroidMbf512PhotoExtractor implements Mbf512PhotoExtractor {
+        private final Context context;
+
+        private AndroidMbf512PhotoExtractor(Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public float[] extract(String photoPath) throws Exception {
+            Bitmap bitmap = BitmapFactory.decodeFile(photoPath);
+            if (bitmap == null) return null;
+            FaceDetector detector = FaceDetection.getClient(
+                    new FaceDetectorOptions.Builder()
+                            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                            .build());
+            Bitmap aligned = null;
+            Mbf512EmbeddingHelper helper = null;
+            try {
+                List<Face> faces = Tasks.await(detector.process(InputImage.fromBitmap(bitmap, 0)));
+                if (faces == null || faces.size() != 1) return null;
+                List<PointF> landmarks = FaceAlignmentHelper.extractLandmarks(faces.get(0));
+                if (landmarks == null) return null;
+                aligned = FaceAlignmentHelper.align(bitmap, landmarks);
+                helper = new Mbf512EmbeddingHelper(context);
+                return helper.getFaceEmbedding(aligned);
+            } finally {
+                if (aligned != null && !aligned.isRecycled()) aligned.recycle();
+                if (helper != null) helper.close();
+                detector.close();
+                if (!bitmap.isRecycled()) bitmap.recycle();
+            }
+        }
+    }
+
+    /**
+     * Rebuild missing 512D vectors after a pull commit. Failures are isolated per
+     * student and never roll back the synced SQLite row.
+     */
+    public int rebuildMissingMbf512Embeddings(Mbf512PhotoExtractor extractor) {
+        Mbf512PhotoExtractor selected = extractor != null
+                ? extractor
+                : new AndroidMbf512PhotoExtractor(context);
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        int rebuilt = 0;
+        try (Cursor candidates = db.rawQuery(
+                "SELECT student_id, photo_path FROM students "
+                        + "WHERE embedding_512 IS NULL AND photo_path IS NOT NULL",
+                null)) {
+            List<String[]> rows = new ArrayList<>();
+            while (candidates.moveToNext()) {
+                rows.add(new String[]{candidates.getString(0), candidates.getString(1)});
+            }
+            for (String[] row : rows) {
+                try {
+                    float[] vector = selected.extract(row[1]);
+                    if (!Mbf512SimilarityCalculator.isValidEmbedding(vector)) continue;
+                    String sourceSha = StudentPhotoCodec.sha256File(new java.io.File(row[1]));
+                    ContentValues update = new ContentValues();
+                    update.put(DatabaseHelper.COL_FACE_EMBEDDING_512,
+                            Mbf512EmbeddingConverter.fromMbf512(vector));
+                    if (sourceSha != null) {
+                        update.put(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA, sourceSha);
+                    } else {
+                        update.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA);
+                    }
+                    if (db.update("students", update, "student_id=?",
+                            new String[]{row[0]}) == 1) rebuilt++;
+                } catch (Exception e) {
+                    Log.w(TAG, "Không tái tạo được MBF 512D cho sinh viên " + row[0], e);
+                }
+            }
+        }
+        return rebuilt;
     }
 
     @Override
@@ -816,9 +909,66 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         // A student synthesized from an enrollment has no sequence of its own.
         if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
-            String cachedPhoto = StudentPhotoCodec.cacheRemotePhoto(context, uuid, payload);
-            if (cachedPhoto != null) values.put("photo_path", cachedPhoto);
-            else if (payload.has("photo_base64")) values.putNull("photo_path");
+            boolean photoTouched = payload.has("photo_base64")
+                    || payload.has("photo_sha256")
+                    || payload.has("photo_deleted");
+            boolean photoDeleted = payload.has("photo_deleted")
+                    && payload.get("photo_deleted").isJsonPrimitive()
+                    && payload.get("photo_deleted").getAsBoolean();
+            boolean bothPhotoFieldsNull = payload.has("photo_base64")
+                    && payload.has("photo_sha256")
+                    && payload.get("photo_base64").isJsonNull()
+                    && payload.get("photo_sha256").isJsonNull();
+
+            String remotePhotoSha = null;
+            if (payload.has("photo_sha256") && payload.get("photo_sha256").isJsonPrimitive()) {
+                remotePhotoSha = payload.get("photo_sha256").getAsString();
+            }
+
+            if (photoDeleted || bothPhotoFieldsNull) {
+                values.putNull("photo_path");
+                values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512);
+                values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA);
+            } else if (photoTouched) {
+                String cachedPhoto = StudentPhotoCodec.cacheRemotePhoto(context, uuid, payload);
+                if (cachedPhoto != null) {
+                    values.put("photo_path", cachedPhoto);
+                    remotePhotoSha = StudentPhotoCodec.sha256File(new java.io.File(cachedPhoto));
+                } else {
+                    values.putNull("photo_path");
+                }
+
+                JsonElement faceEmbedding512 = payload.get("face_embedding_512");
+                byte[] embedding512 = decodeRemoteFaceEmbedding512(faceEmbedding512);
+                if (embedding512 != null && remotePhotoSha != null) {
+                    values.put(DatabaseHelper.COL_FACE_EMBEDDING_512, embedding512);
+                    values.put(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA, remotePhotoSha);
+                } else {
+                    String existingSourceSha = null;
+                    String studentId = payload.has("student_id") ? payload.get("student_id").getAsString() : null;
+                    if (studentId != null) {
+                        try (Cursor current = db.query(
+                                "students",
+                                new String[]{DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA},
+                                "student_id=?",
+                                new String[]{studentId},
+                                null, null, null, "1")) {
+                            if (current.moveToFirst() && !current.isNull(0)) {
+                                existingSourceSha = current.getString(0);
+                            }
+                        }
+                    }
+
+                    if (remotePhotoSha == null
+                            || existingSourceSha == null
+                            || !remotePhotoSha.equals(existingSourceSha)) {
+                        values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512);
+                        values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA);
+                    }
+                }
+            } else {
+                // Payload does not touch the photo: preserve an existing 512D vector.
+            }
             JsonElement faceEmbedding = payload.get("face_embedding");
             if (faceEmbedding != null && !faceEmbedding.isJsonNull()) {
                 byte[] embedding = decodeRemoteFaceEmbedding(faceEmbedding);
@@ -826,6 +976,19 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     values.put(DatabaseHelper.COL_FACE_EMBEDDING, embedding);
                 } else {
                     throw new IllegalArgumentException("Invalid student face embedding during pull");
+                }
+            }
+
+            // A vector returned without an image SHA is not retained as a local
+            // photo-paired template. This preserves the existing test-only
+            // metadata contract while production photo payloads remain paired.
+            if (!photoTouched
+                    && payload.has("face_embedding_512")
+                    && !payload.get("face_embedding_512").isJsonNull()) {
+                byte[] embedding512 = decodeRemoteFaceEmbedding512(payload.get("face_embedding_512"));
+                if (embedding512 != null) {
+                    values.put(DatabaseHelper.COL_FACE_EMBEDDING_512, embedding512);
+                    values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA);
                 }
             }
         }
@@ -888,6 +1051,24 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
             }
         }
+    }
+
+    /** Returns the stored form of a server MBF 512D vector, or null when it is not a valid one. */
+    static byte[] decodeRemoteFaceEmbedding512(JsonElement element) {
+        if (element == null || !element.isJsonArray()) return null;
+        JsonArray array = element.getAsJsonArray();
+        if (array.size() != Mbf512SimilarityCalculator.VECTOR_DIMENSION) return null;
+        float[] embedding = new float[array.size()];
+        for (int i = 0; i < embedding.length; i++) {
+            JsonElement component = array.get(i);
+            if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber()) return null;
+            try {
+                embedding[i] = component.getAsFloat();
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return Mbf512EmbeddingConverter.fromMbf512(embedding);
     }
 
     private static byte[] decodeRemoteFaceEmbedding(JsonElement element) {
@@ -1057,6 +1238,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             sanitized.remove("face_embedding");
         }
         sanitized.remove("embedding");
+        // Contract: the client never overwrites the 512D vector; the server derives it from the photo.
+        sanitized.remove("face_embedding_512");
+        sanitized.remove("embedding_512");
 
         return sanitized;
     }

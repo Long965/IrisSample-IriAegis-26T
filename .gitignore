@@ -65,3 +65,17 @@ docs/
 /docs/harness/HANDOFF.md
 /docs/harness/CHECKLIST.md
 /docs/harness/START-HERE.md
+
+# Local evidence / build logs (do not commit)
+/artifacts/
+/output/
+/.codex/
+/AGENTS.md
+build_log.txt
+/TV*_*.md
+/MOD*_*.md
+/docs/fix-*.md
+/docs/*_REPORT.md
+*_REPORT.md
+/PERMISSIONS.md
+/FACE_CAPTURE_LIVENESS.md

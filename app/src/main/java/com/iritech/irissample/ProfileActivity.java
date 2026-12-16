@@ -257,6 +257,8 @@ public class ProfileActivity extends AppCompatActivity {
 
             if ("SUPER_ADMIN".equals(role)) {
                 textViewEmployeeCode.setVisibility(View.GONE);
+                ((TextView) findViewById(R.id.textViewEmailHint))
+                        .setText("* Email Super Admin không thể thay đổi");
             } else {
                 int codeIdx = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
                 if (codeIdx != -1) {
@@ -487,7 +489,7 @@ public class ProfileActivity extends AppCompatActivity {
                         throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 }
                 DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 String staged = FacePhotoFiles.stage(this, "admins", crop);
                 if (!hasScreenAccess()) { FacePhotoFiles.deleteTemp(staged); postFaceUi(() -> {}); }
                 else runOnUiThread(() -> {
@@ -668,7 +670,7 @@ public class ProfileActivity extends AppCompatActivity {
                 DuplicateCheckResult duplicate = repo.updateAdmin(oldEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
-                if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 // Advance this screen and its session together, before releasing the write lock.
                 // A later UI callback must never sign in over another principal.
                 if (!newEmail.equals(oldEmail)) {

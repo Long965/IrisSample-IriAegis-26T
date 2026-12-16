@@ -10,6 +10,7 @@
         android:orientation="vertical" android:padding="@dimen/ui_gutter">
 
         <TextView
+            android:id="@+id/dialogLblStudentId"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Mã sinh viên *" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/dialogEdtStudentId"/>
@@ -23,6 +24,7 @@
             android:layout_marginBottom="12dp"  style="@style/UiInput"/>
 
         <TextView
+            android:id="@+id/dialogLblStudentName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Họ và tên *" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/dialogEdtStudentName"/>

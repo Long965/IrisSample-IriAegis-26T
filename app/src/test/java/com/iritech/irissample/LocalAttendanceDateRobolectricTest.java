@@ -1,0 +1,123 @@
+package com.iritech.irissample;
+
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.widget.CompoundButton;
+import com.iritech.irissample.database.face.FaceDatabase;
+import java.lang.reflect.Method;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class LocalAttendanceDateRobolectricTest {
+    private Context context;
+    private DatabaseHelper helper;
+    private final ExecutorService workers = Executors.newFixedThreadPool(2);
+    private String localToday, isoToday, yesterday;
+    private static final String EMAIL = "date-qa@example.test";
+
+    @Before public void setup() {
+        context = RuntimeEnvironment.getApplication();
+        FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
+        helper = DatabaseHelper.getInstance(context);
+        helper.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,role,full_name) VALUES('A',?,'SUPER_ADMIN','QA')", new Object[]{EMAIL});
+        for (String id : new String[]{"M1", "M2"}) helper.getWritableDatabase().execSQL(
+                "INSERT INTO subjects(subject_id,subject_name) VALUES(?,?)", new Object[]{id, id});
+        for (String id : new String[]{"S1", "S2"}) {
+            helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES(?,?)", new Object[]{id, id});
+            for (String subject : new String[]{"M1", "M2"}) helper.getWritableDatabase().execSQL(
+                    "INSERT INTO enrollments(student_id,subject_id) VALUES(?,?)", new Object[]{id, subject});
+        }
+        AccessPolicy.signIn(EMAIL);
+        Calendar now = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        SimpleDateFormat local = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
+        SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        local.setTimeZone(now.getTimeZone()); iso.setTimeZone(now.getTimeZone());
+        localToday = local.format(now.getTime()); isoToday = iso.format(now.getTime());
+        now.add(Calendar.DAY_OF_MONTH, -1); yesterday = iso.format(now.getTime());
+    }
+    @After public void cleanup() throws Exception {
+        workers.shutdown(); assertTrue(workers.awaitTermination(20, TimeUnit.SECONDS));
+        AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
+    }
+    private void seed(String student, String subject, String date) {
+        helper.getWritableDatabase().execSQL(
+                "INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES(?,?,?,'08:00:00')",
+                new Object[]{student, subject, date});
+    }
+    private boolean record(String student, String subject) throws Exception {
+        return workers.submit(() -> AttendanceRecorder.record(context, student, subject)).get(20, TimeUnit.SECONDS);
+    }
+    private List<String> history() {
+        List<String> rows = new ArrayList<>();
+        try (Cursor c = helper.getReadableDatabase().rawQuery("SELECT * FROM checkin_history ORDER BY checkin_id", null)) {
+            while (c.moveToNext()) {
+                List<String> values = new ArrayList<>();
+                for (int i = 0; i < c.getColumnCount(); i++) values.add(c.getColumnName(i) + "=" + c.getString(i));
+                rows.add(values.toString());
+            }
+        }
+        return rows;
+    }
+    @Test public void isoHistoryRejectsLocalRepeat() throws Exception {
+        seed("S1", "M1", isoToday); List<String> before = history();
+        assertFalse(record("S1", "M1")); assertEquals(before, history());
+    }
+    @Test public void localHistoryRejectsLocalRepeat() throws Exception {
+        seed("S1", "M1", localToday); List<String> before = history();
+        assertFalse(record("S1", "M1")); assertEquals(before, history());
+    }
+    @Test public void mixedExistingDuplicatesArePreservedWithoutAnotherInsert() throws Exception {
+        seed("S1", "M1", isoToday); seed("S1", "M1", localToday);
+        List<String> before = history(); assertFalse(record("S1", "M1")); assertEquals(before, history());
+    }
+    @Test public void differentDayAllowsNewLocalRecord() throws Exception {
+        seed("S1", "M1", yesterday); assertTrue(record("S1", "M1")); assertEquals(2, history().size());
+        try (Cursor c = helper.getReadableDatabase().rawQuery("SELECT checkin_date FROM checkin_history ORDER BY checkin_id DESC LIMIT 1", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(localToday, c.getString(0));
+        }
+    }
+    @Test public void differentSubjectIsIndependent() throws Exception {
+        seed("S1", "M1", isoToday); assertTrue(record("S1", "M2")); assertEquals(2, history().size());
+    }
+    @Test public void differentStudentIsIndependent() throws Exception {
+        seed("S1", "M1", isoToday); assertTrue(record("S2", "M1")); assertEquals(2, history().size());
+    }
+    @Test public void concurrentRequestsCommitExactlyOneRecord() throws Exception {
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        Callable<Boolean> request = () -> {
+            ready.countDown(); assertTrue(start.await(10, TimeUnit.SECONDS));
+            return AttendanceRecorder.record(context, "S1", "M1");
+        };
+        Future<Boolean> a = workers.submit(request), b = workers.submit(request);
+        assertTrue(ready.await(10, TimeUnit.SECONDS)); start.countDown();
+        int successes = (a.get(20, TimeUnit.SECONDS) ? 1 : 0) + (b.get(20, TimeUnit.SECONDS) ? 1 : 0);
+        assertEquals(1, successes); assertEquals(1, history().size());
+    }
+    @Test public void successfulInsertPreservesEveryExistingHistoryValueAndSchema() throws Exception {
+        seed("S1", "M1", yesterday); seed("S2", "M1", isoToday); seed("S2", "M1", localToday);
+        List<String> before = history(); int version = helper.getReadableDatabase().getVersion();
+        assertTrue(record("S1", "M2"));
+        assertEquals(before, history().subList(0, before.size()));
+        assertEquals(before.size() + 1, history().size()); assertEquals(version, helper.getReadableDatabase().getVersion());
+    }
+    @Test public void localListPrecheckAndNotAttendedFilterRecognizeIsoHistory() throws Exception {
+        seed("S1", "M1", isoToday);
+        try (org.robolectric.android.controller.ActivityController<StudentListActivity> controller = Robolectric.buildActivity(
+                StudentListActivity.class, new Intent().putExtra("USER_EMAIL", EMAIL).putExtra("subject_id", "M1")).setup()) {
+            StudentListActivity activity = controller.get();
+            Method method = StudentListActivity.class.getDeclaredMethod("hasStudentCheckedInToday", String.class, String.class);
+            method.setAccessible(true); assertEquals(true, method.invoke(activity, "S1", localToday));
+            ((CompoundButton) activity.findViewById(R.id.switchFilterAttendance)).setChecked(true);
+            assertEquals(1, activity.adapter.getCount()); assertEquals("S2", activity.adapter.getStudentId(0));
+        }
+    }
+}

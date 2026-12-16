@@ -100,13 +100,20 @@ public class CheckinPersistenceRobolectricTest {
             assertThrows(IllegalArgumentException.class, () -> repo.saveWithPassword(invalid, null, false, false));
             assertNull(repo.getById("S1")); invalid.email = "a@example.com"; invalid.phone = "123";
             assertThrows(IllegalArgumentException.class, () -> repo.saveWithPassword(invalid, null, false, false));
-            StudentEntity first = input("123456"); first.photoPath = "original.jpg"; first.embedding = new float[192]; first.embedding[0] = 1;
+            StudentEntity first = input("123456"); first.photoPath = "original.jpg";
+            first.embedding = new float[192]; first.embedding[0] = 1;
+            first.embedding512 = new float[512]; first.embedding512[7] = 1;
             repo.saveWithPassword(first, null, false, true);
             StudentEntity before = repo.getById("S1");
+            assertNotNull(before.embedding); assertEquals(192, before.embedding.length);
+            assertNotNull(before.embedding512); assertEquals(512, before.embedding512.length);
+            assertArrayEquals(first.embedding, before.embedding, 0);
+            assertArrayEquals(first.embedding512, before.embedding512, 0);
             repo.saveWithPassword(input(""), null, true, false);
             StudentEntity after = repo.getById("S1");
             assertEquals(before.uuid, after.uuid); assertEquals(before.photoPath, after.photoPath);
             assertArrayEquals(before.embedding, after.embedding, 0); assertEquals(before.checkinPassword, after.checkinPassword);
+            assertArrayEquals(before.embedding512, after.embedding512, 0);
         });
     }
     @Test public void mainThreadCannotRunKdfVerification() {

@@ -2,6 +2,7 @@ package com.iritech.irissample;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Rect;
@@ -9,9 +10,12 @@ import android.graphics.PointF;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.Spinner;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -21,7 +25,6 @@ import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.face.Face;
 import com.google.mlkit.vision.face.FaceLandmark;
 import com.google.android.gms.tasks.Tasks;
-import java.util.List;
 import com.google.mlkit.vision.face.FaceDetection;
 import com.google.mlkit.vision.face.FaceDetector;
 import com.google.mlkit.vision.face.FaceDetectorOptions;
@@ -34,6 +37,8 @@ import com.iritech.irissample.face.FaceAlignmentHelper;
 import com.iritech.irissample.face.Mbf512EmbeddingHelper;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -48,6 +53,9 @@ public class AddStudentActivity extends AppCompatActivity {
     private CharSequence saveLabel;
     private CardView cardAvatar;
     private ImageView imgAvatar;
+    private Spinner spinnerSubject;
+    /** Id môn theo vị trí trong spinner; vị trí 0 là dòng "Chọn môn học". */
+    private final List<String> subjectChoices = new ArrayList<>();
     private FaceDetector faceDetector;
     private FaceMatchHelper faceMatchHelper;
     private Mbf512EmbeddingHelper mbf512Helper;
@@ -85,7 +93,12 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         syncPrefs = new AndroidSyncPrefs(this);
         onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
-        if (!isOnlineRegistration()) worker.execute(this::initializeLocalPhotoTools);
+        if (!isOnlineRegistration()) worker.execute(() -> {
+            try { initializeLocalPhotoTools(); }
+            catch (Exception | LinkageError e) { fail(e); }
+        });
+        spinnerSubject = findViewById(R.id.spinnerStudentSubject);
+        if (needsSubjectChoice()) showSubjectChoices();
         edtCheckinPassword.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) edtCheckinPassword.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         ((android.widget.TextView) findViewById(R.id.lblStudentId)).setText(StudentFormValidation.label(this, R.string.student_id_label, true));
@@ -111,13 +124,19 @@ public class AddStudentActivity extends AppCompatActivity {
                     .setItems(new String[]{"Chụp ảnh bằng Camera", "Chọn ảnh từ thiết bị"}, (dialog, which) -> {
                         boolean online = isOnlineRegistration();
                         if (which == 0) {
+                            // Giảng viên chỉ được chụp ảnh khi đã biết môn của mình.
+                            if (needsSubjectChoice() && !AccessPolicy.can(DatabaseHelper.getInstance(this),
+                                    AccessPolicy.Action.STUDENT_EDIT, targetSubjectId())) {
+                                requireSubjectChoice();
+                                return;
+                            }
                             Intent intent = new Intent(this, FaceCaptureActivity.class);
                             intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, edtStudentId.getText().toString().trim());
                             intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_REGISTER);
                             intent.putExtra(FaceCaptureActivity.EXTRA_FOLDER, FaceCaptureActivity.FOLDER_STUDENTS);
                             intent.putExtra(FaceCaptureActivity.EXTRA_PHOTO_ONLY, online);
                             intent.putExtra(FaceCaptureActivity.EXTRA_ENABLE_MBF, !online);
-                            intent.putExtra("subject_id", subjectId);
+                            intent.putExtra("subject_id", targetSubjectId());
                             startActivityForResult(intent, online ? REQUEST_ONLINE_FACE_CAPTURE : REQUEST_CODE_FACE_CAPTURE);
                         } else {
                             Intent intent = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
@@ -134,7 +153,47 @@ public class AddStudentActivity extends AppCompatActivity {
         return !isEditMode && onlineRequest != null && syncPrefs.isServerMode();
     }
 
-    private void initializeLocalPhotoTools() {
+    /** Server bắt buộc subject_id, nên đăng ký từ danh sách chung phải chọn môn. */
+    private boolean needsSubjectChoice() {
+        return isOnlineRegistration() && (subjectId == null || subjectId.isEmpty());
+    }
+
+    private String targetSubjectId() {
+        if (!needsSubjectChoice()) return subjectId;
+        int position = spinnerSubject.getSelectedItemPosition();
+        return position > 0 && position < subjectChoices.size() ? subjectChoices.get(position) : null;
+    }
+
+    private void showSubjectChoices() {
+        DatabaseHelper db = DatabaseHelper.getInstance(this);
+        String email = AccessPolicy.email();
+        boolean allSubjects = "SUPER_ADMIN".equals(db.getAdminRole(email));
+        List<String> names = new ArrayList<>();
+        subjectChoices.add(null);
+        names.add(getString(R.string.student_subject_prompt));
+        try (Cursor cursor = allSubjects ? db.getAllSubjectsWithInstructor()
+                : db.getSubjectsByInstructor(db.getAdminIdByEmail(email))) {
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_ID));
+                subjectChoices.add(id);
+                names.add(cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME))
+                        + " (" + id + ")");
+            }
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerSubject.setAdapter(adapter);
+        ((android.widget.TextView) findViewById(R.id.lblStudentSubject))
+                .setText(StudentFormValidation.label(this, R.string.student_subject_label, true));
+        findViewById(R.id.groupStudentSubject).setVisibility(View.VISIBLE);
+    }
+
+    private void requireSubjectChoice() {
+        ServerFaceRequest.showFeedback(btnSaveStudent, getString(subjectChoices.size() > 1
+                ? R.string.student_subject_required : R.string.student_subject_empty), false);
+    }
+
+    void initializeLocalPhotoTools() {
         if (faceDetector == null) {
             faceDetector = FaceDetection.getClient(new FaceDetectorOptions.Builder()
                     .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
@@ -189,6 +248,7 @@ public class AddStudentActivity extends AppCompatActivity {
         edtStudentEmail.setEnabled(!uploading);
         edtStudentPhone.setEnabled(!uploading);
         edtCheckinPassword.setEnabled(!uploading);
+        spinnerSubject.setEnabled(!uploading);
         btnSaveStudent.setText(uploading ? "Đang gửi ảnh..." : saveLabel);
         if (uploading) return;
         onlineRequest.clearFeedback();
@@ -335,18 +395,17 @@ public class AddStudentActivity extends AppCompatActivity {
 
                     // Chỉ so sánh MBF với MBF; không so sánh chéo 192D và 512D.
                     float[] previousMbf = repo.getEmbedding512(id);
-                    if (previousMbf != null
+                    if (Mbf512SimilarityCalculator.isValidEmbedding(previousMbf)
                             && !Mbf512SimilarityCalculator.isMatch(previousMbf, mbfVector)) {
                         throw new IllegalArgumentException("Khuôn mặt MBF không khớp với sinh viên hiện tại");
                     }
                     DuplicateCheckResult duplicateMbf = repo.checkDuplicateFaceMbf512(mbfVector, id);
                     if (duplicateMbf.isDuplicate()) {
-                        throw new IllegalArgumentException("Khuôn mặt MBF đã tồn tại: "
-                                + duplicateMbf.getMatchedEntityId());
+                        throw new IllegalArgumentException(duplicateMbf.getMessage());
                     }
 
                     stageSelectedPhoto(crop, vector, mbfVector);
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     fail(e);
                 } finally {
                     if (aligned != null && !aligned.isRecycled()) aligned.recycle();
@@ -419,7 +478,12 @@ public class AddStudentActivity extends AppCompatActivity {
             return;
         }
 
-        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), subjectId, id)) return;
+        String targetSubject = targetSubjectId();
+        if (needsSubjectChoice() && targetSubject == null) {
+            requireSubjectChoice();
+            return;
+        }
+        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), targetSubject, id)) return;
         if (!StudentFormValidation.check(edtStudentId, edtStudentName, edtStudentEmail,
                 edtStudentPhone, edtCheckinPassword, isEditMode)) return;
         String name = edtStudentName.getText().toString();
@@ -438,7 +502,7 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         String staged = selectedPhotoPath;
         if (isOnlineRegistration()) {
-            onlineRequest.register(id, name, email, phone, subjectId, password,
+            onlineRequest.register(id, name, email, phone, targetSubject, password,
                     newPhoto && staged != null ? new File(staged) : null);
             return;
         }
@@ -472,7 +536,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     StudentEntity student = new StudentEntity(id, name, email, phone,
                             photoChanged ? committedPhoto : staged, password, vector, mbfVector);
                     DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
-                    if (duplicate.isDuplicate()) throw new IllegalArgumentException("Khuôn mặt đã tồn tại: " + duplicate.getMatchedEntityId());
+                    if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 }
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 saved = true;
@@ -483,7 +547,7 @@ public class AddStudentActivity extends AppCompatActivity {
                     setResult(RESULT_OK);
                     finish();
                 });
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 if (committedPhoto != null) new File(committedPhoto).delete();
                 fail(e);
             }
@@ -497,7 +561,7 @@ public class AddStudentActivity extends AppCompatActivity {
     }
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private void ui(Runnable action) { runOnUiThread(() -> { if (!destroyed && !isFinishing()) action.run(); }); }
-    private void fail(Exception e) {
+    private void fail(Throwable e) {
         Log.e("AddStudentActivity", "Student operation failed", e);
         ui(() -> { setBusy(false); toast(UserErrorMessages.from(e, "Không thể lưu dữ liệu. Hãy thử lại.")); });
     }

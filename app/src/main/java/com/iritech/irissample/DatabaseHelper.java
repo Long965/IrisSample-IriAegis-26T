@@ -82,6 +82,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_CHECKIN_PASSWORD = "checkin_password";
     public static final String COL_FACE_EMBEDDING = "embedding";
     public static final String COL_FACE_EMBEDDING_512 = "embedding_512";
+    public static final String COL_FACE_EMBEDDING_512_SOURCE_SHA = "embedding_512_source_sha";
 
     // Bảng ENROLLMENTS
     public static final String TABLE_ENROLLMENTS = "enrollments";
@@ -271,6 +272,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (!hasColumn(db, TABLE_STUDENTS, "embedding_512")) {
             db.execSQL("ALTER TABLE students ADD COLUMN embedding_512 BLOB");
         }
+        if (!hasColumn(db, TABLE_STUDENTS, COL_FACE_EMBEDDING_512_SOURCE_SHA)) {
+            db.execSQL("ALTER TABLE students ADD COLUMN embedding_512_source_sha TEXT");
+        }
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACES);
         db.execSQL(com.iritech.irissample.database.StudentSchema.CREATE_FACE_INDEX);
         applySyncSchema(db);
@@ -417,6 +421,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * Gọi khi chuyển Standalone -> Server lần đầu, hoặc sau khi restore backup.
      */
     public void enqueueAllForSync() {
+        DemoData.remove(this); // dữ liệu mẫu không được lên máy chủ
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             SQLiteDatabase db = getWritableDatabase();
             for (String t : SYNC_TABLES) {
@@ -1294,6 +1299,25 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             return null;
         }
     }
+    /** Older versions stored the typed check-in password; hash those rows without waiting for a check-in. */
+    @androidx.annotation.WorkerThread
+    public int hashPlaintextCheckinPasswords() {
+        SQLiteDatabase db = getWritableDatabase();
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        try (Cursor cursor = db.rawQuery("SELECT student_id, checkin_password FROM students "
+                + "WHERE checkin_password != '' AND checkin_password NOT LIKE '$%'", null)) {
+            while (cursor.moveToNext()) rows.add(new String[]{cursor.getString(0), cursor.getString(1)});
+        }
+        int hashed = 0;
+        for (String[] row : rows) {
+            if (PasswordHash.isHash(row[1])) continue;
+            ContentValues values = new ContentValues();
+            values.put(COL_CHECKIN_PASSWORD, CheckinCredential.hash(row[1]));
+            hashed += db.update(TABLE_STUDENTS, values, "student_id=? AND checkin_password=?", row);
+        }
+        return hashed;
+    }
+
     public Cursor getAllStudents() {
         SQLiteDatabase db = this.getReadableDatabase();
         return db.rawQuery("SELECT * FROM " + TABLE_STUDENTS + " WHERE deleted_at IS NULL ORDER BY " + COL_FULL_NAME, null);
@@ -1361,6 +1385,18 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 db.endTransaction();
             }
         }
+    }
+
+    /**
+     * App từng ghi "Not Enrolled" cho mọi lượt ghi danh, trong khi server chỉ nhận điểm danh của
+     * lượt "Enrolled". Sửa dòng cũ; trigger đưa thay đổi vào outbox để server được sửa theo.
+     */
+    @androidx.annotation.WorkerThread
+    public int repairEnrollmentStatus() {
+        ContentValues values = new ContentValues();
+        values.put(COL_ENROLLMENT_STATUS, "Enrolled");
+        return getWritableDatabase().update(TABLE_ENROLLMENTS, values,
+                COL_ENROLLMENT_STATUS + " = ?", new String[]{"Not Enrolled"});
     }
 
     public Cursor getAbsentStudents(String subjectId, String startDate, String endDate) {
