@@ -62,7 +62,8 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         // Hiển thị khung giờ học
         String timeSlot = subject.getTimeSlot();
         if (!TextUtils.isEmpty(timeSlot)) {
-            holder.txtTimeSlot.setText(timeSlot);
+            holder.txtTimeSlot.setText(com.iritech.irissample.ClassTime.isNow(timeSlot)
+                    ? timeSlot + " • Đang đến giờ học" : timeSlot);
             holder.layoutTimeSlot.setVisibility(View.VISIBLE);
         } else {
             holder.layoutTimeSlot.setVisibility(View.GONE);
@@ -78,6 +79,10 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
             holder.txtCreatedBy.setTextColor(ContextCompat.getColor(context, R.color.colorWarning));
             holder.imgInstructorIcon.setImageResource(R.drawable.ic_warning);
         }
+
+        String warning = warningText(subject.getSubjectId());
+        holder.txtAttendanceWarning.setText(warning);
+        holder.txtAttendanceWarning.setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
 
         // Click vào item
         holder.itemView.setOnClickListener(v -> {
@@ -108,13 +113,17 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         });
     }
 
+    private String warningText(String subjectId) {
+        return com.iritech.irissample.AttendanceSummaryText.of(context, subjectId);
+    }
+
     @Override
     public int getItemCount() {
         return subjectList.size();
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot;
+        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot, txtAttendanceWarning;
         ImageView imgInstructorIcon;
         LinearLayout layoutTimeSlot;
         Button btnViewStudents, btnImportStudents, btnMoreOptions;
@@ -125,6 +134,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
             txtSubjectName = itemView.findViewById(R.id.txtSubjectName);
             txtCreatedBy = itemView.findViewById(R.id.txtCreatedBy);
             txtTimeSlot = itemView.findViewById(R.id.txtTimeSlot);
+            txtAttendanceWarning = itemView.findViewById(R.id.txtAttendanceWarning);
             imgInstructorIcon = itemView.findViewById(R.id.imgInstructorIcon);
             layoutTimeSlot = itemView.findViewById(R.id.layoutTimeSlot);
             btnViewStudents = itemView.findViewById(R.id.btnViewStudents);

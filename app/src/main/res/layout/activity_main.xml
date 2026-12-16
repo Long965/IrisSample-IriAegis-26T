@@ -407,6 +407,14 @@
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
 
+                <Button
+                    android:id="@+id/btnDemoData"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Tạo dữ liệu mẫu"
+                    android:textAllCaps="false"
+                    android:visibility="gone" />
+
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

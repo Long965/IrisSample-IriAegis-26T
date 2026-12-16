@@ -122,6 +122,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         btnCheckinByPassword.setOnClickListener(v -> showCheckinByPasswordDialog());
 
         loadStudents();
+        FirstTimeHint.show(this, "student_management", FirstTimeHint.STUDENT_HOLD);
     }
 
     // ==================== RECYCLER VIEW ====================
@@ -591,6 +592,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             boolean matched  = data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false);
 
             if (!matched || photoPath != null) {
+                CheckinFeedback.failure(this);
                 Toast.makeText(this, "❌ Khuôn mặt không khớp, điểm danh thất bại",
                         Toast.LENGTH_LONG).show();
                 return;
@@ -598,6 +600,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
             if (studentId == null || subjectId == null
                     || !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID))) {
+                CheckinFeedback.failure(this);
                 Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
                 return;
             }
@@ -605,8 +608,9 @@ public class StudentManagementActivity extends AppCompatActivity {
             try {
             if (!AttendanceRecorder.record(this, studentId, subjectId)) {
                 runOnUiThread(() -> {
-                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
-                            "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                    if (isDestroyed() || isFinishing()) return;
+                    CheckinFeedback.failure(this);
+                    Toast.makeText(this, "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
                 });
                 return;
             }
@@ -627,18 +631,21 @@ public class StudentManagementActivity extends AppCompatActivity {
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
             runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
+            CheckinFeedback.success(this);
             new AlertDialog.Builder(this)
                     .setTitle("Điểm danh thành công!")
                     .setMessage("Sinh viên: " + studentName + "\n" +
                             "Môn học: "   + subjectName  + "\n" +
                             "Thời gian: " + time + "\n" +
-                            "Ngày: "      + date)
+                            "Ngày: "      + date + OfflineNote.of(this))
                     .setPositiveButton("OK", null)
                     .show();
             });
             } catch (RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                    if (isDestroyed() || isFinishing()) return;
+                    CheckinFeedback.failure(this);
+                    Toast.makeText(this,
                             UserErrorMessages.from(failure, "Không thể lưu điểm danh"), Toast.LENGTH_LONG).show();
                 });
             }

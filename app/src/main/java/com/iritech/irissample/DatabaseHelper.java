@@ -407,6 +407,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
      * Gọi khi chuyển Standalone -> Server lần đầu, hoặc sau khi restore backup.
      */
     public void enqueueAllForSync() {
+        DemoData.remove(this); // dữ liệu mẫu không được lên máy chủ
         SQLiteDatabase db = getWritableDatabase();
         for (String t : SYNC_TABLES) {
             db.execSQL("INSERT INTO " + TABLE_SYNC_OUTBOX + "(uuid,table_name,operation,updated_at) " +

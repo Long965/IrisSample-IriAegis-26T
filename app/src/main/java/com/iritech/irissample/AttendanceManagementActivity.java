@@ -170,6 +170,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         findViewById(R.id.btnAttendanceWarning).setOnClickListener(v -> startActivity(
                 new Intent(this, AttendanceWarningActivity.class).putExtra("subject_id", currentSubjectId)));
 
+        findViewById(R.id.btnMissingToday).setOnClickListener(v -> showMissingToday());
+
         btnSelectDateRange.setText("Ngày: " + todayStr);
 
         loadSubjectInfo();
@@ -1325,6 +1327,25 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setView(dialogView)
+                .setPositiveButton("Đóng", null)
+                .show();
+    }
+
+    /** Ai trong lớp chưa có lượt điểm danh nào hôm nay, kể cả khi chưa ai điểm danh. */
+    private void showMissingToday() {
+        if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
+        String today = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Calendar.getInstance().getTime());
+        StringBuilder names = new StringBuilder();
+        int count = 0;
+        try (Cursor cursor = dbHelper.getAbsentStudents(currentSubjectId, today, today)) {
+            while (cursor.moveToNext()) {
+                names.append("\n• ").append(cursor.getString(1)).append(" (").append(cursor.getString(0)).append(')');
+                count++;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Chưa điểm danh ngày " + today)
+                .setMessage(count == 0 ? "Không còn sinh viên nào" : count + " sinh viên:" + names)
                 .setPositiveButton("Đóng", null)
                 .show();
     }

@@ -189,6 +189,7 @@ public class StudentListActivity extends AppCompatActivity {
         } else {
             loadStudentsForSubject(currentSubjectId);
         }
+        FirstTimeHint.show(this, "student_list", FirstTimeHint.STUDENT_HOLD);
 
         setupSearch();
         setupAttendanceFilter();
@@ -247,6 +248,7 @@ public class StudentListActivity extends AppCompatActivity {
                 String todayStr = todayFormat.format(nowCal.getTime());
 
                 if (hasStudentCheckedInToday(selectedStudentId, todayStr)) {
+                    CheckinFeedback.failure(this);
                     new AlertDialog.Builder(StudentListActivity.this)
                             .setTitle("Thông báo")
                             .setMessage("Sinh viên đã điểm danh cho buổi học hôm nay rồi.")
@@ -349,9 +351,11 @@ public class StudentListActivity extends AppCompatActivity {
         if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
             onlineRequest.clearFeedback();
             reloadStudents(currentSubjectId);
+            CheckinFeedback.success(this);
             showAttendanceSuccess(state.studentId, state.checkinTime, state.checkinDate);
         } else if (state.phase == ServerFaceRequest.Phase.ERROR) {
             onlineRequest.clearFeedback();
+            CheckinFeedback.failure(this);
             if (ServerFaceRequest.OFFLINE.equals(state.message)) {
                 Toast.makeText(this, state.message, Toast.LENGTH_LONG).show();
             } else {
@@ -665,6 +669,7 @@ public class StudentListActivity extends AppCompatActivity {
         // kiểm tra ở nút "Điểm danh").
         if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()
                 && hasStudentCheckedInToday(studentId, currentDate)) {
+            CheckinFeedback.failure(this);
             new AlertDialog.Builder(StudentListActivity.this)
                     .setTitle("Thông báo")
                     .setMessage("Sinh viên này đã điểm danh cho buổi học hôm nay rồi.\n" +
@@ -682,13 +687,19 @@ public class StudentListActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     if (recorded) {
+                        CheckinFeedback.success(this);
                         showAttendanceSuccess(studentId, currentTime, currentDate);
                         applyFilters();
-                    } else Toast.makeText(this, "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                    } else {
+                        CheckinFeedback.failure(this);
+                        Toast.makeText(this, "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                    }
                 });
             } catch (RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
+                    if (isDestroyed() || isFinishing()) return;
+                    CheckinFeedback.failure(this);
+                    Toast.makeText(this,
                             UserErrorMessages.from(failure, "Không thể lưu điểm danh"), Toast.LENGTH_LONG).show();
                 });
             }
@@ -715,7 +726,8 @@ public class StudentListActivity extends AppCompatActivity {
         }
 
         dialog.setBestImages(null, null, null);
-        dialog.setMessage("Điểm danh thành công!\n\nSinh viên: " + studentName + "\nThời gian: " + currentTime + "\nNgày: " + currentDate);
+        dialog.setMessage("Điểm danh thành công!\n\nSinh viên: " + studentName + "\nThời gian: " + currentTime + "\nNgày: " + currentDate
+                + OfflineNote.of(this));
     }
 
     // ==================== ACTIVITY RESULT ====================
@@ -760,9 +772,11 @@ public class StudentListActivity extends AppCompatActivity {
                     if (expectedStudentId != null && expectedStudentId.equals(capturedStudentId)) {
                         markAttendance(capturedStudentId);
                     } else {
+                        CheckinFeedback.failure(this);
                         Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
                     }
                 } else {
+                    CheckinFeedback.failure(this);
                     Toast.makeText(this, "Xác thực khuôn mặt thất bại. Không thể điểm danh!", Toast.LENGTH_LONG).show();
                 }
             } else if (resultCode == RESULT_CANCELED) {
@@ -820,6 +834,7 @@ public class StudentListActivity extends AppCompatActivity {
         }
         if (data != null && data.getBooleanExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, false)) {
             FacePhotoFiles.deleteTemp(path);
+            CheckinFeedback.failure(this);
             ServerFaceRequest.showFeedback(btnIdentify,
                     "Xác thực người thật thất bại. Vui lòng thử lại.", false);
             return;
@@ -955,6 +970,7 @@ public class StudentListActivity extends AppCompatActivity {
                         || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, requestedSubject)) return;
 
                 if (studentName == null) {
+                    CheckinFeedback.failure(StudentListActivity.this);
                     Toast.makeText(StudentListActivity.this, "Sai mật khẩu điểm danh", Toast.LENGTH_SHORT).show();
                     return;
                 }

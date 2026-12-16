@@ -1,16 +1,21 @@
 package com.iritech.irissample;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
@@ -60,10 +65,20 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
         findViewById(R.id.btnExportWarning).setOnClickListener(v -> pickFile());
+        findViewById(R.id.btnRemindWarning).setOnClickListener(v -> remind());
+        this.<EditText>findViewById(R.id.editWarningSearch).addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) {
+                if (summary != null) showRows();
+            }
+        });
         findViewById(R.id.btnFilterAll).setOnClickListener(v -> show(null));
         findViewById(R.id.btnFilterDanger).setOnClickListener(v -> show(AttendanceSummary.Level.DANGER));
         findViewById(R.id.btnFilterWarning).setOnClickListener(v -> show(AttendanceSummary.Level.WARNING));
         load();
+        FirstTimeHint.show(this, "warning",
+                "Bấm vào sinh viên để xem ngày vắng. Nhấn giữ để sao chép mã hoặc email.");
     }
 
     @Override
@@ -91,9 +106,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
                 "SELECT subject_name FROM subjects WHERE subject_id=?", new String[]{subjectId})) {
             if (cursor.moveToFirst() && cursor.getString(0) != null) subjectName = cursor.getString(0);
         }
-        String[] range = dbHelper.getSubjectSemesterRange(subjectId);
-        summary = AttendanceSummary.load(dbHelper.getReadableDatabase(), subjectId,
-                range == null ? null : range[0], range == null ? null : range[1]);
+        summary = AttendanceSummary.of(dbHelper, subjectId);
 
         setText(R.id.textWarningSubject, "Môn học: " + subjectName);
         setText(R.id.textWarningSummary, "Đã điểm danh " + summary.totalSessions + " buổi");
@@ -114,12 +127,19 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         highlight(R.id.btnFilterAll, filter == null);
         highlight(R.id.btnFilterDanger, filter == AttendanceSummary.Level.DANGER);
         highlight(R.id.btnFilterWarning, filter == AttendanceSummary.Level.WARNING);
+        String query = this.<EditText>findViewById(R.id.editWarningSearch).getText().toString().trim();
         shown.clear();
         for (AttendanceSummary.Row row : summary.rows) {
-            if (filter == null || row.level() == filter) shown.add(row);
+            if ((filter == null || row.level() == filter)
+                    && (query.isEmpty()
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(row.fullName, query)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(row.studentId, query))) {
+                shown.add(row);
+            }
         }
         setText(R.id.textWarningEmpty, summary.rows.isEmpty()
-                ? "Môn học chưa có sinh viên" : "Không có sinh viên nào ở mức này");
+                ? "Môn học chưa có sinh viên"
+                : query.isEmpty() ? "Không có sinh viên nào ở mức này" : "Không tìm thấy sinh viên");
         findViewById(R.id.textWarningEmpty).setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
     }
@@ -132,6 +152,64 @@ public class AttendanceWarningActivity extends AppCompatActivity {
 
     private void setText(int id, String value) {
         this.<TextView>findViewById(id).setText(value);
+    }
+
+    private void showAbsentDays(AttendanceSummary.Row row) {
+        StringBuilder message = new StringBuilder();
+        for (String day : row.absentDays) message.append("• ").append(day).append('\n');
+        new AlertDialog.Builder(this)
+                .setTitle(row.fullName + " (" + row.studentId + ")")
+                .setMessage(row.absentDays.isEmpty() ? "Chưa vắng buổi nào"
+                        : "Vắng " + row.absentDays.size() + "/" + row.total + " buổi:\n" + message.toString().trim())
+                .setPositiveButton("Đóng", null)
+                .show();
+    }
+
+    /** Soạn sẵn email cho các bạn đỏ và vàng; giảng viên tự đọc lại và bấm gửi. */
+    private void remind() {
+        List<String> emails = new ArrayList<>();
+        StringBuilder missing = new StringBuilder();
+        for (AttendanceSummary.Row row : summary.rows) {
+            if (row.level() == AttendanceSummary.Level.OK) continue;
+            String email = row.email.trim();
+            if (email.isEmpty()) missing.append("\n• ").append(row.fullName);
+            else emails.add(email);
+        }
+        if (emails.isEmpty() && missing.length() == 0) {
+            Toast.makeText(this, "Không có sinh viên nào cần nhắc", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (missing.length() == 0) {
+            compose(emails);
+            return;
+        }
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle("Sinh viên chưa có email")
+                .setMessage("Cần bổ sung email cho:" + missing)
+                .setNegativeButton("Đóng", null);
+        if (!emails.isEmpty()) dialog.setPositiveButton("Vẫn soạn", (d, w) -> compose(emails));
+        dialog.show();
+    }
+
+    private void compose(List<String> emails) {
+        String title = "Nhắc chuyên cần môn " + subjectName + " (" + subjectId + ")";
+        // Nội dung chung cho cả nhóm, không nêu tỉ lệ vắng của riêng ai.
+        String body = "Chào bạn,\n\nBạn đang vắng gần hoặc quá " + AttendanceSummary.DANGER_PERCENT
+                + "% số buổi của môn " + subjectName + ". Bạn chú ý đi học đầy đủ, "
+                + "nếu có nhầm lẫn hãy phản hồi sớm cho giảng viên.\n\nTrân trọng.";
+        String[] to = emails.toArray(new String[0]);
+        // Sinh viên ở BCC để không thấy địa chỉ của nhau; lặp trong URI vì có app mail bỏ qua extra.
+        Intent mail = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:?bcc="
+                + Uri.encode(android.text.TextUtils.join(",", to), "@,")
+                + "&subject=" + Uri.encode(title) + "&body=" + Uri.encode(body)));
+        mail.putExtra(Intent.EXTRA_BCC, to);
+        mail.putExtra(Intent.EXTRA_SUBJECT, title);
+        mail.putExtra(Intent.EXTRA_TEXT, body);
+        try {
+            startActivity(mail);
+        } catch (ActivityNotFoundException noMailApp) {
+            Toast.makeText(this, "Máy chưa cài ứng dụng email", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void pickFile() {
@@ -182,6 +260,11 @@ public class AttendanceWarningActivity extends AppCompatActivity {
                     : warning ? R.color.colorWarningLight : R.color.colorSurface);
 
             holder.itemView.setBackgroundColor(background);
+            holder.itemView.setOnClickListener(v -> showAbsentDays(row));
+            holder.itemView.setOnLongClickListener(v -> {
+                CopyStudentInfo.show(AttendanceWarningActivity.this, row.studentId);
+                return true;
+            });
             holder.name.setText(row.fullName);
             holder.detail.setText(row.studentId + " • Có mặt " + row.attended + "/" + row.total + " buổi");
             holder.rate.setText("Vắng " + row.absentPercent() + "%");

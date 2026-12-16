@@ -82,10 +82,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:text="Danh sách chuyên cần"
+            android:text="Danh sách chuyên cần (bấm để xem ngày vắng)"
             android:textColor="@color/colorPrimaryDark"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/editWarningSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:hint="Tìm theo tên hoặc mã sinh viên"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:minHeight="48dp"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/textWarningEmpty"
@@ -101,6 +112,17 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnRemindWarning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/button_secondary"
+            android:minHeight="48dp"
+            android:text="Gửi email nhắc"
+            android:textAllCaps="false"
+            android:textColor="@color/colorPrimaryDark" />
 
         <Button
             android:id="@+id/btnExportWarning"

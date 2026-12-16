@@ -29,8 +29,12 @@ final class AttendanceSummary {
         final String email;
         final int attended;
         final int total;
+        /** Các buổi đã vắng (dd/MM/yyyy), cũ trước. */
+        final List<String> absentDays;
 
-        Row(String studentId, String fullName, String email, int attended, int total) {
+        Row(String studentId, String fullName, String email, int attended, int total,
+            List<String> absentDays) {
+            this.absentDays = absentDays;
             this.studentId = studentId;
             this.fullName = fullName;
             this.email = email;
@@ -83,19 +87,47 @@ final class AttendanceSummary {
             }
         }
 
+        List<String> ordered = new ArrayList<>(sessions);
+        Collections.sort(ordered);
         List<Row> rows = new ArrayList<>();
         try (Cursor cursor = db.rawQuery("SELECT s.student_id, s.full_name, s.email FROM enrollments e "
                 + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=?",
                 new String[]{subjectId})) {
             while (cursor.moveToNext()) {
                 Set<String> days = daysByStudent.get(cursor.getString(0));
+                List<String> missed = new ArrayList<>();
+                for (String day : ordered) {
+                    if (days == null || !days.contains(day)) missed.add(display(day));
+                }
                 rows.add(new Row(cursor.getString(0), text(cursor.getString(1)), text(cursor.getString(2)),
-                        days == null ? 0 : days.size(), sessions.size()));
+                        days == null ? 0 : days.size(), sessions.size(), missed));
             }
         }
         Collections.sort(rows, (a, b) -> a.absent() != b.absent()
                 ? Integer.compare(b.absent(), a.absent()) : a.fullName.compareToIgnoreCase(b.fullName));
         return new AttendanceSummary(sessions.size(), rows);
+    }
+
+    /** Tổng hợp theo đúng học kì của môn. */
+    static AttendanceSummary of(DatabaseHelper helper, String subjectId) {
+        String[] range = helper.getSubjectSemesterRange(subjectId);
+        return load(helper.getReadableDatabase(), subjectId,
+                range == null ? null : range[0], range == null ? null : range[1]);
+    }
+
+    /** Khóa yyyyMMdd về dd/MM/yyyy. */
+    private static String display(String key) {
+        return key.length() != 8 ? key
+                : key.substring(6) + "/" + key.substring(4, 6) + "/" + key.substring(0, 4);
+    }
+
+    /** Ví dụ "2 quá 20% · 1 sắp quá"; rỗng khi không ai bị cảnh báo. */
+    String warningText() {
+        int danger = count(Level.DANGER);
+        int warning = count(Level.WARNING);
+        String text = danger > 0 ? danger + " quá " + DANGER_PERCENT + "%" : "";
+        if (warning > 0) text += (text.isEmpty() ? "" : " · ") + warning + " sắp quá";
+        return text;
     }
 
     int count(Level level) {

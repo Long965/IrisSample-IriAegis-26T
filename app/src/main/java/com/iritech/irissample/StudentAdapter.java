@@ -188,6 +188,11 @@ public class StudentAdapter extends BaseAdapter {
             notifyDataSetChanged();
         });
 
+        holder.layoutRoot.setOnLongClickListener(v -> {
+            CopyStudentInfo.show(context, studentId);
+            return true;
+        });
+
         holder.btnEdit.setOnClickListener(v -> {
             if (listener != null) {
                 listener.onEditClick(studentId);
