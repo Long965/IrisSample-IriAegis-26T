@@ -1,6 +1,4 @@
 <resources>
-    <!-- The backend on main does not expose sessions, QR, audit or conflict review. -->
-    <bool name="show_session_tools">false</bool>
     <string name="home_pending">—</string>
     <string name="home_attend">Mở điểm danh</string>
     <string name="home_choose">Chọn môn để điểm danh</string>
@@ -66,7 +64,6 @@
     <string name="hello_teacher">Xin chào, Giảng viên</string>
     <string name="hello_admin">Xin chào, Super Admin</string>
     <string name="hello_user">Xin chào, %1$s</string>
-    <string name="hello_student">Xin chào, Sinh viên</string>
     <string name="detail_missing">Chưa tải được thông tin sinh viên. Hãy thử lại.</string>
     <string name="waiting_profile">Đang tải hồ sơ…</string>
     <string name="form_note">Chọn ảnh và nhập thông tin sinh viên</string>
@@ -87,6 +84,4 @@
     <string name="hint_openserver">Thiết lập kết nối</string>
     <string name="row_students">Sinh viên</string>
     <string name="row_history">Lịch sử điểm danh</string>
-    <string name="self_empty_history">Chưa có lượt điểm danh nào. Sau khi điểm danh, bạn có thể xem lại môn, ngày và giờ tại đây.</string>
-    <string name="self_history_entry">Môn %1$s\n%2$s · %3$s</string>
 </resources>

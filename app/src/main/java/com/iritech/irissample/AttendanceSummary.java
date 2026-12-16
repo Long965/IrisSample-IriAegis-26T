@@ -91,7 +91,7 @@ final class AttendanceSummary {
         Collections.sort(ordered);
         List<Row> rows = new ArrayList<>();
         try (Cursor cursor = db.rawQuery("SELECT s.student_id, s.full_name, s.email FROM enrollments e "
-                + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=?",
+                + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=? AND s.deleted_at IS NULL",
                 new String[]{subjectId})) {
             while (cursor.moveToNext()) {
                 Set<String> days = daysByStudent.get(cursor.getString(0));

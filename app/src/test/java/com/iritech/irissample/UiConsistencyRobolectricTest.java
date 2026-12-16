@@ -36,7 +36,7 @@ public class UiConsistencyRobolectricTest {
                 "activity_profile", "activity_register_admin", "activity_server_settings",
                 "activity_student_list", "activity_student_management", "best_image_dialog",
                 "dialog_add_edit_student", "dialog_subject_detail", "activity_reset_password",
-                "activity_student_detail", "activity_student_self", "activity_subject_list",
+                "activity_student_detail", "activity_attendance_warning", "item_attendance_warning", "activity_subject_list",
                 "dialog_student_attendance_stats", "item_admin", "item_student_mgmt",
                 "item_email_recipient", "item_attendance_record", "item_instructor_dropdown",
                 "item_instructor_selected", "item_audit_entry", "activity_test"};

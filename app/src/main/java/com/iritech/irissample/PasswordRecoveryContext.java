@@ -15,8 +15,6 @@ final class PasswordRecoveryContext {
         result.putLong("generation", prefs.getSessionGeneration());
         result.putBoolean("transition", prefs.isAccountTransitionPending());
         result.putBoolean("invalid", prefs.isScopeInvalid());
-        StudentSession student = StudentSession.current(context);
-        result.putString("student", student == null ? null : student.studentId);
         return result;
     }
 

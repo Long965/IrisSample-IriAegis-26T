@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
 
-
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -20,7 +19,6 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -30,14 +28,9 @@ import com.iritech.irissample.adapter.SubjectWithSchedulesAdapter;
 import com.iritech.irissample.model.SubjectWithSchedules;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-
-
-
 import java.util.ArrayList;
 
 import java.util.List;
-
-
 
 /**
  * Activity hiển thị danh sách môn học
@@ -45,8 +38,6 @@ import java.util.List;
  * - Admin: chỉ thấy môn của mình
  */
 public class SubjectListActivity extends AppCompatActivity {
-
-
 
     private RecyclerView recyclerSubjects;
     private View layoutEmptyState;
@@ -67,7 +58,6 @@ public class SubjectListActivity extends AppCompatActivity {
     private final List<String> filterInstructorIds = new ArrayList<>();
     private String selectedInstructorId;
     private int selectedAssignment;
-    private retrofit2.Call<AdminStatusRepository.Directory> assignmentRequest;
 
     private void setUpShell(boolean filtersOpen) {
         showFilters(filtersOpen);
@@ -485,8 +475,6 @@ public class SubjectListActivity extends AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
-        if (assignmentRequest != null) assignmentRequest.cancel();
-        assignmentRequest = null;
         super.onDestroy();
     }
 
@@ -551,28 +539,6 @@ public class SubjectListActivity extends AppCompatActivity {
         View template = content.findViewById(R.id.subjectDetailTemplate);
         template.setVisibility(directImport ? View.VISIBLE : View.GONE);
         template.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, CsvTemplateActivity.class));
-        if (getResources().getBoolean(R.bool.show_session_tools)) {
-            View reports = content.findViewById(R.id.subjectDetailReports);
-            View sessions = content.findViewById(R.id.subjectDetailSessions);
-            boolean online = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
-            content.findViewById(R.id.subjectDetailOnlineNotice).setVisibility(!online
-                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
-            FeatureUi.styleButton((android.widget.Button) sessions, true);
-            FeatureUi.styleButton((android.widget.Button) reports, false);
-            sessions.setEnabled(online); reports.setEnabled(online);
-            sessions.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
-            sessions.setOnClickListener(v -> {
-                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
-                        && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
-                    startActivity(AttendanceSessionActivity.intent(this, subject.getSubjectId()));
-            });
-            reports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
-            reports.setOnClickListener(v -> {
-                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
-                        && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
-                    startActivity(AttendanceSessionActivity.reportIntent(this, subject.getSubjectId()));
-            });
-        }
         View legacyReports = content.findViewById(R.id.subjectDetailLegacyReports);
         legacyReports.setVisibility(View.GONE);
         legacyReports.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class));
@@ -602,18 +568,6 @@ public class SubjectListActivity extends AppCompatActivity {
     private void showAssignInstructorDialog(SubjectWithSchedules subject) {
         if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) return;
 
-        if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-            if (assignmentRequest != null) assignmentRequest.cancel();
-            try {
-                AdminStatusRepository repository = createAssignmentRepository();
-                Toast.makeText(this, "Đang tải giảng viên từ server…", Toast.LENGTH_SHORT).show();
-                loadAssignmentPage(subject, repository, 0, -1, new ArrayList<>(), new ArrayList<>(), new java.util.HashSet<>());
-            } catch (IllegalArgumentException | SecurityException unavailable) {
-                assignmentUnavailable();
-            }
-            return;
-        }
-
         List<String> instructorIds = new ArrayList<>();
         List<String> instructorNames = new ArrayList<>();
 
@@ -642,67 +596,11 @@ public class SubjectListActivity extends AppCompatActivity {
             cursor.close();
         }
 
-        showAssignmentChoices(subject, instructorIds, instructorNames, null);
-    }
-
-    protected AdminStatusRepository createAssignmentRepository() {
-        return new AdminStatusRepository(this, AttendanceSessionRepository.identity(this));
-    }
-
-    private void assignmentUnavailable() {
-        assignmentRequest = null;
-        if (!isDestroyed() && !isFinishing()) Toast.makeText(this,
-                "Không thể xác minh danh sách giảng viên. Vui lòng tải lại.", Toast.LENGTH_LONG).show();
-    }
-
-    private void loadAssignmentPage(SubjectWithSchedules subject, AdminStatusRepository repository,
-            int offset, int total, List<String> ids, List<String> names, java.util.Set<String> seen) {
-        if (isDestroyed() || isFinishing() || !repository.authorized()
-                || !canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) return;
-        retrofit2.Call<AdminStatusRepository.Directory> request = repository.search(null, offset);
-        assignmentRequest = request;
-        request.enqueue(new retrofit2.Callback<AdminStatusRepository.Directory>() {
-            @Override public void onResponse(retrofit2.Call<AdminStatusRepository.Directory> call,
-                    retrofit2.Response<AdminStatusRepository.Directory> response) {
-                if (call != assignmentRequest || isDestroyed() || isFinishing()) return;
-                if (!repository.authorized() || !canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
-                    assignmentUnavailable(); return;
-                }
-                AdminStatusRepository.Directory page = response.body();
-                if (!response.isSuccessful() || page == null || page.items == null || page.total == null
-                        || page.limit == null || page.limit != 100 || page.offset == null || page.offset != offset
-                        || page.count == null || page.count != page.items.size() || page.count > 100
-                        || page.total < (long)offset + page.count || (total >= 0 && page.total != total)
-                        || (page.count == 0 && offset < page.total)) {
-                    assignmentUnavailable(); return;
-                }
-                for (AdminStatusRepository.Admin admin : page.items) {
-                    if (admin == null || admin.admin_id == null || admin.admin_id.trim().isEmpty()
-                            || admin.admin_id.length() > 255 || admin.is_active == null
-                            || !("ADMIN".equals(admin.role) || "SUPER_ADMIN".equals(admin.role))
-                            || !seen.add(admin.admin_id)) { assignmentUnavailable(); return; }
-                    if (!admin.is_active) continue;
-                    ids.add(admin.admin_id);
-                    names.add((admin.full_name == null ? admin.admin_id : admin.full_name)
-                            + " (" + admin.admin_id + ")" + ("SUPER_ADMIN".equals(admin.role) ? " (Super Admin)" : ""));
-                }
-                int next = offset + page.count;
-                if (next < page.total) {
-                    loadAssignmentPage(subject, repository, next, page.total, ids, names, seen);
-                } else {
-                    assignmentRequest = null;
-                    ids.add(0, null); names.add(0, "— Chưa phân công (Hủy phân công) —");
-                    showAssignmentChoices(subject, ids, names, repository);
-                }
-            }
-            @Override public void onFailure(retrofit2.Call<AdminStatusRepository.Directory> call, Throwable failure) {
-                if (call == assignmentRequest) assignmentUnavailable();
-            }
-        });
+        showAssignmentChoices(subject, instructorIds, instructorNames);
     }
 
     private void showAssignmentChoices(SubjectWithSchedules subject, List<String> instructorIds,
-            List<String> instructorNames, AdminStatusRepository repository) {
+            List<String> instructorNames) {
         // An unavailable current assignee must never silently become an unassignment.
         String unavailableId = subject.getInstructorId() != null && !instructorIds.contains(subject.getInstructorId())
                 ? subject.getInstructorId() : null;
@@ -746,10 +644,13 @@ public class SubjectListActivity extends AppCompatActivity {
                         Toast.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    if (repository != null && !repository.authorized()) { assignmentUnavailable(); return; }
                     int selectedPos = spinner.getSelectedItemPosition();
                     String selectedId = (selectedPos > 0) ? instructorIds.get(selectedPos) : null;
-                    if (unavailableId != null && unavailableId.equals(selectedId)) { assignmentUnavailable(); return; }
+                    if (unavailableId != null && unavailableId.equals(selectedId)) {
+                        Toast.makeText(this, "Phân công hiện tại không còn khả dụng, hãy chọn giảng viên khác.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     boolean success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId);
                     if (success) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);

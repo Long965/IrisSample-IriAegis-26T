@@ -29,7 +29,7 @@ public class SmartSearchRepositoryRobolectricTest {
 
     @Before public void setup() {
         context = RuntimeEnvironment.getApplication();
-        StudentSession.clear(); AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance();
+        AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         context.getSharedPreferences("attendance_sync_preferences", 0).edit().clear().commit();
         db = DatabaseHelper.getInstance(context);
@@ -44,7 +44,7 @@ public class SmartSearchRepositoryRobolectricTest {
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','OWN'),('S2','OTHER'),('S3','OWN')");
     }
     @After public void cleanup() {
-        StudentSession.clear(); AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance();
+        AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
     }
     private SmartSearchRepository repository() {

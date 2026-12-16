@@ -170,7 +170,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
         findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
         getOnBackPressedDispatcher().addCallback(this, meBack);
-        homeSearch = new HomeSearchPanel(this, findViewById(R.id.inlineResults), savedInstanceState, null, true);
+        homeSearch = new HomeSearchPanel(this, findViewById(R.id.inlineResults), savedInstanceState, true);
         showTab(savedInstanceState != null ? savedInstanceState.getBoolean("tab_me")
                 : getIntent().getBooleanExtra("show_me", false));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);

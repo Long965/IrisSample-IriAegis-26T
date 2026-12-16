@@ -7,28 +7,26 @@ import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import java.io.IOException;
 import java.util.*;
 
-/** Reads existing Local daily history or the existing online course session report. No new API. */
+/** Lập báo cáo từ lịch sử điểm danh theo ngày lưu trong máy (chế độ máy chủ cũng đọc bản đã đồng bộ). */
 final class AttendancePdfRepository {
     private final Context context;
     final String subject;
     private final Bundle captured;
     private final ExistingStudentEnrollmentRepository identity;
-    private final AttendanceSessionRepository online;
     private final boolean server;
     private String restrictedStudent;
     void restrictStudent(String student){require();AttendanceReportFilter.requireStudent(context,subject,student);restrictedStudent=student;}
-    AttendancePdfRepository(Context context,String subject,Bundle identity){this(context,subject,identity,null);}
-    AttendancePdfRepository(Context context,String subject,Bundle identity,okhttp3.Interceptor transport){
+    AttendancePdfRepository(Context context,String subject,Bundle identity){
         this.context=context.getApplicationContext();this.subject=subject;this.captured=new Bundle(identity);
         this.identity=new ExistingStudentEnrollmentRepository(this.context,subject,identity);
-        server=identity.getBoolean("serverMode");online=server?new AttendanceSessionRepository(context,subject,identity,transport):null;
+        server=identity.getBoolean("serverMode");
     }
     boolean authorized(){
         if(subject==null||subject.trim().isEmpty()||!identity.sameIdentity()
                 ||!AccessPolicy.can(DatabaseHelper.getInstance(context),AccessPolicy.Action.ATTENDANCE,subject))return false;
         try{AttendanceReportFilter.requireStudent(context,subject,restrictedStudent);}catch(SecurityException error){return false;}
         try(Cursor c=DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery("SELECT 1 FROM subjects WHERE subject_id=?",new String[]{subject})){
-            return c.moveToFirst()&&(!server||online.authorized());
+            return c.moveToFirst();
         }
     }
     void require(){if(!authorized()||Thread.currentThread().isInterrupted())throw new SecurityException("Report identity changed");}
@@ -57,12 +55,12 @@ final class AttendancePdfRepository {
         from=AttendancePdfSnapshot.date(from);to=AttendancePdfSnapshot.date(to);
         if(from!=null&&to!=null&&from.compareTo(to)>0)throw new IllegalArgumentException("Reversed dates");
         require();AttendanceReportFilter.requireStudent(context,subject,student);
-        List<AttendancePdfSnapshot.Row> rows=server?server(from,to):local(from,to);
+        List<AttendancePdfSnapshot.Row> rows=local(from,to);
         if(student!=null){List<AttendancePdfSnapshot.Row> filtered=new ArrayList<>();for(var row:rows)if(student.equals(row.id))filtered.add(row);rows=filtered;}
         String actor=server?captured.getString("account"):DatabaseHelper.getInstance(context).getAdminIdByEmail(captured.getString("email"));
         require();AttendanceReportFilter.requireStudent(context,subject,student);
         return new AttendancePdfSnapshot(UUID.randomUUID().toString(),subject,course()[0],school,period,from,to,actor,
-                server?AttendancePdfSnapshot.Source.SERVER_SESSIONS:AttendancePdfSnapshot.Source.LOCAL_DAILY,System.currentTimeMillis(),threshold,rows,policy);
+                AttendancePdfSnapshot.Source.LOCAL_DAILY,System.currentTimeMillis(),threshold,rows,policy);
     }
     private List<AttendancePdfSnapshot.Row> local(String from,String to){
         synchronized(DatabaseWriteLock.class){require();
@@ -89,24 +87,5 @@ final class AttendancePdfRepository {
                 require();db.setTransactionSuccessful();return result;
             }finally{db.endTransaction();}
         }
-    }
-    private List<AttendancePdfSnapshot.Row> server(String from,String to)throws IOException{
-        List<AttendancePdfSnapshot.Row> result=new ArrayList<>();Set<String> ids=new HashSet<>();int total=-1,opened=-1;
-        for(int page=1;page<=100;page++){
-            require();retrofit2.Response<AttendanceSessionRepository.Report> response=online.report(page,from,to).execute();
-            try{
-                require();if(!response.isSuccessful()||response.body()==null)throw new IOException("Report unavailable");
-                var report=response.body();report.validate(subject,page,from,to);
-                if(total<0){total=report.total;opened=report.opened_sessions;}
-                if(total>2000||total!=report.total||opened!=report.opened_sessions)throw new IOException("Report changed");
-                for(var row:report.students){if(!ids.add(row.student_id))throw new IOException("Repeated report page");
-                    result.add(new AttendancePdfSnapshot.Row(row.student_id,"",row.eligible_sessions,row.counts.get("ON_TIME"),row.counts.get("LATE"),
-                            row.counts.get("ABSENT"),row.counts.get("EXCUSED"),row.counts.get("UNRECORDED")));}
-                if(result.size()>total)throw new IOException("Invalid report length");
-                if(result.size()==total)return result;
-                if(report.students.isEmpty())throw new IOException("Incomplete report");
-            }finally{if(response.errorBody()!=null)response.errorBody().close();}
-        }
-        throw new IOException("Report page limit");
     }
 }

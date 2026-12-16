@@ -171,17 +171,6 @@ public final class StudentDetailActivity extends AppCompatActivity {
             FeatureUi.primary(edit);
             edit.setOnClickListener(clicked -> { if (model.sameIdentity()) edit(profile); else finish(); });
         }
-        if (getResources().getBoolean(R.bool.show_session_tools)) {
-            if (!profile.disabled && profile.superAdmin) {
-                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-                    button(getString(R.string.student_account_title), () ->
-                            startActivity(StudentAccountActivity.intent(this, studentId)));
-                } else {
-                    TextView note = FeatureUi.text(content, getString(R.string.feature_student_account_online));
-                    FeatureUi.explain(note);
-                }
-            }
-        }
     }
 
     private TextView badge(boolean disabled) {
@@ -274,36 +263,6 @@ public final class StudentDetailActivity extends AppCompatActivity {
         courses.put("", "Tất cả môn học");
         for (StudentDetailRepository.Course course : profile.courses) courses.put(course.id, course.toString());
         for (StudentDetailRepository.Checkin row : profile.history) courses.put(row.courseId, row.courseId + " · " + row.courseName);
-        if (getResources().getBoolean(R.bool.show_session_tools)) {
-            text("Báo cáo buổi học", true);
-            if (!new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-                text("Báo cáo buổi học cần chế độ máy chủ. Vui lòng đăng nhập máy chủ để xem kết quả theo buổi.", false);
-            } else {
-                DatabaseHelper helper = DatabaseHelper.getInstance(this);
-                for (java.util.Map.Entry<String, String> course : courses.entrySet()) {
-                    if (!course.getKey().isEmpty() && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.getKey())) {
-                        button("Báo cáo buổi học · " + course.getValue(), () -> openSessionReport(course.getKey()));
-                    }
-                }
-                if (courses.size() == 1) text("Chưa có môn học trong phạm vi xem.", false);
-                List<StudentDetailRepository.Course> lookup = new ArrayList<>();
-                for (StudentDetailRepository.Course course : profile.reportCourses) {
-                    if (!courses.containsKey(course.id)
-                            && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.id)) lookup.add(course);
-                }
-                if (!lookup.isEmpty()) {
-                    text(getString(R.string.student_detail_session_lookup_notice), false);
-                    button(getString(R.string.student_detail_session_lookup), () -> {
-                    if (!model.sameIdentity() || !AccessPolicy.matchesIntentEmail(getIntent())) return;
-                    String[] labels = new String[lookup.size()];
-                    for (int i = 0; i < labels.length; i++) labels[i] = lookup.get(i).toString();
-                    new AlertDialog.Builder(this).setTitle(R.string.student_detail_session_lookup)
-                            .setItems(labels, (dialog, index) -> openSessionReport(lookup.get(index).id))
-                            .setNegativeButton(android.R.string.cancel, null).show();
-                    });
-                }
-            }
-        }
         text("Lịch sử điểm danh", true);
         text(getString(R.string.student_detail_legacy_attendance), false);
         List<String> ids = new ArrayList<>(courses.keySet());
@@ -350,19 +309,6 @@ public final class StudentDetailActivity extends AppCompatActivity {
         if (historyPage + 1 < pages) button("Trang sau", () -> { historyPage++; render(); });
     }
 
-    private void openSessionReport(String subjectId) {
-        DatabaseHelper helper = DatabaseHelper.getInstance(this);
-        if (!model.sameIdentity() || !AccessPolicy.matchesIntentEmail(getIntent())
-                || !new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
-                || !AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
-        try (android.database.Cursor subject = helper.getSubjectById(subjectId)) {
-            if (subject == null || !subject.moveToFirst()) {
-                Toast.makeText(this, "Môn học không còn khả dụng. Vui lòng tải lại hồ sơ.", Toast.LENGTH_LONG).show();
-                return;
-            }
-        }
-        startActivity(AttendanceSessionActivity.reportIntent(this, subjectId).putExtra("report_student", studentId));
-    }
 
     private void pickDate(boolean from) {
         Calendar calendar = Calendar.getInstance();

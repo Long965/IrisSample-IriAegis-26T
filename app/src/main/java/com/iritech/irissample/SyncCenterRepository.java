@@ -12,14 +12,10 @@ import java.util.*;
 
 final class SyncCenterRepository {
     private static long lastAutomaticMs;
-    static final class Review {
-        final String student,subject,label;
-        Review(String student,String subject,String label){this.student=student;this.subject=subject;this.label=label;}
-    }
     static final class Snapshot {
-        final boolean online; final int pending,failed,deferred; final JSONArray history; final List<Review> reviews;
-        Snapshot(boolean online,int pending,int failed,int deferred,JSONArray history,List<Review> reviews){
-            this.online=online;this.pending=pending;this.failed=failed;this.deferred=deferred;this.history=history;this.reviews=reviews;
+        final boolean online; final int pending,failed,deferred; final JSONArray history;
+        Snapshot(boolean online,int pending,int failed,int deferred,JSONArray history){
+            this.online=online;this.pending=pending;this.failed=failed;this.deferred=deferred;this.history=history;
         }
     }
     private final Context context;
@@ -31,47 +27,14 @@ final class SyncCenterRepository {
         synchronized(DatabaseWriteLock.class){
             require();AndroidSyncPrefs p=new AndroidSyncPrefs(context);
             // Local data is not a server outbox and must never appear as ready to upload.
-            if(!p.isServerMode())return new Snapshot(false,0,0,0,new JSONArray(),Collections.emptyList());
+            if(!p.isServerMode())return new Snapshot(false,0,0,0,new JSONArray());
             SQLiteDatabase db=DatabaseHelper.getInstance(context).getReadableDatabase();
             int pending=count(db,"SELECT count(*) FROM sync_outbox WHERE status='PENDING'"),failed=count(db,"SELECT count(*) FROM sync_outbox WHERE status='FAILED'"),deferred=count(db,"SELECT count(*) FROM sync_deferred");
-            List<Review> reviews=reviews(db);JSONArray history=SyncCenterHistory.read(context,SyncCenterHistory.key(context));require();
-            return new Snapshot(true,pending,failed,deferred,history,reviews);
+            JSONArray history=SyncCenterHistory.read(context,SyncCenterHistory.key(context));require();
+            return new Snapshot(true,pending,failed,deferred,history);
         }
     }
     static int count(SQLiteDatabase db,String sql){try(Cursor c=db.rawQuery(sql,null)){return c.moveToFirst()?c.getInt(0):0;}}
-    private List<Review> reviews(SQLiteDatabase db){
-        Set<String> uuids=new LinkedHashSet<>();
-        // Stream only root identifiers; skip all payload fields (including any biometric content).
-        // Bound legacy malformed/large records and review work; never expose JSON or raw errors to UI.
-        try(Cursor c=db.rawQuery("SELECT change_json FROM sync_deferred ORDER BY seq DESC LIMIT 200",null)){
-            while(c.moveToNext()){
-                String text=c.getString(0);if(text==null||text.length()>2_000_000)continue;
-                try(JsonReader reader=new JsonReader(new StringReader(text))){
-                    String table=null,uuid=null;reader.beginObject();while(reader.hasNext()){
-                        String key=reader.nextName();if("table_name".equals(key))table=reader.nextString();else if("uuid".equals(key))uuid=reader.nextString();else reader.skipValue();
-                    }reader.endObject();if("students".equals(table)&&uuid!=null&&uuid.length()<=128)uuids.add(uuid);
-                }catch(IOException|RuntimeException ignored){}
-            }
-        }
-        List<Review> result=new ArrayList<>();DatabaseHelper helper=DatabaseHelper.getInstance(context);
-        for(String uuid:uuids){
-            try(Cursor c=db.rawQuery("SELECT s.student_id,s.full_name,e.subject_id FROM students s LEFT JOIN enrollments e ON e.student_id=s.student_id WHERE s.uuid=? AND s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.table_name='students' AND o.uuid=s.uuid AND o.status IN ('PENDING','FAILED')) ORDER BY e.subject_id",new String[]{uuid})){
-                while(c.moveToNext()){
-                    String student=c.getString(0),subject=c.getString(2);
-                    if(AccessPolicy.canEditStudent(helper,subject,student)){result.add(new Review(student,subject,c.getString(1)));break;}
-                }
-            }
-            if(result.size()>=20)break;
-        }
-        return result;
-    }
-    Intent review(Review row){
-        synchronized(DatabaseWriteLock.class){require();
-            boolean stillPresent=false;for(Review current:load().reviews)if(current.student.equals(row.student)&&Objects.equals(current.subject,row.subject))stillPresent=true;
-            if(!stillPresent||!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(context),row.subject,row.student))throw new SecurityException();
-            return CrossDeviceActivity.intent(context,row.subject);
-        }
-    }
     java.util.UUID sync(){
         synchronized(DatabaseWriteLock.class){require();
             if(!new AndroidSyncPrefs(context).isServerMode())throw new IllegalStateException();

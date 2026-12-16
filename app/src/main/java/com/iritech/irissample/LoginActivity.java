@@ -799,7 +799,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
                 if (response != null && response.student != null && response.admin == null
                         && response.student.isValid()) {
-                    completeStudentLogin(attempt, repository, response.student);
+                    serverLoginError(attempt, "Ứng dụng chỉ dành cho giảng viên và quản trị viên.");
                     return;
                 }
                 if (response == null || response.admin == null
@@ -863,38 +863,6 @@ protected void onCreate(Bundle savedInstanceState) {
         return attempt == serverLoginAttempt && !isFinishing() && !isDestroyed();
     }
 
-    private void completeStudentLogin(int attempt, AuthRepository repository,
-                                      com.iritech.irissample.auth.StudentIdentity identity) {
-        repository.getCurrentUser(new AuthRepository.MeCallback() {
-            @Override public void onSuccess(MeResponse me) {
-                if (!isCurrentServerAttempt(attempt)) { repository.discard(); return; }
-                if (me == null || me.admin != null || !identity.matches(me.student)) {
-                    serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ."); return;
-                }
-                new Thread(() -> {
-                    try {
-                        StudentSession.login(getApplicationContext(), me.student,
-                                repository.getAccessToken(), repository.getRefreshToken(),
-                                () -> isCurrentServerAttempt(attempt));
-                    } catch (RuntimeException failure) {
-                        runOnUiThread(() -> serverLoginError(attempt,
-                                "Chưa thể chuyển tài khoản. Hãy đăng nhập tài khoản cũ và đồng bộ hết thay đổi; dữ liệu chưa gửi được giữ nguyên."));
-                        return;
-                    }
-                    runOnUiThread(() -> {
-                        if (!isCurrentServerAttempt(attempt)) return;
-                        repository.discard(); pendingServerRepository = null;
-                        editTextPassword.setText("");
-                        startActivity(new Intent(LoginActivity.this, StudentSelfActivity.class));
-                        finish();
-                    });
-                }, "student-session-login").start();
-            }
-            @Override public void onError(String ignored) {
-                serverLoginError(attempt, "Không thể xác thực phiên với máy chủ. Vui lòng thử lại.");
-            }
-        });
-    }
 
     private void serverLoginError(int attempt, String message) {
         if (!isCurrentServerAttempt(attempt)) return;

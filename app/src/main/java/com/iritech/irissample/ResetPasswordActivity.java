@@ -277,9 +277,8 @@ public class ResetPasswordActivity extends AppCompatActivity {
     private void submitServerReset(String newPassword, String confirmPassword) {
         JsonObject body = new JsonObject();
         body.addProperty("email", email);
-        body.addProperty("token", token);
-        body.addProperty("new_password", newPassword);
-        body.addProperty("confirm_password", confirmPassword);
+        body.addProperty("code", token);
+        body.addProperty("password", newPassword);
         try {
             serverRequest = ApiClient.createPasswordReset(syncPrefs.getServerUrl()).resetPassword(body);
         } catch (IllegalArgumentException invalidUrl) {

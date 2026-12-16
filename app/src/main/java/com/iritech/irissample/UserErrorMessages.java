@@ -40,6 +40,7 @@ final class UserErrorMessages {
                 return RESET_FAILED;
             case "RATE_LIMITED":
                 return "Quá nhiều yêu cầu. Vui lòng thử lại sau.";
+            case "INVALID_RESET_CODE":
             case "INVALID_RESET_TOKEN":
                 return "Mã đặt lại mật khẩu không đúng, đã hết hạn hoặc đã được sử dụng. "
                         + "Hãy quay lại để sửa mã hoặc yêu cầu mã mới.";

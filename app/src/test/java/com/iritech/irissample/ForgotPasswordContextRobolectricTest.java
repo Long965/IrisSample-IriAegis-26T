@@ -76,7 +76,7 @@ public class ForgotPasswordContextRobolectricTest {
         context = RuntimeEnvironment.getApplication();
         context.getSharedPreferences("attendance_sync_preferences", Context.MODE_PRIVATE).edit().clear().commit();
         AccessPolicy.signOut();
-        StudentSession.clear();
+        
         Api.requests.clear();
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
@@ -92,7 +92,7 @@ public class ForgotPasswordContextRobolectricTest {
             if (!controller.get().isDestroyed()) controller.pause().stop().destroy();
         }
         AccessPolicy.signOut();
-        StudentSession.clear();
+        
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         context.getSharedPreferences("attendance_sync_preferences", Context.MODE_PRIVATE).edit().clear().commit();

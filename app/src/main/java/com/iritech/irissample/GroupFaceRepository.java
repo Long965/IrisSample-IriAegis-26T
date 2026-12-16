@@ -79,7 +79,6 @@ final class GroupFaceRepository {
             var db=DatabaseHelper.getInstance(context).getWritableDatabase();db.beginTransaction();
             try {
                 if(!AttendanceRecorder.record(context,id,subject))return false;
-                LocalAttendanceBridge.capture(context,db,id,subject,kind);
                 db.setTransactionSuccessful();return true;
             }finally{db.endTransaction();}
         }

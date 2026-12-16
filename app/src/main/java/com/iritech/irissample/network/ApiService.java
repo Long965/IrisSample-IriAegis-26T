@@ -11,9 +11,9 @@ public interface  ApiService {
     @GET("health")
     Call<JsonObject> checkHealth();
 
-    @POST("api/v1/auth/forgot-password")
+    @POST("api/v1/auth/password-reset/request")
     Call<JsonObject> requestPasswordReset(@Body JsonObject request);
 
-    @POST("api/v1/auth/reset-password")
+    @POST("api/v1/auth/password-reset/confirm")
     Call<JsonObject> resetPassword(@Body JsonObject request);
 }

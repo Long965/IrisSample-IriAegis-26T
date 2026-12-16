@@ -9,34 +9,31 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/colorBackground"
         android:elevation="0dp"
-        android:theme="@style/AppTheme.AppBarOverlay">
+        android:theme="@style/AppTheme">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
+            style="@style/UiToolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="@drawable/gradient_background"
+            android:layout_height="@dimen/ui_toolbar_height"
             app:popupTheme="@style/AppTheme.PopupOverlay"
-            app:title="Cảnh báo chuyên cần"
-            app:titleTextColor="@android:color/white" />
+            app:title="Cảnh báo chuyên cần" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/gradient_background"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="16dp">
+        android:padding="@dimen/ui_gutter">
 
         <TextView
             android:id="@+id/textWarningSubject"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@android:color/white"
-            android:textSize="18sp"
+            android:textColor="@color/colorTextPrimary"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
@@ -44,30 +41,44 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="#E6FFFFFF"
-            android:textSize="14sp" />
+            android:textColor="@color/colorTextSecondary"
+            android:textSize="15sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/colorCard"
-        android:elevation="2dp"
         android:orientation="horizontal"
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
         <Button
             android:id="@+id/btnFilterAll"
-            style="@style/WarningTab" />
+            style="@style/UiSegmentTab"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1" />
 
         <Button
             android:id="@+id/btnFilterDanger"
-            style="@style/WarningTab" />
+            style="@style/UiSegmentTab"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1" />
 
         <Button
             android:id="@+id/btnFilterWarning"
-            style="@style/WarningTab" />
+            style="@style/UiSegmentTab"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1" />
     </LinearLayout>
 
     <LinearLayout
@@ -89,14 +100,13 @@
 
         <EditText
             android:id="@+id/editWarningSearch"
+            style="@style/UiInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:hint="Tìm theo tên hoặc mã sinh viên"
             android:imeOptions="actionSearch"
-            android:inputType="text"
-            android:minHeight="48dp"
-            android:textSize="14sp" />
+            android:inputType="text" />
 
         <TextView
             android:id="@+id/textWarningEmpty"
@@ -115,24 +125,18 @@
 
         <Button
             android:id="@+id/btnRemindWarning"
+            style="@style/ButtonSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/button_secondary"
-            android:minHeight="48dp"
-            android:text="Gửi email nhắc"
-            android:textAllCaps="false"
-            android:textColor="@color/colorPrimaryDark" />
+            android:text="Gửi email nhắc" />
 
         <Button
             android:id="@+id/btnExportWarning"
+            style="@style/ButtonPrimary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/button_primary"
-            android:minHeight="48dp"
-            android:text="Xuất danh sách ra file"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white" />
+            android:text="Xuất danh sách ra file" />
     </LinearLayout>
 </LinearLayout>

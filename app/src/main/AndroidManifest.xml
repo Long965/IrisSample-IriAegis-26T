@@ -65,10 +65,6 @@
         <activity android:name=".AdminListActivity" android:screenOrientation="portrait" />
         <activity android:name=".LocalAuditActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".AuditLogActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AdminStatusActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminDetailActivity"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
@@ -80,9 +76,6 @@
         <activity android:name=".SmartSearchActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
             android:label="@string/search_title" />
-        <activity android:name=".StudentQrActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".TeacherQrActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".QrScannerActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
         <activity android:name=".AttendancePdfActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AttendanceExceptionActivity" android:screenOrientation="portrait" android:exported="false"
@@ -92,19 +85,11 @@
         <activity android:name=".LiveGroupActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
         <activity android:name=".GroupFaceActivity" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
-        <activity android:name=".AttendanceInsightsActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SubjectListActivity" android:screenOrientation="portrait" />
         <activity android:name=".StudentListActivity" android:screenOrientation="portrait" />
-        <activity android:name=".AttendanceSessionActivity" android:screenOrientation="portrait" android:exported="false"
-            android:windowSoftInputMode="adjustResize" android:label="@string/session_title" />
-        <activity android:name=".StudentAccountActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_account_title" />
         <activity android:name=".StudentDetailActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail"
             android:windowSoftInputMode="adjustResize" android:label="@string/student_detail_title" />
-        <activity android:name=".StudentSelfActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_self_title" />
         <activity android:name=".AddSubjectActivity"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
@@ -163,7 +148,6 @@
     </activity>
 
 
-        <activity android:name=".CrossDeviceActivity" android:screenOrientation="portrait" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
     <uses-permission android:name="android.permission.CAMERA" />

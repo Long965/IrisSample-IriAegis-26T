@@ -250,7 +250,6 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
 
                 changes.add(change);
-                if ("students".equals(tableName)) change.setExpectedSeq(com.iritech.irissample.SyncVersionStore.base(db,changeId));
             }
         }
 

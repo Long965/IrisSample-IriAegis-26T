@@ -57,7 +57,6 @@ public class GroupFaceRobolectricTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         }
         try (var rows=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM checkin_history",null)) { assertTrue(rows.moveToFirst()); assertEquals(2,rows.getInt(0)); }
-        try (var rows=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM local_face_sources",null)) { assertTrue(rows.moveToFirst()); assertEquals(0,rows.getInt(0)); }
     }
     @Test public void foregroundReturnRestoresCaptureControlWithoutRunningRecognition() {
         try (var activity = Robolectric.buildActivity(GroupFaceActivity.class, GroupFaceActivity.intent(context,"GROUP")).setup()) {

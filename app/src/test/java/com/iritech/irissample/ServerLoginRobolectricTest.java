@@ -47,7 +47,7 @@ public class ServerLoginRobolectricTest {
     }
 
     @Before public void setup() {
-        StudentSession.clear();
+        
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         RuntimeEnvironment.getApplication().getSharedPreferences("attendance_sync_preferences",0).edit().clear().commit();
@@ -91,7 +91,7 @@ public class ServerLoginRobolectricTest {
         repository=new AuthRepository(RuntimeEnvironment.getApplication(),api);
     }
     @After public void cleanup() {
-        StudentSession.clear();
+        
         AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
@@ -138,42 +138,25 @@ public class ServerLoginRobolectricTest {
         assertEquals("old-refresh",prefs.getRefreshToken());
         assertFalse(((TextView)activity.findViewById(R.id.textViewError)).getText().toString().contains(LEAK));
     }
-    @Test public void studentLoginUsesSeparateOnlineSessionAndPreservesStaffCache() throws Exception {
+    @Test public void studentAccountIsRefusedAndStaffCacheIsKept() throws Exception {
         student = true;
         db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('KEEP','Keep')"));
         TestLoginActivity activity = login();
-        assertTrue(activity.isFinishing());
+        assertFalse(activity.isFinishing());
         assertNull(AccessPolicy.email());
         assertNull(db.getAdminIdByEmail(EMAIL));
-        assertEquals("", prefs.getAuthToken()); assertEquals("", prefs.getRefreshToken());
-        assertEquals(0, new SQLiteSyncRepository(activity).getPendingCount());
-        StudentSession session = StudentSession.current(activity);
-        assertNotNull(session); assertEquals("S1", session.studentId);
-        Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertEquals(StudentSelfActivity.class.getName(), next.getComponent().getClassName());
+        assertNotEquals("access", prefs.getAuthToken());
+        assertTrue(((TextView)activity.findViewById(R.id.textViewError)).getText().toString().contains("giảng viên"));
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students WHERE student_id='KEEP'", null)) {
             assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0));
         }
-        prefs.setServerUrl("http://127.0.0.1:5001/");
-        assertNull(StudentSession.current(activity));
-    }
-    @Test public void changedStudentIdentityNeverCreatesSession() throws Exception {
-        student = true; meId = "DIFFERENT";
-        failed(login()); assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
     }
     @Test public void pendingStaffChangesBlockStudentSwitch() throws Exception {
         student = true; seedPendingAdmin(); prefs.clearAuthSession();
         TestLoginActivity activity = login();
-        assertFalse(activity.isFinishing()); assertNull(StudentSession.current(activity));
+        assertFalse(activity.isFinishing()); 
         assertTrue(db.verifyAdminPassword(EMAIL, "test-only-local"));
         assertEquals(1, new SQLiteSyncRepository(activity).getPendingCount());
-    }
-    @Test public void studentEntryWithoutSessionCannotReadIntentIdentity() {
-        Intent intent = new Intent(RuntimeEnvironment.getApplication(), StudentSelfActivity.class);
-        intent.putExtra("student_id", "S1");
-        StudentSelfActivity activity = Robolectric.buildActivity(StudentSelfActivity.class, intent).setup().get();
-        assertTrue(activity.isFinishing());
-        assertEquals(LoginActivity.class.getName(), Shadows.shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
     }
     @Test public void meFailurePreservesTokensAndData() throws Exception {
         db.setLastSeq(12); prefs.setServerAccountId("REMOTE"); meCode=500;
@@ -279,9 +262,6 @@ public class ServerLoginRobolectricTest {
     @Test public void newLoginLinkCannotPublishDelayedStaffLogin() throws Exception {
         assertNewLoginLinkInvalidatesPendingAttempt(false);
     }
-    @Test public void newLoginLinkCannotPublishDelayedStudentLogin() throws Exception {
-        assertNewLoginLinkInvalidatesPendingAttempt(true);
-    }
     private void assertNewLoginLinkInvalidatesPendingAttempt(boolean studentLogin) throws Exception {
         student = studentLogin;
         meEntered = new java.util.concurrent.CountDownLatch(1);
@@ -302,7 +282,6 @@ public class ServerLoginRobolectricTest {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
         }
         assertNull("Old staff attempt must not publish", AccessPolicy.email());
-        assertNull("Old student attempt must not publish", StudentSession.current(activity));
         assertNull(db.getAdminIdByEmail(EMAIL));
         assertEquals("old-access", prefs.getAuthToken());
         assertEquals("old-refresh", prefs.getRefreshToken());

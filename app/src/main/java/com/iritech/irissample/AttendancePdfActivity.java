@@ -25,7 +25,7 @@ public class AttendancePdfActivity extends AppCompatActivity {
     private String lastId,lastDigest;
     private static final int SAVE_PDF=81,SAVE_CHECKSUM=82,VERIFY=83,SAVE_CSV=84;
     static Intent intent(Context context,String subject){return new Intent(context,AttendancePdfActivity.class).putExtra("subject_id",subject)
-            .putExtra("identity",AttendanceSessionRepository.identity(context));}
+            .putExtra("identity",ExistingStudentEnrollmentRepository.identity(context));}
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         Bundle identity=getIntent().getBundleExtra("identity");String subject=getIntent().getStringExtra("subject_id");

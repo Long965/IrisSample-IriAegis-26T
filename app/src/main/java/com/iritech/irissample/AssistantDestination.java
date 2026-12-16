@@ -10,9 +10,7 @@ final class AssistantDestination {
         if("SCHEDULE".equals(plan.action))return SmartScheduleActivity.intent(context);
         Intent intent;
         switch(plan.action){
-            case "INSIGHTS":intent=AttendanceInsightsActivity.intent(context,course);break;
             case "PDF":intent=AttendancePdfActivity.intent(context,course);break;
-            case "REPORT":intent=AttendanceSessionActivity.reportIntent(context,course);break;
             default:throw new IllegalArgumentException();
         }
         AssistantTimeRange range=AssistantTimeRange.resolve(plan.time,now);

@@ -125,7 +125,7 @@ public class PasswordResetLinkRobolectricTest {
         assertEquals(View.GONE, progress.getVisibility());
         assertEquals(View.VISIBLE, token.getVisibility());
         assertEquals(ACCEPTED_MESSAGE, ShadowToast.getTextOfLatestToast());
-        assertRequest("forgot-password", "{\"email\":\"" + EMAIL + "\"}");
+        assertRequest("password-reset/request", "{\"email\":\"" + EMAIL + "\"}");
 
         token.setText("https://email.example.invalid/reset?token=one&token=two");
         next.performClick();
@@ -156,21 +156,21 @@ public class PasswordResetLinkRobolectricTest {
         assertTrue(requests.isEmpty());
         confirm.setText(NEW_PASSWORD);
 
-        String body = "{\"email\":\"" + EMAIL + "\",\"token\":\"opaque+/=\",\"new_password\":\""
-                + NEW_PASSWORD + "\",\"confirm_password\":\"" + NEW_PASSWORD + "\"}";
-        replies.add(error(400, "INVALID_RESET_TOKEN"));
+        String body = "{\"email\":\"" + EMAIL + "\",\"code\":\"opaque+/=\",\"password\":\""
+                + NEW_PASSWORD + "\"}";
+        replies.add(error(400, "INVALID_RESET_CODE"));
         submit.performClick();
         assertFalse(submit.isEnabled());
         submit.performClick();
         awaitEnabled(submit);
         assertTrue(((TextView) reset.findViewById(R.id.textViewError)).getText().toString().contains("đã được sử dụng"));
         assertNull(Shadows.shadowOf(reset).getNextStartedActivity());
-        assertRequest("reset-password", body);
+        assertRequest("password-reset/confirm", body);
 
         replies.add(new Reply(200, "{\"message\":\"Fixture reset\"}"));
         submit.performClick();
         awaitEnabled(submit);
-        assertRequest("reset-password", body);
+        assertRequest("password-reset/confirm", body);
         assertEquals(LoginActivity.class.getName(), Shadows.shadowOf(reset).getNextStartedActivity().getComponent().getClassName());
         assertTrue(db.verifyAdminPassword(EMAIL, OLD_PASSWORD));
         assertTrue(requests.isEmpty());
@@ -188,18 +188,18 @@ public class PasswordResetLinkRobolectricTest {
         awaitEnabled(send);
         assertEquals(View.GONE, token.getVisibility());
         assertTrue(((TextView) forgot.findViewById(R.id.textViewError)).getText().toString().contains("chưa thể gửi email"));
-        assertRequest("forgot-password", "{\"email\":\"" + EMAIL + "\"}");
+        assertRequest("password-reset/request", "{\"email\":\"" + EMAIL + "\"}");
 
         replies.add(new Reply(200, "{\"message\":\"Fixture accepted\"}"));
         send.performClick();
         awaitEnabled(send);
         assertEquals(ACCEPTED_MESSAGE, ShadowToast.getTextOfLatestToast());
-        assertRequest("forgot-password", "{\"email\":\"" + EMAIL + "\"}");
+        assertRequest("password-reset/request", "{\"email\":\"" + EMAIL + "\"}");
 
         replies.add(new Reply(200, "{\"message\":\"Fixture accepted again\"}"));
         send.performClick();
         awaitEnabled(send);
-        assertRequest("forgot-password", "{\"email\":\"" + EMAIL + "\"}");
+        assertRequest("password-reset/request", "{\"email\":\"" + EMAIL + "\"}");
 
         String other = "unknown@example.invalid";
         email.setText(other);
@@ -208,7 +208,7 @@ public class PasswordResetLinkRobolectricTest {
         send.performClick();
         awaitEnabled(send);
         assertEquals(ACCEPTED_MESSAGE, ShadowToast.getTextOfLatestToast());
-        assertRequest("forgot-password", "{\"email\":\"" + other + "\"}");
+        assertRequest("password-reset/request", "{\"email\":\"" + other + "\"}");
         token.setText("opaque-Token_7abC");
         forgot.findViewById(R.id.buttonVerifyResetCode).performClick();
         assertEquals("opaque-Token_7abC", Shadows.shadowOf(forgot).getNextStartedActivity().getStringExtra("token"));

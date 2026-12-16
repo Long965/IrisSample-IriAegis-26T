@@ -24,15 +24,10 @@ public class SubjectListFiltersRobolectricTest {
     private ActivityController<? extends SubjectListActivity> controller;
     private SubjectListActivity activity;
     private String first, second;
-    private static okhttp3.Interceptor transport;
-    public static class RemoteActivity extends SubjectListActivity {
-        @Override protected AdminStatusRepository createAssignmentRepository() {
-            return new AdminStatusRepository(this, AttendanceSessionRepository.identity(this), transport);
-        }
-    }
+    
 
     @Before public void setup() {
-        transport = null;
+        
         AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance();
         com.iritech.irissample.sync.data.AndroidSyncPrefs prefs = prefs();
         prefs.setServerMode(false); prefs.setServerUrl(""); prefs.setServerAccountId(null);
@@ -58,12 +53,7 @@ public class SubjectListFiltersRobolectricTest {
         if (!email.equals(AccessPolicy.email())) AccessPolicy.signIn(email);
         Intent intent=new Intent(RuntimeEnvironment.getApplication(), SubjectListActivity.class);
         intent.putExtra("USER_EMAIL", email);
-        if (transport == null) controller=Robolectric.buildActivity(SubjectListActivity.class,intent).create(state);
-        else {
-            controller=Robolectric.buildActivity(RemoteActivity.class,intent);
-            controller.get().setTheme(R.style.AppTheme_StudentDetail);
-            controller.create(state);
-        }
+        controller=Robolectric.buildActivity(SubjectListActivity.class,intent).create(state);
         activity=controller.get();
         idle();
         assertFalse(activity.isFinishing());
@@ -105,7 +95,6 @@ public class SubjectListFiltersRobolectricTest {
         adapter.bindViewHolder(holder, 0); holder.itemView.performClick(); idle();
         android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
         assertNotNull(dialog);
-        assertNoSessionControls(dialog);
         assertTrue(dialog.findViewById(R.id.subjectDetailLegacyReports).isEnabled());
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
@@ -252,26 +241,6 @@ public class SubjectListFiltersRobolectricTest {
         assertEquals(activity.getString(R.string.subject_assignment_saved),
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
-    private void remoteDirectory(boolean malformed, boolean changeScope) {
-        // Exercise enqueue and UI only; this fixture must never execute network work.
-        androidx.work.impl.WorkManagerImpl.setDelegate(null);
-        androidx.work.WorkManager.initialize(RuntimeEnvironment.getApplication(),
-                new androidx.work.Configuration.Builder().setExecutor(command -> {})
-                        .setTaskExecutor(command -> {}).build());
-        prefs().setServerMode(true);
-        prefs().setServerUrl("https://server.example.invalid/");
-        prefs().setServerAccountId(db.getAdminIdByEmail("super@example.invalid"));
-        prefs().setAuthToken(java.util.UUID.randomUUID().toString());
-        transport = chain -> {
-            int offset=Integer.parseInt(chain.request().url().queryParameter("offset"));
-            String id=offset==0?first:second;
-            String row="{\"admin_id\":\""+id+"\",\"full_name\":\"Same Name\",\"role\":\"ADMIN\",\"is_active\":"+(offset!=0)+"}";
-            String json=malformed?"{}":"{\"items\":["+row+"],\"total\":2,\"limit\":100,\"offset\":"+offset+",\"count\":1}";
-            if(changeScope) prefs().setScopeSignature("changed-during-request");
-            return new okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200).message("fixture").body(okhttp3.ResponseBody.create(okhttp3.MediaType.parse("application/json"),json)).build();
-        };
-    }
     private void until(java.util.function.BooleanSupplier done) throws Exception {
         long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
         do { idle(); if(done.getAsBoolean()) return; Thread.sleep(10); } while(System.nanoTime()<deadline);
@@ -284,46 +253,6 @@ public class SubjectListFiltersRobolectricTest {
             for(int i=0;i<group.getChildCount();i++) { Spinner found=dialogSpinner(group.getChildAt(i)); if(found!=null) return found; }
         }
         return null;
-    }
-    private AlertDialog remoteAssignment() throws Exception {
-        openAssignment();
-        until(() -> { android.app.Dialog latest=ShadowAlertDialog.getLatestDialog();
-            return latest!=null && latest.isShowing() && dialogSpinner(latest.getWindow().getDecorView())!=null; });
-        return (AlertDialog)ShadowAlertDialog.getLatestDialog();
-    }
-    @Test public void serverAssignmentReportsPendingConfirmation() throws Exception {
-        remoteDirectory(false,false);
-        AlertDialog dialog=remoteAssignment();
-        Spinner choices=dialogSpinner(dialog.getWindow().getDecorView());
-        assertEquals(3,choices.getCount()); // Unassign, active second-page teacher, unavailable current teacher.
-        assertTrue(choices.getItemAtPosition(1).toString().contains(second));
-        choices.setSelection(1);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
-        assertEquals(activity.getString(R.string.subject_assignment_queued),
-                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        try(android.database.Cursor row=db.getSubjectById("A")) {
-            assertTrue(row.moveToFirst()); assertEquals(second,row.getString(row.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)));
-        }
-    }
-    @Test public void disabledCurrentTeacherDoesNotSilentlyBecomeUnassigned() throws Exception {
-        remoteDirectory(false,false);
-        AlertDialog dialog=remoteAssignment();
-        Spinner choices=dialogSpinner(dialog.getWindow().getDecorView());
-        assertEquals(2,choices.getSelectedItemPosition());
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
-        try(android.database.Cursor row=db.getSubjectById("A")) {
-            assertTrue(row.moveToFirst()); assertEquals(first,row.getString(row.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)));
-        }
-    }
-    @Test public void malformedDirectoryDoesNotFallBackToCachedTeachers() throws Exception {
-        remoteDirectory(true,false); openAssignment();
-        until(() -> String.valueOf(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()).contains("Không thể xác minh"));
-        assertFalse(ShadowAlertDialog.getLatestDialog().isShowing());
-    }
-    @Test public void changedScopeDuringDirectoryLoadDoesNotOpenPicker() throws Exception {
-        remoteDirectory(false,true); openAssignment();
-        until(() -> String.valueOf(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()).contains("Không thể xác minh"));
-        assertFalse(ShadowAlertDialog.getLatestDialog().isShowing());
     }
     private void assertRoute(AlertDialog dialog, int button, Class<?> screen) {
         dialog.findViewById(button).performClick(); idle();
@@ -350,13 +279,6 @@ public class SubjectListFiltersRobolectricTest {
         assertEquals("A", target.getStringExtra("subject_id"));
     }
 
-    private void assertNoSessionControls(android.app.Dialog dialog) {
-        for (String name : new String[]{"subjectDetailSessions", "subjectDetailReports", "subjectDetailOnlineNotice"}) {
-            int id = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
-            assertNotNull(dialog.findViewById(id));
-            assertEquals(android.view.View.GONE, dialog.findViewById(id).getVisibility());
-        }
-    }
     @Test @Config(application=android.app.Application.class)
     public void detailReusesScopedRosterImportAndReportRoutes() {
         prefs().setServerMode(true); prefs().setAuthToken("synthetic-route-access");
@@ -370,7 +292,6 @@ public class SubjectListFiltersRobolectricTest {
         assertRoute(dialog,R.id.subjectDetailStudents,StudentListActivity.class);
         assertRoute(dialog,R.id.subjectDetailImport,ImportCsvActivity.class);
         assertRoute(dialog,R.id.subjectDetailTemplate,CsvTemplateActivity.class);
-        assertNoSessionControls(dialog);
         assertRoute(dialog,R.id.subjectDetailLegacyReports,AttendanceManagementActivity.class);
         dialog.dismiss();
     }

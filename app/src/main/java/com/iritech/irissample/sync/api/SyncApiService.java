@@ -14,7 +14,6 @@ import retrofit2.http.Query;
  * Interface Retrofit định nghĩa các endpoints đồng bộ của Backend
  */
 public interface SyncApiService {
-    @GET("api/v1/sync/revision-capabilities") Call<JsonObject> revisionCapabilities();
 
     @POST("api/v1/sync/push")
     Call<SyncPushResponse> pushChanges(@Body SyncPushRequest request);

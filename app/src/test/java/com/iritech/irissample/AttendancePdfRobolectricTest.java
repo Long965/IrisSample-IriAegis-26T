@@ -24,7 +24,7 @@ public class AttendancePdfRobolectricTest {
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('A','PDF'),('B','PDF')");
         db.getWritableDatabase().execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES"
                 +"('A','PDF','2026-12-01','07:00:00'),('A','PDF','01/12/2026','07:01:00'),('B','PDF','2026-12-02','07:00:00'),('A','PDF','2026-02-31','07:00:00')");
-        repository=new AttendancePdfRepository(context,"PDF",AttendanceSessionRepository.identity(context));
+        repository=new AttendancePdfRepository(context,"PDF",ExistingStudentEnrollmentRepository.identity(context));
     }
     @Test public void localReportDeduplicatesMixedDateFormatsAndSeparatesMissingFromAbsence()throws Exception{
         var data=repository.load("","","2026-12-01","2026-12-02",20);assertEquals(2,data.rows.size());

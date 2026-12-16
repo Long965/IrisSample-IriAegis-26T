@@ -75,11 +75,6 @@ final class SchedulePanel {
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
                                 try {
                                     Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
-                                    if (!parent.getResources().getBoolean(R.bool.show_session_tools)
-                                            && target.getComponent().getClassName().equals(AttendanceSessionActivity.class.getName())) {
-                                        target = new Intent(parent.getContext(), StudentListActivity.class)
-                                                .putExtra("subject_id", row.course.id).putExtra("USER_EMAIL", AccessPolicy.email());
-                                    }
                                     navigate.open(target);
                                 }catch(SecurityException ignored){navigating=false;}
                                 else {

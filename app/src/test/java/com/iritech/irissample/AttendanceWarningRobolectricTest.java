@@ -80,6 +80,18 @@ public class AttendanceWarningRobolectricTest {
         assertRow(summary, "A", 10, 0, 0, AttendanceSummary.Level.OK);
     }
 
+    @Test public void deletedStudentIsNotListed() {
+        student("A", "An");
+        student("B", "Binh");
+        checkin("A", 1);
+        db.execSQL("UPDATE students SET deleted_at=1 WHERE student_id='B'");
+
+        AttendanceSummary summary = AttendanceSummary.load(db, "OWN", null, null);
+
+        assertEquals(1, summary.rows.size());
+        assertEquals("A", summary.rows.get(0).studentId);
+    }
+
     @Test public void sameDayCountsOnceEvenFromTwoDevicesAndDateFormats() {
         student("A", "An");
         checkinRaw("A", "OWN", "01/10/2026");

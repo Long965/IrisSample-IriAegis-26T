@@ -210,15 +210,9 @@ public class StudentListActivity extends AppCompatActivity {
             labels.add(getString(R.string.exception_title));
             actions.add(() -> startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId)));
         }
-        if (!online || getResources().getBoolean(R.bool.show_session_tools)) {
+        if (!online) {
             labels.add(getString(R.string.pdf_title));
             actions.add(() -> startActivity(AttendancePdfActivity.intent(this, currentSubjectId)));
-        }
-        if (online && getResources().getBoolean(R.bool.show_session_tools)) {
-            labels.add(getString(R.string.cross_title));
-            actions.add(() -> startActivity(CrossDeviceActivity.intent(this, currentSubjectId)));
-            labels.add(getString(R.string.course_sessions));
-            actions.add(() -> startActivity(AttendanceSessionActivity.intent(this, currentSubjectId)));
         }
         // The hidden buttons keep their own permission checks and enabled state.
         addButtonAction(labels, actions, R.id.btnAddStudent);

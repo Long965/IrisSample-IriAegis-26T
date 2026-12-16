@@ -38,7 +38,6 @@ final class SmartScheduleRepository {
     }
     static android.content.Intent destination(Context context,String subject) {
         if(!AccessPolicy.can(DatabaseHelper.getInstance(context),AccessPolicy.Action.ATTENDANCE,subject)) throw new SecurityException();
-        if(new com.iritech.irissample.sync.data.AndroidSyncPrefs(context).isServerMode()) return AttendanceSessionActivity.intent(context,subject);
         return new android.content.Intent(context,StudentListActivity.class).putExtra("subject_id",subject).putExtra("USER_EMAIL",AccessPolicy.email());
     }
 }

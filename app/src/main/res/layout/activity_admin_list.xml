@@ -113,13 +113,6 @@
             android:layout_height="wrap_content"
             android:padding="16dp" android:orientation="vertical">
 
-            <Button style="@style/ButtonSecondary" android:layout_marginBottom="8dp" android:id="@+id/buttonAuditLog" android:visibility="gone"
-                android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/audit_title" />
-
-            <Button style="@style/ButtonSecondary" android:layout_marginBottom="8dp" android:id="@+id/buttonAdminStatus" android:visibility="gone"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/admin_status_title" />
-
             <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
                 android:id="@+id/buttonAddAdmin"
                 android:layout_width="match_parent"

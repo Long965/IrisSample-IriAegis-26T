@@ -17,7 +17,7 @@ import static org.junit.Assert.*;
 public class SmartSearchDepthRobolectricTest {
     private android.content.Context context;private DatabaseHelper db;private ActivityController<SmartSearchActivity> controller;
     @Before public void setup(){
-        context=RuntimeEnvironment.getApplication();StudentSession.clear();AccessPolicy.signOut();FaceDatabase.closeInstance();DatabaseHelper.resetInstance();context.deleteDatabase("attendance.db");
+        context=RuntimeEnvironment.getApplication();AccessPolicy.signOut();FaceDatabase.closeInstance();DatabaseHelper.resetInstance();context.deleteDatabase("attendance.db");
         context.getSharedPreferences("attendance_sync_preferences",0).edit().clear().commit();db=DatabaseHelper.getInstance(context);AuthorizedTestSession.start(context);
         String owner=db.getAdminIdByEmail(AccessPolicy.email());db.createSubject("A","Android",null,owner,null);db.createSubject("B","Android",null,owner,null);
         controller=Robolectric.buildActivity(SmartSearchActivity.class,SmartSearchActivity.intent(context)).setup();

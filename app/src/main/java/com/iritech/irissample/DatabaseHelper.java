@@ -250,7 +250,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             TransactionalOperationAudit.install(db);
             AttendanceExceptionRepository.install(db);
             SyncVersionStore.install(db);
-            LocalAttendanceBridge.install(db);
         }
     }
 

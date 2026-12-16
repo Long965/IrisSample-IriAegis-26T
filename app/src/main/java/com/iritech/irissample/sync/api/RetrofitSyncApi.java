@@ -38,14 +38,6 @@ public class RetrofitSyncApi implements SyncApi {
     @Override
     public SyncPushResponse push(SyncPushRequest request) throws Exception {
         try {
-            boolean versioned=false;
-            for(com.iritech.irissample.sync.model.SyncChange change:request.getChanges())if(change.getExpectedSeq()!=null)versioned=true;
-            if(versioned){
-                Response<com.google.gson.JsonObject> capabilities=getService().revisionCapabilities().execute();
-                com.google.gson.JsonObject value=capabilities.body();
-                if(!capabilities.isSuccessful()||value==null||!value.has("contract")||!"IRIAEGIS_SYNC_REVISION_V1".equals(value.get("contract").getAsString())||!value.has("enabled")||!value.get("enabled").getAsBoolean())
-                    throw new SyncApiException(409,"Backend revision support required; pending edits preserved");
-            }
             Response<SyncPushResponse> response = getService().pushChanges(request).execute();
 
             if (response.isSuccessful() && response.body() != null) {

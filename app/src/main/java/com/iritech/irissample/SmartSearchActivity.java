@@ -19,18 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-import retrofit2.Retrofit;
-import retrofit2.converter.gson.GsonConverterFactory;
 
 /** Explicit read-only destinations. Model output must never become an arbitrary Intent. */
 public class SmartSearchActivity extends AppCompatActivity {
-    protected StudentSelfApi createStudentApi(StudentSession session) {
-        return new Retrofit.Builder().baseUrl(session.server).client(session.client)
-                .addConverterFactory(GsonConverterFactory.create()).build().create(StudentSelfApi.class);
-    }
     static Intent intent(android.content.Context context) {
         Bundle identity = ExistingStudentEnrollmentRepository.identity(context);
         identity.putString("search_role", DatabaseHelper.getInstance(context).getAdminRole(AccessPolicy.email()));
@@ -43,9 +34,7 @@ public class SmartSearchActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        StudentSession session = StudentSession.current(this);
-        panel = new HomeSearchPanel(this, FeatureUi.screen(this, getString(R.string.search_title)),
-                saved, session == null ? null : createStudentApi(session), false);
+        panel = new HomeSearchPanel(this, FeatureUi.screen(this, getString(R.string.search_title)), saved, false);
     }
     @Override protected void onResume() { super.onResume(); panel.resume(); }
     @Override protected void onPause() { panel.pause(); super.onPause(); }
@@ -59,7 +48,6 @@ public class SmartSearchActivity extends AppCompatActivity {
 
 final class HomeSearchPanel {
     private final AppCompatActivity host;
-    private final StudentSelfApi studentApi;
     private final boolean inline;
     private final LinearLayout content;
     private final androidx.activity.OnBackPressedCallback dismiss =
@@ -69,7 +57,6 @@ final class HomeSearchPanel {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<SmartSearchEngine.Entry> entries = new ArrayList<>();
-    private StudentSession student;
     private SmartSearchRepository repository;
     private Bundle identity;
     private String role;
@@ -79,9 +66,8 @@ final class HomeSearchPanel {
     private final AssistantIntentModel intentModel = new AssistantIntentModel();
     private int assistantGeneration;
     private TextView status;
-    private Button retry, moreCourses;
-    private Call<StudentSelfApi.CoursePage> pending;
-    private int generation, queryGeneration, courseOffset, shown = 20;
+    private Button retry;
+    private int generation, queryGeneration, shown = 20;
     private boolean loading;
     private Runnable searchTask;
     private AssistantVoiceInput voice;
@@ -91,20 +77,16 @@ final class HomeSearchPanel {
     private static final int MICROPHONE=92;
     private String microphoneRequestText;
 
-    HomeSearchPanel(AppCompatActivity activity, LinearLayout container, Bundle saved, StudentSelfApi api, boolean embedded) {
+    HomeSearchPanel(AppCompatActivity activity, LinearLayout container, Bundle saved, boolean embedded) {
         host = activity;
         content = container;
         inline = embedded;
-        studentApi = api;
-        student = StudentSession.current(host);
-        if (student == null) {
-            identity = inline ? SmartSearchActivity.intent(host).getBundleExtra("search_identity")
-                    : saved == null ? host.getIntent().getBundleExtra("search_identity")
-                    : saved.getBundle("search_identity");
-            if (identity == null) { host.finish(); return; }
-            role = identity.getString("search_role");
-            repository = new SmartSearchRepository(host, identity, role);
-        }
+        identity = inline ? SmartSearchActivity.intent(host).getBundleExtra("search_identity")
+                : saved == null ? host.getIntent().getBundleExtra("search_identity")
+                : saved.getBundle("search_identity");
+        if (identity == null) { host.finish(); return; }
+        role = identity.getString("search_role");
+        repository = new SmartSearchRepository(host, identity, role);
         if (!current()) { host.finish(); return; }
         if (inline) {
             query = host.findViewById(R.id.smartSearchQuery);
@@ -183,10 +165,6 @@ final class HomeSearchPanel {
         retry = FeatureUi.button(content, host.getString(R.string.search_retry));
         retry.setOnClickListener(v -> load(true));
         retry.setVisibility(android.view.View.GONE);
-        if (student != null && !inline) FeatureUi.text(content, host.getString(R.string.search_student_scope));
-        moreCourses = FeatureUi.button(content, host.getString(R.string.search_student_more));
-        moreCourses.setVisibility(android.view.View.GONE);
-        moreCourses.setOnClickListener(v -> load(false));
         results = new LinearLayout(host);
         results.setOrientation(LinearLayout.VERTICAL);
         content.addView(results);
@@ -195,25 +173,19 @@ final class HomeSearchPanel {
 
     private void showResults(boolean show) {
         if (!inline) return;
-        if (host instanceof StudentSelfActivity) host.findViewById(R.id.studentSearchScroll).setVisibility(
-                show ? android.view.View.VISIBLE : android.view.View.GONE);
         content.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
         dismiss.setEnabled(show);
     }
 
     private boolean current() {
-        return !host.isFinishing() && !host.isDestroyed() && (student != null
-                ? StudentSession.current(host) == student : repository != null && repository.current());
+        return !host.isFinishing() && !host.isDestroyed() && repository != null && repository.current();
     }
 
     private void functions() {
         addFunction("profile", R.string.search_profile, "ho so ca nhan thong tin tai khoan cua toi mo ho so cua toi");
         addFunction("courses", R.string.search_courses, "mon hoc lop hoc danh sach lop cua toi");
         addFunction("guide", R.string.search_guide, "huong dan xuat bao cao csv lam sao cach xuat bao cao");
-        if (student != null) {
-            addFunction("history", R.string.search_history, "lich su diem danh cua toi xem lich su diem danh");
-            addFunction("results", R.string.search_results, "ket qua chuyen can thong ke buoi hoc cua toi");
-        } else addFunction("students", R.string.search_students, "danh sach sinh vien quan ly sinh vien");
+        addFunction("students", R.string.search_students, "danh sach sinh vien quan ly sinh vien");
     }
 
     private void addFunction(String id, int label, String keywords) {
@@ -223,61 +195,28 @@ final class HomeSearchPanel {
 
     private void load(boolean reset) {
         if (!current()) { expired(); return; }
-        if (pending != null) pending.cancel();
         int request = ++generation;
         queryGeneration++;
         loading = true;
         status.setText(R.string.search_loading);
         retry.setVisibility(android.view.View.GONE);
-        moreCourses.setEnabled(false);
         results.removeAllViews();
         assistantGeneration++;
         assistantReply.removeAllViews();
-        if (reset) { entries.clear(); functions(); courseOffset = 0; moreCourses.setVisibility(android.view.View.GONE); }
-        if (student == null) {
-            worker.execute(() -> {
-                try {
-                    List<SmartSearchEngine.Entry> rows = repository.load();
-                    handler.post(() -> {
-                        if (request != generation || !current()) return;
-                        entries.addAll(rows); loaded();
-                    });
-                } catch (RuntimeException error) { handler.post(() -> failed(request)); }
-            });
-        } else {
-            StudentSelfApi api = studentApi;
-            pending = api.courses(courseOffset);
-            pending.enqueue(new Callback<StudentSelfApi.CoursePage>() {
-                public void onResponse(Call<StudentSelfApi.CoursePage> call, Response<StudentSelfApi.CoursePage> response) {
+        if (reset) { entries.clear(); functions(); }
+        worker.execute(() -> {
+            try {
+                List<SmartSearchEngine.Entry> rows = repository.load();
+                handler.post(() -> {
                     if (request != generation || !current()) return;
-                    if (response.code() == 401 || response.code() == 403) { StudentSession.clear(); expired(); return; }
-                    StudentSelfApi.CoursePage page = response.body();
-                    if (!response.isSuccessful() || page == null || page.items == null
-                            || page.has_more && (page.limit <= 0 || page.items.isEmpty())) { failed(request); return; }
-                    for (StudentSelfApi.Course row : page.items) {
-                        if (row == null || row.subject_id == null || row.subject_name == null) { failed(request); return; }
-                    }
-                    for (StudentSelfApi.Course row : page.items) {
-                        boolean exists = false;
-                        for (SmartSearchEngine.Entry entry : entries)
-                            if (entry.kind == SmartSearchEngine.Kind.COURSE && entry.id.equals(row.subject_id)) exists = true;
-                        if (!exists) entries.add(new SmartSearchEngine.Entry(SmartSearchEngine.Kind.COURSE,
-                                row.subject_id, row.subject_name, host.getString(R.string.search_course_detail, row.subject_id)
-                                + "\n" + (row.time_slot == null ? "" : row.time_slot)
-                                + "\n" + (row.semester_start_date == null ? "" : row.semester_start_date)
-                                + " – " + (row.semester_end_date == null ? "" : row.semester_end_date), ""));
-                    }
-                    courseOffset += Math.max(1, page.limit);
-                    moreCourses.setVisibility(page.has_more ? android.view.View.VISIBLE : android.view.View.GONE);
-                    loaded();
-                }
-                public void onFailure(Call<StudentSelfApi.CoursePage> call, Throwable ignored) { failed(request); }
-            });
-        }
+                    entries.addAll(rows); loaded();
+                });
+            } catch (RuntimeException error) { handler.post(() -> failed(request)); }
+        });
     }
 
     private void loaded() {
-        loading = false; moreCourses.setEnabled(true); search();
+        loading = false; search();
         // Opened from the home-screen microphone: listen once, after the data is ready.
         if (voiceRequested) { voiceRequested = false; mic.performClick(); }
     }
@@ -287,7 +226,6 @@ final class HomeSearchPanel {
         loading = false;
         status.setText(R.string.search_error);
         retry.setVisibility(android.view.View.VISIBLE);
-        moreCourses.setEnabled(true);
     }
 
     private void search() {
@@ -336,11 +274,11 @@ final class HomeSearchPanel {
         assistantReply.removeAllViews();
         FeatureUi.text(assistantReply, host.getString(R.string.assistant_thinking));
         worker.execute(() -> {
-            AssistantPlan plan = intentModel.interpret(text, student != null);
+            AssistantPlan plan = intentModel.interpret(text, false);
             handler.post(() -> {
                 if (request != assistantGeneration || !current()) return;
                 assistantReply.removeAllViews();
-                if (!plan.valid(student != null) || "CLARIFY".equals(plan.action)) {
+                if (!plan.valid(false) || "CLARIFY".equals(plan.action)) {
                     FeatureUi.text(assistantReply, host.getString(R.string.assistant_clarify)); return;
                 }
                 if("SCHEDULE".equals(plan.action)){
@@ -379,9 +317,8 @@ final class HomeSearchPanel {
     }
 
     private void proposeCourse(AssistantPlan plan){
-        if(!current()||student!=null)return;
-        if (!host.getResources().getBoolean(R.bool.show_session_tools)
-                && (!"PDF".equals(plan.action) || new com.iritech.irissample.sync.data.AndroidSyncPrefs(host).isServerMode())) {
+        if(!current())return;
+        if (!"PDF".equals(plan.action)) {
             FeatureUi.text(assistantReply, host.getString(R.string.assistant_target_unavailable));
             return;
         }
@@ -413,7 +350,7 @@ final class HomeSearchPanel {
             List<SmartSearchEngine.Entry> candidates=new ArrayList<>();boolean available=false;
             try{
                 available=repository.visible(course)&&AccessPolicy.can(DatabaseHelper.getInstance(host),AccessPolicy.Action.ATTENDANCE,course.id)
-                        &&("PDF".equals(plan.action)||new com.iritech.irissample.sync.data.AndroidSyncPrefs(host).isServerMode());
+;
                 if(available&&!plan.studentQuery.isEmpty()){
                     List<SmartSearchEngine.Entry> students=new ArrayList<>();
                     for(SmartSearchEngine.Entry row:snapshot)if(row.kind==SmartSearchEngine.Kind.STUDENT)students.add(row);
@@ -446,23 +383,12 @@ final class HomeSearchPanel {
 
     private void open(SmartSearchEngine.Entry entry) {
         if (!current()) { expired(); return; }
-        if (student == null && !repository.visible(entry)) {
+        if (!repository.visible(entry)) {
             Toast.makeText(host, R.string.search_unavailable, Toast.LENGTH_LONG).show(); load(true); return;
         }
         if (entry.kind == SmartSearchEngine.Kind.FUNCTION && "guide".equals(entry.id)) {
             new androidx.appcompat.app.AlertDialog.Builder(host).setTitle(R.string.search_guide)
                     .setMessage(R.string.search_guide_text).setPositiveButton(android.R.string.ok, null).show(); return;
-        }
-        if (student != null) {
-            if (entry.kind == SmartSearchEngine.Kind.COURSE) {
-                new androidx.appcompat.app.AlertDialog.Builder(host).setTitle(entry.title)
-                        .setMessage(entry.detail).setPositiveButton(android.R.string.ok, null).show();
-                return;
-            }
-            int tab = entry.kind == SmartSearchEngine.Kind.COURSE ? 1 : "profile".equals(entry.id) ? 0
-                    : "courses".equals(entry.id) ? 1 : "history".equals(entry.id) ? 2 : 4;
-            host.startActivity(new Intent(host, StudentSelfActivity.class).putExtra("initial_tab", tab));
-            return;
         }
         if (entry.kind == SmartSearchEngine.Kind.STUDENT) { StudentDetailActivity.open(host, entry.id); return; }
         Intent intent;
@@ -522,7 +448,6 @@ final class HomeSearchPanel {
         if(voice!=null)voice.cancel();
         generation++; queryGeneration++; assistantGeneration++;
         handler.removeCallbacksAndMessages(null);
-        if (pending != null) pending.cancel();
         worker.shutdownNow();
         dismiss.remove();
     }

@@ -104,7 +104,6 @@ public class SyncWorkScheduler {
         com.iritech.irissample.SyncCenterHistory.Ticket ticket = com.iritech.irissample.SyncCenterHistory.begin(context);
         SyncResult result = performSyncWithScope(context, manager);
         com.iritech.irissample.SyncCenterHistory.finish(context, ticket, result);
-        com.iritech.irissample.LocalAttendanceBridge.enqueueIfPending(context);
         return result;
     }
 

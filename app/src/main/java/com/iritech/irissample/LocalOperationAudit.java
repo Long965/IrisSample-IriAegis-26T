@@ -94,20 +94,6 @@ final class LocalOperationAudit implements AutoCloseable {
         }
     }
 
-    Operation beginReportExport(AttendanceSessionRepository repository) {
-        synchronized (DatabaseWriteLock.class) {
-            if (repository == null || !repository.authorized())
-                throw new SecurityException("Report session changed");
-            String actor = new AndroidSyncPrefs(context).getServerAccountId();
-            if (actor == null || actor.isEmpty()) throw new SecurityException("Missing audit actor");
-            boolean teacher = repository.isTeacherReport();
-            Operation operation = new Operation(scope(), actor,
-                    teacher ? Action.TEACHER_REPORT_EXPORT : Action.SESSION_REPORT_EXPORT,
-                    teacher ? "ADMIN" : "SUBJECT", repository.reportTargetId());
-            append(operation, "STARTED");
-            return operation;
-        }
-    }
 
     Operation beginPdfExport(AttendancePdfRepository repository,String reportId,boolean checksum) {
         synchronized(DatabaseWriteLock.class){
