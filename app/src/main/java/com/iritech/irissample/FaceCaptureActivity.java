@@ -64,7 +64,6 @@ public class FaceCaptureActivity extends AppCompatActivity
         implements SurfaceHolder.Callback, Camera.PreviewCallback {
 
     private static final String TAG = "FaceCaptureActivity";
-    private AttendanceContextGuard.Monitor contextMonitor;
     private static final int REQUEST_CAMERA_PERMISSION = 100;
 
     // ── Extras truyền vào ──────────────────────────────────────────────────────
@@ -286,7 +285,6 @@ public class FaceCaptureActivity extends AppCompatActivity
                         ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT, subjectId)
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             } else if (StudentListActivity.class.getName().equals(caller)
-                    || GroupFaceActivity.class.getName().equals(caller)
                     || StudentManagementActivity.class.getName().equals(caller)) {
                 allowed = MODE_CHECKIN.equals(mode)
                         && AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
@@ -487,7 +485,6 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== TIMEOUT ====================
 
     @Override protected void onPause() {
-        if (contextMonitor != null) { contextMonitor.close(); contextMonitor = null; }
         recognitionGate.pause();
         stopTimeout();
         if (livenessLogic != null) livenessLogic.reset();
@@ -501,7 +498,6 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override protected void onResume() {
         super.onResume();
-        contextMonitor = new AttendanceContextGuard.Monitor(this, getIntent().getStringExtra("subject_id"));
         recognitionGate.resume();
         if (livenessEnabled) {
             setWindowBrightnessMax();

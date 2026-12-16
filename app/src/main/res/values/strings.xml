@@ -2,6 +2,9 @@
     <string name="teacher_report_title">Báo cáo theo giảng viên</string>
     <string name="teacher_report_scope">Tổng hợp các môn hiện được phân công cho giảng viên này. Phạm vi thay đổi khi phân công môn thay đổi; đây không phải lịch sử phân công giảng dạy.</string>
     <string name="subject_add_students">Thêm sinh viên</string>
+    <string name="face_hint_closer">Lại gần hơn</string>
+    <string name="face_hint_look_straight">Nhìn thẳng</string>
+    <string name="face_hint_head_level">Giữ đầu thẳng</string>
     <string name="student_create_manual">Tạo sinh viên mới</string>
     <string name="student_choose_existing">Chọn sinh viên có sẵn</string>
     <string name="student_existing_search">Tìm theo tên hoặc mã sinh viên</string>

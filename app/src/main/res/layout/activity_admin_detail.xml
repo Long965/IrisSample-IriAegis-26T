@@ -16,7 +16,6 @@
         <!-- Header với avatar -->
         <RelativeLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:background="@drawable/home_banner" android:layout_margin="16dp"
             android:paddingBottom="16dp">
             <LinearLayout
                 android:layout_width="match_parent"

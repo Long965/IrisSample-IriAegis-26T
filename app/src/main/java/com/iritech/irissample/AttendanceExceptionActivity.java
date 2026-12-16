@@ -22,7 +22,6 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
     private byte[] photo;
     private int offset;
     private boolean busy;
-    private AttendanceContextGuard.Monitor monitor;
     private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private AlertDialog detail;
@@ -45,7 +44,6 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
         adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);kind.setAdapter(adapter);content.addView(kind);
         FeatureUi.button(content,getString(R.string.exception_photo)).setOnClickListener(v -> capture());
         FeatureUi.button(content,getString(R.string.exception_submit)).setOnClickListener(v -> submit());
-        FeatureUi.button(content,getString(R.string.context_title)).setOnClickListener(v -> {if(allowed())startActivity(AttendanceContextActivity.intent(this,subject));});
         status=FeatureUi.text(content,"");FeatureUi.status(status);
         FeatureUi.button(content,getString(R.string.session_reload)).setOnClickListener(v -> load());
         FeatureUi.button(content,getString(R.string.exception_previous)).setOnClickListener(v -> {if(!busy && offset>=50){offset-=50;load();}});
@@ -60,7 +58,7 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
         value.setSaveEnabled(false);FeatureUi.input(value);parent.addView(value);return value;
     }
     private void capture(){
-        if(!allowed()||busy||!AttendanceContextGuard.require(this,subject))return;
+        if(!allowed()||busy)return;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.CAMERA},71);return;}
         clearPhoto();
         try{startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE),72);}
@@ -158,7 +156,7 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
                 }).show();
     }
     private void closeDetail(){if(detail!=null){detail.dismiss();detail=null;}}
-    @Override protected void onResume(){super.onResume();if(repository!=null){if(!allowed()){finish();return;}monitor=new AttendanceContextGuard.Monitor(this,subject);}}
-    @Override protected void onPause(){if(monitor!=null){monitor.close();monitor=null;}closeDetail();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(repository!=null&&!allowed())finish();}
+    @Override protected void onPause(){closeDetail();super.onPause();}
     @Override protected void onDestroy(){closeDetail();clearPhoto();worker.shutdown();super.onDestroy();}
 }

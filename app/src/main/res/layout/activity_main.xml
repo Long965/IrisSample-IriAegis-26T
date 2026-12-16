@@ -8,19 +8,6 @@
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/ui_gutter">
   <TextView android:id="@+id/homeGreeting" style="@style/HomeLabel" android:text="@string/hello_teacher"
       android:textColor="@color/home_ink" android:textSize="21sp" android:textStyle="bold" android:layout_marginBottom="14dp" />
-  <LinearLayout android:id="@+id/openSmartSearch" android:layout_width="match_parent"
-      android:layout_height="wrap_content" android:gravity="center_vertical" android:background="@drawable/me_action">
-      <EditText android:id="@id/smartSearchQuery" style="@style/HomeLabel" android:layout_width="0dp"
-          android:layout_weight="1" android:minHeight="56dp" android:paddingStart="14dp" android:paddingEnd="4dp"
-          android:background="@null" android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
-          android:inputType="text" android:maxLength="200" android:imeOptions="actionSearch" android:singleLine="true"
-          android:hint="@string/home_search" android:textColor="@color/home_ink" android:textColorHint="@color/home_muted" />
-      <ImageButton android:id="@+id/openVoiceSearch" android:layout_width="56dp" android:layout_height="56dp"
-          android:src="@drawable/ic_mic" app:tint="@color/home_accent"
-          android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/voice_start" />
-  </LinearLayout>
-  <LinearLayout android:id="@+id/inlineResults" android:layout_width="match_parent"
-      android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
   <TextView android:id="@+id/homeToday" style="@style/HomeTitle" android:text="@string/home_today" />
   <LinearLayout android:id="@+id/smartScheduleContent" android:layout_width="match_parent"
       android:layout_height="wrap_content" android:orientation="vertical" />
@@ -91,23 +78,6 @@
     <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary" android:id="@+id/btnDemoData"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginBottom="8dp" android:text="Tạo dữ liệu mẫu" android:visibility="gone" />
-  <TextView android:id="@+id/homeQuick" style="@style/HomeTitle" android:text="@string/home_quick" />
-  <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <LinearLayout android:id="@+id/openSchedule" style="@style/CompactRow">
-        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
-            android:background="@drawable/home_round_icon" android:contentDescription="@null"
-            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_calendar" />
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
-            <TextView style="@style/HomeLabel" android:text="@string/row_openschedule"
-                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
-            <TextView style="@style/HomeLabel" android:text="@string/hint_openschedule"
-                android:layout_marginTop="3dp" android:textSize="13sp" />
-        </LinearLayout>
-        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
-            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
-    </LinearLayout>
-  </FrameLayout>
   <TextView android:id="@+id/dashboardSummary" style="@style/HomeLabel"
       android:layout_marginTop="4dp" android:lineSpacingExtra="3dp"
       android:text="@string/dashboard_unavailable" android:accessibilityLiveRegion="polite" />
@@ -129,6 +99,27 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
+  <TextView android:id="@+id/homeQuick" style="@style/HomeTitle" android:text="@string/home_quick" />
+  <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:id="@+id/openSchedule" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_calendar" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_openschedule"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_openschedule"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+  </FrameLayout>
+  <androidx.appcompat.widget.SwitchCompat android:id="@+id/switchSchedule" style="@style/HomeLabel"
+      android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+      android:paddingStart="14dp" android:paddingEnd="14dp" android:background="@drawable/me_action"
+      android:textColor="@color/home_ink" android:textSize="16sp" android:text="Nhắc lịch dạy" />
   <TextView style="@style/HomeTitle" android:text="@string/me_system" />
   <FrameLayout android:id="@+id/homeSync" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/openSyncCenter" style="@style/CompactRow">

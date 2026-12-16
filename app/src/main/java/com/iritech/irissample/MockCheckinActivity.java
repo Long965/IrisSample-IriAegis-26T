@@ -134,6 +134,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         btnRandomCheckin.setOnClickListener(v -> randomCheckinAllStudents());
         btnClearToday.setOnClickListener(v -> clearTodayCheckins());
         btnBack.setOnClickListener(v -> finish());
+        ((androidx.appcompat.widget.Toolbar) findViewById(R.id.toolbar)).setNavigationOnClickListener(v -> finish());
         
         // Toggle custom time input
         chkUseCustomTime.setOnCheckedChangeListener((buttonView, isChecked) -> {

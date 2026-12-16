@@ -342,22 +342,6 @@
                     android:drawablePadding="4dp"
                     android:layout_marginStart="6dp" />
             </com.iritech.irissample.EqualHeightButtonRow>
-
-            <!-- Local group check-in, shown under the main button -->
-            <com.iritech.irissample.EqualHeightButtonRow
-                android:id="@+id/layoutGroupActions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="8dp"
-                android:visibility="gone">
-                <Button android:id="@+id/btnPhotoGroup" style="@style/ButtonSecondary"
-                    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                    android:layout_marginEnd="6dp" android:text="@string/course_photo_group" />
-                <Button android:id="@+id/btnLiveGroup" style="@style/ButtonSecondary"
-                    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                    android:layout_marginStart="6dp" android:text="@string/course_live_group" />
-            </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 

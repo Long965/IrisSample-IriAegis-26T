@@ -2,10 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:testOnly="false">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <queries>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
-    </queries>
     <application
         android:name=".IrisApplication"
         android:allowBackup="true" android:fullBackupContent="@xml/credential_backup_rules" android:dataExtractionRules="@xml/credential_extraction_rules"
@@ -71,20 +67,10 @@
         <activity android:name=".ProfileActivity"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SmartScheduleActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
-        <activity android:name=".SyncCenterActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
-        <activity android:name=".SmartSearchActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
-            android:label="@string/search_title" />
-        <activity android:name=".AttendancePdfActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SmartScheduleActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".SyncCenterActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
         <activity android:name=".AttendanceExceptionActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".AttendanceContextActivity" android:screenOrientation="portrait" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".LiveGroupActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".GroupFaceActivity" android:exported="false"
-            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
         <activity android:name=".SubjectListActivity" android:screenOrientation="portrait" />
         <activity android:name=".StudentListActivity" android:screenOrientation="portrait" />
         <activity android:name=".StudentDetailActivity" android:screenOrientation="portrait" android:exported="false"

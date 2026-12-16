@@ -25,7 +25,6 @@ public class AttendanceExceptionRobolectricTest {
         db.createSubject("EXC","Synthetic",null,db.getAdminIdByEmail(AccessPolicy.email()),null);
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('S1','Fixture')");
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','EXC')");
-        AttendanceContextGuard.preferences(context,"EXC").edit().clear().commit();
         repository=new AttendanceExceptionRepository(context,"EXC",ExistingStudentEnrollmentRepository.identity(context));
         Bitmap bitmap=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);bitmap.eraseColor(android.graphics.Color.BLUE);
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();bitmap.compress(Bitmap.CompressFormat.JPEG,80,bytes);bitmap.recycle();evidence=bytes.toByteArray();
@@ -55,12 +54,9 @@ public class AttendanceExceptionRobolectricTest {
         assertEquals(0,count("checkin_history"));assertEquals(0,count("local_attendance_exception_decisions"));
         assertEquals("PENDING",repository.list(0).get(0).status);
     }
-    @Test public void contextFailureAndDuplicateDoNotApprovePendingRequest(){
+    @Test public void duplicateDoesNotApprovePendingRequest(){
         String id=submit("ATTENDANCE");
-        AttendanceContextGuard.preferences(context,"EXC").edit().putString("mode","WIFI").putString("bssid","12:34:56:78:9a:bc").commit();
-        assertThrows(IllegalStateException.class,()->repository.decide(id,true,"Synthetic checked evidence"));
-        assertEquals("PENDING",repository.list(0).get(0).status);assertEquals(0,count("checkin_history"));
-        AttendanceContextGuard.preferences(context,"EXC").edit().clear().commit();assertTrue(AttendanceRecorder.record(context,"S1","EXC"));
+        assertTrue(AttendanceRecorder.record(context,"S1","EXC"));
         assertThrows(IllegalStateException.class,()->repository.decide(id,true,"Synthetic checked evidence"));assertEquals("PENDING",repository.list(0).get(0).status);
     }
     @Test public void rejectionAndFaceApprovalNeverRecordAttendanceOrOverwriteTemplate(){

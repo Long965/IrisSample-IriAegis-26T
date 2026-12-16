@@ -115,7 +115,6 @@ public class MainActivity extends AppCompatActivity {
     private SchedulePanel schedulePanel;
 
     private String currentUserEmail;
-    private HomeSearchPanel homeSearch;
     private String currentUserRole;
     private String currentUserName;
 
@@ -170,7 +169,6 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
         findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
         getOnBackPressedDispatcher().addCallback(this, meBack);
-        homeSearch = new HomeSearchPanel(this, findViewById(R.id.inlineResults), savedInstanceState, true);
         showTab(savedInstanceState != null ? savedInstanceState.getBoolean("tab_me")
                 : getIntent().getBooleanExtra("show_me", false));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
@@ -178,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
 
         schedulePanel = new SchedulePanel(findViewById(R.id.smartScheduleContent), false, this::openMenuActivity);
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
+        findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
         findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
 
@@ -445,10 +444,10 @@ public class MainActivity extends AppCompatActivity {
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
-        if (homeSearch != null) homeSearch.resume();
         if (dashboard != null) dashboard.refresh();
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
+        showScheduleReminders();
         if (cardMockCheckin != null) cardMockCheckin.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
                         ? View.VISIBLE : View.GONE);
@@ -471,7 +470,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        if (homeSearch != null) homeSearch.pause();
         if (schedulePanel != null) schedulePanel.stop();
         if (menuActionState == MenuActionState.NAVIGATING) {
             navigationDepartureObserved = true;
@@ -483,7 +481,6 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
         outState.putBoolean("tab_me", meBack.isEnabled());
-        if (homeSearch != null) homeSearch.save(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -492,8 +489,29 @@ public class MainActivity extends AppCompatActivity {
                 @Override public void handleOnBackPressed() { showTab(false); }
             };
 
+    private static final int REQUEST_SCHEDULE_NOTIFICATIONS = 71;
+
+    private void showScheduleReminders() {
+        ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).setChecked(
+                SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this)));
+    }
+
+    private void toggleScheduleReminders() {
+        boolean on = ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).isChecked();
+        if (SmartScheduleReminders.scope(this) == null) {
+            showScheduleReminders();
+            return;
+        }
+        if (on && android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            showScheduleReminders(); // stays off until the permission is granted
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_SCHEDULE_NOTIFICATIONS);
+            return;
+        }
+        SmartScheduleReminders.enable(this, on);
+    }
+
     private void showTab(boolean me) {
-        if (me && homeSearch != null) homeSearch.clear();
         findViewById(R.id.tabHome).setVisibility(me ? View.GONE : View.VISIBLE);
         findViewById(R.id.tabMe).setVisibility(me ? View.VISIBLE : View.GONE);
         FeatureUi.markActiveNav(this, me ? R.id.navMe : R.id.navHome);
@@ -773,7 +791,16 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (homeSearch != null) homeSearch.permission(requestCode, grantResults);
+        if (requestCode == REQUEST_SCHEDULE_NOTIFICATIONS) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                    && SmartScheduleReminders.scope(this) != null) {
+                SmartScheduleReminders.enable(this, true);
+                showScheduleReminders();
+            } else {
+                Toast.makeText(this, R.string.schedule_blocked, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (requestCode == REQUEST_IRIS_PERMISSIONS) {
             boolean allGranted = grantResults.length > 0;
             for (int result : grantResults) {
@@ -1040,7 +1067,6 @@ public class MainActivity extends AppCompatActivity {
         adminDeviceCredentialPending = false;
         adminAuthGeneration++;
         if (wl != null && wl.isHeld()) wl.release();
-        if (homeSearch != null) homeSearch.close();
         super.onDestroy();
     }
 }

@@ -16,8 +16,6 @@ final class AttendanceRecorder {
                 || subjectId == null || subjectId.trim().isEmpty())
             throw new IllegalArgumentException("Thiếu sinh viên hoặc môn học");
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
-            if (AttendanceContextGuard.check(context, subjectId) != AttendanceContextPolicy.Verdict.PASS)
-                return false;
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subjectId)
                     || !AccessPolicy.canEditStudent(helper, subjectId, studentId))

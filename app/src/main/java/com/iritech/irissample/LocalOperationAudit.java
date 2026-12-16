@@ -95,21 +95,6 @@ final class LocalOperationAudit implements AutoCloseable {
     }
 
 
-    Operation beginPdfExport(AttendancePdfRepository repository,String reportId,boolean checksum) {
-        synchronized(DatabaseWriteLock.class){
-            if(repository==null)throw new SecurityException();repository.require();
-            return beginStudentExport(checksum?Action.REPORT_CHECKSUM_EXPORT:Action.ATTENDANCE_PDF_EXPORT,
-                    "PDF_REPORT",java.util.UUID.fromString(reportId).toString());
-        }
-    }
-
-    Operation beginGradeCsvExport(AttendancePdfRepository repository,String reportId){
-        synchronized(DatabaseWriteLock.class){
-            if(repository==null)throw new SecurityException();repository.require();
-            return beginStudentExport(Action.ATTENDANCE_GRADE_CSV_EXPORT,"GRADE_CSV_REPORT",java.util.UUID.fromString(reportId).toString());
-        }
-    }
-
     Operation beginRosterExport(StudentListRepository repository) {
         synchronized (DatabaseWriteLock.class) {
             if (repository == null || !repository.authorized()) throw new SecurityException("Roster session changed");

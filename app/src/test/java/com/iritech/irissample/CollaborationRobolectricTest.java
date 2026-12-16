@@ -30,12 +30,6 @@ public class CollaborationRobolectricTest {
         remote.setSeq(43L);SyncVersionStore.remember(helper.getWritableDatabase(),remote);assertEquals(42,SyncVersionStore.base(helper.getReadableDatabase(),id));
         repo.markSynced(Collections.singletonList(id));assertEquals(-1,SyncVersionStore.base(helper.getReadableDatabase(),id));
     }
-    @Test public void groupCaptureRecordsEachStudentOnce(){
-        GroupFaceRepository repo=new GroupFaceRepository(c,"QA",ExistingStudentEnrollmentRepository.identity(c));
-        assertTrue(repo.recordVerified("S1","KIOSK_FACE"));assertEquals(1,count("checkin_history"));
-        assertFalse(repo.recordVerified("S1"));
-        
-    }
     @After public void cleanup(){AccessPolicy.signOut();com.iritech.irissample.database.face.FaceDatabase.closeInstance();DatabaseHelper.resetInstance();}
     @Test public void profileEditsAndMergedRetriesNeverUploadInheritedCachedBiometrics(){
         server();helper.applyRemote(()->helper.getWritableDatabase().execSQL("UPDATE students SET embedding=X'01020304',photo_path='synthetic-inherited-avatar' WHERE student_id='S1'"));

@@ -8,25 +8,20 @@
     android:background="@color/colorBackground"
     tools:context=".MockCheckinActivity">
 
-    <!-- Header -->
-    <LinearLayout
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        style="@style/UiToolbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:background="@color/colorBackground"
-        android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="16dp" android:paddingBottom="16dp">
+        android:layout_height="@dimen/ui_toolbar_height"
+        app:navigationIcon="@drawable/ic_modern_back_dark"
+        app:navigationContentDescription="@string/feature_back"
+        app:title="Điểm danh thử nghiệm" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Điểm danh thử nghiệm" android:textSize="24sp"
-            android:textStyle="bold" android:textColor="@color/colorTextPrimary" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Chế độ mô phỏng điểm danh" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
-            android:layout_marginTop="4dp" />
-    </LinearLayout>
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:text="Chế độ mô phỏng điểm danh" android:textSize="15sp" android:textColor="@color/colorTextSecondary" />
 
     <!-- Chọn môn học và thời gian -->
     <androidx.cardview.widget.CardView
@@ -137,7 +132,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSuccess"
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
                     android:id="@+id/btnCheckinAll"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
@@ -145,7 +140,7 @@
                     android:text="Điểm danh tất cả"
                     android:layout_marginEnd="4dp" />
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonWarning"
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                     android:id="@+id/btnRandomCheckin"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
@@ -166,7 +161,7 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Xoá hôm nay"
-                    android:layout_marginEnd="4dp" />
+                    android:layout_marginEnd="0dp" />
 
                 <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                     android:id="@+id/btnBack"
@@ -174,6 +169,7 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:text="Quay lại"
+                    android:visibility="gone"
                     android:layout_marginStart="4dp" />
             </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>

@@ -48,8 +48,9 @@ public class AppShellRobolectricTest {
         assertSame(management, today.findViewById(R.id.cardQuanLyAdmin));
         assertNull(today.findViewById(R.id.openSyncCenter));
         assertNotNull(me.findViewById(R.id.openSyncCenter));
-        assertNotNull(today.findViewById(R.id.openSchedule));
-        assertNull(me.findViewById(R.id.openSchedule));
+        assertNull(today.findViewById(R.id.openSchedule));
+        assertNotNull(me.findViewById(R.id.openSchedule));
+        assertNotNull(me.findViewById(R.id.switchSchedule));
         assertNull(me.findViewById(R.id.cardMockCheckin));
         assertNotNull(today.findViewById(R.id.cardMockCheckin));
         home.findViewById(R.id.navMe).performClick();
@@ -58,26 +59,20 @@ public class AppShellRobolectricTest {
         assertEquals(View.VISIBLE, home.findViewById(R.id.openBackup).getVisibility());
     }
 
-    @Test public void searchLivesOnHomeAndBackClearsTheQuery() {
-        ActivityController<MainActivity> controller = home(TEACHER);
-        MainActivity screen = controller.get();
-        android.widget.EditText field = screen.findViewById(R.id.smartSearchQuery);
-        assertSame(field, screen.findViewById(R.id.tabHome).findViewById(R.id.smartSearchQuery));
-        assertNotNull(screen.findViewById(R.id.tabHome).findViewById(R.id.openVoiceSearch));
-        assertEquals(View.GONE, screen.findViewById(R.id.inlineResults).getVisibility());
-        // Main may already have requested permissions during start-up.
-        org.robolectric.shadows.ShadowActivity shadow = org.robolectric.Shadows.shadowOf(screen);
-        Intent startup;
-        while ((startup = shadow.getNextStartedActivity()) != null)
-            assertEquals("android.content.pm.action.REQUEST_PERMISSIONS", startup.getAction());
-        field.setText("môn");
-        assertEquals(View.VISIBLE, screen.findViewById(R.id.inlineResults).getVisibility());
-        assertNull(org.robolectric.Shadows.shadowOf(screen).getNextStartedActivity());
-        screen.getOnBackPressedDispatcher().onBackPressed();
-        assertEquals("", field.getText().toString());
-        assertEquals(View.GONE, screen.findViewById(R.id.inlineResults).getVisibility());
-        assertFalse(screen.isFinishing());
-        controller.pause().stop().destroy();
+    @Test public void scheduleSwitchTurnsRemindersOnAndOff() {
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
+                .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        try {
+            androidx.work.WorkManager.initialize(org.robolectric.RuntimeEnvironment.getApplication(),
+                    new androidx.work.Configuration.Builder().build());
+        } catch (IllegalStateException alreadyInitialized) { /* another test in this JVM did it */ }
+        MainActivity home = home(TEACHER).get();
+        androidx.appcompat.widget.SwitchCompat toggle = home.findViewById(R.id.switchSchedule);
+        assertFalse(toggle.isChecked());
+        toggle.performClick();
+        assertTrue(SmartScheduleReminders.enabled(home, SmartScheduleReminders.scope(home)));
+        toggle.performClick();
+        assertFalse(SmartScheduleReminders.enabled(home, SmartScheduleReminders.scope(home)));
     }
 
     @Test public void teacherDoesNotSeeManagementOrBackup() {

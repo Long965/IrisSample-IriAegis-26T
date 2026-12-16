@@ -27,7 +27,7 @@ public class SmartScheduleActivity extends AppCompatActivity {
         if(identity==null){finish();return;}
         repository=new SmartScheduleRepository(this,identity);
         if(!repository.authorized()){finish();return;}
-        LinearLayout content = QuickPanel.open(this, R.string.quick_schedule, R.drawable.ic_home_calendar);
+        LinearLayout content = QuickPanel.open(this, R.string.quick_schedule);
         QuickPanel.line(content, getString(R.string.quick_period));
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);

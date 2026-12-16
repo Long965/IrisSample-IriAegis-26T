@@ -52,7 +52,6 @@ import java.util.Objects;
 import java.util.TimeZone;
 
 public class StudentListActivity extends AppCompatActivity {
-    private AttendanceContextGuard.Monitor contextMonitor;
 
     private int REQUEST_CODE_IDENTIFY = 1111;
     private int REQUEST_CODE_CAPTURE  = 1112;
@@ -164,24 +163,9 @@ public class StudentListActivity extends AppCompatActivity {
         findViewById(R.id.layoutRosterAdd).setVisibility(View.GONE);
         findViewById(R.id.layoutRosterFiles).setVisibility(View.GONE);
         findViewById(R.id.btnExport).setVisibility(View.GONE);
-        findViewById(R.id.btnPhotoGroup).setOnClickListener(v -> openGroup(false));
-        findViewById(R.id.btnLiveGroup).setOnClickListener(v -> openGroup(true));
         View more = findViewById(R.id.btnCourseMore);
         more.setVisibility(View.VISIBLE);
         more.setOnClickListener(v -> showCourseMenu());
-        updateGroupActions();
-    }
-
-    private void updateGroupActions() {
-        findViewById(R.id.layoutGroupActions).setVisibility(
-                currentSubjectId != null && !syncPrefs.isServerMode() ? View.VISIBLE : View.GONE);
-    }
-
-    private void openGroup(boolean live) {
-        if (syncPrefs.isServerMode()
-                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
-        startActivity(live ? LiveGroupActivity.intent(this, currentSubjectId)
-                : GroupFaceActivity.intent(this, currentSubjectId));
     }
 
     private void setUpAllStudentsScreen() {
@@ -204,15 +188,9 @@ public class StudentListActivity extends AppCompatActivity {
         boolean online = syncPrefs.isServerMode();
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        labels.add(getString(R.string.context_title));
-        actions.add(() -> startActivity(AttendanceContextActivity.intent(this, currentSubjectId)));
         if (!online) {
             labels.add(getString(R.string.exception_title));
             actions.add(() -> startActivity(AttendanceExceptionActivity.intent(this, currentSubjectId)));
-        }
-        if (!online) {
-            labels.add(getString(R.string.pdf_title));
-            actions.add(() -> startActivity(AttendancePdfActivity.intent(this, currentSubjectId)));
         }
         // The hidden buttons keep their own permission checks and enabled state.
         addButtonAction(labels, actions, R.id.btnAddStudent);
@@ -467,7 +445,6 @@ public class StudentListActivity extends AppCompatActivity {
         onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
         onlineRequest.state().observe(this, this::showOnlineCheckinState);
         btnIdentify.setOnClickListener(v -> {
-            if (!AttendanceContextGuard.require(this, currentSubjectId)) return;
             boolean online = syncPrefs.isServerMode();
             if (online && (pendingOnlineStudentId != null || onlineRequest.isUploading() || checkinBusy)) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
@@ -1309,8 +1286,6 @@ public class StudentListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (currentSubjectId != null && !isFinishing() && syncPrefs != null) updateGroupActions();
-        contextMonitor = new AttendanceContextGuard.Monitor(this, currentSubjectId);
         reloadStudents(currentSubjectId);
         com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
                 this, () -> reloadStudents(currentSubjectId));
@@ -1318,7 +1293,6 @@ public class StudentListActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        if (contextMonitor != null) { contextMonitor.close(); contextMonitor = null; }
         super.onPause();
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
     }
