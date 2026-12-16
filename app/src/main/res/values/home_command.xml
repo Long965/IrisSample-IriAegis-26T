@@ -1,0 +1,92 @@
+<resources>
+    <!-- The backend on main does not expose sessions, QR, audit or conflict review. -->
+    <bool name="show_session_tools">false</bool>
+    <string name="home_pending">—</string>
+    <string name="home_attend">Mở điểm danh</string>
+    <string name="home_choose">Chọn môn để điểm danh</string>
+    <string name="home_now">Đang diễn ra</string>
+    <string name="home_next">Sắp tới</string>
+    <string name="home_finished">Vừa kết thúc</string>
+    <string name="home_review">Kiểm tra buổi điểm danh</string>
+    <string name="home_view">Xem lớp</string>
+    <string name="home_empty">Không có lớp đang học hoặc bắt đầu trong 60 phút tới.</string>
+    <string name="home_load">Đang tải lịch học</string>
+    <string name="home_schedule">Lịch học</string>
+    <string name="home_sync">Đồng bộ</string>
+    <string name="home_global">Toàn hệ thống</string>
+    <string name="home_owned">Môn bạn phụ trách</string>
+    <string name="home_active">SV đang hoạt động</string>
+    <string name="home_enrolled">SV đang ghi danh</string>
+    <string name="home_quick">Lịch giảng dạy</string>
+    <string name="home_search">Tìm môn, sinh viên…</string>
+    <style name="HomeLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/home_muted</item>
+    </style>
+    <style name="HomeTitle" parent="HomeLabel">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/home_ink</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+    </style>
+    <style name="HomeCount" parent="HomeLabel">
+        <item name="android:textSize">23sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/home_accent</item>
+    </style>
+    <style name="HomeLink" parent="HomeLabel">
+        <item name="android:minHeight">54dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:drawableEnd">@drawable/ic_modern_chevron</item>
+        <item name="android:drawableTint">@color/home_accent</item>
+        <item name="android:textColor">@color/home_ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="CompactRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/me_action</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <string name="hello_teacher">Xin chào, Giảng viên</string>
+    <string name="hello_admin">Xin chào, Super Admin</string>
+    <string name="hello_user">Xin chào, %1$s</string>
+    <string name="hello_student">Xin chào, Sinh viên</string>
+    <string name="detail_missing">Chưa tải được thông tin sinh viên. Hãy thử lại.</string>
+    <string name="waiting_profile">Đang tải hồ sơ…</string>
+    <string name="form_note">Chọn ảnh và nhập thông tin sinh viên</string>
+    <string name="photo_action">Chụp hoặc chọn ảnh</string>
+    <string name="row_openschedule">Xem lịch dạy</string>
+    <string name="hint_openschedule">8 ngày tới và nhắc lịch</string>
+    <string name="row_openprofile">Hồ sơ của tôi</string>
+    <string name="hint_openprofile">Thông tin cá nhân và tài khoản</string>
+    <string name="row_cardquanlyadmin">Quản lý giảng viên</string>
+    <string name="hint_cardquanlyadmin">Tài khoản và quyền truy cập</string>
+    <string name="row_cardmockcheckin">Điểm danh thử</string>
+    <string name="hint_cardmockcheckin">Kiểm tra trong chế độ mô phỏng</string>
+    <string name="row_opensynccenter">Đồng bộ</string>
+    <string name="hint_opensynccenter">Trạng thái và lịch sử đồng bộ</string>
+    <string name="row_openbackup">Sao lưu và phục hồi</string>
+    <string name="hint_openbackup">Dữ liệu trên thiết bị</string>
+    <string name="row_openserver">Cấu hình máy chủ</string>
+    <string name="hint_openserver">Thiết lập kết nối</string>
+    <string name="row_students">Sinh viên</string>
+    <string name="row_history">Lịch sử điểm danh</string>
+    <string name="self_empty_history">Chưa có lượt điểm danh nào. Sau khi điểm danh, bạn có thể xem lại môn, ngày và giờ tại đây.</string>
+    <string name="self_history_entry">Môn %1$s\n%2$s · %3$s</string>
+</resources>

@@ -121,16 +121,15 @@ public class SmartSearchRepositoryRobolectricTest {
         fail("Search/assistant result not delivered");
     }
 
-    @Test public void assistantRequiresConfirmationAndPassesProfileIdentity() throws Exception {
+    @Test public void profileResultRequiresTapAndPassesIdentity() throws Exception {
         try (ActivityController<SmartSearchActivity> controller = Robolectric.buildActivity(
                 SmartSearchActivity.class, SmartSearchActivity.intent(context)).setup()) {
             SmartSearchActivity activity = controller.get();
             await(activity, "Hiển thị");
-            ((EditText) activity.findViewById(R.id.smartSearchQuery)).setText("Cho tôi mở hồ sơ của tôi");
-            button(activity.getWindow().getDecorView(), context.getString(R.string.assistant_submit)).performClick();
-            await(activity, "Mình đề xuất:");
+            assertFalse(text(activity.getWindow().getDecorView()).contains(context.getString(R.string.assistant_submit)));
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-            button(activity.getWindow().getDecorView(), context.getString(R.string.search_profile)).performClick();
+            button(activity.getWindow().getDecorView(), context.getString(R.string.search_open,
+                    context.getString(R.string.search_profile))).performClick();
             Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
             assertNotNull(opened); assertEquals(ProfileActivity.class.getName(), opened.getComponent().getClassName());
             assertEquals(AccessPolicy.email(), opened.getStringExtra("USER_EMAIL"));
@@ -138,16 +137,14 @@ public class SmartSearchRepositoryRobolectricTest {
         }
     }
 
-    @Test public void assistantEntitySearchFindsActualScopedStudentWithoutBackendChange() throws Exception {
+    @Test public void typedQueryFindsScopedStudentWithoutAssistant() throws Exception {
         AccessPolicy.signIn("teacher@example.invalid");
         try (ActivityController<SmartSearchActivity> controller = Robolectric.buildActivity(
                 SmartSearchActivity.class, SmartSearchActivity.intent(context)).setup()) {
             SmartSearchActivity activity = controller.get();
             await(activity, "Hiển thị");
             ((EditText) activity.findViewById(R.id.smartSearchQuery)).setText("Tìm sinh viên Nguyễn Văn Đạt");
-            button(activity.getWindow().getDecorView(), context.getString(R.string.assistant_submit)).performClick();
-            await(activity, "Mình đề xuất:");
-            button(activity.getWindow().getDecorView(), context.getString(R.string.assistant_search_for, "nguyen van dat")).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, java.util.concurrent.TimeUnit.MILLISECONDS);
             await(activity, "Sinh viên · S1");
             assertFalse(text(activity.getWindow().getDecorView()).contains("Hidden Student"));
             button(activity.getWindow().getDecorView(), context.getString(R.string.search_open, "Nguyễn Văn Đạt")).performClick();

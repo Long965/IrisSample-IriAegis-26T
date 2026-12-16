@@ -34,12 +34,12 @@
             android:text="@string/feature_sessions_online" android:textColor="@color/colorTextSecondary"
             android:layout_marginTop="12dp" android:visibility="gone"  android:textAppearance="@style/UiBody"/>
         <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
-            android:id="@+id/subjectDetailSessions"
+            android:id="@+id/subjectDetailSessions" android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/session_title" />
         <Button style="@style/ButtonSecondary" android:layout_marginTop="8dp"
-            android:id="@+id/subjectDetailReports"
+            android:id="@+id/subjectDetailReports" android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/session_report" />

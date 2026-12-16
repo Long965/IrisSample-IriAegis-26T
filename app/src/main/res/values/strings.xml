@@ -12,7 +12,7 @@
     <string name="student_existing_added">Đã thêm %1$d sinh viên vào môn học</string>
     <string name="student_existing_failed">Không thể thêm sinh viên. Vui lòng kiểm tra quyền truy cập và thử lại.</string>
     <string name="csv_import_processing">Đang nhập dữ liệu CSV…</string>
-    <string name="app_name">IrisSample IriAegis 26T
+    <string name="app_name">IriAegis 26T
     </string>
     <string name="student_page_previous">Trang trước</string>
     <string name="student_page_next">Trang sau</string>
@@ -69,7 +69,7 @@
     <string name="session_face_notice">Xác thực như luồng cũ. Kết quả Face sẽ được gửi vào buổi đang chọn khi server chấp nhận. Cần kết nối mạng.</string>
     <string name="session_face_cancelled">Chưa ghi Face. Xác thực bị hủy, không khớp hoặc thông tin đã đổi. Tải lại trước khi thử lại.</string>
     <string name="student_self_sessions">Buổi học</string>
-    <string name="student_self_legacy_history">Lịch sử cũ</string>
+    <string name="student_self_legacy_history">Điểm danh của tôi</string>
     <string name="student_self_session_summary">Có mặt: %1$d/%2$d buổi · %3$s</string>
     <string name="student_self_denominator">Tính theo danh sách lưu khi mở buổi lần đầu; chưa ghi nhận được hiển thị riêng, không tự tính là vắng.</string>
     <string name="student_self_on_time">Đúng giờ</string>

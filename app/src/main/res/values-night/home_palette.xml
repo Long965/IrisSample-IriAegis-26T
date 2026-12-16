@@ -1,0 +1,36 @@
+<resources>
+    <color name="home_bg">#10191B</color>
+    <color name="home_surface">#1B292C</color>
+    <color name="home_ink">#EAF6F4</color>
+    <color name="home_muted">#B0C6C6</color>
+    <color name="home_accent">#75DFCE</color>
+    <color name="home_tint">#203F3C</color>
+    <color name="home_line">#33474B</color>
+    <color name="me_logout_color">#FFB3B9</color>
+    <bool name="light_status_icons_background">false</bool>
+    <color name="colorBackground">@color/home_bg</color>
+    <color name="colorSurface">@color/home_surface</color>
+    <color name="colorCard">@color/home_surface</color>
+    <color name="colorCardElevated">#263639</color>
+    <color name="colorTextPrimary">@color/home_ink</color>
+    <color name="colorTextSecondary">@color/home_muted</color>
+    <color name="colorTextHint">#A4BABF</color>
+    <color name="colorDivider">@color/home_line</color>
+    <color name="colorInputBg">#152326</color>
+    <color name="colorInputStroke">#526A6D</color>
+    <color name="colorInputStrokeFocused">@color/home_accent</color>
+    <color name="colorPrimaryDark">@color/home_accent</color>
+    <color name="colorPrimaryLight">@color/home_tint</color>
+    <color name="colorAccent">@color/home_accent</color>
+    <color name="colorRipple">#3375DFCE</color>
+    <color name="tabActive">@color/home_accent</color>
+    <color name="tabInactive">@color/home_muted</color>
+    <color name="secondary_fill">#1C3739</color>
+    <color name="secondary_stroke">#3B6264</color>
+    <color name="colorError">#FFB3B9</color>
+    <color name="colorErrorLight">#45262B</color>
+    <color name="colorSuccess">#86DDB3</color>
+    <color name="colorSuccessLight">#123E34</color>
+    <color name="colorWarning">#F8C881</color>
+    <color name="colorWarningLight">#462F17</color>
+</resources>

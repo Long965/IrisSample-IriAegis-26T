@@ -255,7 +255,7 @@ public class StudentAdapter extends BaseAdapter {
         holder.btnEdit.setVisibility(full);
         if (holder.btnDelete != null) holder.btnDelete.setVisibility(full);
         if (compactRows) holder.tvCourseCount.setVisibility(View.GONE);
-        convertView.findViewById(R.id.tvStudentIrisStatus).setVisibility(full);
+        convertView.findViewById(R.id.tvStudentIrisStatus).setVisibility(android.view.View.GONE);
         View more = convertView.findViewById(R.id.btnRowMore);
         more.setVisibility(compactRows ? View.VISIBLE : View.GONE);
         more.setOnClickListener(v -> showRowMenu(studentName, holder));

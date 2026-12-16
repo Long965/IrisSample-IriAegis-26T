@@ -1,0 +1,17 @@
+<resources>
+    <style name="AppTheme.QuickPanel" parent="AppTheme.StudentDetail">
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.38</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+    </style>
+    <string name="quick_schedule">Lịch dạy</string>
+    <string name="quick_period">8 ngày tới · Giờ Việt Nam</string>
+    <string name="quick_no_class">Chưa có lớp trong 8 ngày tới. Kiểm tra lịch và phân công ở Môn học.</string>
+    <string name="quick_sync">Đồng bộ</string>
+    <string name="quick_local">Dữ liệu lưu trên thiết bị. Đồng bộ chỉ khả dụng khi đăng nhập máy chủ.</string>
+    <string name="quick_loading">Đang kiểm tra…</string>
+    <string name="quick_close">Đóng</string>
+</resources>

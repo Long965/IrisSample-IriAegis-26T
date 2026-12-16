@@ -1,0 +1,23 @@
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="18dp" android:layout_marginBottom="6dp"
+    android:background="@drawable/home_banner" android:focusable="true" android:clickable="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/homePhase" style="@style/HomeLabel"
+                android:textColor="#D9FFF7" android:textStyle="bold" />
+            <TextView android:id="@+id/homeClass" style="@style/HomeLabel" android:layout_marginTop="4dp"
+                android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" />
+            <TextView android:id="@+id/homeTime" style="@style/HomeLabel"
+                android:textColor="#FFFFFF" android:layout_marginTop="4dp" />
+        </LinearLayout>
+        <ImageView android:layout_width="72dp" android:layout_height="72dp"
+            android:src="@drawable/home_stamp" android:contentDescription="@null" />
+    </LinearLayout>
+    <TextView android:id="@+id/homeAction" style="@style/HomeLabel"
+        android:layout_marginTop="10dp" android:gravity="center_vertical" android:minHeight="48dp"
+        app:drawableEndCompat="@drawable/ic_modern_chevron" app:drawableTint="#FFFFFF"
+        android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+</LinearLayout>

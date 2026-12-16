@@ -64,9 +64,11 @@ public class AttendanceContextActivity extends AppCompatActivity {
         status = FeatureUi.text(content, ""); FeatureUi.status(status);
         if(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()){
             serverRepository=new AttendanceSessionRepository(this,subject,captured);
-            FeatureUi.text(content,getString(R.string.context_server_notice));
-            FeatureUi.button(content,getString(R.string.context_server_load)).setOnClickListener(v->server(false));
-            FeatureUi.button(content,getString(R.string.context_server_save)).setOnClickListener(v->server(true));
+            if (getResources().getBoolean(R.bool.show_session_tools)) {
+                FeatureUi.text(content,getString(R.string.context_server_notice));
+                FeatureUi.button(content,getString(R.string.context_server_load)).setOnClickListener(v->server(false));
+                FeatureUi.button(content,getString(R.string.context_server_save)).setOnClickListener(v->server(true));
+            }
         }
         FeatureUi.button(content, getString(R.string.context_here)).setOnClickListener(v -> {
             if (!allowed()) { finish(); return; }

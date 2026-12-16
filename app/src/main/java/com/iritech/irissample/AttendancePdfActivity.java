@@ -41,7 +41,7 @@ public class AttendancePdfActivity extends AppCompatActivity {
         catch(IllegalArgumentException error){finish();return;}
         from=input(content,R.string.pdf_from,10,initialFrom==null?course[1]:initialFrom);to=input(content,R.string.pdf_to,10,initialTo==null?course[2]:initialTo);
         if(filteredStudent!=null)FeatureUi.text(content,getString(R.string.report_filter_student,filteredStudent));
-        FeatureUi.text(content,"Báo cáo online lọc ngày bắt đầu buổi theo UTC; Local theo ngày Việt Nam.");
+        FeatureUi.text(content,"Báo cáo theo ngày Việt Nam.");
         threshold=input(content,R.string.insights_threshold,5,"20");
         gradeFields=new AttendanceGradeFields(content,AttendanceGradeSettings.load(this,subject),saved);
         status=FeatureUi.text(content,"");FeatureUi.status(status);

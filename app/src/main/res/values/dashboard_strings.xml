@@ -8,5 +8,5 @@
     <string name="dashboard_owned_counts">Trong các môn bạn phụ trách\nMôn học: %1$d\nSinh viên đang ghi danh: %2$d</string>
     <string name="dashboard_instructors">Tài khoản giảng viên: %1$d</string>
     <string name="dashboard_unavailable">Số liệu chưa sẵn sàng. Đang tải hoặc cần mở lại màn hình để thử lại.</string>
-    <string name="dashboard_data_note">Số môn/SV/GV từ dữ liệu hiện có trên máy; mỗi sinh viên được đếm một lần. Thống kê buổi học lấy riêng từ máy chủ theo quyền hiện tại. Iris: chưa có nguồn xác minh trạng thái.</string>
+    <string name="dashboard_data_note">Số môn/SV/GV từ dữ liệu hiện có trên máy; mỗi sinh viên được đếm một lần. Thống kê buổi học lấy riêng từ máy chủ theo quyền hiện tại.</string>
 </resources>

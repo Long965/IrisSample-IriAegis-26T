@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
- <string name="schedule_title">Lịch học thông minh</string>
+ <string name="schedule_title">Lịch dạy</string>
  <string name="schedule_notice">Lịch giảng dạy được phân công · giờ Việt Nam. Bấm vào lớp để mở điểm danh; các bước xác thực và quy định giờ điểm danh vẫn áp dụng. Lịch sai định dạng không được tự suy đoán.</string>
  <string name="schedule_current">Lớp đang diễn ra: %1$s\n%2$s · Mở điểm danh</string>
  <string name="schedule_upcoming">Sắp tới: %1$s\n%2$s · Xem lớp</string>
@@ -10,14 +10,14 @@
  <string name="schedule_error">Chưa tải được lịch học. Vui lòng mở lại màn hình.</string>
  <string name="schedule_enable">Bật nhắc lịch</string>
  <string name="schedule_disable">Tắt nhắc lịch</string>
- <string name="schedule_enabled">Đã bật: nhắc trước 10 phút và nhắc rà soát buổi điểm danh khi hết tiết. Android có thể trì hoãn thông báo khi tiết kiệm pin; không tự đóng buổi. Thiết lập gắn với phiên đăng nhập này.</string>
- <string name="schedule_disabled">Nhắc lịch đang tắt. Bật sau khi kiểm tra lịch giảng dạy.</string>
+ <string name="schedule_enabled">Đang bật nhắc trước 10 phút và khi hết tiết.</string>
+ <string name="schedule_disabled">Nhắc trước giờ học 10 phút và khi hết tiết.</string>
  <string name="schedule_blocked">Thông báo đang bị hệ thống chặn. Cho phép thông báo trong cài đặt Android để nhận nhắc lịch.</string>
  <string name="schedule_before">Sắp đến giờ giảng dạy</string>
  <string name="schedule_end">Đã hết tiết — rà soát buổi điểm danh</string>
  <string name="schedule_notification_body">Mở ứng dụng để xem lịch và kiểm tra điểm danh.</string>
  <string name="sync_center_title">Trung tâm đồng bộ</string>
- <string name="sync_center_notice">Số liệu thật của hàng đợi trên thiết bị cho tài khoản máy chủ hiện tại; một lượt điểm danh có thể sinh nhiều bản ghi. Chế độ Local không tự chuyển dữ liệu sang máy chủ. Mạng có kết nối chưa bảo đảm máy chủ truy cập được.</string>
+ <string name="sync_center_notice">Một lượt điểm danh có thể tạo nhiều bản ghi. Hãy kiểm tra kết quả sau khi đồng bộ.</string>
  <string name="sync_center_counts">Chờ gửi: %1$d bản ghi\nGửi thất bại: %2$d\nCập nhật máy chủ đang đợi áp dụng: %3$d</string>
  <string name="sync_center_online">Mạng: đã kết nối</string>
  <string name="sync_center_offline">Mạng: chưa kết nối — dữ liệu tiếp tục được giữ trong hàng đợi</string>

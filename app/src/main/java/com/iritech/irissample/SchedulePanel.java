@@ -3,6 +3,8 @@ package com.iritech.irissample;
 import android.content.Intent;
 import android.os.*;
 import android.widget.*;
+import android.view.LayoutInflater;
+import android.view.View;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
@@ -23,7 +25,17 @@ final class SchedulePanel {
         this.parent=parent;this.full=full;this.navigate=navigate;
         repository=new SmartScheduleRepository(parent.getContext(),ExistingStudentEnrollmentRepository.identity(parent.getContext()));
     }
-    void start(){if(active)return;active=true;epoch++;handler.post(tick);}
+    void start(){
+        if(active)return;
+        active=true;
+        epoch++;
+        if (!full) {
+            View placeholder = LayoutInflater.from(parent.getContext()).inflate(R.layout.home_loading, parent, false);
+            parent.addView(placeholder);
+            placeholder.animate().alpha(1f).setDuration(180).start();
+        }
+        handler.post(tick);
+    }
     void stop(){active=false;loading=false;navigating=false;epoch++;handler.removeCallbacksAndMessages(null);parent.removeAllViews();}
     void close(){stop();executor.shutdownNow();}
     void refresh(){
@@ -34,26 +46,85 @@ final class SchedulePanel {
             List<SmartSchedulePlanner.Occurrence> ready=rows;
             handler.post(()->{loading=false;if(!active||run!=epoch)return;
                 parent.removeAllViews();if(!repository.authorized())return;
-                if(ready==null){FeatureUi.text(parent,parent.getContext().getString(R.string.schedule_error));return;}
+                if (ready == null) {
+                    if (full) QuickPanel.line(parent, parent.getContext().getString(R.string.schedule_error));
+                    else homeFallback(R.string.schedule_error);
+                    return;
+                }
                 long now=System.currentTimeMillis();int shown=0;
                 for(SmartSchedulePlanner.Occurrence row:ready){
                     if(!full&&!row.ongoing(now)&&row.start-now>60*SmartSchedulePlanner.MINUTE)continue;
                     SimpleDateFormat f=new SimpleDateFormat("EEE dd/MM HH:mm",new Locale("vi","VN"));f.setTimeZone(SmartSchedulePlanner.ZONE);
                     String time=f.format(new Date(row.start));
-                    Button button=FeatureUi.button(parent,parent.getContext().getString(row.end<=now?R.string.schedule_ended:row.ongoing(now)?R.string.schedule_current:R.string.schedule_upcoming,row.course.name,time));
+                    int label = row.end <= now ? R.string.schedule_ended
+                            : row.ongoing(now) ? R.string.schedule_current : R.string.schedule_upcoming;
+                    View button;
+                    if (!full && shown == 0) button = homeRow(row, now, time);
+                    else {
+                        TextView link = (TextView) LayoutInflater.from(parent.getContext())
+                                .inflate(R.layout.home_schedule_link, parent, false);
+                        link.setText(parent.getContext().getString(label, row.course.name, time));
+                        if (full && row.ongoing(now)) link.setBackgroundResource(R.drawable.bg_modern_tint);
+                        parent.addView(link);
+                        button = link;
+                    }
                     button.setOnClickListener(v->{if(navigating||!repository.authorized())return;navigating=true;int navigationEpoch=epoch;
                         // Re-read at tap time: assignment/semester/timetable may have changed since rendering.
                         executor.execute(()->{boolean valid=false;
                             try{for(SmartSchedulePlanner.Occurrence latest:repository.panel(System.currentTimeMillis(),full))if(latest.key().equals(row.key()))valid=true;}catch(RuntimeException ignored){}
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
-                                try{navigate.open(SmartScheduleRepository.destination(parent.getContext(),row.course.id));}catch(SecurityException ignored){navigating=false;}
-                                else navigating=false;});
+                                try {
+                                    Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
+                                    if (!parent.getResources().getBoolean(R.bool.show_session_tools)
+                                            && target.getComponent().getClassName().equals(AttendanceSessionActivity.class.getName())) {
+                                        target = new Intent(parent.getContext(), StudentListActivity.class)
+                                                .putExtra("subject_id", row.course.id).putExtra("USER_EMAIL", AccessPolicy.email());
+                                    }
+                                    navigate.open(target);
+                                }catch(SecurityException ignored){navigating=false;}
+                                else {
+                                    navigating=false;
+                                    if (active) Toast.makeText(parent.getContext(), R.string.schedule_error, Toast.LENGTH_SHORT).show();
+                                }});
                         });
                     });
                     shown++;if(!full&&shown==3)break;
                 }
-                if(shown==0)FeatureUi.text(parent,parent.getContext().getString(full?R.string.schedule_empty:R.string.schedule_none_now));
+                if (shown == 0) {
+                    if (full) QuickPanel.line(parent, parent.getContext().getString(R.string.quick_no_class));
+                    else homeFallback(R.string.home_empty);
+                }
             });
         });
+    }
+
+    private View homeBanner() {
+        View banner = LayoutInflater.from(parent.getContext()).inflate(R.layout.home_schedule_action, parent, false);
+        parent.addView(banner);
+        return banner;
+    }
+
+    private View homeRow(SmartSchedulePlanner.Occurrence row, long now, String time) {
+        View banner = homeBanner();
+        boolean ended = row.end <= now;
+        boolean current = row.ongoing(now);
+        ((TextView) banner.findViewById(R.id.homePhase)).setText(ended ? R.string.home_finished
+                : current ? R.string.home_now : R.string.home_next);
+        ((TextView) banner.findViewById(R.id.homeClass)).setText(row.course.name);
+        ((TextView) banner.findViewById(R.id.homeTime)).setText(time);
+        ((TextView) banner.findViewById(R.id.homeAction)).setText(ended ? R.string.home_review
+                : current ? R.string.home_attend : R.string.home_view);
+        return banner;
+    }
+
+    private void homeFallback(int message) {
+        View banner = homeBanner();
+        banner.findViewById(R.id.homePhase).setVisibility(View.GONE);
+        banner.findViewById(R.id.homeTime).setVisibility(View.GONE);
+        TextView title = banner.findViewById(R.id.homeClass);
+        title.setTextSize(18);
+        title.setText(message);
+        ((TextView) banner.findViewById(R.id.homeAction)).setText(R.string.home_choose);
+        banner.setOnClickListener(v -> parent.getRootView().findViewById(R.id.cardMonHoc).performClick());
     }
 }

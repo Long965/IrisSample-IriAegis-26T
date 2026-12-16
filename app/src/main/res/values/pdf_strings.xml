@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pdf_title">Báo cáo PDF và kiểm tra file</string>
-    <string name="pdf_notice">Xuất báo cáo theo môn và khoảng ngày/học kỳ, kèm biểu đồ, bảng và danh sách rà soát. Local dùng ngày đã có bản ghi và danh sách hiện tại; thiếu bản ghi không kết luận vắng. Online dùng báo cáo buổi học hiện có. PDF phục vụ xem/in; CSV vẫn dùng để xử lý bảng. Tên trường do người lập nhập, chưa có chữ ký xác nhận của trường.</string>
+    <string name="pdf_notice">Xuất báo cáo theo môn và khoảng ngày/học kỳ, kèm biểu đồ, bảng và danh sách rà soát. Local dùng ngày đã có bản ghi và danh sách hiện tại; thiếu bản ghi không kết luận vắng. PDF phục vụ xem/in; CSV vẫn dùng để xử lý bảng. Tên trường do người lập nhập, chưa có chữ ký xác nhận của trường.</string>
     <string name="pdf_school">Đơn vị / trường (tự nhập, có thể để trống)</string>
     <string name="pdf_period">Nhãn lớp / học kỳ (tự nhập)</string>
     <string name="pdf_from">Từ ngày (yyyy-MM-dd, trống: không giới hạn)</string>

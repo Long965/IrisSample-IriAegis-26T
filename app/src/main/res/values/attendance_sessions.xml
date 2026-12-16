@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="session_legacy_reports">Lịch sử điểm danh theo ngày (cũ)</string>
+    <string name="session_legacy_reports">Lịch sử điểm danh theo ngày</string>
     <item name="sessionReload" type="id" />
     <string name="session_title">Buổi học và điểm danh</string>
     <string name="session_online_notice">Cần kết nối máy chủ. Dữ liệu theo buổi được lưu riêng với lịch sử điểm danh cũ.</string>
@@ -35,7 +35,7 @@
     <string name="session_time_zone">Giờ theo múi giờ thiết bị: %1$s</string>
     <string name="session_name_invalid">Nhập tên từ 1–200 ký tự, không có ký tự điều khiển.</string>
     <string name="session_time_invalid">Kết thúc phải sau bắt đầu, thời lượng tối đa 24 giờ.</string>
-    <string name="session_manual_notice">Thao tác này ghi phương thức Thủ công, kèm người sửa và lịch sử; không phải xác thực Iris.</string>
+    <string name="session_manual_notice">Thao tác này ghi phương thức Thủ công, kèm người sửa và lịch sử.</string>
     <string name="session_reason">Lý do ghi / sửa (bắt buộc)</string>
     <string name="session_reason_required">Nhập lý do hợp lệ, tối đa 1.000 ký tự.</string>
     <string name="session_actor">Người thực hiện: %1$s</string>
@@ -50,7 +50,7 @@
     <string name="session_unrecorded">Chưa ghi nhận</string>
     <string name="session_manual">Thủ công</string>
     <string name="session_face">Khuôn mặt</string>
-    <string name="session_iris">Iris</string>
+    <string name="session_iris">Sinh trắc học</string>
     <string name="session_report">Thống kê theo buổi</string>
     <string name="session_report_back">Quay lại quản lý buổi</string>
     <string name="session_report_opened">Số buổi đã mở: %1$d</string>

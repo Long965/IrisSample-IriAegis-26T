@@ -27,9 +27,12 @@ public class SmartScheduleActivity extends AppCompatActivity {
         if(identity==null){finish();return;}
         repository=new SmartScheduleRepository(this,identity);
         if(!repository.authorized()){finish();return;}
-        LinearLayout content=FeatureUi.screen(this,getString(R.string.schedule_title));
-        FeatureUi.explain(FeatureUi.text(content,getString(R.string.schedule_notice)));
-        status=FeatureUi.text(content,"");FeatureUi.status(status);
+        LinearLayout content = QuickPanel.open(this, R.string.quick_schedule, R.drawable.ic_home_calendar);
+        QuickPanel.line(content, getString(R.string.quick_period));
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        content.addView(rows);
+        status = QuickPanel.line(content, "");
         reminders=FeatureUi.button(content,"");reminders.setOnClickListener(v->{
             if(!repository.authorized())return;
             if(SmartScheduleReminders.enabled(this,SmartScheduleReminders.scope(this))){SmartScheduleReminders.enable(this,false);showSetting();return;}
@@ -37,7 +40,7 @@ public class SmartScheduleActivity extends AppCompatActivity {
                 ActivityCompat.requestPermissions(this,new String[]{Manifest.permission.POST_NOTIFICATIONS},71);
             else enable();
         });
-        LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);content.addView(rows);
+        FeatureUi.primary(reminders);
         panel=new SchedulePanel(rows,true,this::startActivity);showSetting();
     }
     private void enable(){if(repository!=null&&repository.authorized()){SmartScheduleReminders.enable(this,true);showSetting();}}

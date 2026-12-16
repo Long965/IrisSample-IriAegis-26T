@@ -70,8 +70,8 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ProfileActivity"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SmartScheduleActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
-        <activity android:name=".SyncCenterActivity" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".SmartScheduleActivity" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
+        <activity android:name=".SyncCenterActivity" android:exported="false" android:theme="@style/AppTheme.QuickPanel" />
         <activity android:name=".SmartSearchActivity" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize"
             android:label="@string/search_title" />

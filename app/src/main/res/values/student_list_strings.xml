@@ -12,7 +12,7 @@
         <item>Mã sinh viên: A → Z</item>
         <item>Mã sinh viên: Z → A</item>
     </string-array>
-    <string name="student_filter_not_attended_today">Chưa điểm danh hôm nay (lịch sử cũ)</string>
+    <string name="student_filter_not_attended_today">Chưa điểm danh hôm nay</string>
     <string name="student_list_loading">Đang tải danh sách sinh viên…</string>
     <string name="student_list_load_error">Không thể tải danh sách sinh viên</string>
     <string name="student_list_retry_hint">Mở lại màn hình để thử lại.</string>

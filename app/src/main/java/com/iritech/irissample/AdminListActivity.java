@@ -128,19 +128,21 @@ public class AdminListActivity extends AppCompatActivity {
                 startActivity(intent);
             }
         });
+        if (getResources().getBoolean(R.bool.show_session_tools)) {
 
-        View auditButton = findViewById(R.id.buttonAuditLog);
-        auditButton.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode() ? View.VISIBLE : View.GONE);
-        auditButton.setOnClickListener(v -> {
-            if (!hasScreenAccess()) { denyScreen(); return; }
-            startActivity(AuditLogActivity.intent(this));
-        });
-        View statusButton = findViewById(R.id.buttonAdminStatus);
-        statusButton.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode() ? View.VISIBLE : View.GONE);
-        statusButton.setOnClickListener(v -> {
-            if (!hasScreenAccess()) { denyScreen(); return; }
-            startActivity(AdminStatusActivity.intent(this));
-        });
+            View auditButton = findViewById(R.id.buttonAuditLog);
+            auditButton.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode() ? View.VISIBLE : View.GONE);
+            auditButton.setOnClickListener(v -> {
+                if (!hasScreenAccess()) { denyScreen(); return; }
+                startActivity(AuditLogActivity.intent(this));
+            });
+            View statusButton = findViewById(R.id.buttonAdminStatus);
+            statusButton.setVisibility(new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode() ? View.VISIBLE : View.GONE);
+            statusButton.setOnClickListener(v -> {
+                if (!hasScreenAccess()) { denyScreen(); return; }
+                startActivity(AdminStatusActivity.intent(this));
+            });
+        }
 
         buttonImportAdminCsv.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -105,9 +105,7 @@ public class SubjectListFiltersRobolectricTest {
         adapter.bindViewHolder(holder, 0); holder.itemView.performClick(); idle();
         android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
         assertNotNull(dialog);
-        assertFalse(dialog.findViewById(R.id.subjectDetailSessions).isEnabled());
-        assertFalse(dialog.findViewById(R.id.subjectDetailReports).isEnabled());
-        assertEquals(android.view.View.VISIBLE, dialog.findViewById(R.id.subjectDetailOnlineNotice).getVisibility());
+        assertNoSessionControls(dialog);
         assertTrue(dialog.findViewById(R.id.subjectDetailLegacyReports).isEnabled());
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
@@ -333,13 +331,31 @@ public class SubjectListFiltersRobolectricTest {
         assertNotNull(route);
         assertEquals(screen.getName(),route.getComponent().getClassName());
         assertEquals("A",route.getStringExtra("subject_id"));
-        if (screen == AttendanceSessionActivity.class) {
-            assertTrue(route.getBooleanExtra("report_mode",false));
-            android.os.Bundle identity=route.getBundleExtra("identity");
-            assertNotNull(identity);
-            assertEquals(AccessPolicy.email(),identity.getString("email"));
-            assertEquals(prefs().getSessionGeneration(),identity.getLong("generation"));
-        } else assertEquals(AccessPolicy.email(),route.getStringExtra("USER_EMAIL"));
+        assertEquals(AccessPolicy.email(),route.getStringExtra("USER_EMAIL"));
+    }
+
+    @Test public void subjectRowOpensHistoryWithoutASeparateDialog() {
+        launch("one@example.invalid", null);
+        RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
+        RecyclerView.Adapter adapter = list.getAdapter();
+        RecyclerView.ViewHolder holder = adapter.createViewHolder(list, adapter.getItemViewType(0));
+        adapter.bindViewHolder(holder, 0);
+        android.view.View history = holder.itemView.findViewById(R.id.subjectDetailLegacyReports);
+        assertEquals(android.view.View.VISIBLE, history.getVisibility());
+        assertTrue(history.performClick());
+        idle();
+        Intent target = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(target);
+        assertEquals(AttendanceManagementActivity.class.getName(), target.getComponent().getClassName());
+        assertEquals("A", target.getStringExtra("subject_id"));
+    }
+
+    private void assertNoSessionControls(android.app.Dialog dialog) {
+        for (String name : new String[]{"subjectDetailSessions", "subjectDetailReports", "subjectDetailOnlineNotice"}) {
+            int id = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
+            assertNotNull(dialog.findViewById(id));
+            assertEquals(android.view.View.GONE, dialog.findViewById(id).getVisibility());
+        }
     }
     @Test @Config(application=android.app.Application.class)
     public void detailReusesScopedRosterImportAndReportRoutes() {
@@ -349,10 +365,13 @@ public class SubjectListFiltersRobolectricTest {
         launch("one@example.invalid",null);
         AlertDialog dialog=openFirstDetail();
         assertTrue(dialog.isShowing());
+        assertEquals(android.view.View.GONE, dialog.findViewById(R.id.subjectDetailImport).getVisibility());
+        assertEquals(android.view.View.GONE, dialog.findViewById(R.id.subjectDetailTemplate).getVisibility());
         assertRoute(dialog,R.id.subjectDetailStudents,StudentListActivity.class);
         assertRoute(dialog,R.id.subjectDetailImport,ImportCsvActivity.class);
         assertRoute(dialog,R.id.subjectDetailTemplate,CsvTemplateActivity.class);
-        assertRoute(dialog,R.id.subjectDetailReports,AttendanceSessionActivity.class);
+        assertNoSessionControls(dialog);
+        assertRoute(dialog,R.id.subjectDetailLegacyReports,AttendanceManagementActivity.class);
         dialog.dismiss();
     }
     @Test public void openDetailCannotNavigateAfterAssignmentRevoked() {
@@ -364,7 +383,7 @@ public class SubjectListFiltersRobolectricTest {
         dialog.findViewById(R.id.subjectDetailStudents).performClick();
         dialog.findViewById(R.id.subjectDetailImport).performClick();
         dialog.findViewById(R.id.subjectDetailTemplate).performClick();
-        dialog.findViewById(R.id.subjectDetailReports).performClick(); idle();
+        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         dialog.dismiss();
     }
@@ -372,7 +391,7 @@ public class SubjectListFiltersRobolectricTest {
         launch("one@example.invalid",null);
         AlertDialog dialog=openFirstDetail();
         AccessPolicy.signIn("super@example.invalid");
-        dialog.findViewById(R.id.subjectDetailReports).performClick(); idle();
+        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         AccessPolicy.signOut();
         dialog.findViewById(R.id.subjectDetailImport).performClick(); idle();
@@ -386,7 +405,7 @@ public class SubjectListFiltersRobolectricTest {
         instructor().setSelection(1); assertEquals(1,count());
         AlertDialog dialog=openFirstDetail();
         db.getWritableDatabase().delete("subjects","subject_id=?",new String[]{"A"});
-        dialog.findViewById(R.id.subjectDetailReports).performClick(); idle();
+        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         dialog.dismiss();
     }

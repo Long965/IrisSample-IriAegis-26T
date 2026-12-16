@@ -10,7 +10,7 @@
     <string name="group_face_not_recorded">Chưa ghi điểm danh: xác thực bị hủy/thất bại, đã ghi trước đó hoặc ngữ cảnh/quyền không còn hợp lệ.</string>
     <string name="group_face_title">Nhận diện nhóm · thử nghiệm</string>
     <string name="group_face_help">Chụp nhóm 1–5 người trong lớp, đủ sáng và nhìn rõ từng mặt. App gợi ý danh tính MBF512 trên máy. Mỗi người tiếp tục xác thực người thật trước khi ghi điểm danh trong chế độ giảng viên giám sát.</string>
-    <string name="group_face_local">Chức năng thử nghiệm chỉ hỗ trợ môn cụ thể trong chế độ Local. Không thay thế Iris hay xác thực người thật.</string>
+    <string name="group_face_local">Chức năng thử nghiệm chỉ hỗ trợ môn cụ thể trong chế độ Local. Không thay thế việc xác thực người thật.</string>
     <string name="group_face_capture">Chụp nhóm</string>
     <string name="group_face_busy">Đang chụp 3 tấm và đối chiếu… giữ yên máy.</string>
     <string name="group_face_error">Không xử lý được ảnh/không có camera phù hợp. Vui lòng thử lại. Chưa ghi điểm danh.</string>

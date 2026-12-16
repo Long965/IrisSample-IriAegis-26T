@@ -115,6 +115,7 @@ public class MainActivity extends AppCompatActivity {
     private SchedulePanel schedulePanel;
 
     private String currentUserEmail;
+    private HomeSearchPanel homeSearch;
     private String currentUserRole;
     private String currentUserName;
 
@@ -147,6 +148,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        for (int heading : new int[]{R.id.homeToday, R.id.homeScope, R.id.homeQuick}) {
+            androidx.core.view.ViewCompat.setAccessibilityHeading(findViewById(heading), true);
+        }
 
         //CaptureActivity.setUSBActivity(this);
         dbHelper = DatabaseHelper.getInstance(this);
@@ -158,10 +162,6 @@ public class MainActivity extends AppCompatActivity {
                 || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
         currentUserEmail = AccessPolicy.email();
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
-        findViewById(R.id.openSmartSearch).setOnClickListener(v ->
-                openMenuActivity(SmartSearchActivity.intent(this)));
-        findViewById(R.id.openVoiceSearch).setOnClickListener(v ->
-                openMenuActivity(SmartSearchActivity.intent(this).putExtra("start_voice", true)));
         findViewById(R.id.navHome).setOnClickListener(v -> showTab(false));
         findViewById(R.id.navMe).setOnClickListener(v -> showTab(true));
         findViewById(R.id.navCourses).setOnClickListener(v -> findViewById(R.id.cardMonHoc).performClick());
@@ -170,7 +170,9 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
         findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
         getOnBackPressedDispatcher().addCallback(this, meBack);
-        showTab(savedInstanceState != null && savedInstanceState.getBoolean("tab_me"));
+        homeSearch = new HomeSearchPanel(this, findViewById(R.id.inlineResults), savedInstanceState, null, true);
+        showTab(savedInstanceState != null ? savedInstanceState.getBoolean("tab_me")
+                : getIntent().getBooleanExtra("show_me", false));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 
@@ -178,27 +180,36 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
         findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
+
         dashboard = new androidx.lifecycle.ViewModelProvider(this).get(DashboardViewModel.class);
         dashboard.initialize(getApplicationContext());
         dashboard.state().observe(this, snapshot -> {
             TextView summary = findViewById(R.id.dashboardSummary);
+            TextView courses = findViewById(R.id.homeCourses);
+            TextView students = findViewById(R.id.homeStudents);
+            TextView scope = findViewById(R.id.homeScope);
+            TextView studentLabel = findViewById(R.id.homeStudentsLabel);
             if (snapshot == null) {
+                courses.setText(R.string.home_pending);
+                students.setText(R.string.home_pending);
+                scope.setText(R.string.modern_overview);
+                studentLabel.setText(R.string.modern_students);
                 summary.setText(R.string.dashboard_unavailable);
                 return;
             }
-            String text = getString(snapshot.global ? R.string.dashboard_global_counts
-                    : R.string.dashboard_owned_counts, snapshot.subjects, snapshot.students);
-            if (snapshot.global) text += "\n" + getString(R.string.dashboard_instructors, snapshot.instructors);
+            scope.setText(snapshot.global ? R.string.home_global : R.string.home_owned);
+            courses.setText(String.valueOf(snapshot.subjects));
+            students.setText(String.valueOf(snapshot.students));
+            studentLabel.setText(snapshot.global ? R.string.home_active : R.string.home_enrolled);
+            String text = snapshot.global ? getString(R.string.dashboard_instructors, snapshot.instructors) : "";
             DashboardSessionSummary sessions = snapshot.sessions;
-            if (sessions == null) text += "\n" + getString(snapshot.online
-                    ? R.string.dashboard_sessions_unavailable : R.string.dashboard_sessions_online);
-            else text += "\n\n" + getString(R.string.dashboard_session_counts,
+            if (sessions != null) text += "\n\n" + getString(R.string.dashboard_session_counts,
                     sessions.total_sessions, sessions.states.get("DRAFT"), sessions.states.get("OPEN"),
                     sessions.states.get("CLOSED")) + "\n" + getString(R.string.dashboard_session_results,
                     sessions.present_entries, sessions.eligible_entries,
                     sessions.present_percent == null ? "—" : String.format(java.util.Locale.getDefault(),
                             "%.2f%%", sessions.present_percent), sessions.counts.get("UNRECORDED"));
-            summary.setText(text);
+            summary.setText(text.trim());
         });
 
         if (savedInstanceState != null
@@ -372,9 +383,14 @@ public class MainActivity extends AppCompatActivity {
         currentUserEmail = AccessPolicy.email();
         String previousRole = currentUserRole;
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
+        TextView greeting = findViewById(R.id.homeGreeting);
+        greeting.setText(android.text.TextUtils.isEmpty(currentUserName)
+                ? getString("SUPER_ADMIN".equals(currentUserRole) ? R.string.hello_admin : R.string.hello_teacher)
+                : getString(R.string.hello_user, currentUserName));
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
+        if (homeSearch != null) homeSearch.resume();
         if (dashboard != null) dashboard.refresh();
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
@@ -387,13 +403,6 @@ public class MainActivity extends AppCompatActivity {
         if (cardQuanLyAdmin != null) cardQuanLyAdmin.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
                         ? View.VISIBLE : View.GONE);
-        if (cardQuanLyAdmin != null && cardMockCheckin != null) {
-            // A card that is alone in its row must line up with the cards above it.
-            ((android.view.ViewGroup.MarginLayoutParams) cardMockCheckin.getLayoutParams())
-                    .setMarginStart(cardQuanLyAdmin.getVisibility() == View.VISIBLE
-                            ? Math.round(6 * getResources().getDisplayMetrics().density) : 0);
-            cardMockCheckin.requestLayout();
-        }
         // A credential result can launch Admin before this onResume runs. Only
         // unlock after actually leaving for a destination and coming back.
         if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
@@ -407,6 +416,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (homeSearch != null) homeSearch.pause();
         if (schedulePanel != null) schedulePanel.stop();
         if (menuActionState == MenuActionState.NAVIGATING) {
             navigationDepartureObserved = true;
@@ -418,6 +428,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
         outState.putBoolean("tab_me", meBack.isEnabled());
+        if (homeSearch != null) homeSearch.save(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -427,6 +438,7 @@ public class MainActivity extends AppCompatActivity {
             };
 
     private void showTab(boolean me) {
+        if (me && homeSearch != null) homeSearch.clear();
         findViewById(R.id.tabHome).setVisibility(me ? View.GONE : View.VISIBLE);
         findViewById(R.id.tabMe).setVisibility(me ? View.VISIBLE : View.GONE);
         FeatureUi.markActiveNav(this, me ? R.id.navMe : R.id.navHome);
@@ -706,6 +718,7 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (homeSearch != null) homeSearch.permission(requestCode, grantResults);
         if (requestCode == REQUEST_IRIS_PERMISSIONS) {
             boolean allGranted = grantResults.length > 0;
             for (int result : grantResults) {
@@ -972,6 +985,7 @@ public class MainActivity extends AppCompatActivity {
         adminDeviceCredentialPending = false;
         adminAuthGeneration++;
         if (wl != null && wl.isHeld()) wl.release();
+        if (homeSearch != null) homeSearch.close();
         super.onDestroy();
     }
 }

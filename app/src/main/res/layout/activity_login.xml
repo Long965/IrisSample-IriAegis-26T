@@ -148,7 +148,7 @@
                         android:layout_marginTop="20dp"
                         android:text="Đăng nhập" />
 
-                    <LinearLayout
+                    <LinearLayout android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -178,7 +178,7 @@
                             android:background="@color/colorDivider" />
                     </LinearLayout>
 
-                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonIris"
+                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonIris" android:visibility="gone"
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

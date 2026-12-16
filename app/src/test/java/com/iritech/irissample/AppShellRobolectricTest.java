@@ -42,12 +42,42 @@ public class AppShellRobolectricTest {
         MainActivity home = home(SUPER).get();
         assertEquals(View.GONE, home.findViewById(R.id.tabMe).getVisibility());
         View management = home.findViewById(R.id.cardQuanLyAdmin);
-        View parent = (View) management.getParent();
-        while (parent.getId() != R.id.tabHome) parent = (View) parent.getParent();
+        View today = home.findViewById(R.id.tabHome);
+        View me = home.findViewById(R.id.tabMe);
+        assertNull(me.findViewById(R.id.cardQuanLyAdmin));
+        assertSame(management, today.findViewById(R.id.cardQuanLyAdmin));
+        assertNull(today.findViewById(R.id.openSyncCenter));
+        assertNotNull(me.findViewById(R.id.openSyncCenter));
+        assertNotNull(today.findViewById(R.id.openSchedule));
+        assertNull(me.findViewById(R.id.openSchedule));
+        assertNull(me.findViewById(R.id.cardMockCheckin));
+        assertNotNull(today.findViewById(R.id.cardMockCheckin));
         home.findViewById(R.id.navMe).performClick();
         assertEquals(View.VISIBLE, home.findViewById(R.id.tabMe).getVisibility());
         assertEquals(View.VISIBLE, management.getVisibility());
         assertEquals(View.VISIBLE, home.findViewById(R.id.openBackup).getVisibility());
+    }
+
+    @Test public void searchLivesOnHomeAndBackClearsTheQuery() {
+        ActivityController<MainActivity> controller = home(TEACHER);
+        MainActivity screen = controller.get();
+        android.widget.EditText field = screen.findViewById(R.id.smartSearchQuery);
+        assertSame(field, screen.findViewById(R.id.tabHome).findViewById(R.id.smartSearchQuery));
+        assertNotNull(screen.findViewById(R.id.tabHome).findViewById(R.id.openVoiceSearch));
+        assertEquals(View.GONE, screen.findViewById(R.id.inlineResults).getVisibility());
+        // Main may already have requested permissions during start-up.
+        org.robolectric.shadows.ShadowActivity shadow = org.robolectric.Shadows.shadowOf(screen);
+        Intent startup;
+        while ((startup = shadow.getNextStartedActivity()) != null)
+            assertEquals("android.content.pm.action.REQUEST_PERMISSIONS", startup.getAction());
+        field.setText("môn");
+        assertEquals(View.VISIBLE, screen.findViewById(R.id.inlineResults).getVisibility());
+        assertNull(org.robolectric.Shadows.shadowOf(screen).getNextStartedActivity());
+        screen.getOnBackPressedDispatcher().onBackPressed();
+        assertEquals("", field.getText().toString());
+        assertEquals(View.GONE, screen.findViewById(R.id.inlineResults).getVisibility());
+        assertFalse(screen.isFinishing());
+        controller.pause().stop().destroy();
     }
 
     @Test public void teacherDoesNotSeeManagementOrBackup() {

@@ -210,8 +210,13 @@ public class StudentSelfRobolectricTest {
         launch(); assertTrue(text().contains("Own Student")); assertTrue(text().contains("contact@example.invalid"));
         tab(1); assertTrue(text().contains("Own Course"));
         click(R.string.student_self_next); click(R.string.student_self_previous);
+        assertEquals("Điểm danh của tôi", ((TabLayout) activity.findViewById(R.id.studentSelfTabs))
+                .getTabAt(2).getText().toString());
         tab(2); assertTrue(text().contains("03/12/2026")); assertTrue(text().contains("08:01"));
-        tab(3); assertEquals(activity.getString(R.string.student_self_iris_unavailable)+"\n",text());
+        TabLayout tabs = activity.findViewById(R.id.studentSelfTabs);
+        assertEquals(4, tabs.getTabCount());
+        for (int i = 0; i < tabs.getTabCount(); i++)
+            assertNotEquals(activity.getString(R.string.student_self_iris), tabs.getTabAt(i).getText());
         synchronized(paths) {
             assertTrue(paths.contains("/api/v1/student/me/courses?offset=2"));
             assertTrue(paths.contains("/api/v1/student/me/courses?offset=0"));
@@ -219,21 +224,21 @@ public class StudentSelfRobolectricTest {
         }
     }
     @Test public void ownSessionsShowRealDenominatorAndRetainIndependentPage() throws Exception {
-        launch(); tab(4);
+        launch(); tab(3);
         assertTrue(text().contains("Own Session Course"));
         assertTrue(text().contains("1/2"));
         assertTrue(text().contains(activity.getString(R.string.student_self_unrecorded)));
         assertTrue(text().contains(activity.getString(R.string.student_self_denominator)));
         click(R.string.student_self_next);
-        tab(2); tab(4); controller.recreate(); activity=controller.get(); await();
+        tab(2); tab(3); controller.recreate(); activity=controller.get(); await();
         synchronized(paths) {
             assertEquals("/api/v1/student/me/sessions?offset=1", paths.get(paths.size()-1));
         }
-        assertEquals(4, ((TabLayout)activity.findViewById(R.id.studentSelfTabs)).getSelectedTabPosition());
+        assertEquals(3, ((TabLayout)activity.findViewById(R.id.studentSelfTabs)).getSelectedTabPosition());
         assertEquals(0, patches);
     }
     @Test public void ownSessionsRejectMismatchedPrincipalProjection() throws Exception {
-        launch(); profileStudent="S2"; tab(4);
+        launch(); profileStudent="S2"; tab(3);
         assertTrue(text().contains(activity.getString(R.string.student_self_error)));
         assertFalse(text().contains("Own Session"));
     }

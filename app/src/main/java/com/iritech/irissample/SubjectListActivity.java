@@ -170,6 +170,11 @@ public class SubjectListActivity extends AppCompatActivity {
             }
 
             @Override
+            public void onHistoryClick(SubjectWithSchedules subject) {
+                openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class);
+            }
+
+            @Override
             public void onImportStudentsClick(SubjectWithSchedules subject) {
                 openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class);
             }
@@ -535,37 +540,42 @@ public class SubjectListActivity extends AppCompatActivity {
         ((TextView) content.findViewById(R.id.subjectDetailInfo)).setText(info.toString().trim());
         View roster = content.findViewById(R.id.subjectDetailStudents);
         View csv = content.findViewById(R.id.subjectDetailImport);
+        // Only retain the direct import shortcuts if the course menu is inaccessible.
+        boolean directImport = canAccessSubject(subject, AccessPolicy.Action.STUDENT_IMPORT)
+                && !(canAccessSubject(subject, AccessPolicy.Action.STUDENT_VIEW)
+                && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE));
         View template = content.findViewById(R.id.subjectDetailTemplate);
-        template.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_IMPORT) ? View.VISIBLE : View.GONE);
+        template.setVisibility(directImport ? View.VISIBLE : View.GONE);
         template.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, CsvTemplateActivity.class));
-        View reports = content.findViewById(R.id.subjectDetailReports);
+        if (getResources().getBoolean(R.bool.show_session_tools)) {
+            View reports = content.findViewById(R.id.subjectDetailReports);
+            View sessions = content.findViewById(R.id.subjectDetailSessions);
+            boolean online = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
+            content.findViewById(R.id.subjectDetailOnlineNotice).setVisibility(!online
+                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+            FeatureUi.styleButton((android.widget.Button) sessions, true);
+            FeatureUi.styleButton((android.widget.Button) reports, false);
+            sessions.setEnabled(online); reports.setEnabled(online);
+            sessions.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+            sessions.setOnClickListener(v -> {
+                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                        && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+                    startActivity(AttendanceSessionActivity.intent(this, subject.getSubjectId()));
+            });
+            reports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+            reports.setOnClickListener(v -> {
+                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
+                        && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
+                    startActivity(AttendanceSessionActivity.reportIntent(this, subject.getSubjectId()));
+            });
+        }
         View legacyReports = content.findViewById(R.id.subjectDetailLegacyReports);
-        legacyReports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        legacyReports.setVisibility(View.GONE);
         legacyReports.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class));
-        View sessions = content.findViewById(R.id.subjectDetailSessions);
-        boolean online = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
-        content.findViewById(R.id.subjectDetailOnlineNotice).setVisibility(!online
-                && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
-        FeatureUi.styleButton((android.widget.Button) sessions, true);
-        FeatureUi.styleButton((android.widget.Button) reports, false);
-        sessions.setEnabled(online); reports.setEnabled(online);
-        sessions.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
-        sessions.setOnClickListener(v -> {
-            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
-                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
-                startActivity(AttendanceSessionActivity.intent(this, subject.getSubjectId()));
-        });
-        roster.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_VIEW) ? View.VISIBLE : View.GONE);
-        csv.setVisibility(canAccessSubject(subject, AccessPolicy.Action.STUDENT_IMPORT) ? View.VISIBLE : View.GONE);
-        reports.setVisibility(canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE) ? View.VISIBLE : View.GONE);
+        roster.setVisibility(View.GONE);
+        csv.setVisibility(directImport ? View.VISIBLE : View.GONE);
         roster.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_VIEW, StudentListActivity.class));
         csv.setOnClickListener(v -> openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class));
-        reports.setOnClickListener(v -> {
-            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()
-                    && canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE))
-                startActivity(AttendanceSessionActivity.reportIntent(this, subject.getSubjectId()));
-        });
-
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(subject.getSubjectName())
             .setView(content)

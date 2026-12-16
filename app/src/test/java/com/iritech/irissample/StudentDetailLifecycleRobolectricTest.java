@@ -155,19 +155,19 @@ public class StudentDetailLifecycleRobolectricTest {
         fail("Missing date control");
     }
 
-    @Test public void localProfileExplainsOnlineAccountManagement() throws Exception {
+    @Test public void localProfileShowsNoAccountProvisioning() throws Exception {
         launch("S1", EMAIL); loaded();
-        assertTrue(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
         assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
     }
 
     @Test @Config(application = android.app.Application.class)
-    public void onlineProfileKeepsAccountManagementEntry() throws Exception {
+    public void onlineProfileShowsNoAccountProvisioning() throws Exception {
         com.iritech.irissample.sync.data.AndroidSyncPrefs online =
                 new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
         online.setServerMode(true); online.setAuthToken("synthetic-profile-access");
         assertFalse(launch("S1", EMAIL).isFinishing()); loaded();
-        assertTrue(content().contains(controller.get().getString(R.string.student_account_title)));
+        assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
         assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
     }
 
@@ -193,31 +193,28 @@ public class StudentDetailLifecycleRobolectricTest {
     }
 
     @Test @Config(application = android.app.Application.class)
-    public void sessionReportLinksUseStudentAndStableCourseIncludingRetainedHistory() throws Exception {
+    public void onlineHistoryKeepsBothCoursesWithoutSessionLinks() throws Exception {
         historyFixture();
         com.iritech.irissample.sync.data.AndroidSyncPrefs online =
                 new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
         online.setServerMode(true); online.setAuthToken("synthetic-profile-access");
         launch("S1", EMAIL); loaded(); tab(2);
-        click("Báo cáo buổi học · B · Same Course");
-        Intent report = Shadows.shadowOf(controller.get()).getNextStartedActivity();
-        assertNotNull(report);
-        assertEquals(AttendanceSessionActivity.class.getName(), report.getComponent().getClassName());
-        assertEquals("B", report.getStringExtra("subject_id"));
-        assertEquals("S1", report.getStringExtra("report_student"));
-        assertTrue(report.getBooleanExtra("report_mode", false));
-        click("Báo cáo buổi học · A · Same Course");
-        assertEquals("A", Shadows.shadowOf(controller.get()).getNextStartedActivity().getStringExtra("subject_id"));
+        assertFalse(content().contains("Báo cáo buổi học"));
+        assertTrue(content().contains("Lịch sử điểm danh"));
+        course("B");
+        assertTrue(content().contains("Đã ghi nhận: 2 lượt điểm danh"));
+        course("A");
+        assertTrue(content().contains("Đã ghi nhận: 51 lượt điểm danh"));
     }
 
-    @Test public void offlineProfileExplainsSessionReportAvailability() throws Exception {
+    @Test public void offlineProfileKeepsOnlyDailyHistory() throws Exception {
         historyFixture(); launch("S1", EMAIL); loaded(); tab(2);
-        assertTrue(content().contains("Báo cáo buổi học cần chế độ máy chủ"));
+        assertFalse(content().contains("Báo cáo buổi học"));
         assertFalse(content().contains("Báo cáo buổi học · A"));
         assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
     }
     @Test @Config(application = android.app.Application.class)
-    public void disabledProfileLooksUpSessionOnlyCourseWithoutClaimingLocalEnrollment() throws Exception {
+    public void disabledProfileDoesNotOfferSessionOnlyCourse() throws Exception {
         db.applyRemote(() -> {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name,uuid) VALUES('C','Snapshot only','profile-course-C')");
             db.getWritableDatabase().execSQL("UPDATE students SET deleted_at=1 WHERE student_id='S1'");
@@ -228,64 +225,8 @@ public class StudentDetailLifecycleRobolectricTest {
         launch("S1", EMAIL); loaded(); tab(2);
         assertTrue(model().state().getValue().profile.courses.isEmpty());
         assertTrue(model().state().getValue().profile.history.isEmpty());
-        click(controller.get().getString(R.string.student_detail_session_lookup));
-        android.app.AlertDialog dialog = (android.app.AlertDialog)
-                org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        assertNotNull(dialog);
-        assertEquals(1, dialog.getListView().getCount());
-        assertTrue(dialog.getListView().getItemAtPosition(0).toString().startsWith("C"));
-        assertEquals(View.VISIBLE, dialog.getListView().getVisibility());
-        dialog.getListView().performItemClick(null, 0, 0);
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        Intent report = Shadows.shadowOf(controller.get()).getNextStartedActivity();
-        assertNotNull(report);
-        assertEquals("C", report.getStringExtra("subject_id"));
-        assertEquals("S1", report.getStringExtra("report_student"));
-        assertTrue(report.getBooleanExtra("report_mode", false));
-    }
-
-    @Test @Config(application = android.app.Application.class)
-    public void sessionOnlyLookupRechecksIdentityWhenChoosingCourse() throws Exception {
-        db.applyRemote(() -> db.getWritableDatabase().execSQL(
-                "INSERT INTO subjects(subject_id,subject_name,uuid) VALUES('C','Snapshot only','profile-course-C')"));
-        com.iritech.irissample.sync.data.AndroidSyncPrefs prefs =
-                new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
-        prefs.setServerMode(true); prefs.setAuthToken("synthetic-profile-access");
-        launch("S1", EMAIL); loaded(); tab(2);
-        click(controller.get().getString(R.string.student_detail_session_lookup));
-        android.app.AlertDialog dialog = (android.app.AlertDialog)
-                org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        prefs.setServerMode(false);
-        dialog.getListView().performItemClick(null, 0, 0);
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
-    }
-
-    @Test @Config(application = android.app.Application.class)
-    public void sessionReportClickRechecksModeAfterRendering() throws Exception {
-        historyFixture();
-        com.iritech.irissample.sync.data.AndroidSyncPrefs prefs =
-                new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
-        prefs.setServerMode(true); prefs.setAuthToken("synthetic-profile-access");
-        launch("S1", EMAIL); loaded(); tab(2);
-        prefs.setServerMode(false);
-        click("Báo cáo buổi học · A · Same Course");
-        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
-    }
-
-    @Test @Config(application = android.app.Application.class)
-    public void sessionReportClickRejectsCourseDeletedAfterRendering() throws Exception {
-        historyFixture();
-        com.iritech.irissample.sync.data.AndroidSyncPrefs prefs =
-                new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
-        prefs.setServerMode(true); prefs.setAuthToken("synthetic-profile-access");
-        launch("S1", EMAIL); loaded(); tab(2);
-        db.applyRemote(() -> {
-            db.getWritableDatabase().execSQL("DELETE FROM checkin_history WHERE subject_id='A'");
-            db.getWritableDatabase().execSQL("DELETE FROM enrollments WHERE subject_id='A'");
-            db.getWritableDatabase().execSQL("DELETE FROM subjects WHERE subject_id='A'");
-        });
-        click("Báo cáo buổi học · A · Same Course");
+        assertFalse(content().contains(controller.get().getString(R.string.student_detail_session_lookup)));
+        assertFalse(content().contains("Snapshot only"));
         assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
     }
 
@@ -318,15 +259,17 @@ public class StudentDetailLifecycleRobolectricTest {
         assertFalse(content().contains("08:01:00"));
     }
 
-    @Test public void emptyCoursesAndHistoryAndUnknownIrisAreExplicitAcrossTabs() throws Exception {
+    @Test public void emptyCoursesAndHistoryRemainAccessibleWithoutIrisTab() throws Exception {
         launch("S1", EMAIL); loaded();
         assertNull(model().state().getValue().error);
         assertTrue(content().contains("Mã sinh viên: S1"));
         tab(1); assertTrue(content().contains("Chưa có môn học trong phạm vi xem."));
         tab(2); assertTrue(content().contains("Đã ghi nhận: 0 lượt điểm danh"));
         assertTrue(content().contains("Chưa có kết quả trong khoảng đã chọn."));
-        tab(3); assertTrue(content().contains("Mắt trái: Chưa có thông tin xác nhận"));
-        assertTrue(content().contains("Mắt phải: Chưa có thông tin xác nhận"));
+        TabLayout tabs = controller.get().findViewById(R.id.studentDetailTabs);
+        assertEquals(3, tabs.getTabCount());
+        for (int i = 0; i < tabs.getTabCount(); i++)
+            assertNotEquals(controller.get().getString(R.string.student_detail_iris), tabs.getTabAt(i).getText());
         assertFalse(content().contains("Profile Fixture"));
     }
 

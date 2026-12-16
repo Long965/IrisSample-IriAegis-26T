@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="search_title">Trợ lý và tìm kiếm</string>
+    <string name="search_title">Tìm kiếm</string>
     <string name="search_local_mode">Hiểu tiếng Việt ngay trên máy, không gửi tới AI bên ngoài.</string>
     <string name="assistant_submit">Nhờ trợ lý</string>
     <string name="assistant_thinking">Đang hiểu yêu cầu…</string>
@@ -28,7 +28,7 @@
     <string name="search_history">Lịch sử điểm danh</string>
     <string name="search_results">Kết quả theo buổi học</string>
     <string name="search_guide">Hướng dẫn xuất báo cáo</string>
-    <string name="search_guide_text">Giảng viên/quản trị: mở môn học → danh sách sinh viên → buổi học/báo cáo, chọn khoảng ngày và xuất CSV. Sinh viên chỉ xem lịch sử và kết quả của mình; không có quyền xuất báo cáo quản trị. Tìm kiếm không tự tạo file hay gửi email.</string>
+    <string name="search_guide_text">Mở Môn học → chọn môn → Lịch sử điểm danh theo ngày → Xuất dữ liệu để lưu CSV.</string>
     <string name="search_function">Chức năng · chạm để mở</string>
     <string name="search_more">Xem thêm kết quả</string>
     <string name="search_student_scope">Chỉ tìm trên danh sách môn của bạn đã tải từ máy chủ. Dùng “Tải thêm môn” để mở rộng kết quả.</string>

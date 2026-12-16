@@ -94,10 +94,12 @@ public class SmartSearchStudentRobolectricTest {
         button(root, activity.getString(R.string.search_student_more)).performClick();
         await("Own Android");
         assertEquals(java.util.Arrays.asList("0", "1"), offsets);
-        ((EditText) activity.findViewById(R.id.smartSearchQuery)).setText("Tôi muốn mở lịch sử điểm danh");
-        button(root, activity.getString(R.string.assistant_submit)).performClick(); await("Mình đề xuất:");
+        ((EditText) activity.findViewById(R.id.smartSearchQuery)).setText("lịch sử điểm danh");
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, java.util.concurrent.TimeUnit.MILLISECONDS);
+        String history = activity.getString(R.string.search_open, activity.getString(R.string.search_history));
+        await(history);
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        button(root, activity.getString(R.string.search_history)).performClick();
+        button(root, history).performClick();
         Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(StudentSelfActivity.class.getName(), opened.getComponent().getClassName());
         assertEquals(2, opened.getIntExtra("initial_tab", -1));

@@ -392,7 +392,7 @@ public class AddStudentActivity extends AppCompatActivity {
     private void showPhoto() {
         Bitmap bitmap = ImageCache.loadBitmapSafe(selectedPhotoPath, 256, 256);
         if (bitmap != null) imgAvatar.setImageBitmap(bitmap);
-        else imgAvatar.setImageResource(android.R.drawable.ic_menu_camera);
+        else imgAvatar.setImageResource(R.drawable.avatar_camera_prompt);
     }
 
     private void saveStudent() {

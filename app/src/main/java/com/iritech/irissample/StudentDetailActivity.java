@@ -50,13 +50,13 @@ public final class StudentDetailActivity extends AppCompatActivity {
         content = findViewById(R.id.studentDetailContent);
         tabs = findViewById(R.id.studentDetailTabs);
         int[] titles = {R.string.student_detail_info, R.string.student_detail_courses,
-                R.string.student_detail_attendance, R.string.student_detail_iris};
+                R.string.student_detail_attendance};
         for (int title : titles) tabs.addTab(tabs.newTab().setText(title));
         if (saved != null) {
             courseFilter = saved.getString("course", "");
             fromDate = saved.getString("from", ""); toDate = saved.getString("to", "");
             historyPage = saved.getInt("history_page", 0);
-            TabLayout.Tab selected = tabs.getTabAt(Math.max(0, Math.min(3, saved.getInt("tab", 0))));
+            TabLayout.Tab selected = tabs.getTabAt(Math.max(0, Math.min(2, saved.getInt("tab", 0))));
             if (selected != null) selected.select();
         }
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -91,18 +91,21 @@ public final class StudentDetailActivity extends AppCompatActivity {
         if (content == null || state == null) return;
         content.removeAllViews();
         findViewById(R.id.studentDetailLoading).setVisibility(state.loading ? View.VISIBLE : View.GONE);
-        if (state.loading) { text("Đang tải hồ sơ…", false); return; }
+        if (state.loading) { text(getString(R.string.waiting_profile), false); return; }
         if (state.error != null || !model.sameIdentity()) {
             text(state.error != null ? state.error : "Phiên làm việc đã thay đổi.", false);
             button(getString(R.string.student_detail_retry), model::refresh);
             return;
         }
         StudentDetailRepository.Profile profile = state.profile;
-        if (profile == null) return;
+        if (profile == null) {
+            text(getString(R.string.detail_missing), false);
+            button(getString(R.string.student_detail_retry), model::refresh);
+            return;
+        }
         switch (tabs.getSelectedTabPosition()) {
             case 1: courses(profile); break;
             case 2: attendance(profile); break;
-            case 3: iris(); break;
             default: information(profile);
         }
     }
@@ -113,10 +116,16 @@ public final class StudentDetailActivity extends AppCompatActivity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         FeatureUi.card(header);
+        header.setBackgroundResource(R.drawable.home_banner);
+        header.setPadding(dp(16), dp(16), dp(16), dp(16));
         ImageView avatar = new ImageView(this);
         avatar.setContentDescription("Ảnh đại diện sinh viên");
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (state.avatar == null) avatar.setImageResource(android.R.drawable.ic_menu_myplaces);
+        if (state.avatar == null) {
+            avatar.setBackgroundResource(R.drawable.home_round_icon);
+            avatar.setPadding(dp(16), dp(16), dp(16), dp(16));
+            avatar.setImageResource(R.drawable.ic_command_account);
+        }
         else avatar.setImageBitmap(state.avatar);
         avatar.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View view, android.graphics.Outline outline) {
@@ -133,14 +142,14 @@ public final class StudentDetailActivity extends AppCompatActivity {
         name.setText(value(profile.name));
         name.setTextSize(20);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextPrimary));
+        name.setTextColor(android.graphics.Color.WHITE);
         name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setTextIsSelectable(true);
         who.addView(name);
         TextView code = new TextView(this);
         code.setText("Mã sinh viên: " + profile.id);
         code.setTextSize(14);
-        code.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextSecondary));
+        code.setTextColor(android.graphics.Color.WHITE);
         code.setTextIsSelectable(true);
         LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-2, -2);
         codeParams.topMargin = dp(2); who.addView(code, codeParams);
@@ -162,13 +171,15 @@ public final class StudentDetailActivity extends AppCompatActivity {
             FeatureUi.primary(edit);
             edit.setOnClickListener(clicked -> { if (model.sameIdentity()) edit(profile); else finish(); });
         }
-        if (!profile.disabled && profile.superAdmin) {
-            if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-                button(getString(R.string.student_account_title), () ->
-                        startActivity(StudentAccountActivity.intent(this, studentId)));
-            } else {
-                TextView note = FeatureUi.text(content, getString(R.string.feature_student_account_online));
-                FeatureUi.explain(note);
+        if (getResources().getBoolean(R.bool.show_session_tools)) {
+            if (!profile.disabled && profile.superAdmin) {
+                if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+                    button(getString(R.string.student_account_title), () ->
+                            startActivity(StudentAccountActivity.intent(this, studentId)));
+                } else {
+                    TextView note = FeatureUi.text(content, getString(R.string.feature_student_account_online));
+                    FeatureUi.explain(note);
+                }
             }
         }
     }
@@ -183,7 +194,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         badge.setTextColor(tone);
         android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
         pill.setCornerRadius(dp(12));
-        pill.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tone, 32));
+        pill.setColor(getColor(R.color.home_surface));
         badge.setBackground(pill);
         badge.setPadding(dp(10), dp(3), dp(10), dp(3));
         return badge;
@@ -263,32 +274,34 @@ public final class StudentDetailActivity extends AppCompatActivity {
         courses.put("", "Tất cả môn học");
         for (StudentDetailRepository.Course course : profile.courses) courses.put(course.id, course.toString());
         for (StudentDetailRepository.Checkin row : profile.history) courses.put(row.courseId, row.courseId + " · " + row.courseName);
-        text("Báo cáo buổi học", true);
-        if (!new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
-            text("Báo cáo buổi học cần chế độ máy chủ. Vui lòng đăng nhập máy chủ để xem kết quả theo buổi.", false);
-        } else {
-            DatabaseHelper helper = DatabaseHelper.getInstance(this);
-            for (java.util.Map.Entry<String, String> course : courses.entrySet()) {
-                if (!course.getKey().isEmpty() && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.getKey())) {
-                    button("Báo cáo buổi học · " + course.getValue(), () -> openSessionReport(course.getKey()));
+        if (getResources().getBoolean(R.bool.show_session_tools)) {
+            text("Báo cáo buổi học", true);
+            if (!new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode()) {
+                text("Báo cáo buổi học cần chế độ máy chủ. Vui lòng đăng nhập máy chủ để xem kết quả theo buổi.", false);
+            } else {
+                DatabaseHelper helper = DatabaseHelper.getInstance(this);
+                for (java.util.Map.Entry<String, String> course : courses.entrySet()) {
+                    if (!course.getKey().isEmpty() && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.getKey())) {
+                        button("Báo cáo buổi học · " + course.getValue(), () -> openSessionReport(course.getKey()));
+                    }
                 }
-            }
-            if (courses.size() == 1) text("Chưa có môn học trong phạm vi xem.", false);
-            List<StudentDetailRepository.Course> lookup = new ArrayList<>();
-            for (StudentDetailRepository.Course course : profile.reportCourses) {
-                if (!courses.containsKey(course.id)
-                        && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.id)) lookup.add(course);
-            }
-            if (!lookup.isEmpty()) {
-                text(getString(R.string.student_detail_session_lookup_notice), false);
-                button(getString(R.string.student_detail_session_lookup), () -> {
-                if (!model.sameIdentity() || !AccessPolicy.matchesIntentEmail(getIntent())) return;
-                String[] labels = new String[lookup.size()];
-                for (int i = 0; i < labels.length; i++) labels[i] = lookup.get(i).toString();
-                new AlertDialog.Builder(this).setTitle(R.string.student_detail_session_lookup)
-                        .setItems(labels, (dialog, index) -> openSessionReport(lookup.get(index).id))
-                        .setNegativeButton(android.R.string.cancel, null).show();
-                });
+                if (courses.size() == 1) text("Chưa có môn học trong phạm vi xem.", false);
+                List<StudentDetailRepository.Course> lookup = new ArrayList<>();
+                for (StudentDetailRepository.Course course : profile.reportCourses) {
+                    if (!courses.containsKey(course.id)
+                            && AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.id)) lookup.add(course);
+                }
+                if (!lookup.isEmpty()) {
+                    text(getString(R.string.student_detail_session_lookup_notice), false);
+                    button(getString(R.string.student_detail_session_lookup), () -> {
+                    if (!model.sameIdentity() || !AccessPolicy.matchesIntentEmail(getIntent())) return;
+                    String[] labels = new String[lookup.size()];
+                    for (int i = 0; i < labels.length; i++) labels[i] = lookup.get(i).toString();
+                    new AlertDialog.Builder(this).setTitle(R.string.student_detail_session_lookup)
+                            .setItems(labels, (dialog, index) -> openSessionReport(lookup.get(index).id))
+                            .setNegativeButton(android.R.string.cancel, null).show();
+                    });
+                }
             }
         }
         text("Lịch sử điểm danh", true);
@@ -363,14 +376,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show();
     }
 
-    private void iris() {
-        text("Trạng thái đăng ký Iris", true);
-        text(getString(R.string.student_detail_iris_unavailable), false);
-        text("Mắt trái: Chưa có thông tin xác nhận\nMắt phải: Chưa có thông tin xác nhận\n"
-                + "Thời gian đăng ký: Chưa có thông tin\nLần cập nhật gần nhất: Chưa có thông tin", false);
-        text("Đăng ký, đăng ký lại, kiểm tra trùng và kiểm tra nhận diện cần xác nhận danh tính, "
-                + "sự đồng ý của sinh viên và thiết bị Iris đã tích hợp.", false);
-    }
+
 
     private void text(String label, boolean heading) {
         TextView view = new TextView(this);

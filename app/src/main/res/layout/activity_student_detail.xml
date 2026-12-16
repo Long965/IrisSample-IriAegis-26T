@@ -9,9 +9,9 @@
         app:titleTextColor="@color/colorTextPrimary" app:navigationIcon="@drawable/ic_modern_back_dark" app:navigationContentDescription="@string/feature_back"  style="@style/UiToolbar"/>
     <com.google.android.material.tabs.TabLayout android:id="@+id/studentDetailTabs"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:background="@color/colorSurface" app:tabMode="fixed" app:tabGravity="fill"  style="@style/UiTabs"/>
+        android:background="@color/colorSurface" app:tabMode="scrollable" app:tabGravity="start"  style="@style/UiTabs"/>
     <ProgressBar android:id="@+id/studentDetailLoading" android:layout_width="48dp"
-        android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_margin="24dp" />
+        android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_margin="16dp" />
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:fillViewport="true">
         <LinearLayout android:id="@+id/studentDetailContent" android:layout_width="match_parent"

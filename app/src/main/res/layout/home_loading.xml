@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="20dp" android:alpha="0.5"
+    android:contentDescription="@string/home_load" android:background="@color/home_surface">
+    <View android:layout_width="92dp" android:layout_height="14dp" android:background="@color/home_line" />
+    <View android:layout_width="match_parent" android:layout_height="26dp"
+        android:layout_marginTop="14dp" android:background="@color/home_line" />
+    <View android:layout_width="146dp" android:layout_height="20dp"
+        android:layout_marginTop="26dp" android:background="@color/home_tint" />
+</LinearLayout>

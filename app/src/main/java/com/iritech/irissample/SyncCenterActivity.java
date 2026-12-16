@@ -27,7 +27,8 @@ public class SyncCenterActivity extends AppCompatActivity {
         super.onCreate(state);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         Bundle identity=getIntent().getBundleExtra("identity");if(identity==null){finish();return;}
         repository=new SyncCenterRepository(this,identity);if(!repository.authorized()){finish();return;}
-        LinearLayout content=FeatureUi.screen(this,getString(R.string.sync_center_title));FeatureUi.explain(FeatureUi.text(content,getString(R.string.sync_center_notice)));
+        LinearLayout content = QuickPanel.open(this, R.string.quick_sync, R.drawable.ic_home_sync);
+        QuickPanel.line(content, getString(R.string.sync_center_notice));
         message=FeatureUi.text(content,"");FeatureUi.status(message);
         sync=FeatureUi.button(content,getString(R.string.sync_center_now));sync.setEnabled(false);
         sync.setOnClickListener(v->{if(!repository.authorized()||!sync.isEnabled())return;sync.setEnabled(false);
@@ -53,7 +54,7 @@ public class SyncCenterActivity extends AppCompatActivity {
                 StringBuilder fingerprint=new StringBuilder(ready.online+":"+ready.pending+":"+ready.failed+":"+ready.deferred+":"+connected()+":"+running+":"+ready.history);
                 for(SyncCenterRepository.Review row:ready.reviews)fingerprint.append(row.student).append(row.subject).append(row.label);
                 String stamp=fingerprint.toString();if(stamp.equals(rendered))return;rendered=stamp;rows.removeAllViews();
-                if(!ready.online){FeatureUi.text(rows,getString(R.string.sync_center_local));return;}
+                if(!ready.online){QuickPanel.line(rows,getString(R.string.quick_local));return;}
                 FeatureUi.text(rows,getString(connected()?R.string.sync_center_online:R.string.sync_center_offline));
                 FeatureUi.text(rows,getString(R.string.sync_center_counts,ready.pending,ready.failed,ready.deferred));
                 FeatureUi.text(rows,getString(running?R.string.sync_center_running:R.string.sync_center_idle));
@@ -63,12 +64,14 @@ public class SyncCenterActivity extends AppCompatActivity {
                     SimpleDateFormat f=new SimpleDateFormat("dd/MM HH:mm:ss",Locale.getDefault());
                     FeatureUi.text(rows,getString(R.string.sync_center_history_row,f.format(new Date(h.getLong("at"))),getString(SyncCenterHistory.label(h.getString("type"))),h.getInt("pushed"),h.getInt("pulled"),h.getInt("failed")));
                 }catch(JSONException ignored){}
-                FeatureUi.heading(FeatureUi.text(rows,getString(R.string.sync_center_conflicts)));FeatureUi.text(rows,getString(R.string.sync_center_conflict_notice));
-                if(ready.reviews.isEmpty())FeatureUi.text(rows,getString(R.string.sync_center_review_empty));
-                for(SyncCenterRepository.Review row:ready.reviews){Button review=FeatureUi.button(rows,getString(R.string.sync_center_review,row.label));
-                    review.setOnClickListener(v->{if(!repository.authorized())return;int navigationEpoch=epoch;
-                        worker.execute(()->{Intent target=null;try{target=repository.review(row);}catch(RuntimeException ignored){}
-                            Intent accepted=target;handler.post(()->{if(active&&navigationEpoch==epoch&&repository.authorized()&&accepted!=null)startActivity(accepted);});});});}
+                if (getResources().getBoolean(R.bool.show_session_tools)) {
+                    FeatureUi.heading(FeatureUi.text(rows,getString(R.string.sync_center_conflicts)));FeatureUi.text(rows,getString(R.string.sync_center_conflict_notice));
+                    if(ready.reviews.isEmpty())FeatureUi.text(rows,getString(R.string.sync_center_review_empty));
+                    for(SyncCenterRepository.Review row:ready.reviews){Button review=FeatureUi.button(rows,getString(R.string.sync_center_review,row.label));
+                        review.setOnClickListener(v->{if(!repository.authorized())return;int navigationEpoch=epoch;
+                            worker.execute(()->{Intent target=null;try{target=repository.review(row);}catch(RuntimeException ignored){}
+                                Intent accepted=target;handler.post(()->{if(active&&navigationEpoch==epoch&&repository.authorized()&&accepted!=null)startActivity(accepted);});});});}
+                }
             });});
     }
     @Override protected void onResume(){super.onResume();if(repository==null||!repository.authorized()){finish();return;}active=true;epoch++;rendered=null;handler.post(tick);

@@ -301,7 +301,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         if (!EmailService.canSendLocalResetEmail()) {
             progressBar.setVisibility(View.GONE);
             buttonSendResetLink.setEnabled(true);
-            showError("Gửi mã qua email cần chế độ Server. Đặt lại bằng mống mắt hiện chưa khả dụng trong phiên bản này.");
+            showError("Gửi mã qua email chưa khả dụng khi chưa kết nối máy chủ.");
             return;
         }
 
@@ -402,7 +402,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
     
     private void resetPasswordWithIris() {
         if (!requireRecoveryContext()) return;
-        showError("Đặt lại mật khẩu bằng mống mắt hiện chưa khả dụng trong phiên bản này. Vui lòng dùng mã qua email ở chế độ Server.");
+        showError("Phương thức này chưa khả dụng. Vui lòng dùng mã qua email ở chế độ Server.");
     }
 
     private void showError(String message) {

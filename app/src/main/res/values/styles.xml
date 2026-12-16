@@ -16,7 +16,7 @@
         <item name="android:textColorSecondary">@color/colorTextSecondary</item>
         <item name="android:windowBackground">@color/colorBackground</item>
         <item name="android:statusBarColor">@color/colorBackground</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_icons_background</item>
         <item name="toolbarStyle">@style/UiToolbar</item>
         <item name="tabStyle">@style/UiTabs</item>
         <item name="alertDialogTheme">@style/UiDialog</item>
@@ -35,7 +35,7 @@
         <item name="android:textColorSecondary">@color/colorTextSecondary</item>
         <item name="android:windowBackground">@color/colorBackground</item>
         <item name="android:statusBarColor">@color/colorBackground</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_status_icons_background</item>
         <item name="toolbarStyle">@style/UiToolbar</item>
         <item name="tabStyle">@style/UiTabs</item>
         <item name="alertDialogTheme">@style/UiDialog</item>

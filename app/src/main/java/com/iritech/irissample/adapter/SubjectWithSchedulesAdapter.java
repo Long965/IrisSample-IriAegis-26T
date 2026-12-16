@@ -32,6 +32,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
     public interface OnSubjectActionListener {
         void onSubjectClick(SubjectWithSchedules subject);
         void onViewStudentsClick(SubjectWithSchedules subject);
+        void onHistoryClick(SubjectWithSchedules subject);
         void onImportStudentsClick(SubjectWithSchedules subject);
         void onMoreOptionsClick(SubjectWithSchedules subject, View anchor);
     }
@@ -100,6 +101,9 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         });
 
         // Nút import sinh viên
+        holder.itemView.findViewById(R.id.subjectDetailLegacyReports).setOnClickListener(v -> {
+            if (listener != null) listener.onHistoryClick(subject);
+        });
         holder.btnImportStudents.setOnClickListener(v -> {
             if (listener != null) {
                 listener.onImportStudentsClick(subject);

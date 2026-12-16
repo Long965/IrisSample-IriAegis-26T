@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/colorBackground"
+    android:background="@color/home_bg"
     tools:context=".StudentListActivity">
 
     <!-- Header -->
@@ -25,7 +25,7 @@
             android:layout_weight="1"
             android:maxLines="2"
             android:ellipsize="end"
-            android:text="Danh sách sinh viên"
+            android:text="Danh sách sinh viên" android:drawableStart="@drawable/ic_modern_people" android:drawablePadding="10dp" android:gravity="center_vertical"
             android:textSize="22sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary" />
@@ -66,12 +66,13 @@
                 android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
                 android:hint="Tìm kiếm sinh viên..."
                 android:inputType="text"
                 android:singleLine="true"  style="@style/UiInput"/>
 
             <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchFilterAttendance"
+                android:id="@+id/switchFilterAttendance" android:minHeight="48dp"
                 android:saveEnabled="false"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -131,8 +132,9 @@
                 android:layout_width="56dp"
                 android:layout_height="56dp"
                 android:contentDescription="@null"
-                android:src="@android:drawable/ic_menu_search"
-                app:tint="@color/colorTextHint" />
+                android:src="@drawable/ic_modern_people"
+                android:background="@drawable/home_round_icon" android:padding="14dp"
+                app:tint="@color/home_accent" />
 
             <TextView
                 android:id="@+id/tvEmptyMessage"
@@ -145,7 +147,7 @@
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvEmptySubMessage"
+                android:id="@+id/tvEmptySubMessage" android:gravity="center"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -289,7 +291,7 @@
             </com.iritech.irissample.EqualHeightButtonRow>
 
             <com.iritech.irissample.EqualHeightButtonRow
-                android:id="@+id/layoutStudentBatch"
+                android:id="@+id/layoutStudentBatch" android:layout_marginTop="12dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"

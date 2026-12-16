@@ -136,16 +136,24 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
                 android:id="@+id/btnViewStudents"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="Xem SV"
+                android:text="@string/row_students"
                 android:layout_marginEnd="6dp" />
 
             <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                android:id="@+id/btnImportStudents"
+                android:id="@id/subjectDetailLegacyReports"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="@string/row_history"
+                android:layout_marginStart="6dp" />
+
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                android:id="@+id/btnImportStudents" android:visibility="gone"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"

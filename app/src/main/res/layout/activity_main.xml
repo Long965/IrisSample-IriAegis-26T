@@ -1,60 +1,186 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/colorBackground">
- <com.google.android.material.appbar.AppBarLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:theme="@style/AppTheme" app:elevation="0dp" android:background="@color/colorBackground" android:elevation="0dp">
-  <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height" android:background="@color/colorBackground" app:title="@string/modern_brand" app:titleTextColor="@color/colorTextPrimary" app:popupTheme="@style/AppTheme.PopupOverlay"  style="@style/UiToolbar"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/home_bg">
+ <com.google.android.material.appbar.AppBarLayout android:id="@+id/appBarLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:theme="@style/AppTheme" app:elevation="0dp" android:background="@color/home_bg" android:elevation="0dp">
+  <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height" android:background="@color/home_bg" app:title="@string/modern_brand" app:titleTextColor="@color/home_ink" app:popupTheme="@style/AppTheme.PopupOverlay"  style="@style/UiToolbar"/>
  </com.google.android.material.appbar.AppBarLayout>
  <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
  <ScrollView android:id="@+id/tabHome" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false" android:scrollbars="none">
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/ui_gutter">
-  <LinearLayout android:id="@+id/openSmartSearch" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginBottom="20dp" android:gravity="center_vertical" android:background="@drawable/input_background" android:clickable="true" android:focusable="true" android:contentDescription="@string/search_title">
-   <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="16dp" android:paddingEnd="8dp" android:text="@string/search_hint" android:maxLines="1" android:ellipsize="end" android:textSize="15sp" android:textColor="@color/colorTextSecondary" />
-   <ImageButton android:id="@+id/openVoiceSearch" android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/ic_mic" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/voice_start" />
+  <TextView android:id="@+id/homeGreeting" style="@style/HomeLabel" android:text="@string/hello_teacher"
+      android:textColor="@color/home_ink" android:textSize="21sp" android:textStyle="bold" android:layout_marginBottom="14dp" />
+  <LinearLayout android:id="@+id/openSmartSearch" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:gravity="center_vertical" android:background="@drawable/me_action">
+      <EditText android:id="@id/smartSearchQuery" style="@style/HomeLabel" android:layout_width="0dp"
+          android:layout_weight="1" android:minHeight="56dp" android:paddingStart="14dp" android:paddingEnd="4dp"
+          android:background="@null" android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
+          android:inputType="text" android:maxLength="200" android:imeOptions="actionSearch" android:singleLine="true"
+          android:hint="@string/home_search" android:textColor="@color/home_ink" android:textColorHint="@color/home_muted" />
+      <ImageButton android:id="@+id/openVoiceSearch" android:layout_width="56dp" android:layout_height="56dp"
+          android:src="@drawable/ic_mic" app:tint="@color/home_accent"
+          android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/voice_start" />
   </LinearLayout>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:text="@string/home_today" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/colorTextPrimary" android:accessibilityHeading="true" />
-  <LinearLayout android:id="@+id/smartScheduleContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:layout_marginBottom="10dp" android:text="@string/modern_quick_access" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/colorTextPrimary" />
- <com.iritech.irissample.EqualHeightButtonRow android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp"><androidx.cardview.widget.CardView android:id="@+id/cardMonHoc" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginEnd="6dp" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="visible" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
-  <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_modern_icon" android:src="@drawable/ic_modern_course" android:contentDescription="@null" />
-  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/modern_courses" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/colorPrimaryDark"  android:accessibilityHeading="true"/>
- </LinearLayout>
-</androidx.cardview.widget.CardView><androidx.cardview.widget.CardView android:id="@+id/cardSinhVien" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="gone" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
-  <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_modern_icon" android:src="@drawable/ic_modern_people" android:contentDescription="@null" />
-  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/modern_students" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/colorPrimaryDark"  android:accessibilityHeading="true"/>
- </LinearLayout>
-</androidx.cardview.widget.CardView></com.iritech.irissample.EqualHeightButtonRow>
- <com.iritech.irissample.EqualHeightButtonRow android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp"><androidx.cardview.widget.CardView android:id="@+id/cardQuanLyAdmin" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginEnd="6dp" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="gone" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
-  <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_modern_icon" android:src="@drawable/ic_modern_shield" android:contentDescription="@null" />
-  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/modern_admins" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/colorPrimaryDark" android:accessibilityHeading="true"/>
- </LinearLayout>
-</androidx.cardview.widget.CardView><androidx.cardview.widget.CardView android:id="@+id/cardMockCheckin" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="gone" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="10dp">
-  <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@drawable/bg_modern_icon" android:src="@drawable/ic_modern_check" android:contentDescription="@null" />
-  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/modern_demo" android:textSize="17sp" android:textStyle="bold" android:textColor="@color/colorPrimaryDark" android:accessibilityHeading="true"/>
- </LinearLayout>
-</androidx.cardview.widget.CardView></com.iritech.irissample.EqualHeightButtonRow>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_modern_tint" android:orientation="vertical" android:padding="@dimen/ui_gutter">
-   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/modern_overview" android:textColor="@color/colorPrimaryDark" android:textSize="15sp" android:textStyle="bold" />
-   <TextView android:id="@+id/dashboardSummary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="@string/dashboard_unavailable" android:textSize="14sp" android:lineSpacingExtra="2dp" android:textColor="@color/colorTextPrimary" android:accessibilityLiveRegion="polite" />
-  </LinearLayout>
+  <LinearLayout android:id="@+id/inlineResults" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
+  <TextView android:id="@+id/homeToday" style="@style/HomeTitle" android:text="@string/home_today" />
+  <LinearLayout android:id="@+id/smartScheduleContent" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:orientation="vertical" />
+  <TextView android:id="@+id/homeScope" style="@style/HomeTitle" android:text="@string/modern_overview" />
+  <com.iritech.irissample.EqualHeightButtonRow android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:background="@color/home_surface">
+      <androidx.cardview.widget.CardView android:id="@+id/cardMonHoc" android:layout_width="0dp"
+          android:layout_height="match_parent" android:layout_weight="1" android:clickable="true"
+          android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="visible"
+          app:cardCornerRadius="0dp" app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
+          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:orientation="vertical" android:padding="14dp">
+              <TextView android:id="@+id/homeCourses" style="@style/HomeCount" android:text="@string/home_pending" />
+              <TextView android:id="@+id/homeCoursesLabel" style="@style/HomeLabel" android:text="@string/modern_courses" />
+          </LinearLayout>
+      </androidx.cardview.widget.CardView>
+      <androidx.cardview.widget.CardView android:id="@+id/cardSinhVien" android:layout_width="0dp"
+          android:layout_height="match_parent" android:layout_weight="1" android:clickable="true"
+          android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="gone"
+          app:cardCornerRadius="0dp" app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
+          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:orientation="vertical" android:padding="14dp">
+              <TextView android:id="@+id/homeStudents" style="@style/HomeCount" android:text="@string/home_pending" />
+              <TextView android:id="@+id/homeStudentsLabel" style="@style/HomeLabel" android:text="@string/modern_students" />
+          </LinearLayout>
+      </androidx.cardview.widget.CardView>
+  </com.iritech.irissample.EqualHeightButtonRow>
+    <androidx.cardview.widget.CardView android:id="@+id/cardQuanLyAdmin" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
+        android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="12dp"
+        app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
+    <LinearLayout android:clickable="false" android:focusable="false" android:layout_marginBottom="0dp" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_modern_shield" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_cardquanlyadmin"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_cardquanlyadmin"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+    </androidx.cardview.widget.CardView>
+    <androidx.cardview.widget.CardView android:id="@+id/cardMockCheckin" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
+        android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="12dp"
+        app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
+    <LinearLayout android:clickable="false" android:focusable="false" android:layout_marginBottom="0dp" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_modern_check" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_cardmockcheckin"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_cardmockcheckin"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+    </androidx.cardview.widget.CardView>
+  <TextView android:id="@+id/homeQuick" style="@style/HomeTitle" android:text="@string/home_quick" />
+  <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:id="@+id/openSchedule" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_calendar" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_openschedule"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_openschedule"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+  </FrameLayout>
+  <TextView android:id="@+id/dashboardSummary" style="@style/HomeLabel"
+      android:layout_marginTop="4dp" android:lineSpacingExtra="3dp"
+      android:text="@string/dashboard_unavailable" android:accessibilityLiveRegion="polite" />
  </LinearLayout></ScrollView>
- <ScrollView android:id="@+id/tabMe" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+ <ScrollView android:id="@+id/tabMe" android:background="@color/home_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/ui_gutter">
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openProfile" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/me_profile" />
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openSchedule" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/schedule_title" />
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openSyncCenter" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/sync_center_title" />
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openBackup" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/me_backup" android:visibility="gone" />
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openServer" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/me_server" />
-  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openLogout" style="@style/ButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:layout_marginBottom="8dp" android:gravity="start|center_vertical" android:text="@string/me_logout" />
-  <TextView android:id="@+id/tv_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:textSize="12sp" android:textColor="@color/colorTextSecondary" />
+  <TextView style="@style/HomeTitle" android:text="@string/me_account" />
+    <LinearLayout android:id="@+id/openProfile" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_account" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_openprofile"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_openprofile"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+  <TextView style="@style/HomeTitle" android:text="@string/me_system" />
+  <FrameLayout android:id="@+id/homeSync" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:id="@+id/openSyncCenter" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_sync" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_opensynccenter"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_opensynccenter"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+  </FrameLayout>
+    <LinearLayout android:id="@+id/openBackup" android:visibility="gone" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_backup" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_openbackup"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_openbackup"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/openServer" style="@style/CompactRow">
+        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+            android:background="@drawable/home_round_icon" android:contentDescription="@null"
+            app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_server" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+            <TextView style="@style/HomeLabel" android:text="@string/row_openserver"
+                android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+            <TextView style="@style/HomeLabel" android:text="@string/hint_openserver"
+                android:layout_marginTop="3dp" android:textSize="13sp" />
+        </LinearLayout>
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+            app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+    </LinearLayout>
+  <androidx.appcompat.widget.AppCompatButton android:id="@+id/openLogout"
+      style="@style/MeAction" android:text="@string/me_logout" app:drawableStartCompat="@drawable/ic_modern_logout"
+      android:layout_marginTop="10dp" android:textColor="@color/me_logout_color" app:drawableTint="@color/me_logout_color" />
+  <TextView android:id="@+id/tv_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:textSize="12sp" android:textColor="@color/home_muted" />
  </LinearLayout></ScrollView>
  </FrameLayout>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@color/colorCard">
-  <TextView android:id="@+id/navHome" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_home" android:text="@string/nav_home" />
-  <TextView android:id="@+id/navCourses" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_modern_course" android:text="@string/modern_courses" />
-  <TextView android:id="@+id/navMe" style="@style/AppNavItem" android:alpha="0.5" android:drawableTop="@drawable/ic_modern_people" android:text="@string/nav_me" />
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@color/home_surface">
+  <TextView android:id="@+id/navHome" style="@style/AppNavItem" android:textColor="@color/home_accent" app:drawableTint="@color/home_accent" android:minHeight="56dp" android:alpha="0.5" app:drawableTopCompat="@drawable/ic_home" android:text="@string/nav_home" />
+  <TextView android:id="@+id/navCourses" style="@style/AppNavItem" android:textColor="@color/home_accent" app:drawableTint="@color/home_accent" android:minHeight="56dp" android:alpha="0.5" app:drawableTopCompat="@drawable/ic_modern_course" android:text="@string/modern_courses" />
+  <TextView android:id="@+id/navMe" style="@style/AppNavItem" android:textColor="@color/home_accent" app:drawableTint="@color/home_accent" android:minHeight="56dp" android:alpha="0.5" app:drawableTopCompat="@drawable/ic_modern_people" android:text="@string/nav_me" />
  </LinearLayout>
  <Button android:id="@+id/btnMonHoc" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
  <Button android:id="@+id/btnQuanLyAdmin" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />

@@ -23,6 +23,7 @@ public class StudentSelfActivity extends AppCompatActivity {
     private LinearLayout content;
     private View loading;
     private Call<?> pending;
+    private HomeSearchPanel homeSearch;
     private int tab, requestGeneration;
     private final int[] pageOffsets = new int[5];
     private EditText contactEmail, contactPhone;
@@ -34,16 +35,18 @@ public class StudentSelfActivity extends AppCompatActivity {
         if (session == null) { requireLogin(); return; }
         setContentView(R.layout.activity_student_self);
         content = findViewById(R.id.studentSelfContent);
-        findViewById(R.id.openStudentSmartSearch).setOnClickListener(v -> {
-            if (StudentSession.current(this) == session)
-                startActivity(new Intent(this, SmartSearchActivity.class));
-        });
-        findViewById(R.id.openStudentQr).setOnClickListener(v -> {
-            if (StudentSession.current(this) == session) startActivity(new Intent(this, StudentQrActivity.class));
-        });
+        if (getResources().getBoolean(R.bool.show_session_tools)) {
+            findViewById(R.id.openStudentQr).setVisibility(android.view.View.VISIBLE);
+            findViewById(R.id.openStudentExceptions).setVisibility(android.view.View.VISIBLE);
+            findViewById(R.id.openStudentQr).setOnClickListener(v -> {
+                if (StudentSession.current(this) == session) startActivity(new Intent(this, StudentQrActivity.class));
+            });
+
+            findViewById(R.id.openStudentExceptions).setOnClickListener(v->{if(StudentSession.current(this)==session)startActivity(CrossDeviceActivity.studentIntent(this));});
+        }
         loading = findViewById(R.id.studentSelfLoading);
-        findViewById(R.id.openStudentExceptions).setOnClickListener(v->{if(StudentSession.current(this)==session)startActivity(CrossDeviceActivity.studentIntent(this));});
         api = createApi(session);
+        homeSearch = new HomeSearchPanel(this, findViewById(R.id.inlineResults), state, api, true);
         if (state != null) {
             for (int i = 1; i < pageOffsets.length; i++) pageOffsets[i] = Math.max(0, state.getInt("offset_" + i, 0));
             draftEmail = state.getString("contact_email"); draftPhone = state.getString("contact_phone");
@@ -51,16 +54,17 @@ public class StudentSelfActivity extends AppCompatActivity {
         findViewById(R.id.studentSelfLogout).setOnClickListener(v -> { StudentSession.clear(); requireLogin(); });
         TabLayout tabs = findViewById(R.id.studentSelfTabs);
         for (int label : new int[] { R.string.student_self_profile, R.string.student_self_courses,
-                R.string.student_self_legacy_history, R.string.student_self_iris, R.string.student_self_sessions })
+                R.string.student_self_legacy_history, R.string.student_self_sessions })
             tabs.addTab(tabs.newTab().setText(label));
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            public void onTabSelected(TabLayout.Tab selected) { tab = selected.getPosition(); load(pageOffsets[tab]); }
+            public void onTabSelected(TabLayout.Tab selected) { tab = selected.getPosition() == 3 ? 4 : selected.getPosition(); load(pageOffsets[tab]); }
             public void onTabUnselected(TabLayout.Tab selected) { }
             public void onTabReselected(TabLayout.Tab selected) { load(pageOffsets[tab]); }
         });
         tab = Math.max(0, Math.min(4, state == null ? getIntent().getIntExtra("initial_tab", 0)
                 : state.getInt("tab", 0)));
-        if (tab != 0) tabs.getTabAt(tab).select(); else load(pageOffsets[tab]);
+        if (tab == 3) tab = 0;
+        if (tab != 0) tabs.getTabAt(tab == 4 ? 3 : tab).select(); else load(pageOffsets[tab]);
     }
 
     protected StudentSelfApi createApi(StudentSession session) {
@@ -70,6 +74,7 @@ public class StudentSelfActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (homeSearch != null) homeSearch.resume();
         if (session != null && StudentSession.current(this) != session) requireLogin();
     }
 
@@ -80,13 +85,12 @@ public class StudentSelfActivity extends AppCompatActivity {
         int generation = ++requestGeneration;
         contactEmail = null; contactPhone = null;
         if (tab != 0) { draftEmail = null; draftPhone = null; }
-        content.removeAllViews(); loading.setVisibility(View.VISIBLE);
-        if (tab == 0 || tab == 3) {
+        content.removeAllViews(); loading.setVisibility(android.view.View.VISIBLE);
+        if (tab == 0) {
             Call<StudentSelfApi.ProfileResponse> call = api.profile(); pending = call;
             call.enqueue(callback(generation, offset, body -> {
                 if (body == null || body.student == null || !session.studentId.equals(body.student.student_id))
                     throw new IllegalStateException();
-                if (tab == 3) { line(getString(R.string.student_self_iris_unavailable)); return; }
                 StudentSelfApi.Profile p = body.student;
                 FeatureUi.heading(FeatureUi.text(content, value(p.full_name)));
                 line(getString(R.string.student_self_id, value(p.student_id)));
@@ -150,9 +154,12 @@ public class StudentSelfActivity extends AppCompatActivity {
             Call<StudentSelfApi.HistoryPage> call = api.history(offset); pending = call;
             call.enqueue(callback(generation, offset, page -> {
                 if (page == null || page.items == null) throw new IllegalStateException();
-                if (page.items.isEmpty()) line(getString(R.string.student_self_empty));
-                for (StudentSelfApi.History h : page.items)
-                    line(value(h.subject_id) + " · " + value(h.checkin_date) + " · " + value(h.checkin_time));
+                FeatureUi.heading(FeatureUi.text(content, getString(R.string.student_self_history)));
+                if (page.items.isEmpty()) line(getString(R.string.self_empty_history));
+                for (StudentSelfApi.History h : page.items) {
+                    line(getString(R.string.self_history_entry, value(h.subject_id),
+                            value(h.checkin_date), value(h.checkin_time)));
+                }
                 pages(offset, page.limit, page.has_more);
             }));
         }
@@ -270,9 +277,21 @@ public class StudentSelfActivity extends AppCompatActivity {
             state.putString("contact_phone", contactPhone.getText().toString());
         }
         for (int i = 1; i < pageOffsets.length; i++) state.putInt("offset_" + i, pageOffsets[i]);
+        if (homeSearch != null) homeSearch.save(state);
         state.putInt("tab", tab); super.onSaveInstanceState(state);
     }
+    @Override protected void onPause() {
+        if (homeSearch != null) homeSearch.pause();
+        super.onPause();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (homeSearch != null) homeSearch.permission(code, results);
+    }
+
     @Override protected void onDestroy() {
+        if (homeSearch != null) homeSearch.close();
         requestGeneration++; if (pending != null) pending.cancel(); super.onDestroy();
     }
 }

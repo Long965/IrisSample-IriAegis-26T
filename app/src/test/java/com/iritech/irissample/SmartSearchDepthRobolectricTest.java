@@ -12,7 +12,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
-/** Actual assistant UI -> explicit protected destination, synthetic Local DB only. */
+/** Typed search -> explicit protected destination, synthetic Local DB only. */
 @RunWith(RobolectricTestRunner.class) @Config(sdk=29,application=android.app.Application.class)
 public class SmartSearchDepthRobolectricTest {
     private android.content.Context context;private DatabaseHelper db;private ActivityController<SmartSearchActivity> controller;
@@ -33,10 +33,40 @@ public class SmartSearchDepthRobolectricTest {
         while(System.currentTimeMillis()<end){Shadows.shadowOf(Looper.getMainLooper()).idle();Button b=button(controller.get().getWindow().getDecorView(),text);if(b!=null)return b;Thread.sleep(15);}
         throw new AssertionError("Expected synthetic UI button: "+text);
     }
+    private Button firstCourse() throws Exception {
+        waitButton(context.getString(R.string.search_open, context.getString(R.string.search_profile)));
+        EditText query = controller.get().findViewById(R.id.smartSearchQuery);
+        query.setText("Android");
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, java.util.concurrent.TimeUnit.MILLISECONDS);
+        return waitButton(context.getString(R.string.search_open, "Android"));
+    }
+
+    @Test public void matchingCoursesRequireExplicitChoiceAndCarryCourseId() throws Exception {
+        Button first = firstCourse();
+        ViewGroup rows = (ViewGroup) first.getParent();
+        assertEquals(4, rows.getChildCount());
+        assertEquals(context.getString(R.string.search_course_detail, "A"), ((TextView)rows.getChildAt(0)).getText().toString());
+        assertEquals(context.getString(R.string.search_course_detail, "B"), ((TextView)rows.getChildAt(2)).getText().toString());
+        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
+        first.performClick();
+        Intent target = Shadows.shadowOf(controller.get()).getNextStartedActivity();
+        assertEquals(StudentListActivity.class.getName(), target.getComponent().getClassName());
+        assertEquals("A", target.getStringExtra("subject_id"));
+    }
+
+    @Test public void deletedCourseAfterSearchCannotNavigate() throws Exception {
+        Button first = firstCourse();
+        db.getWritableDatabase().execSQL("DELETE FROM subjects WHERE subject_id IN ('A','B')");
+        first.performClick();
+        assertNull(Shadows.shadowOf(controller.get()).getNextStartedActivity());
+        assertEquals(context.getString(R.string.search_unavailable),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+    }
     private void requestPdf()throws Exception{
         waitButton(context.getString(R.string.search_open,context.getString(R.string.search_profile)));
         ((EditText)controller.get().findViewById(R.id.smartSearchQuery)).setText("Xuất PDF môn Android tuần này");
-        waitButton(context.getString(R.string.assistant_submit)).performClick();
+        ((EditText) controller.get().findViewById(R.id.smartSearchQuery))
+                .onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
     }
     private boolean hasText(View view,String text){
         if(view instanceof TextView&&((TextView)view).getText().toString().equals(text))return true;
