@@ -81,13 +81,13 @@ public class AttendanceReferenceRobolectricTest {
         assertNotNull(tools); tools.performClick();
         androidx.appcompat.app.AlertDialog dialog = (androidx.appcompat.app.AlertDialog)
                 org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        dialog.getListView().performItemClick(null, 1, 1);
+        dialog.getListView().performItemClick(null, 0, 0);
         Intent launched = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(AttendanceExceptionActivity.class.getName(), launched.getComponent().getClassName());
         assertEquals(SUBJECT_ID, launched.getStringExtra("subject_id")); assertNotNull(launched.getBundleExtra("identity"));
         tools.performClick(); dialog = (androidx.appcompat.app.AlertDialog)
                 org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        AccessPolicy.signOut(); dialog.getListView().performItemClick(null, 1, 1);
+        AccessPolicy.signOut(); dialog.getListView().performItemClick(null, 0, 0);
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
