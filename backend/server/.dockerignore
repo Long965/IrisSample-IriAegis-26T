@@ -1,22 +1,3 @@
-# Keep local credentials, databases, backups and build/test caches out of images.
-.env
-.env.*
-!.env.example
-*.db
-*.db-*
-*.sqlite
-*.sqlite3
-*.sql
-*.dump
-backups/
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.coverage
-htmlcov/
-.git/
 __pycache__/
 **/__pycache__/
 .pytest_cache/

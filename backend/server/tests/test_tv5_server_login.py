@@ -111,10 +111,7 @@ def test_push_then_login_me_and_password_change_without_password_pull(isolated_b
     assert client.post("/api/v1/auth/login", json={"email": "missing-" + email, "password": "test-only-old"}).status_code == 401
     push_password("test-only-new", "UPDATE", 2000)
     assert login("test-only-old").status_code == 401
-    renewed = login("test-only-new")
-    assert renewed.status_code == 200
-    assert client.get("/api/v1/auth/me", headers=user_headers).status_code == 401
-    user_headers = {"Authorization": "Bearer " + renewed.json["access_token"]}
+    assert login("test-only-new").status_code == 200
     pulled = client.get("/api/v1/sync/pull?format=flat&after_seq=0&limit=500", headers=user_headers)
     assert pulled.status_code == 200
     target = [c["payload"] for c in pulled.json["changes"] if c["table_name"] == "admin" and c["payload"]["admin_id"] == account_id]

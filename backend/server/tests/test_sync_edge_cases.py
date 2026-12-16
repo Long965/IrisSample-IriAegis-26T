@@ -180,10 +180,7 @@ def test_checkin_with_foreign_checkin_id_does_not_overwrite_other_record(api, v1
     thì phải là hai bản ghi riêng."""
     code, s1, s2, c1, c2 = new_code(), new_sid(), new_sid(), new_uuid(), new_uuid()
     assert push(api, v1, hdr, {"subjects": [subject(code)],
-                               "students": [student(s1), student(s2)],
-                               "enrollments": [{"student_id": sid, "subject_id": code,
-                                                "uuid": new_uuid(), "updated_at": iso(0)}
-                                               for sid in (s1, s2)]}).status_code == 200
+                               "students": [student(s1), student(s2)]}).status_code == 200
     rec = lambda stu, u, ts, **x: {"student_id": stu, "subject_id": code, "checkin_time": "07:00:00",
                                    "checkin_date": "2026-11-09", "uuid": u, "updated_at": ts, **x}
     assert push(api, v1, hdr, {"checkin_history": [rec(s1, c1, iso(0))]}).status_code == 200

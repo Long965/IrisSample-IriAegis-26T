@@ -1,10 +1,10 @@
 import os
 from pathlib import Path
 import yaml
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
+from werkzeug.exceptions import HTTPException
 
 db = SQLAlchemy()
 migrate = Migrate()
@@ -18,20 +18,7 @@ def _load_openapi_text() -> str:
     ]
     for path in candidates:
         if path.is_file():
-            spec = yaml.safe_load(path.read_text(encoding="utf-8"))
-            qr = yaml.safe_load((Path(__file__).resolve().parent / "qr_openapi.yml").read_text(encoding="utf-8"))
-            collaboration = yaml.safe_load((Path(__file__).resolve().parent / "collaboration_openapi.yml").read_text(encoding="utf-8"))
-            spec.setdefault("paths", {}).update(qr["paths"])
-            spec["paths"].update(collaboration["paths"])
-            for kind in ("schemas", "responses", "securitySchemes"):
-                target = spec.setdefault("components", {}).setdefault(kind, {})
-                for name, value in qr.get("components", {}).get(kind, {}).items():
-                    if name not in target:
-                        target[name] = value
-                for name, value in collaboration.get("components", {}).get(kind, {}).items():
-                    if name not in target:
-                        target[name] = value
-            return yaml.safe_dump(spec, sort_keys=False, allow_unicode=True)
+            return path.read_text(encoding="utf-8")
     raise FileNotFoundError("Không tìm thấy tệp đặc tả openapi.yml.")
 
 
@@ -79,55 +66,17 @@ def create_app():
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["SECRET_KEY"] = secret_key
 
-    # 100 sync records can each contain a base64-encoded 256 KiB photo.
-    try:
-        request_limit = int(os.environ.get("MAX_REQUEST_BYTES", 40 * 1024 * 1024))
-        if request_limit <= 0:
-            raise ValueError
-    except ValueError as exc:
-        raise RuntimeError("MAX_REQUEST_BYTES must be a positive integer") from exc
-    app.config["MAX_CONTENT_LENGTH"] = request_limit
-
-    @app.before_request
-    def reject_oversized_request():
-        # Reject declared oversize bodies before authentication/DB/queue work.
-        # MAX_CONTENT_LENGTH also bounds reads performed by Werkzeug parsers.
-        if request.content_length is not None and request.content_length > request_limit:
-            raise RequestEntityTooLarge()
-
-    @app.errorhandler(413)
-    def handle_413(err):
-        return jsonify({"error": {
-            "code": "PAYLOAD_TOO_LARGE",
-            "message": "Request body exceeds the configured size limit.",
-        }}), 413
-
     db.init_app(app)
 
     migrate.init_app(app, db)   
 
     # Import models để Flask-Migrate / Alembic nhận diện đầy đủ 6 bảng
     from app import models  # noqa: F401
-    from app import qr_models  # noqa: F401
-    from app import collaboration_models  # noqa: F401
     from app.routes import api_bp
 
     # Đăng ký blueprint ở cả /api/v1 (chuẩn có version) và gốc / (tương thích ngược)
     app.register_blueprint(api_bp, url_prefix="/api/v1")
     app.register_blueprint(api_bp, name="api_root", url_prefix="")
-    from app.student_routes import student_bp
-    app.register_blueprint(student_bp, url_prefix="/api/v1")
-    app.register_blueprint(student_bp, name="student_self_root", url_prefix="")
-    from app.session_routes import session_bp
-    app.register_blueprint(session_bp, url_prefix="/api/v1")
-    app.register_blueprint(session_bp, name="attendance_sessions_root", url_prefix="")
-    from app.admin_routes import admin_bp
-    app.register_blueprint(admin_bp, url_prefix="/api/v1")
-    app.register_blueprint(admin_bp, name="admin_lifecycle_root", url_prefix="")
-    from app.qr_routes import qr_bp
-    app.register_blueprint(qr_bp, url_prefix="/api/v1")
-    from app.collaboration_routes import collaboration_bp
-    app.register_blueprint(collaboration_bp, url_prefix="/api/v1")
 
     @app.route("/openapi.yml", methods=["GET"])
     @app.route("/api/v1/openapi.yml", methods=["GET"])
@@ -220,7 +169,7 @@ def create_app():
 
     @app.cli.command("seed-admin")
     def seed_admin_command():
-        """Seed samples only on the dedicated isolated test database."""
+        """Tạo sẵn tài khoản Super Admin và Admin mẫu phục vụ kiểm thử."""
         from seed_admin import seed_default_admins
 
         seed_default_admins()
@@ -262,6 +211,16 @@ def create_app():
             )
         ).scalar()
         print(f"[3] Kiểu dữ liệu face_embedding: {vec_type}")
+
+    # API kiểm tra Flask Server
+        @app.get("/health")
+        def health():
+            return {
+                "status": "ok",
+                "service": "attendance-server"
+            }, 200
+        
+         
 
     return app
 

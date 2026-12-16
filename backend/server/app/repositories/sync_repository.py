@@ -1,5 +1,4 @@
 from datetime import timedelta
-from uuid import uuid4
 import math
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError, DataError
@@ -11,7 +10,6 @@ from app.models import (
     Enrollment,
     CheckinHistory,
     EmailRecipient,
-    AuditEvent,
 )
 from app.repositories.base_repository import BaseRepository
 from app.csv_validation import valid_contact, valid_time_slot
@@ -43,13 +41,6 @@ TABLE_NAME_ALIASES = {
 }
 
 TABLE_PRIORITY = {name: idx for idx, (name, _) in enumerate(SYNC_TABLES)}
-
-
-def _record_sync_audit(request_id, actor, table_name, target, action):
-    # Store identifiers only, never sync payloads (profiles, credentials, biometrics).
-    db.session.add(AuditEvent(request_id=request_id, actor_type="ADMIN",
-        actor_id=actor.admin_id, action="SYNC_" + action,
-        target_type=table_name.upper(), target_id=target.uuid, result="SUCCESS"))
 
 
 def _hash_password_if_needed(raw_password: str) -> str:
@@ -208,13 +199,6 @@ class SyncRepository(BaseRepository):
 
     @staticmethod
     def _find_existing(table_name: str, model_cls, item: dict):
-        if table_name == "checkin_history" and all(item.get(key) for key in
-                ("student_id", "subject_id", "checkin_date")):
-            # Legacy clients support one checkin per subject/day. Serialize this
-            # key until explicit session IDs replace the legacy daily contract.
-            identity = repr((item["student_id"], item["subject_id"], item["checkin_date"]))
-            db.session.execute(sa.text("SELECT pg_advisory_xact_lock(hashtextextended(:identity,0))"),
-                               {"identity": identity})
         if table_name == "students":
             # Serialize recovery decisions with concurrent avatar edits/removals.
             query = Student.query.populate_existing().with_for_update()
@@ -254,11 +238,6 @@ class SyncRepository(BaseRepository):
                     subject_id=item["subject_id"],
                 ).first()
 
-        elif table_name == "checkin_history":
-            if all(item.get(key) for key in ("student_id", "subject_id", "checkin_date")):
-                return CheckinHistory.query.filter_by(student_id=item["student_id"],
-                    subject_id=item["subject_id"], checkin_date=item["checkin_date"], deleted_at=None).first()
-
         elif table_name == "email_recipients":
             if item.get("subject_id") and item.get("email_address"):
                 found = EmailRecipient.query.filter_by(
@@ -271,7 +250,7 @@ class SyncRepository(BaseRepository):
         return None
 
     @staticmethod
-    def _push_outbox_change_list(changes_list: list, actor, request_id) -> dict:
+    def _push_outbox_change_list(changes_list: list) -> dict:
         """
         Xử lý danh sách SyncChange từ Android SyncPushRequest:
         [{"change_id", "uuid", "table_name", "operation": "INSERT"|"UPDATE"|"DELETE", "payload": {...}, "updated_at"}]
@@ -302,10 +281,6 @@ class SyncRepository(BaseRepository):
             return (priority, idx)
 
         indexed_changes.sort(key=_sort_key)
-
-        # Memberships and their dependent profiles/attendance form one unit. A
-        # rejected row must never leave its dependents committed or acknowledged.
-        batch = db.session.begin_nested()
 
         for _, change in indexed_changes:
             if not isinstance(change, dict):
@@ -339,9 +314,6 @@ class SyncRepository(BaseRepository):
 
             now = BaseRepository.get_current_time()
             incoming_updated_at = BaseRepository.parse_datetime(merged_item.get("updated_at")) or now
-            versioned_student = table_name == "students" and "expected_seq" in change
-            if versioned_student:
-                incoming_updated_at = now
             if operation == "DELETE":
                 incoming_deleted_at = BaseRepository.parse_datetime(merged_item.get("deleted_at")) or incoming_updated_at
                 merged_item["deleted_at"] = incoming_deleted_at
@@ -356,20 +328,14 @@ class SyncRepository(BaseRepository):
                     existing = SyncRepository._find_existing(table_name, model_cls, merged_item)
 
                     if existing is not None:
-                        if table_name == "checkin_history" and existing.uuid != rec_uuid and operation != "DELETE":
-                            skipped_counts[table_name] += 1
-                        elif (
+                        if (
                             incoming_updated_at is not None
                             and existing.updated_at is not None
-                            and incoming_updated_at < existing.updated_at and not versioned_student
+                            and incoming_updated_at < existing.updated_at
                         ):
                             skipped_counts[table_name] += 1
                         else:
                             if operation == "DELETE":
-                                if table_name == "admin":
-                                    from app.authorization import guard_admin_lifecycle
-                                    guard_admin_lifecycle(existing, merged_item, incoming_deleted_at)
-                                    SyncRepository._revoke_admin_on_delete_transition(existing, incoming_deleted_at)
                                 existing.deleted_at = incoming_deleted_at
                                 existing.updated_at = incoming_updated_at
                             else:
@@ -382,10 +348,6 @@ class SyncRepository(BaseRepository):
                                     is_new=False,
                                 )
                             applied_counts[table_name] += 1
-                            _record_sync_audit(request_id, actor, table_name, existing,
-                                               "DELETE" if operation == "DELETE" else "UPDATE")
-                            if versioned_student:
-                                existing.seq = db.session.execute(sa.select(sa.func.nextval("global_sync_seq"))).scalar_one()
                     else:
                         if operation == "DELETE":
                             # Bản ghi cần xóa chưa từng tồn tại trên Server -> coi như đã xử lý xong
@@ -402,7 +364,6 @@ class SyncRepository(BaseRepository):
                             )
                             db.session.add(new_obj)
                             applied_counts[table_name] += 1
-                            _record_sync_audit(request_id, actor, table_name, new_obj, "CREATE")
 
                     db.session.flush()
 
@@ -412,27 +373,13 @@ class SyncRepository(BaseRepository):
                     synced_uuids.append(str(rec_uuid))
 
             except (IntegrityError, DataError, ValueError) as exc:
-                # Driver messages may contain SQL parameters, credentials or
-                # biometric payloads. Only our semantic validation is public.
-                errors.append(str(exc) if isinstance(exc, ValueError) else
-                              "Dữ liệu không đáp ứng kiểu, giới hạn hoặc ràng buộc cơ sở dữ liệu.")
+                orig_msg = str(getattr(exc, "orig", exc))
+                errors.append(orig_msg)
                 if change_id:
                     failed_change_ids.append(str(change_id))
                 if rec_uuid:
                     failed_uuids.append(str(rec_uuid))
 
-        if errors:
-            batch.rollback()
-            applied_counts = {t: 0 for t, _ in SYNC_TABLES}
-            skipped_counts = {t: 0 for t, _ in SYNC_TABLES}
-            synced_change_ids = []
-            synced_uuids = []
-            failed_change_ids = [str(row.get('change_id') or row.get('uuid'))
-                                 for row in changes_list if row.get('change_id') or row.get('uuid')]
-            failed_uuids = [str(row.get('uuid') or row.get('change_id'))
-                            for row in changes_list if row.get('uuid') or row.get('change_id')]
-        else:
-            batch.commit()
         db.session.commit()
         latest_seq = SyncRepository.get_latest_seq()
 
@@ -440,7 +387,6 @@ class SyncRepository(BaseRepository):
             "status": "ok",
             "success": len(failed_change_ids) == 0 or len(synced_change_ids) > 0,
             "synced_change_ids": synced_change_ids,
-            "student_versions": {row.uuid: int(row.seq) for row in Student.query.filter(Student.uuid.in_(synced_uuids)).all()},
             "failed_change_ids": failed_change_ids,
             "synced_uuids": synced_uuids,
             "failed_uuids": failed_uuids,
@@ -451,7 +397,7 @@ class SyncRepository(BaseRepository):
         }
 
     @staticmethod
-    def push_changes(payload: dict, actor=None) -> dict:
+    def push_changes(payload: dict) -> dict:
         """
         Xử lý đẩy dữ liệu (Upsert + Soft Delete) cho 6 bảng theo thứ tự cha -> con.
         Chiến lược xung đột: Last-Write-Wins (LWW) dựa trên updated_at.
@@ -459,36 +405,6 @@ class SyncRepository(BaseRepository):
         1. Định dạng Outbox List từ Android SyncManager: {"device_id": ..., "changes": [{"uuid", "table_name", "operation", "payload", "updated_at"}]}
         2. Định dạng Object gom theo bảng: {"students": [...], "subjects": [...]} (hoặc {"changes": {"students": [...]}})
         """
-        from app.authorization import canonical_sync_payload, authorize_sync_push
-        payload = canonical_sync_payload(payload)
-        authorize_sync_push(payload, actor)
-        request_id = str(uuid4())
-        if isinstance(payload.get("changes"), list):
-            # New clients pin Student edits to the exact server snapshot they
-            # edited. Legacy clients retain their historical timestamp contract.
-            conflicts = []
-            for change in payload["changes"]:
-                if change["table_name"] != "students" or "expected_seq" not in change:
-                    continue
-                expected = change["expected_seq"]
-                if type(expected) is not int or expected < -1:
-                    raise ValueError("Invalid expected Student sequence.")
-                item = {**change.get("payload", {}), "uuid": change.get("uuid")}
-                current = SyncRepository._find_existing("students", Student, item)
-                actual = int(current.seq) if current is not None else 0
-                if expected != actual:
-                    conflicts.append({"change_id": str(change.get("change_id")),
-                                      "uuid": change.get("uuid"), "current_seq": actual})
-            if conflicts:
-                db.session.rollback()
-                return {"success": False, "synced_change_ids": [], "synced_uuids": [],
-                        "failed_change_ids": [str(c.get("change_id") or c.get("uuid")) for c in payload["changes"]],
-                        "conflicts": conflicts, "error_message": "VERSION_CONFLICT: review Student edits in Sync Center."}
-            # A matched revision supersedes wall-clock LWW for opted-in rows.
-            # Use server time rather than a potentially skewed phone clock.
-            for change in payload["changes"]:
-                if change["table_name"] == "students" and "expected_seq" in change:
-                    change["updated_at"] = BaseRepository.to_epoch_ms(BaseRepository.get_current_time())
         if not isinstance(payload, dict):
             raise ValueError("Body JSON phải là một object.")
 
@@ -499,7 +415,7 @@ class SyncRepository(BaseRepository):
                         or (str(change.get("operation") or "").upper() != "DELETE"
                             and not isinstance(change.get("payload"), dict))):
                     raise ValueError("Mỗi thay đổi cần table_name và payload dạng JSON object, trừ DELETE.")
-            return SyncRepository._push_outbox_change_list(payload["changes"], actor, request_id)
+            return SyncRepository._push_outbox_change_list(payload["changes"])
 
         changes_root = payload.get("changes") if isinstance(payload.get("changes"), dict) else payload
 
@@ -527,11 +443,6 @@ class SyncRepository(BaseRepository):
                 existing = SyncRepository._find_existing(table_name, model_cls, item)
 
                 if existing is not None:
-                    if (table_name == "checkin_history" and item.get("uuid")
-                            and existing.uuid != item["uuid"] and incoming_deleted_at is None):
-                        skipped_counts[table_name] += 1
-                        synced_uuids.append(item["uuid"])
-                        continue
                     # Last-Write-Wins: UUID của thiết bị khác không được bỏ qua thời gian cập nhật.
                     if (
                         incoming_updated_at is not None
@@ -560,7 +471,6 @@ class SyncRepository(BaseRepository):
                         is_new=False,
                     )
                     target_obj = existing
-                    audit_action = "DELETE" if incoming_deleted_at is not None else "UPDATE"
                 else:
                     new_obj = model_cls()
                     SyncRepository._apply_fields(
@@ -573,9 +483,7 @@ class SyncRepository(BaseRepository):
                     )
                     db.session.add(new_obj)
                     target_obj = new_obj
-                    audit_action = "CREATE"
 
-                _record_sync_audit(request_id, actor, table_name, target_obj, audit_action)
                 db.session.flush()
                 applied_counts[table_name] += 1
                 if getattr(target_obj, "uuid", None):
@@ -598,14 +506,6 @@ class SyncRepository(BaseRepository):
         }
 
     @staticmethod
-    def _revoke_admin_on_delete_transition(admin, deleted_at):
-        """Restoring a soft-deleted account must require fresh credentials."""
-        if (admin.deleted_at is None) != (deleted_at is None):
-            admin.auth_version = (admin.auth_version or 0) + 1
-            admin.reset_token = None
-            admin.expire_at = None
-
-    @staticmethod
     def _apply_fields(
         table_name: str,
         obj,
@@ -614,20 +514,6 @@ class SyncRepository(BaseRepository):
         incoming_deleted_at=None,
         is_new: bool = False,
     ):
-        if table_name == "subjects" and incoming_deleted_at is None:
-            previous_instructor = getattr(obj, "instructor_id", None)
-            instructor_id = item.get("instructor_id", previous_instructor)
-            if instructor_id is not None and (is_new or instructor_id != previous_instructor):
-                instructor = db.session.get(Admin, instructor_id)
-                if (instructor is None or not instructor.is_active
-                        or instructor.deleted_at is not None
-                        or instructor.role not in {"ADMIN", "SUPER_ADMIN"}):
-                    raise ValueError("Assigned instructor must be an active staff account.")
-        if table_name == "admin":
-            from app.authorization import guard_admin_lifecycle
-            guard_admin_lifecycle(obj, item, incoming_deleted_at)
-            if not is_new and "deleted_at" in item:
-                SyncRepository._revoke_admin_on_delete_transition(obj, incoming_deleted_at)
         if table_name == "students" and item.get("media_backfill") is True:
             if is_new:
                 raise ValueError("Media recovery requires an existing student.")
@@ -682,6 +568,8 @@ class SyncRepository(BaseRepository):
                 "description",
                 "role",
                 "admin_code",
+                "reset_token",
+                "expire_at",
                 "is_first_login",
                 "has_iris",
                 "face_embedding",

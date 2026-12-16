@@ -32,3 +32,20 @@ class CheckinSyncHashTest(unittest.TestCase):
             self.assertEqual(student.checkin_password, original)
         student.checkin_password = "raw-password"
         self.assertNotIn("checkin_password", student.to_dict(include_checkin_password=True))
+
+
+class CheckinNoDoubleHashTest(unittest.TestCase):
+    def test_client_hash_is_kept_and_raw_password_is_hashed(self):
+        from app.auth import hash_checkin_password_if_needed, verify_password
+
+        salt = bytes(range(16))
+        digest = hashlib.pbkdf2_hmac("sha256", b"test-checkin-only", salt, 600_000)
+        client_hash = f"$checkin$1$600000${salt.hex()}${digest.hex()}"
+        self.assertEqual(hash_checkin_password_if_needed(client_hash), client_hash)
+
+        legacy = hash_password("test-checkin-only")
+        self.assertEqual(hash_checkin_password_if_needed(legacy), legacy)
+
+        hashed_raw = hash_checkin_password_if_needed("test-checkin-only")
+        self.assertTrue(hashed_raw.startswith("pbkdf2_sha256$"))
+        self.assertTrue(verify_password("test-checkin-only", hashed_raw))

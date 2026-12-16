@@ -6,6 +6,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-attendance_server}
+    ports:
+      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,14 +20,10 @@ services:
   redis:
     image: redis:alpine
     container_name: hkdn_redis
-    command: ["/bin/sh", "/usr/local/bin/irisaegis-redis-start.sh"]
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
-    volumes:
-      - ./redis/start.sh:/usr/local/bin/irisaegis-redis-start.sh:ro
-    networks: [queue]
+    ports:
+      - "6379:6379"
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user attendance ping | grep -qx PONG"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -34,12 +32,13 @@ services:
   api:
     build: ./server
     container_name: hkdn_api
-    command: gunicorn -w 4 -k gevent "app:create_app()" --bind 0.0.0.0:5000
+    command: gunicorn -w 4 -k gevent --reload "app:create_app()" --bind 0.0.0.0:5000
     volumes:
+      - ./server:/app
       - ./docs:/docs:ro
       - ../app/src/main/assets/mobile_face_net.tflite:/models/mobile_face_net.tflite:ro
     ports:
-      - "127.0.0.1:5000:5000"
+      - "5000:5000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
       interval: 10s
@@ -48,9 +47,10 @@ services:
       start_period: 10s
     environment:
       - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
-      - REDIS_URL=${REDIS_URL:?Set authenticated REDIS_URL}
+      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/attendance_test
+      - TEST_BASE_URL=http://localhost:5000
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY}
-      - MAX_REQUEST_BYTES=${MAX_REQUEST_BYTES:-41943040}
       - BREVO_SMTP_LOGIN=${BREVO_SMTP_LOGIN:-}
       - BREVO_SMTP_KEY=${BREVO_SMTP_KEY:-}
       - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-}
@@ -58,7 +58,6 @@ services:
       - FACE_ENROLL_DIMENSION=${FACE_ENROLL_DIMENSION:-192}
       - FACE_MODEL_512_PATH=${FACE_MODEL_512_PATH:-}
       - FACE_MATCH_THRESHOLD_512=${FACE_MATCH_THRESHOLD_512:-}
-    networks: [default, queue]
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,12 +70,14 @@ services:
     container_name: hkdn_worker
     command: python worker.py
     volumes:
+      - ./server:/app
       - ./docs:/docs:ro
     environment:
       - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL}
-      - REDIS_URL=${REDIS_URL:?Set authenticated REDIS_URL}
+      - TEST_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/attendance_test
+      - TEST_BASE_URL=http://localhost:5000
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY}
-    networks: [default, queue]
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,7 +87,3 @@ services:
 
 volumes:
   pgdata:
-
-networks:
-  queue:
-    internal: true
