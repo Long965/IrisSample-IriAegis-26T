@@ -91,6 +91,6 @@ public class LivenessEvaluationTest {
                 LivenessEvaluationManager.evaluateTestCases(antiSpoofHelper, realSequences, spoofSequences);
 
         assertNotNull("Kết quả đánh giá không được null", metrics);
-        Log.d(TAG, "📊 KẾT QUẢ ĐÁNH GIÁ THỰC TẾ (JAVA): " + metrics);
+        Log.d(TAG, "KET QUA DANH GIA THUC TE (JAVA): " + metrics);
     }
 }

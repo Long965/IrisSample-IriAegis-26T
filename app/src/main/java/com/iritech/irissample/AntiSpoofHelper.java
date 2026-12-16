@@ -249,8 +249,8 @@ public class AntiSpoofHelper {
         float avgSpoofScore = totalSpoofScore / validFramesCount;
         boolean isReal = avgRealScore >= REAL_THRESHOLD;
 
-        Log.d(TAG, String.format("Kết quả chuỗi %d frames -> AvgRealScore: %.3f, AvgSpoofScore: %.3f => isReal: %b",
-                validFramesCount, avgRealScore, avgSpoofScore, isReal));
+        Log.d(TAG, String.format("KET QUA CHUOI %d FRAMES -> AvgRealScore: %.3f, AvgSpoofScore: %.3f => KET LUAN: %s",
+                validFramesCount, avgRealScore, avgSpoofScore, isReal ? "REAL (Nguoi that)" : "SPOOF (Gia mao)"));
 
         return new AntiSpoofResult(isReal, avgRealScore, avgSpoofScore);
     }
