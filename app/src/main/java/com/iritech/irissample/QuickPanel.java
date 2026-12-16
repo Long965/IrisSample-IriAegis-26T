@@ -31,6 +31,8 @@ final class QuickPanel {
         android.widget.Button close = new androidx.appcompat.widget.AppCompatButton(activity, null, 0);
         close.setText(R.string.quick_close);
         close.setAllCaps(false);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(gap, 0, gap, 0);
         close.setTextColor(activity.getColor(R.color.home_accent));
         close.setBackgroundResource(R.drawable.me_action);
         close.setMinHeight(FeatureUi.dp(activity, 48));

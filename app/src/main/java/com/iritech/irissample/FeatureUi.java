@@ -89,7 +89,9 @@ final class FeatureUi {
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         ViewGroup.LayoutParams old = title.getLayoutParams();
         parent.removeView(title);
-        row.addView(backButton(activity));
+        android.widget.ImageButton back = backButton(activity);
+        back.setColorFilter(title.getCurrentTextColor()); // mũi tên cùng màu tiêu đề, không chìm vào nền
+        row.addView(back);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         parent.addView(row, index, old);
     }
