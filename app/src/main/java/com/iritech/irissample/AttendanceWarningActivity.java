@@ -1,7 +1,6 @@
 package com.iritech.irissample;
 
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -18,9 +17,6 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.chip.ChipGroup;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
@@ -42,6 +38,8 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     private String subjectName = "";
     private AttendanceSummary summary;
     private boolean observingSync;
+    /** null là xem tất cả. */
+    private AttendanceSummary.Level filter;
     private final Adapter adapter = new Adapter();
     private final List<AttendanceSummary.Row> shown = new ArrayList<>();
 
@@ -62,8 +60,9 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
         findViewById(R.id.btnExportWarning).setOnClickListener(v -> pickFile());
-        this.<ChipGroup>findViewById(R.id.chipGroupWarning)
-                .setOnCheckedStateChangeListener((group, checked) -> showRows());
+        findViewById(R.id.btnFilterAll).setOnClickListener(v -> show(null));
+        findViewById(R.id.btnFilterDanger).setOnClickListener(v -> show(AttendanceSummary.Level.DANGER));
+        findViewById(R.id.btnFilterWarning).setOnClickListener(v -> show(AttendanceSummary.Level.WARNING));
         load();
     }
 
@@ -96,26 +95,39 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         summary = AttendanceSummary.load(dbHelper.getReadableDatabase(), subjectId,
                 range == null ? null : range[0], range == null ? null : range[1]);
 
-        setText(R.id.textWarningSubject, subjectId + " - " + subjectName);
-        setText(R.id.textStatSessions, String.valueOf(summary.totalSessions));
-        setText(R.id.textStatDanger, String.valueOf(summary.count(AttendanceSummary.Level.DANGER)));
-        setText(R.id.textStatWarning, String.valueOf(summary.count(AttendanceSummary.Level.WARNING)));
+        setText(R.id.textWarningSubject, "Môn học: " + subjectName);
+        setText(R.id.textWarningSummary, "Đã điểm danh " + summary.totalSessions + " buổi");
+        setText(R.id.btnFilterAll, "Tất cả (" + summary.rows.size() + ")");
+        setText(R.id.btnFilterDanger, "Quá " + AttendanceSummary.DANGER_PERCENT + "% ("
+                + summary.count(AttendanceSummary.Level.DANGER) + ")");
+        setText(R.id.btnFilterWarning, "Sắp quá (" + summary.count(AttendanceSummary.Level.WARNING) + ")");
+        showRows();
+    }
+
+    private void show(AttendanceSummary.Level level) {
+        filter = level;
         showRows();
     }
 
     /** Bộ lọc chỉ đổi danh sách đang xem; file xuất luôn đủ cả lớp. */
     private void showRows() {
-        int checked = this.<ChipGroup>findViewById(R.id.chipGroupWarning).getCheckedChipId();
-        AttendanceSummary.Level only = checked == R.id.chipDanger ? AttendanceSummary.Level.DANGER
-                : checked == R.id.chipWarning ? AttendanceSummary.Level.WARNING : null;
+        highlight(R.id.btnFilterAll, filter == null);
+        highlight(R.id.btnFilterDanger, filter == AttendanceSummary.Level.DANGER);
+        highlight(R.id.btnFilterWarning, filter == AttendanceSummary.Level.WARNING);
         shown.clear();
         for (AttendanceSummary.Row row : summary.rows) {
-            if (only == null || row.level() == only) shown.add(row);
+            if (filter == null || row.level() == filter) shown.add(row);
         }
         setText(R.id.textWarningEmpty, summary.rows.isEmpty()
                 ? "Môn học chưa có sinh viên" : "Không có sinh viên nào ở mức này");
         findViewById(R.id.textWarningEmpty).setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
+    }
+
+    private void highlight(int id, boolean selected) {
+        TextView tab = findViewById(id);
+        tab.setSelected(selected);
+        tab.setTextColor(color(selected ? R.color.colorPrimaryDark : R.color.colorTextSecondary));
     }
 
     private void setText(int id, String value) {
@@ -166,28 +178,15 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             AttendanceSummary.Level level = row.level();
             boolean danger = level == AttendanceSummary.Level.DANGER;
             boolean warning = level == AttendanceSummary.Level.WARNING;
-            int accent = color(danger ? R.color.colorDangerText
-                    : warning ? R.color.colorWarningText : R.color.colorPrimaryDark);
             int background = color(danger ? R.color.colorErrorLight
                     : warning ? R.color.colorWarningLight : R.color.colorSurface);
 
-            holder.card.setCardBackgroundColor(background);
-            holder.card.setStrokeColor(danger || warning ? accent : color(R.color.colorDivider));
-            holder.avatar.setText(initial(row.fullName));
-            holder.avatar.setTextColor(accent);
-            // Thẻ trắng cần vòng tròn có màu nền, thẻ đỏ/vàng thì vòng trắng.
-            holder.avatar.setBackgroundTintList(ColorStateList.valueOf(
-                    color(danger || warning ? R.color.colorSurface : R.color.cardAccentTeal)));
+            holder.itemView.setBackgroundColor(background);
             holder.name.setText(row.fullName);
             holder.detail.setText(row.studentId + " • Có mặt " + row.attended + "/" + row.total + " buổi");
             holder.rate.setText("Vắng " + row.absentPercent() + "%");
-            holder.rate.setTextColor(accent);
-            holder.badge.setText(AttendanceSummary.label(level));
-            holder.badge.setBackgroundTintList(ColorStateList.valueOf(accent));
-            holder.badge.setVisibility(danger || warning ? View.VISIBLE : View.GONE);
-            holder.progress.setIndicatorColor(accent);
-            // Thanh thể hiện tỉ lệ có mặt, chưa có buổi nào thì để trống.
-            holder.progress.setProgress(row.total == 0 ? 0 : Math.round(row.attended * 100f / row.total));
+            holder.rate.setTextColor(color(danger ? R.color.colorDangerText
+                    : warning ? R.color.colorWarningText : R.color.colorTextPrimary));
         }
 
         @Override
@@ -200,31 +199,16 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         return ContextCompat.getColor(this, id);
     }
 
-    /** Chữ cái đầu của tên (từ cuối trong họ tên tiếng Việt). */
-    private static String initial(String fullName) {
-        String[] words = fullName.trim().split("\\s+");
-        String last = words[words.length - 1];
-        return last.isEmpty() ? "?" : last.substring(0, last.offsetByCodePoints(0, 1)).toUpperCase(Locale.getDefault());
-    }
-
     private static final class Holder extends RecyclerView.ViewHolder {
-        final MaterialCardView card;
-        final TextView avatar;
         final TextView name;
         final TextView detail;
         final TextView rate;
-        final TextView badge;
-        final LinearProgressIndicator progress;
 
         Holder(View view) {
             super(view);
-            card = (MaterialCardView) view;
-            avatar = view.findViewById(R.id.textWarningAvatar);
             name = view.findViewById(R.id.textWarningName);
             detail = view.findViewById(R.id.textWarningDetail);
             rate = view.findViewById(R.id.textWarningRate);
-            badge = view.findViewById(R.id.textWarningBadge);
-            progress = view.findViewById(R.id.progressWarning);
         }
     }
 }

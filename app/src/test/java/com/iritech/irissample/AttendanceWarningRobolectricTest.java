@@ -132,16 +132,16 @@ public class AttendanceWarningRobolectricTest {
 
         RecyclerView list = activity.findViewById(R.id.recyclerWarning);
         assertEquals(2, list.getAdapter().getItemCount());
-        assertEquals("1", text(activity, R.id.textStatSessions));
-        assertEquals("1", text(activity, R.id.textStatDanger));
-        assertEquals("0", text(activity, R.id.textStatWarning));
+        assertEquals("Đã điểm danh 1 buổi", text(activity, R.id.textWarningSummary));
+        assertEquals("Quá 20% (1)", text(activity, R.id.btnFilterDanger));
+        assertEquals("Sắp quá (0)", text(activity, R.id.btnFilterWarning));
         activity.findViewById(R.id.btnExportWarning).performClick();
         Intent picker = Shadows.shadowOf(activity).getNextStartedActivityForResult().intent;
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.getAction());
         assertTrue(picker.getStringExtra(Intent.EXTRA_TITLE).startsWith("ChuyenCan_OWN"));
     }
 
-    @Test public void chipsShowOnlyStudentsAtThatLevel() {
+    @Test public void tabsShowOnlyStudentsAtThatLevel() {
         student("A", "An");
         student("B", "Binh");
         checkin("A", 1);
@@ -149,15 +149,15 @@ public class AttendanceWarningRobolectricTest {
         AttendanceWarningActivity activity = open("OWN");
         RecyclerView list = activity.findViewById(R.id.recyclerWarning);
 
-        activity.findViewById(R.id.chipDanger).performClick();
+        activity.findViewById(R.id.btnFilterDanger).performClick();
         assertEquals(1, list.getAdapter().getItemCount());
         assertEquals(View.GONE, activity.findViewById(R.id.textWarningEmpty).getVisibility());
 
-        activity.findViewById(R.id.chipWarning).performClick();
+        activity.findViewById(R.id.btnFilterWarning).performClick();
         assertEquals(0, list.getAdapter().getItemCount());
         assertEquals("Không có sinh viên nào ở mức này", text(activity, R.id.textWarningEmpty));
 
-        activity.findViewById(R.id.chipAll).performClick();
+        activity.findViewById(R.id.btnFilterAll).performClick();
         assertEquals(2, list.getAdapter().getItemCount());
     }
 
