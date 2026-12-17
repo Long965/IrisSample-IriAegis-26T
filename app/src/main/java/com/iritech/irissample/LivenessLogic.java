@@ -12,7 +12,6 @@ import com.google.mlkit.vision.face.FaceLandmark;
  *  1. WAITING_FOR_FACE: Chờ mở camera và phát hiện khuôn mặt hợp lệ.
  *  2. BLINK_REQUESTED: Yêu cầu chớp mắt + Bẫy giữ thẳng đầu + Phát hiện chớp mắt cắt ghép.
  *  3. HEAD_SHAKE_REQUESTED: Yêu cầu lắc đầu + Kiểm tra Thị sai 3D Mũi-Mắt (3D Nose Parallax) + Nhìn thẳng lại.
- *  4. FLASH_CHALLENGE: Thử thử phản xạ ánh sáng màn hình (Screen Flash Reflection Challenge).
  *  5. COMPLETED: Xác thực thành công.
  *  6. FAILED: Thất bại do timeout, video đứng hình, cắt ghép hoặc phát hiện video giả mạo.
  */
@@ -23,7 +22,6 @@ public class LivenessLogic {
         WAITING_FOR_FACE,       // Bước 1: Mở camera & chờ phát hiện khuôn mặt
         BLINK_REQUESTED,        // Bước 2: Nhắc chớp mắt
         HEAD_SHAKE_REQUESTED,   // Bước 3: Nhắc lắc đầu + Kiểm tra không gian 3D
-        FLASH_CHALLENGE,        // Bước 4: Thử thách phản xạ ánh sáng màn hình
         COMPLETED,              // Hoàn thành tất cả lớp Liveness
         FAILED                  // Thất bại
     }
@@ -50,7 +48,6 @@ public class LivenessLogic {
     private static final float MIN_3D_PERSPECTIVE_VARIANCE = 0.015f;
     private static final float MIN_NOSE_PARALLAX_VARIANCE  = 0.05f;
 
-    public static final float MIN_FLASH_LUMA_SHIFT = 6.0f;
     private static final long DEFAULT_TIMEOUT_MS = 25000; // Timeout 25 giây
 
     public interface OnLivenessStateChangeListener {
@@ -83,7 +80,6 @@ public class LivenessLogic {
     private boolean has3DPerspectiveShift = false;
 
     // Biến theo dõi phản xạ ánh sáng (Screen Flash)
-    private boolean hasFlashPassed = false;
     private boolean isFaceLost     = false;
 
     // Biến theo dõi đứng hình & cắt ghép khung hình
@@ -156,7 +152,6 @@ public class LivenessLogic {
         minNoseRatio = 1.0f;
         maxNoseRatio = 0.0f;
         has3DPerspectiveShift = false;
-        hasFlashPassed = false;
         isFaceLost = false;
     }
 
@@ -275,8 +270,6 @@ public class LivenessLogic {
                     return "Bước 2/3: Tốt! Giờ hãy nhìn thẳng vào camera";
                 }
                 return "Bước 2/3: Vui lòng quay sang trái & quay sang phải";
-            case FLASH_CHALLENGE:
-                return "Bước 3/3: Vui lòng nhìn thẳng";
             default:
                 return "";
         }
@@ -430,30 +423,12 @@ public class LivenessLogic {
 
             centerHoldFrames++;
             if (centerHoldFrames >= REQUIRED_CENTER_HOLD_FRAMES) {
-                triggerFlashChallenge();
+                stopTimeoutTimer();
+                changeState(State.COMPLETED, "Đã hoàn tất chớp mắt & quay đầu! Chuẩn bị kiểm tra ánh sáng..." );
+                if (listener != null) {
+                    listener.onLivenessCompleted();
+                }
             }
-        }
-    }
-
-    private void triggerFlashChallenge() {
-        changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt");
-        if (listener != null) {
-            listener.onRequestFlashChallenge();
-        }
-    }
-
-    public void onFlashChallengeResult(boolean success, float lumaShift) {
-        if (currentState != State.FLASH_CHALLENGE) return;
-
-        if (success) {
-            hasFlashPassed = true;
-            stopTimeoutTimer();
-            changeState(State.COMPLETED, "Xác thực thành công!");
-            if (listener != null) {
-                listener.onLivenessCompleted();
-            }
-        } else {
-            fail("Phát hiện video giả mạo!");
         }
     }
 
