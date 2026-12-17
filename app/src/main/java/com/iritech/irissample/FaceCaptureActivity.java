@@ -70,6 +70,10 @@ public class FaceCaptureActivity extends AppCompatActivity
     public static final String RESULT_PHOTO_PATH   = "photo_path";
     public static final String RESULT_FACE_MATCHED = "face_matched";
 
+    // ── Cấu hình nhịp Flash từ Challenge ───────────────────────────────────────
+    private static final long MIN_FLASH_DISPLAY_MS = 250L;
+    private static final long MAX_FLASH_STEP_MS    = 8000L;
+
     // ── Views ──────────────────────────────────────────────────────────────────
     private SurfaceView     surfaceView;
     private TextView        tvStatus;
@@ -85,25 +89,25 @@ public class FaceCaptureActivity extends AppCompatActivity
     private ExecutorService backgroundExecutor;
     private LivenessLogic   livenessLogic;
     private AntiSpoofHelper antiSpoofHelper;
+    private LivenessChallengeManager challengeManager;
 
-    // ── Trạng thái Red/Blue Flash Challenge Continuous ────────────────────────
-    // colorFlashPhase: 0=Wait/Off, 1=RED (#FF0000), 2=BLUE (#0000FF), 3=BASELINE (Trước khi nháy)
-    private volatile boolean isContinuousFlashing = false;
-    private volatile int colorFlashPhase = 0;
-    private float[] rgbBaseline  = new float[]{0f, 0f, 0f};
-    private float[] rgbRedFlash  = new float[]{0f, 0f, 0f};
-    private float[] rgbBlueFlash = new float[]{0f, 0f, 0f};
-    private int baseSampleCount  = 0;
-    private int redSampleCount   = 0;
-    private int blueSampleCount  = 0;
+
+    // ── Trạng thái điều phối Flash động qua LivenessChallengeManager ─────────
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingColorCaptureRunnable;
+
+    private volatile boolean isFetchingChallenge   = false;
+    private volatile boolean isCapturingBaseline   = false;
+    private volatile boolean isReadyToCaptureColor = false;
+    private volatile boolean isVerifyingSession    = false;
+    private volatile boolean isActivityStopped = false;
 
     // Lưu vị trí khuôn mặt ngay trước và trong khi nháy Flash để đo đúng vùng da mặt
     private volatile Rect lastFaceBounds = null;
+    private volatile int   lastPreviewWidth = 0;
+    private volatile int   lastPreviewHeight = 0;
     private volatile float lastFaceEulerY = 0f;
     private volatile float lastFaceEulerX = 0f;
-
-    private Handler flashHandler = new Handler(Looper.getMainLooper());
-    private Runnable flashLoopRunnable;
 
     // ── Trạng thái ────────────────────────────────────────────────────────────
     private volatile boolean isSafeToCapture    = false;
@@ -309,6 +313,75 @@ public class FaceCaptureActivity extends AppCompatActivity
                 .build();
         faceDetector = FaceDetection.getClient(options);
 
+        challengeManager = new LivenessChallengeManager(
+                MIN_FLASH_DISPLAY_MS,
+                MAX_FLASH_STEP_MS,
+                new LivenessChallengeManager.SessionListener() {
+                    @Override
+                    public void onStateChanged(LivenessChallengeManager.State newState, String detail) {
+                        if (newState == LivenessChallengeManager.State.EXPIRED
+                                || newState == LivenessChallengeManager.State.ERROR) {
+                            handleChallengeFailure(detail);
+                        }
+                    }
+
+                    @Override
+                    public void onDisplayFlashColor(int colorIndex, LivenessChallengeManager.FlashColor color) {
+                        isReadyToCaptureColor = false;
+                        cancelPendingColorCapture();
+
+                        runOnUiThread(() -> {
+                            if (faceOverlayView != null && color != null) {
+                                faceOverlayView.setMaskColor(color.androidColor);
+                            }
+                            if (tvStatus != null && color != null) {
+                                tvStatus.setText("Màu " + (colorIndex + 1) + "/"
+                                        + challengeManager.getColors().size() + ": " + color.name);
+                            }
+                        });
+
+                        pendingColorCaptureRunnable = () -> {
+                            if (challengeManager != null
+                                    && challengeManager.getState() == LivenessChallengeManager.State.FLASHING) {
+                                challengeManager.openCaptureWindowForCurrentColor();
+                                isReadyToCaptureColor = true;
+                            }
+                        };
+                        mainHandler.postDelayed(pendingColorCaptureRunnable, MIN_FLASH_DISPLAY_MS);
+                    }
+
+                    @Override
+                    public void onChallengeCompleted(File baselineFile, List<File> flashFiles) {
+                        isReadyToCaptureColor = false;
+                        isCapturingBaseline   = false;
+                        cancelPendingColorCapture();
+                        lockCameraAutoExposureAndWhiteBalance(false);
+                        runOnUiThread(() -> {
+                            if (faceOverlayView != null) {
+                                faceOverlayView.resetMaskColor();
+                            }
+                            if (tvStatus != null) {
+                                tvStatus.setText("Đang gửi dữ liệu Flash lên Server xác thực...");
+                            }
+                        });
+                        verifyChallengeWithServer();
+                    }
+
+                    @Override
+                    public void onChallengeReset(String reason, boolean deleteTempFiles) {
+                        isReadyToCaptureColor = false;
+                        isCapturingBaseline   = false;
+                        cancelPendingColorCapture();
+                        lockCameraAutoExposureAndWhiteBalance(false);
+                        runOnUiThread(() -> {
+                            if (faceOverlayView != null) {
+                                faceOverlayView.resetMaskColor();
+                            }
+                        });
+                    }
+                }
+        );
+
         livenessLogic = new LivenessLogic(new LivenessLogic.OnLivenessStateChangeListener() {
             @Override
             public void onStateChanged(LivenessLogic.State newState, String instructionMessage) {
@@ -317,27 +390,29 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             @Override
             public void onRequestFlashChallenge() {
-                startSingleColorFlashChallenge();
+                if (livenessLogic != null && livenessLogic.isCompleted()) {
+                    requestChallengeForSession();
+                }
             }
 
             @Override
             public void onLivenessCompleted() {
                 verifyFailCount = 0;
-                runOnUiThread(() -> tvStatus.setText("✅ Liveness hợp lệ! Đang so khớp khuôn mặt..."));
+                runOnUiThread(() -> tvStatus.setText("Đã hoàn tất chớp mắt & quay đầu! Chuẩn bị kiểm tra ánh sáng..."));
+                requestChallengeForSession();
             }
 
             @Override
             public void onLivenessFailed(String reason) {
                 stopTimeout();
-                stopContinuousColorFlash();
+                resetChallengeSession("Liveness failed: " + reason, true);
                 isSafeToCapture = false;
                 runOnUiThread(() -> {
                     tvStatus.setText("❌ " + reason);
                     Toast.makeText(FaceCaptureActivity.this, reason, Toast.LENGTH_LONG).show();
                     if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.RED);
                 });
-                // Tự động trở về màn hình điểm danh sau 1.5 giây
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                mainHandler.postDelayed(() -> {
                     if (!isFinishing()) {
                         Intent result = new Intent();
                         result.putExtra(RESULT_FACE_MATCHED, false);
@@ -363,6 +438,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (isAutoCheckinMode) {
             btnCapture.setVisibility(View.GONE);
             btnCancel.setVisibility(View.GONE);
+            resetChallengeSession("Start checkin", true);
             livenessLogic.start();
         } else {
             btnCapture.setVisibility(View.VISIBLE);
@@ -377,7 +453,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         btnCancel.setOnClickListener(v -> {
             stopTimeout();
-            stopContinuousColorFlash();
+            resetChallengeSession("User cancelled", true);
             setResult(RESULT_CANCELED);
             finish();
         });
@@ -395,6 +471,52 @@ public class FaceCaptureActivity extends AppCompatActivity
     protected void onPause() {
         super.onPause();
         restoreWindowBrightness();
+    }
+
+    @Override
+    protected void onStop() {
+        isActivityStopped = true;
+
+        stopTimeout();
+
+        resetChallengeSession("Activity stopped", true);
+
+        isFetchingChallenge = false;
+        isVerifyingSession = false;
+
+        isProcessingFrame = false;
+        isSafeToCapture = false;
+        isFaceInsideCircle = false;
+        lastFaceBounds = null;
+        isReadyToCaptureColor = false;
+        isCapturingBaseline = false;
+
+        if (livenessLogic != null) {
+            livenessLogic.reset();
+        }
+
+        super.onStop();
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+
+        isActivityStopped = false;
+        isFetchingChallenge = false;
+        isVerifyingSession = false;
+        isProcessingFrame = false;
+        isReadyToCaptureColor = false;
+        isCapturingBaseline = false;
+        verifyFailCount = 0;
+
+        resetChallengeSession("Restart checkin", true);
+        if (livenessLogic != null) {
+            livenessLogic.reset();
+            if (isAutoCheckinMode) {
+                livenessLogic.start();
+            }
+        }
     }
 
     private void setWindowBrightnessMax() {
@@ -427,7 +549,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     @Override
     protected void onDestroy() {
         stopTimeout();
-        stopContinuousColorFlash();
+        resetChallengeSession("Activity destroyed", true);
         releaseCamera();
         if (livenessLogic   != null) livenessLogic.reset();
         if (antiSpoofHelper != null) antiSpoofHelper.close();
@@ -435,6 +557,194 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (faceMatchHelper != null) faceMatchHelper.close();
         if (backgroundExecutor != null) backgroundExecutor.shutdown();
         super.onDestroy();
+    }
+
+    // ==================== KẾT NỐI LIVENESS CHALLENGE MANAGER ====================
+
+    private void requestChallengeForSession() {
+        if (isActivityStopped
+                || isFinishing()
+                || isDestroyed()
+                || !isAutoCheckinMode
+                || challengeManager == null
+                || isFetchingChallenge
+                || isVerifyingSession) {
+            return;
+        }
+        isFetchingChallenge = true;
+        challengeManager.requestFlashChallenge(entityId,
+                new LivenessChallengeManager.ApiCallback<LivenessChallengeManager.FlashChallenge>() {
+                    @Override
+                    public void onSuccess(LivenessChallengeManager.FlashChallenge challenge) {
+                        isFetchingChallenge = false;
+                        if (isActivityStopped || isFinishing() || isDestroyed()) return;
+                        challengeManager.startChallenge(challenge);
+                    }
+
+                    @Override
+                    public void onError(String message, int httpCode) {
+                        isFetchingChallenge = false;
+                        if (isActivityStopped || isFinishing() || isDestroyed()) return;
+                        handleChallengeFailure("Lỗi lấy Challenge: " + message);
+                    }
+                });
+    }
+
+    private void verifyChallengeWithServer() {
+        if (challengeManager == null || isVerifyingSession) return;
+        isVerifyingSession = true;
+
+        float[] normBbox = getNormalizedFaceBbox();
+        challengeManager.verifyCurrentSession(
+                entityId,
+                targetFolder,
+                null,
+                normBbox[0],
+                normBbox[1],
+                normBbox[2],
+                normBbox[3],
+                new LivenessChallengeManager.ApiCallback<LivenessChallengeManager.VerifyResponse>() {
+                    @Override
+                    public void onSuccess(LivenessChallengeManager.VerifyResponse res) {
+                        isVerifyingSession = false;
+                        if (isFinishing() || isDestroyed()) return;
+
+                        boolean passed = (res != null && res.success && res.isMatched);
+
+                        if (passed) {
+                            stopTimeout();
+                            isSafeToCapture = false;
+                            challengeManager.reset("Verify success", true);
+                            runOnUiThread(() -> tvStatus.setText("✅ " + res.message));
+                            Intent result = new Intent();
+                            result.putExtra(RESULT_FACE_MATCHED, true);
+                            setResult(RESULT_OK, result);
+                            finish();
+                        } else {
+                            String msg = (res != null && res.message != null && !res.message.isEmpty())
+                                    ? res.message : "Xác thực không khớp";
+                            verifyFailCount++;
+                            startTimeoutCount();
+                            challengeManager.reset("Verify failed", true);
+
+                            if (verifyFailCount >= MAX_VERIFY_RETRIES_PER_LIVENESS) {
+                                verifyFailCount = 0;
+                                handleChallengeFailure(msg);
+                            } else {
+                                runOnUiThread(() -> tvStatus.setText("⚠️ " + msg + " - Đang lấy phiên mới..."));
+                                isProcessingFrame = false;
+                                requestChallengeForSession();
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onError(String message, int httpCode) {
+                        isVerifyingSession = false;
+                        if (isFinishing() || isDestroyed()) return;
+
+                        verifyFailCount++;
+                        startTimeoutCount();
+                        challengeManager.reset("Verify error", true);
+
+                        if (verifyFailCount >= MAX_VERIFY_RETRIES_PER_LIVENESS) {
+                            verifyFailCount = 0;
+                            handleChallengeFailure(message);
+                        } else {
+                            runOnUiThread(() -> tvStatus.setText("⚠️ " + message + " - Đang thử lại..."));
+                            isProcessingFrame = false;
+                            requestChallengeForSession();
+                        }
+                    }
+                }
+        );
+    }
+
+    private void resetChallengeSession(String reason, boolean deleteTempFiles) {
+        isReadyToCaptureColor = false;
+        isCapturingBaseline   = false;
+        cancelPendingColorCapture();
+        if (challengeManager != null) {
+            challengeManager.reset(reason, deleteTempFiles);
+        }
+    }
+
+    private void cancelPendingColorCapture() {
+        if (pendingColorCaptureRunnable != null) {
+            mainHandler.removeCallbacks(pendingColorCaptureRunnable);
+            pendingColorCaptureRunnable = null;
+        }
+    }
+
+    private void handleChallengeFailure(String reason) {
+        stopTimeout();
+        resetChallengeSession(reason, true);
+        isSafeToCapture = false;
+        runOnUiThread(() -> {
+            tvStatus.setText("❌ " + reason);
+            Toast.makeText(FaceCaptureActivity.this, reason, Toast.LENGTH_LONG).show();
+            if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.RED);
+        });
+        mainHandler.postDelayed(() -> {
+            if (!isFinishing()) {
+                Intent result = new Intent();
+                result.putExtra(RESULT_FACE_MATCHED, false);
+                setResult(RESULT_OK, result);
+                finish();
+            }
+        }, 1500);
+    }
+
+    private float[] getNormalizedFaceBbox() {
+        Rect r = lastFaceBounds;
+        int w = lastPreviewWidth;
+        int h = lastPreviewHeight;
+        if (r == null || w <= 0 || h <= 0) {
+            return new float[]{0.25f, 0.20f, 0.50f, 0.60f};
+        }
+        float x = clamp01(r.left / (float) w);
+        float y = clamp01(r.top / (float) h);
+        float bw = clamp01(r.width() / (float) w);
+        float bh = clamp01(r.height() / (float) h);
+        if (x + bw > 1f) bw = Math.max(0.01f, 1f - x);
+        if (y + bh > 1f) bh = Math.max(0.01f, 1f - y);
+        return new float[]{x, y, bw, bh};
+    }
+
+    private static float clamp01(float v) {
+        if (Float.isNaN(v) || v < 0f) return 0f;
+        if (v > 1f) return 1f;
+        return v;
+    }
+
+    private File saveNv21FrameToTempFile(byte[] nv21Data, int width, int height, String prefix) {
+        try {
+            YuvImage yuvImage = new YuvImage(nv21Data, ImageFormat.NV21, width, height, null);
+            ByteArrayOutputStream os = new ByteArrayOutputStream();
+            yuvImage.compressToJpeg(new Rect(0, 0, width, height), 85, os);
+            byte[] jpegBytes = os.toByteArray();
+
+            Bitmap srcBitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.length);
+            if (srcBitmap == null) return null;
+
+            Matrix matrix = new Matrix();
+            matrix.postRotate(270);
+            matrix.postScale(-1, 1);
+            Bitmap rotated = Bitmap.createBitmap(
+                    srcBitmap, 0, 0, srcBitmap.getWidth(), srcBitmap.getHeight(), matrix, true);
+            srcBitmap.recycle();
+
+            File outFile = File.createTempFile(prefix + "_", ".jpg", getCacheDir());
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                rotated.compress(Bitmap.CompressFormat.JPEG, 88, fos);
+            } finally {
+                rotated.recycle();
+            }
+            return outFile;
+        } catch (Exception e) {
+            Log.e(TAG, "Lỗi lưu ảnh tạm " + prefix, e);
+            return null;
+        }
     }
 
     // ==================== TIMEOUT ====================
@@ -446,6 +756,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         timeoutRunnable = () -> {
             isSafeToCapture   = false;
             isProcessingFrame = true;
+            resetChallengeSession("Timeout", true);
             runOnUiThread(() -> {
                 tvStatus.setText("❌ Hết thời gian! Xác thực không thành công.");
                 Toast.makeText(FaceCaptureActivity.this,
@@ -590,229 +901,6 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
     }
 
-    private void startSingleColorFlashChallenge() {
-        runOnUiThread(() -> {
-            if (faceOverlayView == null) return;
-
-            // Tự động đẩy độ sáng màn hình lên 100% để ánh sáng chớp phản chiếu đủ mạnh vào khuôn mặt người thật
-            setWindowBrightnessMax();
-
-            isContinuousFlashing = true;
-            colorFlashPhase = 3; // Pha 3: Thu mẫu Baseline (Màu da gốc trước khi nháy)
-            rgbBaseline  = new float[]{0f, 0f, 0f};
-            rgbRedFlash  = new float[]{0f, 0f, 0f};
-            rgbBlueFlash = new float[]{0f, 0f, 0f};
-            baseSampleCount = 0;
-            redSampleCount  = 0;
-            blueSampleCount = 0;
-
-            // Đảm bảo vFlashOverlay luôn ẩn để KHÔNG che vị trí khuôn mặt ở giữa
-            if (vFlashOverlay != null) {
-                vFlashOverlay.setVisibility(View.GONE);
-            }
-
-            // Khóa cứng Auto-Exposure (AE) và Auto-White-Balance (AWB) phần cứng camera
-            lockCameraAutoExposureAndWhiteBalance(true);
-
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-
-            // Sau 150ms thu mẫu Baseline -> Đổi vùng viền ngoài sang ĐỎ TƯƠI (#FF0000), giữa mặt vẫn trong suốt
-            mainHandler.postDelayed(() -> {
-                if (!isContinuousFlashing) return;
-                colorFlashPhase = 0;
-                if (faceOverlayView != null) {
-                    faceOverlayView.setMaskColor(Color.parseColor("#FF0000"));
-                }
-
-                // Chờ 150ms cho viền Đỏ và camera đồng bộ rồi thu mẫu trong 350ms
-                mainHandler.postDelayed(() -> {
-                    if (isContinuousFlashing) colorFlashPhase = 1;
-                }, 150);
-
-                // Kết thúc pha Đỏ, chuyển vùng viền ngoài sang XANH DƯƠNG (#0000FF), giữa mặt vẫn trong suốt
-                mainHandler.postDelayed(() -> {
-                    if (!isContinuousFlashing) return;
-                    colorFlashPhase = 0;
-                    if (faceOverlayView != null) {
-                        faceOverlayView.setMaskColor(Color.parseColor("#0000FF"));
-                    }
-
-                    // Chờ 150ms cho viền Xanh và camera đồng bộ rồi thu mẫu trong 350ms
-                    mainHandler.postDelayed(() -> {
-                        if (isContinuousFlashing) colorFlashPhase = 2;
-                    }, 150);
-
-                    mainHandler.postDelayed(() -> {
-                        // Trả vùng viền ngoài về lại màu đen mờ mặc định
-                        if (faceOverlayView != null) {
-                            faceOverlayView.resetMaskColor();
-                        }
-                        colorFlashPhase = 0;
-                        lockCameraAutoExposureAndWhiteBalance(false);
-
-                        float shift = calculateRedBlueShiftValue();
-                        boolean passed = evaluateRedBlueRatioCycle();
-
-                        // Chờ 220ms sau khi tắt Flash để camera cân bằng sáng lại trước khi cắt ảnh MobileFaceNet
-                        mainHandler.postDelayed(() -> {
-                            isContinuousFlashing = false;
-                            if (livenessLogic != null) {
-                                livenessLogic.onFlashChallengeResult(passed, shift);
-                            }
-                        }, 220);
-                    }, 500);
-                }, 500);
-            }, 150);
-        });
-    }
-
-    private void stopContinuousColorFlash() {
-        isContinuousFlashing = false;
-        colorFlashPhase = 0;
-        lockCameraAutoExposureAndWhiteBalance(false);
-
-        if (flashHandler != null && flashLoopRunnable != null) {
-            flashHandler.removeCallbacks(flashLoopRunnable);
-        }
-        runOnUiThread(() -> {
-            if (vFlashOverlay != null) {
-                vFlashOverlay.setVisibility(View.GONE);
-            }
-            if (faceOverlayView != null) {
-                faceOverlayView.resetMaskColor();
-            }
-        });
-    }
-
-    private float calculateRedBlueShiftValue() {
-        float ratioRedInRedFlash  = rgbRedFlash[0]  / (rgbRedFlash[2]  + 1.0f);
-        float ratioRedInBlueFlash = rgbBlueFlash[0] / (rgbBlueFlash[2] + 1.0f);
-        return ratioRedInRedFlash - ratioRedInBlueFlash;
-    }
-
-    private boolean evaluateRedBlueRatioCycle() {
-        // 1. Tuyệt đối KHÔNG cho qua nếu không thu thập được mẫu hoặc mất khuôn mặt trong lúc nháy Flash
-        if (redSampleCount == 0 || blueSampleCount == 0 || lastFaceBounds == null) {
-            Log.w(TAG, "Flash thất bại: Không thu thập đủ mẫu hoặc mất dấu khuôn mặt");
-            return false;
-        }
-
-        // 2. Nếu trong lúc nháy Flash mà khuôn mặt trong video vẫn quay nghiêng quá 15 độ -> Loại
-        if (Math.abs(lastFaceEulerY) > 15.0f || Math.abs(lastFaceEulerX) > 15.0f) {
-            Log.w(TAG, "Flash thất bại: Khuôn mặt không giữ thẳng trong lúc kiểm tra ánh sáng");
-            return false;
-        }
-
-        float rRed  = rgbRedFlash[0],  gRed  = rgbRedFlash[1],  bRed  = rgbRedFlash[2];
-        float rBlue = rgbBlueFlash[0], gBlue = rgbBlueFlash[1], bBlue = rgbBlueFlash[2];
-
-        // 3. Chống màn hình điện thoại tự phát sáng quá gắt (Backlight/Specular Glare Saturation)
-        float lumaRed  = 0.299f * rRed  + 0.587f * gRed  + 0.114f * bRed;
-        float lumaBlue = 0.299f * rBlue + 0.587f * gBlue + 0.114f * bBlue;
-        if (lumaRed > 240.0f && lumaBlue > 240.0f) {
-            Log.w(TAG, "Flash thất bại: Phát hiện độ chói đèn nền màn hình quá cao (LumaRed=" + lumaRed + ", LumaBlue=" + lumaBlue + ")");
-            return false;
-        }
-
-        float ratioRedInRedFlash  = rRed  / (bRed  + 1.0f);
-        float ratioRedInBlueFlash = rBlue / (bBlue + 1.0f);
-        float redBlueShift        = ratioRedInRedFlash - ratioRedInBlueFlash;
-
-        // 4. Tính sắc độ chuẩn hóa (Chromaticity) để loại bỏ nhiễu do thay đổi độ sáng đơn thuần của video
-        float sumRed  = rRed  + gRed  + bRed  + 1e-3f;
-        float sumBlue = rBlue + gBlue + bBlue + 1e-3f;
-        float normRedShift  = (rRed / sumRed)   - (rBlue / sumBlue); // Phải dương khi nháy Đỏ
-        float normBlueShift = (bBlue / sumBlue) - (bRed / sumRed);   // Phải dương khi nháy Xanh
-
-        // 5. So sánh sự thay đổi màu sắc thực tế so với màu da Baseline trước khi nháy Flash
-        boolean baseCheckPassed = true;
-        if (baseSampleCount > 0) {
-            float rBase = rgbBaseline[0];
-            float bBase = rgbBaseline[2];
-            // Kênh Red phải tăng khi chớp Đỏ, kênh Blue phải tăng khi chớp Xanh so với Baseline da gốc
-            float redGainFromBase  = rRed - rBase;
-            float blueGainFromBase = bBlue - bBase;
-            baseCheckPassed = (redGainFromBase >= -2.0f) && (blueGainFromBase >= -2.0f);
-        }
-
-        // 6. Ngưỡng an toàn thực tế khi nháy viền ngoài (redBlueShift >= 0.008f và normShift >= 0.0010f)
-        boolean shiftPassed = (redBlueShift >= 0.008f)
-                && (normRedShift >= 0.0010f)
-                && (normBlueShift >= 0.0010f)
-                && (ratioRedInRedFlash > ratioRedInBlueFlash)
-                && baseCheckPassed;
-
-        Log.d(TAG, String.format(
-                "Flash Check -> R/B_Red: %.3f, R/B_Blue: %.3f, Shift: %.3f, normR: %.3f, normB: %.3f => PASS: %b",
-                ratioRedInRedFlash, ratioRedInBlueFlash, redBlueShift, normRedShift, normBlueShift, shiftPassed));
-
-        return shiftPassed;
-    }
-
-    /**
-     * Chỉ lấy mẫu RGB vùng lõi da mặt (co vào 22% từ BoundingBox của ML Kit)
-     * để loại bỏ hoàn toàn bức tường phía sau (khi đứng xa) và ngón tay/viền máy (khi dùng video).
-     */
-    private float[] calculateFaceCoreRGB(byte[] nv21Data, int width, int height, Rect faceBoundsRot270) {
-        if (nv21Data == null || width <= 0 || height <= 0) return new float[]{0f, 0f, 0f};
-
-        int startX = width * 3 / 8;
-        int endX   = width * 5 / 8;
-        int startY = height * 3 / 8;
-        int endY   = height * 5 / 8;
-
-        // Ánh xạ từ hệ tọa độ ảnh xoay 270 độ (rotW = height, rotH = width) về mảng NV21 gốc (width x height)
-        if (faceBoundsRot270 != null && faceBoundsRot270.width() > 20 && faceBoundsRot270.height() > 20) {
-            int padX = (int) (faceBoundsRot270.width()  * 0.22f);
-            int padY = (int) (faceBoundsRot270.height() * 0.22f);
-
-            int coreLeft   = faceBoundsRot270.left   + padX;
-            int coreRight  = faceBoundsRot270.right  - padX;
-            int coreTop    = faceBoundsRot270.top    + padY;
-            int coreBottom = faceBoundsRot270.bottom - padY;
-
-            int mappedStartY = Math.max(0, Math.min(height - 1, coreLeft));
-            int mappedEndY   = Math.max(0, Math.min(height,     coreRight));
-            int mappedStartX = Math.max(0, Math.min(width - 1,  width - coreBottom));
-            int mappedEndX   = Math.max(0, Math.min(width,      width - coreTop));
-
-            if (mappedEndX - mappedStartX >= 12 && mappedEndY - mappedStartY >= 12) {
-                startX = mappedStartX;
-                endX   = mappedEndX;
-                startY = mappedStartY;
-                endY   = mappedEndY;
-            }
-        }
-
-        int frameSize = width * height;
-        long sumR = 0, sumG = 0, sumB = 0;
-        int count = 0;
-
-        for (int y = startY; y < endY; y += 4) {
-            for (int x = startX; x < endX; x += 4) {
-                int yIndex  = y * width + x;
-                int uvIndex = frameSize + (y >> 1) * width + (x & ~1);
-
-                if (uvIndex + 1 < nv21Data.length) {
-                    int yVal = nv21Data[yIndex] & 0xFF;
-                    int vVal = (nv21Data[uvIndex] & 0xFF) - 128;
-                    int uVal = (nv21Data[uvIndex + 1] & 0xFF) - 128;
-
-                    int r = (int) (yVal + 1.402f * vVal);
-                    int g = (int) (yVal - 0.34414f * uVal - 0.71414f * vVal);
-                    int b = (int) (yVal + 1.772f * uVal);
-
-                    sumR += Math.max(0, Math.min(255, r));
-                    sumG += Math.max(0, Math.min(255, g));
-                    sumB += Math.max(0, Math.min(255, b));
-                    count++;
-                }
-            }
-        }
-
-        if (count == 0) return new float[]{0f, 0f, 0f};
-        return new float[]{sumR / (float) count, sumG / (float) count, sumB / (float) count};
-    }
 
     // ==================== KIỂM TRA KHUÔN MẶT TRONG KHUNG MẶT NGƯỜI ====================
 
@@ -842,9 +930,9 @@ public class FaceCaptureActivity extends AppCompatActivity
         float faceCenterX = (mappedLeft + mappedRight) / 2.0f;
         float faceCenterY = (mappedTop + mappedBottom) / 2.0f;
 
-        boolean isPerformingChallenge = (livenessLogic != null
-                && livenessLogic.getCurrentState() != LivenessLogic.State.IDLE
-                && livenessLogic.getCurrentState() != LivenessLogic.State.WAITING_FOR_FACE);
+        boolean isPerformingChallenge = (challengeManager != null
+                && (challengeManager.getState() == LivenessChallengeManager.State.FLASHING
+                || challengeManager.getState() == LivenessChallengeManager.State.CAPTURING_COLOR));
 
         int tolerance = isPerformingChallenge ? 110 : 65;
 
@@ -864,43 +952,38 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         return isCenterInside && isInsideX && isInsideY && isProperSize;
     }
-
     // ==================== LUỒNG PREVIEW (TỰ ĐỘNG CHECKIN) ====================
 
     @Override
     public void onPreviewFrame(byte[] data, Camera camera) {
-        if (!isAutoCheckinMode || !isSafeToCapture) return;
-
-        // Lấy mẫu RGB vùng lõi da mặt theo 3 pha: Baseline (3), ĐỎ (1), XANH DƯƠNG (2)
-        if (isContinuousFlashing) {
-            try {
-                Camera.Size size = camera.getParameters().getPreviewSize();
-                int phase = colorFlashPhase;
-                if (phase == 1 || phase == 2 || phase == 3) {
-                    float[] sample = calculateFaceCoreRGB(data, size.width, size.height, lastFaceBounds);
-                    if (phase == 3) {
-                        for (int i = 0; i < 3; i++) {
-                            rgbBaseline[i] = (rgbBaseline[i] * baseSampleCount + sample[i]) / (baseSampleCount + 1);
-                        }
-                        baseSampleCount++;
-                    } else if (phase == 1) {
-                        for (int i = 0; i < 3; i++) {
-                            rgbRedFlash[i] = (rgbRedFlash[i] * redSampleCount + sample[i]) / (redSampleCount + 1);
-                        }
-                        redSampleCount++;
-                    } else if (phase == 2) {
-                        for (int i = 0; i < 3; i++) {
-                            rgbBlueFlash[i] = (rgbBlueFlash[i] * blueSampleCount + sample[i]) / (blueSampleCount + 1);
-                        }
-                        blueSampleCount++;
-                    }
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Flash sample error", e);
-            }
+        if (isActivityStopped
+                || !isAutoCheckinMode
+                || !isSafeToCapture
+                || isVerifyingSession) {
             return;
         }
+        if (challengeManager != null) {
+            challengeManager.tickTimeouts();
+            LivenessChallengeManager.State cState = challengeManager.getState();
+            if (cState == LivenessChallengeManager.State.CAPTURING_COLOR && isReadyToCaptureColor) {
+                isReadyToCaptureColor = false;
+                Camera.Size size = camera.getParameters().getPreviewSize();
+                final byte[] frameCopy = data.clone();
+                final int w = size.width;
+                final int h = size.height;
+                final boolean faceOk = isFaceInsideCircle;
 
+                backgroundExecutor.execute(() -> {
+                    File flashFile = saveNv21FrameToTempFile(frameCopy, w, h, "flash_color");
+                    mainHandler.post(() -> {
+                        if (challengeManager != null) {
+                            challengeManager.submitFlashFrame(faceOk, flashFile);
+                        }
+                    });
+                });
+                return;
+            }
+        }
         if (isProcessingFrame) return;
         isProcessingFrame = true;
 
@@ -913,12 +996,19 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             faceDetector.process(image)
                     .addOnSuccessListener(faces -> {
+                        if (isActivityStopped || isFinishing() || isDestroyed()) {
+                            isProcessingFrame = false;
+                            return;
+                        }
                         if (faces == null || faces.isEmpty()) {
                             lastFaceBounds = null;
                             isFaceInsideCircle = false;
                             runOnUiThread(() -> {
                                 if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.WHITE);
                             });
+                            if (challengeManager != null) {
+                                challengeManager.onFaceLost();
+                            }
                             if (livenessLogic != null) {
                                 if (livenessLogic.isCompleted()) {
                                     verifyFailCount = 0;
@@ -933,6 +1023,8 @@ public class FaceCaptureActivity extends AppCompatActivity
 
                         Face detectedFace = faces.get(0);
                         lastFaceBounds = detectedFace.getBoundingBox();
+                        lastPreviewWidth = size.height;
+                        lastPreviewHeight = size.width;
                         lastFaceEulerY = detectedFace.getHeadEulerAngleY();
                         lastFaceEulerX = detectedFace.getHeadEulerAngleX();
 
@@ -943,6 +1035,9 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.WHITE);
                                 tvStatus.setText("Vui lòng đặt khuôn mặt vừa vặn vào trong khung");
                             });
+                            if (challengeManager != null) {
+                                challengeManager.onFaceLost();
+                            }
                             isProcessingFrame = false;
                             return;
                         } else {
@@ -951,7 +1046,36 @@ public class FaceCaptureActivity extends AppCompatActivity
                             });
                         }
 
-                        // Kiểm tra Liveness (chớp mắt + lắc đầu 3D + flash)
+                        // Khi challenge sẵn sàng ở trạng thái READY -> lưu baseline và bắt đầu nhịp màu
+                        if (challengeManager != null
+                                && livenessLogic != null
+                                && livenessLogic.isCompleted()
+                                && challengeManager.getState() == LivenessChallengeManager.State.READY
+                                && !isCapturingBaseline
+                                && Math.abs(lastFaceEulerY) <= 12.0f
+                                && Math.abs(lastFaceEulerX) <= 12.0f) {
+                            isCapturingBaseline = true;
+                            lockCameraAutoExposureAndWhiteBalance(true);
+                            final byte[] baseCopy = data.clone();
+                            final int w = size.width;
+                            final int h = size.height;
+
+                            backgroundExecutor.execute(() -> {
+                                File baseFile = saveNv21FrameToTempFile(baseCopy, w, h, "baseline");
+                                mainHandler.post(() -> {
+                                    isCapturingBaseline = false;
+                                    isProcessingFrame = false;
+                                    if (challengeManager != null && baseFile != null) {
+                                        challengeManager.setBaselineAndBeginFlash(baseFile);
+                                    } else {
+                                        lockCameraAutoExposureAndWhiteBalance(false);
+                                    }
+                                });
+                            });
+                            return;
+                        }
+
+                        // Kiểm tra Liveness (chớp mắt + lắc đầu 3D)
                         if (livenessLogic != null) {
                             livenessLogic.processFace(detectedFace);
 
@@ -959,6 +1083,11 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 isProcessingFrame = false;
                                 return;
                             }
+                        }
+
+                        if (challengeManager != null) {
+                            isProcessingFrame = false;
+                            return;
                         }
 
                         // Đảm bảo khuôn mặt đang nhìn thẳng trước khi cắt ảnh đưa vào MobileFaceNet
@@ -1051,7 +1180,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 Log.w(TAG, "Phát hiện thiết bị giả mạo / quay lại màn hình! RealScore: " + spoofResult.getRealScore() + ", SpoofScore: " + spoofResult.getSpoofScore());
                 tightFaceCrop.recycle();
                 if (livenessLogic != null) {
-                    livenessLogic.fail(String.format("Phát hiện video/ảnh giả mạo! (Score: %.2f)", spoofResult.getSpoofScore()));
+                    livenessLogic.fail(String.format("Phát hiện video/ảnh giả mạo! (Realscore: %.2f)", spoofResult.getRealScore()));
                 }
                 isProcessingFrame = false;
                 return;
@@ -1090,14 +1219,18 @@ public class FaceCaptureActivity extends AppCompatActivity
         boolean matched = faceMatchHelper.compareFaces(existingEmbedding, currentEmbedding);
 
         if (matched) {
-            stopTimeout();
-            isSafeToCapture = false;
-            runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
+            if (challengeManager == null) {
+                stopTimeout();
+                isSafeToCapture = false;
+                runOnUiThread(() -> tvStatus.setText("✅ Xác thực thành công!"));
 
-            Intent result = new Intent();
-            result.putExtra(RESULT_FACE_MATCHED, true);
-            setResult(RESULT_OK, result);
-            finish();
+                Intent result = new Intent();
+                result.putExtra(RESULT_FACE_MATCHED, true);
+                setResult(RESULT_OK, result);
+                finish();
+            } else {
+                isProcessingFrame = false;
+            }
         } else {
             verifyFailCount++;
             startTimeoutCount();
