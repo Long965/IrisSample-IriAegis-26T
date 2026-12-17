@@ -34,7 +34,7 @@ public class StudentPhotoSyncDeviceTest {
     private DatabaseHelper helper;
     private String studentId;
 
-    private void login(Bundle args) throws Exception {
+    static void login(Context context, Bundle args) throws Exception {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
         prefs.setServerMode(true);
         prefs.setServerUrl(args.getString("server_url"));
@@ -131,7 +131,7 @@ public class StudentPhotoSyncDeviceTest {
         context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertTrue("Use the isolated QA application", context.getPackageName().endsWith(".qa"));
         studentId = args.getString("student_id");
-        login(args);
+        login(context, args);
         helper = DatabaseHelper.getInstance(context);
         String scenario = args.getString("scenario");
         if ("recover_removed".equals(scenario)) {

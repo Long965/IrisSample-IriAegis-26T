@@ -36,6 +36,7 @@ from app.csv_validation import EMAIL, valid_contact
 from app.face_recognition import (MAX_UPLOAD_BYTES, FaceUnavailable, InvalidFace, avatar_jpeg,
                                   decode_image, enrollment_dimension, get_model, matches)
 from app.repositories.sync_repository import SyncRepository, TABLE_NAME_ALIASES
+from app.reports import deliver_report, selected_addresses
 from app.tasks import process_csv_import, resolve_csv_import_type
 
 api_bp = Blueprint("api_v1", __name__)
@@ -1072,3 +1073,118 @@ def sync_status():
     )
 
 
+
+
+def report_access(view):
+    @wraps(view)
+    def wrapped(subject_id, **kwargs):
+        if g.current_admin.role != "SUPER_ADMIN":
+            return error_response("FORBIDDEN", "Chỉ Super Admin được quản lý báo cáo email.", 403)
+        if not Subject.query.filter_by(subject_id=subject_id, deleted_at=None).first():
+            return error_response("SUBJECT_NOT_FOUND", "Không tìm thấy môn học.", 404)
+        return view(subject_id, **kwargs)
+    return require_sync_access(wrapped)
+
+
+@api_bp.route("/subjects/<subject_id>/email-recipients", methods=["GET", "POST"])
+@api_bp.route("/subjects/<subject_id>/email-recipients/<int:email_id>", methods=["PUT", "DELETE"])
+@report_access
+def report_recipients(subject_id, email_id=None):
+    query = EmailRecipient.query.filter_by(subject_id=subject_id)
+    active = query.filter_by(deleted_at=None)
+    if request.method == "GET":
+        try:
+            limit = int(request.args.get("limit", 100))
+            offset = int(request.args.get("offset", 0))
+            if not 1 <= limit <= 500 or offset < 0:
+                raise ValueError
+        except ValueError:
+            return error_response("VALIDATION_ERROR", "Phân trang không hợp lệ.", 422)
+        rows = active.order_by(EmailRecipient.email_id).offset(offset).limit(limit)
+        return jsonify(items=[row.to_dict() for row in rows], total=active.count(),
+                       limit=limit, offset=offset)
+
+    if email_id is not None:
+        row = active.filter_by(email_id=email_id).first()
+        if not row:
+            return error_response("EMAIL_RECIPIENT_NOT_FOUND", "Không tìm thấy người nhận.", 404)
+        if request.method == "DELETE":
+            row.deleted_at = datetime.now(timezone.utc)
+            db.session.commit()
+            return "", 204
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Cần đối tượng JSON.", 400)
+    creating = request.method == "POST"
+    fields = {"recipient_name", "email_address", "is_selected"}
+    if creating:
+        fields.add("added_date")
+    name = data.get("recipient_name")
+    added = data.get("added_date")
+    address = data.get("email_address", "" if creating else row.email_address)
+    if (not data or data.keys() - fields or not isinstance(address, str)
+            or not EMAIL.fullmatch(address.strip()) or len(address.strip()) > 255
+            or (name is not None and (not isinstance(name, str) or len(name) > 255))
+            or (added is not None and (not isinstance(added, str) or len(added) > 50))
+            or not isinstance(data.get("is_selected", True), bool)):
+        return error_response("VALIDATION_ERROR", "Dữ liệu người nhận không hợp lệ.", 422)
+    address = address.strip().lower()
+    duplicate = query.filter(db.func.lower(EmailRecipient.email_address) == address).first()
+    if duplicate and duplicate.email_id != email_id and (not creating or not duplicate.deleted_at):
+        return error_response("EMAIL_RECIPIENT_CONFLICT", "Email đã tồn tại.", 409)
+    if creating:
+        row = duplicate or EmailRecipient(subject_id=subject_id)
+        row.deleted_at = None
+        row.added_date = added or date.today().isoformat()
+        row.recipient_name = name
+        row.is_selected = data.get("is_selected", True)
+        db.session.add(row)
+    if "recipient_name" in data:
+        row.recipient_name = name
+    if "is_selected" in data:
+        row.is_selected = data["is_selected"]
+    row.email_address = address
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return error_response("EMAIL_RECIPIENT_CONFLICT", "Email đã tồn tại.", 409)
+    return jsonify(row.to_dict()), 201 if creating else 200
+
+
+@api_bp.post("/subjects/<subject_id>/send-report")
+@report_access
+def queue_subject_report(subject_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response("INVALID_JSON", "Cần đối tượng JSON.", 400)
+    try:
+        start, end = [(_canonical_checkin_date(data[key]).isoformat() if key in data else None)
+                      for key in ("date_from", "date_to")]
+        if (start and end and start > end) or data.keys() - {"date_from", "date_to", "expected_recipients"}:
+            raise ValueError
+    except (TypeError, ValueError):
+        return error_response("VALIDATION_ERROR", "Khoảng ngày không hợp lệ.", 422)
+    addresses = selected_addresses(subject_id)
+    # An older client may omit this guard. Never send to addresses supplied by the client.
+    if "expected_recipients" in data:
+        expected = data["expected_recipients"]
+        if (not isinstance(expected, list) or len(expected) > 20
+                or not all(isinstance(item, str) for item in expected)):
+            return error_response("VALIDATION_ERROR", "Danh sách không hợp lệ.", 422)
+        if sorted(item.strip().lower() for item in expected) != sorted(item.lower() for item in addresses):
+            return error_response("RECIPIENTS_CHANGED", "Danh sách người nhận đã thay đổi.", 409)
+    if not addresses:
+        return error_response("NO_RECIPIENTS", "Chưa chọn người nhận.", 409)
+    if len(addresses) > 20:
+        return error_response("VALIDATION_ERROR", "Chọn từ 1 đến 20 người nhận.", 422)
+    if not _reset_smtp_config():
+        return error_response("EMAIL_NOT_CONFIGURED", "Máy chủ chưa cấu hình gửi email.", 503)
+    actor = g.current_admin.admin_id
+    try:
+        job = Queue("default", connection=_get_redis_conn()).enqueue(
+            deliver_report, actor, subject_id, start, end, addresses, meta={"owner_admin_id": actor})
+    except redis.RedisError:
+        return error_response("QUEUE_UNAVAILABLE", "Không thể xếp hàng gửi báo cáo.", 503)
+    return jsonify(job_id=job.id, status="queued", message="Đã tiếp nhận báo cáo."), 202

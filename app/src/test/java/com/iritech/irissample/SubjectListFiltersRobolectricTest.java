@@ -70,6 +70,21 @@ public class SubjectListFiltersRobolectricTest {
         return ((RecyclerView)activity.findViewById(R.id.recyclerSubjects)).getAdapter().getItemCount();
     }
 
+    @Test public void toolbarBackReturnsToPreviousScreen() {
+        launch("one@example.invalid", null);
+        androidx.appcompat.widget.Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        for (int i = 0; i < toolbar.getChildCount(); i++) {
+            android.view.View child = toolbar.getChildAt(i);
+            if (activity.getString(R.string.feature_back).contentEquals(
+                    String.valueOf(child.getContentDescription()))) {
+                assertTrue(child.performClick());
+                assertTrue(activity.isFinishing());
+                return;
+            }
+        }
+        fail("Missing accessible back arrow");
+    }
+
     private void deleteFirstSubject() throws Exception {
         java.lang.reflect.Method method = SubjectListActivity.class.getDeclaredMethod("deleteSubject",
                 com.iritech.irissample.model.SubjectWithSchedules.class);

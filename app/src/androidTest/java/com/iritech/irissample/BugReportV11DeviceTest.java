@@ -178,6 +178,11 @@ public class BugReportV11DeviceTest {
     }
 
     private void checkDemoAndReport(boolean serverMode) {
+        // The report requires an active session even for this isolated, seeded database.
+        if (serverMode) {
+            prefs.setServerUrl("http://127.0.0.1:1/");
+            prefs.setAuthToken("qa-session-" + suffix);
+        }
         prefs.setServerMode(serverMode);
         String subject = "QA" + suffix;
         String first = subject + "A";
@@ -256,7 +261,7 @@ public class BugReportV11DeviceTest {
         Assume.assumeTrue("Requires a QA account on a local Group 1 backend with SMTP disabled",
                 serverUrl != null && serverUrl.startsWith("http://127.0.0.1:") && resetEmail != null);
         assertServerResetRequestError(serverUrl, resetEmail,
-                "Máy chủ chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.");
+                "Máy chủ chưa cấu hình gửi email đặt lại mật khẩu.");
     }
 
     @Test public void resetExplainsWhenTheDockerBackendHasOnlyTheLegacyRoutes() {
@@ -401,7 +406,7 @@ public class BugReportV11DeviceTest {
     private void assertCsvKeepsFirstCheckin(AttendanceManagementActivity activity, String methodName) {
         try {
             File csv = File.createTempFile("attendance-qa-", ".csv", context.getCacheDir());
-            Method write = AttendanceManagementActivity.class.getDeclaredMethod(methodName, FileOutputStream.class);
+            Method write = AttendanceManagementActivity.class.getDeclaredMethod(methodName, java.io.OutputStream.class);
             write.setAccessible(true);
             try (FileOutputStream output = new FileOutputStream(csv)) {
                 write.invoke(activity, output);

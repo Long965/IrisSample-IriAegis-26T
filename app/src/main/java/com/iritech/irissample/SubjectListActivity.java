@@ -60,6 +60,8 @@ public class SubjectListActivity extends AppCompatActivity {
     private int selectedAssignment;
 
     private void setUpShell(boolean filtersOpen) {
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
         showFilters(filtersOpen);
         findViewById(R.id.btnSubjectFilters).setOnClickListener(v ->
                 showFilters(findViewById(R.id.layoutSubjectFilters).getVisibility() != View.VISIBLE));

@@ -75,9 +75,44 @@ public class StudentRosterExportRobolectricTest {
         controller = Robolectric.buildActivity(StudentListActivity.class, intent).setup();
         screen = controller.get(); StudentListTestAwait.loaded(screen);
     }
+    @Test public void courseCsvActionsCollapseAndKeepSubject() {
+        launch("A");
+        openCsvActions();
+        screen.findViewById(R.id.btnImportCsv).performClick();
+        Intent request = Shadows.shadowOf(screen).getNextStartedActivityForResult().intent;
+        assertEquals(ImportCsvActivity.class.getName(), request.getComponent().getClassName());
+        assertEquals("A", request.getStringExtra("subject_id"));
+        openCsvActions();
+        screen.findViewById(R.id.btnCsvTemplate).performClick();
+        assertFalse(screen.findViewById(R.id.layoutRosterFiles).isShown());
+        Intent template = Shadows.shadowOf(screen).getNextStartedActivity();
+        assertEquals(CsvTemplateActivity.class.getName(), template.getComponent().getClassName());
+        assertEquals("A", template.getStringExtra("subject_id"));
+    }
+
+    @Test public void globalCsvActionsToggleWithoutCourseMenu() {
+        launch(null);
+        openCsvActions();
+        assertFalse(screen.findViewById(R.id.btnCourseMore).isShown());
+        screen.findViewById(R.id.btnRosterCsv).performClick();
+        assertFalse(screen.findViewById(R.id.layoutRosterFiles).isShown());
+    }
+
+    private void openCsvActions() {
+        assertTrue(screen.findViewById(R.id.btnRosterCsv).isShown());
+        assertFalse(screen.findViewById(R.id.layoutRosterFiles).isShown());
+        screen.findViewById(R.id.btnRosterCsv).performClick();
+        for (int id : new int[]{R.id.btnImportCsv, R.id.btnExportRoster, R.id.btnCsvTemplate}) {
+            assertTrue(screen.findViewById(id).isShown());
+            assertTrue(screen.findViewById(id).isEnabled());
+        }
+    }
+
     private int picker() {
+        openCsvActions();
         assertTrue(screen.findViewById(R.id.btnExportRoster).isEnabled());
         screen.findViewById(R.id.btnExportRoster).performClick();
+        assertFalse(screen.findViewById(R.id.layoutRosterFiles).isShown());
         var request = Shadows.shadowOf(screen).getNextStartedActivityForResult();
         assertNotNull(request); assertEquals(Intent.ACTION_CREATE_DOCUMENT, request.intent.getAction());
         assertEquals("text/csv", request.intent.getType());

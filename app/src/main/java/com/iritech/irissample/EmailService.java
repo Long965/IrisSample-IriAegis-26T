@@ -83,7 +83,7 @@ public class EmailService {
      * polled via GET /jobs/{id} until it finishes. Dates are dd/MM/yyyy or yyyy-MM-dd; null omits.
      */
     public static void sendSubjectReport(Context context, String subjectId, String dateFrom,
-                                         String dateTo, EmailCallback callback) {
+                                         String dateTo, String[] selection, EmailCallback callback) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
         if (!prefs.isServerMode() || prefs.getAuthToken() == null
                 || prefs.getAuthToken().trim().isEmpty()) {
@@ -94,6 +94,9 @@ public class EmailService {
         new Thread(() -> {
             try {
                 JsonObject body = new JsonObject();
+                JsonArray selected = new JsonArray();
+                for (String address : selection) selected.add(address);
+                body.add("expected_recipients", selected);
                 String from = com.iritech.irissample.network.ReportJob.isoDate(dateFrom);
                 String to = com.iritech.irissample.network.ReportJob.isoDate(dateTo);
                 if (from != null) body.addProperty("date_from", from);

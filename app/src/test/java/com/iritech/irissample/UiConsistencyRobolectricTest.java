@@ -39,7 +39,8 @@ public class UiConsistencyRobolectricTest {
                 "activity_student_detail", "activity_attendance_warning", "item_attendance_warning", "activity_subject_list",
                 "dialog_student_attendance_stats", "item_admin", "item_student_mgmt",
                 "item_email_recipient", "item_attendance_record", "item_instructor_dropdown",
-                "item_instructor_selected", "item_audit_entry", "activity_test"};
+                "item_instructor_selected", "item_audit_entry", "activity_test",
+                "home_loading", "home_schedule_action", "home_schedule_link", "view_bottom_nav"};
         int width = Math.round(320 * context.getResources().getDisplayMetrics().density);
         int height = Math.round(800 * context.getResources().getDisplayMetrics().density);
         for (String name : names) {
@@ -71,6 +72,21 @@ public class UiConsistencyRobolectricTest {
                 screen.draw(new Canvas(bitmap));
                 try (FileOutputStream stream = new FileOutputStream(new File(folder, name + ".png"))) {
                     assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
+                }
+                if (name.equals("activity_student_list")) {
+                    int collapsedHeight = screen.findViewById(R.id.listViewStudents).getHeight();
+                    screen.findViewById(R.id.layoutRosterFiles).setVisibility(View.VISIBLE);
+                    ((android.widget.Button) screen.findViewById(R.id.btnRosterCsv))
+                            .setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_ui_expand_less, 0);
+                    screen.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    screen.layout(0, 0, width, height);
+                    rows(screen, name);
+                    assertTrue(screen.findViewById(R.id.listViewStudents).getHeight() < collapsedHeight);
+                    screen.draw(new Canvas(bitmap));
+                    try (FileOutputStream stream = new FileOutputStream(new File(folder, name + "_csv.png"))) {
+                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
+                    }
                 }
                 bitmap.recycle();
             }

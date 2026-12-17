@@ -45,19 +45,36 @@ public final class EmailRecipientRemote {
 
     public void load(String subjectId, Result<List<EmailRecipient>> result) {
         run(result, service -> {
-            Response<JsonObject> response = service.listEmailRecipients(subjectId, 500).execute();
-            return response.isSuccessful() ? ok(RecipientJson.list(response.body())) : fail(response);
+            List<EmailRecipient> all = new java.util.ArrayList<>();
+            while (true) {
+                Response<JsonObject> response = service.listEmailRecipients(subjectId, 500, all.size()).execute();
+                if (!response.isSuccessful()) return fail(response);
+                JsonObject body = response.body();
+                if (body == null || !body.has("items") || !body.has("total"))
+                    return new Outcome<List<EmailRecipient>>(null, "INVALID_RESPONSE", response.code());
+                List<EmailRecipient> page = RecipientJson.list(body);
+                all.addAll(page);
+                if (all.size() >= body.get("total").getAsInt()) return ok(all);
+                if (page.isEmpty())
+                    return new Outcome<List<EmailRecipient>>(null, "INVALID_RESPONSE", response.code());
+            }
         });
     }
 
-    public void add(String subjectId, EmailRecipient recipient, Result<EmailRecipient> result) {
+    /** The same single-thread queue serializes CSV imports, manual edits and refreshes. */
+    public void addAll(String subjectId, List<EmailRecipient> recipients, Result<Integer> result) {
         run(result, service -> {
-            Response<JsonObject> response = service.addEmailRecipient(subjectId,
-                    RecipientJson.input(recipient)).execute();
-            if (!response.isSuccessful()) return fail(response);
-            EmailRecipient saved = RecipientJson.record(response.body());
-            return saved == null ? new Outcome<EmailRecipient>(null, "INVALID_RESPONSE", response.code())
-                    : ok(saved);
+            int saved = 0;
+            for (EmailRecipient recipient : recipients) {
+                Response<JsonObject> response = service.addEmailRecipient(subjectId,
+                        RecipientJson.input(recipient)).execute();
+                if (response.code() == 409 && recipients.size() > 1) continue;
+                if (!response.isSuccessful()) return fail(response);
+                if (RecipientJson.record(response.body()) == null)
+                    return new Outcome<Integer>(null, "INVALID_RESPONSE", response.code());
+                saved++;
+            }
+            return ok(saved);
         });
     }
 

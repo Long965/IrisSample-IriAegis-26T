@@ -25,6 +25,24 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 29, application = android.app.Application.class)
 public class ButtonPresentationRobolectricTest {
+    private static final int[] BUTTON_STYLES = {
+            R.style.ButtonPrimary, R.style.ButtonSecondary, R.style.ButtonDanger,
+            R.style.ButtonSuccess, R.style.ButtonWarning, R.style.ButtonIris
+    };
+
+    private static void applyStyle(Button button, int style) {
+        FeatureUi.styleButton(button, style != R.style.ButtonSecondary);
+        android.content.res.TypedArray attrs = button.getContext().obtainStyledAttributes(
+                style, new int[]{android.R.attr.background});
+        try {
+            int background = attrs.getResourceId(0, 0);
+            assertNotEquals(0, background);
+            button.setBackgroundResource(background);
+        } finally {
+            attrs.recycle();
+        }
+    }
+
     @Test public void xmlAndRuntimeActionsMatchAndWrapAtNarrowWidth() throws Exception {
         for (int theme : new int[]{R.style.AppTheme, R.style.AppTheme_StudentDetail}) {
             for (float scale : new float[]{1f, 1.4f}) {
@@ -63,17 +81,13 @@ public class ButtonPresentationRobolectricTest {
                     }
                     runtime.setEnabled(true);
                 }
-                int[] backgrounds = {R.drawable.button_primary, R.drawable.button_secondary,
-                        R.drawable.button_danger, R.drawable.button_success,
-                        R.drawable.button_warning, R.drawable.button_iris};
-                for (int background : backgrounds) {
+                for (int style : BUTTON_STYLES) {
                     Button sample = new AppCompatButton(context, null, 0);
-                    FeatureUi.styleButton(sample, background != R.drawable.button_secondary);
-                    sample.setBackgroundResource(background);
-                    sample.setText("Thao tác · " + context.getResources().getResourceEntryName(background));
+                    applyStyle(sample, style);
+                    sample.setText("Thao tác · " + context.getResources().getResourceEntryName(style));
                     samples.addView(sample, new LinearLayout.LayoutParams(-1, -2));
                     sample.setEnabled(false);
-                    assertTrue("disabled " + background,
+                    assertTrue("disabled " + style,
                             sample.getBackground().getCurrent() instanceof android.graphics.drawable.GradientDrawable);
                     assertEquals(ContextCompat.getColor(context, R.color.colorDivider),
                             ((android.graphics.drawable.GradientDrawable) sample.getBackground().getCurrent())
@@ -82,9 +96,8 @@ public class ButtonPresentationRobolectricTest {
                     sample.setEnabled(true);
                     assertTrue(sample.getBackground().getCurrent() instanceof android.graphics.drawable.RippleDrawable);
                     Button disabled = new AppCompatButton(context, null, 0);
-                    FeatureUi.styleButton(disabled, background != R.drawable.button_secondary);
-                    disabled.setBackgroundResource(background);
-                    disabled.setText("Tạm khóa · " + context.getResources().getResourceEntryName(background));
+                    applyStyle(disabled, style);
+                    disabled.setText("Tạm khóa · " + context.getResources().getResourceEntryName(style));
                     disabled.setEnabled(false);
                     samples.addView(disabled, new LinearLayout.LayoutParams(-1, -2));
                 }
@@ -109,12 +122,9 @@ public class ButtonPresentationRobolectricTest {
     @Test @Config(sdk = 23) @GraphicsMode(GraphicsMode.Mode.LEGACY)
     public void minimumApiResolvesSharedDisabledPresentation() {
         Context context = new ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme);
-        for (int background : new int[]{R.drawable.button_primary, R.drawable.button_secondary,
-                R.drawable.button_danger, R.drawable.button_success,
-                R.drawable.button_warning, R.drawable.button_iris}) {
+        for (int style : BUTTON_STYLES) {
             Button button = new AppCompatButton(context, null, 0);
-            FeatureUi.styleButton(button, background != R.drawable.button_secondary);
-            button.setBackgroundResource(background);
+            applyStyle(button, style);
             button.setEnabled(false);
             assertTrue(button.getBackground().getCurrent() instanceof android.graphics.drawable.GradientDrawable);
             assertEquals(ContextCompat.getColor(context, R.color.colorTextSecondary), button.getCurrentTextColor());

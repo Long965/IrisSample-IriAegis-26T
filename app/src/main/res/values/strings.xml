@@ -57,13 +57,19 @@
         <item>Đã phân công</item>
         <item>Chưa phân công</item>
     </string-array>
-    <string name="student_roster_export_title">Xuất danh sách đã lọc</string>
+    <string name="roster_csv">CSV</string>
+    <string name="roster_csv_open">Mở tùy chọn nhập, xuất CSV</string>
+    <string name="roster_csv_close">Thu gọn tùy chọn CSV</string>
+    <string name="roster_csv_import">Nhập CSV</string>
+    <string name="roster_csv_template">Tải file mẫu</string>
+    <string name="student_roster_export_title">Xuất CSV</string>
     <string name="student_roster_export">Xuất toàn bộ kết quả đã lọc (%1$d SV)</string>
     <string name="student_roster_busy">Đang xuất danh sách…</string>
     <string name="student_roster_saved">Đã lưu danh sách sinh viên CSV</string>
     <string name="student_roster_failed">Không thể xuất danh sách. Kiểm tra phiên, quyền truy cập và nơi lưu rồi thử lại.</string>
     <string name="student_roster_interrupted">Lần xuất trước bị gián đoạn. Hãy chọn xuất lại danh sách.</string>
-    <string name="admin_search_hint">Tìm giảng viên theo tên, mã hoặc email</string>
+    <string name="password_minimum_hint">Ít nhất 6 ký tự</string>
+    <string name="admin_search_hint">Tên, mã hoặc email</string>
     <string name="admin_search_count">Giảng viên: %1$d / %2$d</string>
     <string name="admin_search_empty">Không tìm thấy giảng viên phù hợp</string>
     <string name="admin_list_empty">Chưa có tài khoản giảng viên nào</string>

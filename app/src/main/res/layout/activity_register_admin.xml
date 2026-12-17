@@ -94,7 +94,8 @@
                         android:id="@+id/tilPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Mật khẩu (tối thiểu 6 ký tự) *"
+                        android:hint="Mật khẩu *"
+                        app:helperText="@string/password_minimum_hint"
                         style="@style/InputLayoutStyle"
                         app:passwordToggleEnabled="true"
                         android:layout_marginBottom="10dp">
@@ -110,7 +111,7 @@
                         android:id="@+id/tilConfirmPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Xác nhận mật khẩu *"
+                        android:hint="Nhập lại mật khẩu *"
                         style="@style/InputLayoutStyle"
                         app:passwordToggleEnabled="true"
                         android:layout_marginBottom="10dp">
@@ -162,7 +163,7 @@
                         android:id="@+id/editTextAdminCode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Mã số giảng viên (VD: GV202612345) *"
+                        android:hint="Mã giảng viên *"
                         android:inputType="text"
                         android:layout_marginBottom="10dp"
                         android:visibility="gone"  style="@style/UiInput"/>

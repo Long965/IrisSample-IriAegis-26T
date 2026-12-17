@@ -151,7 +151,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Bấm 'Thêm mới' hoặc 'Nhập CSV' để thêm sinh viên"
+                android:text="Bấm ‘Thêm mới’ hoặc mở CSV để nhập danh sách"
                 android:textColor="@color/colorTextHint"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -245,7 +245,7 @@
             android:padding="12dp">
 
             <com.iritech.irissample.EqualHeightButtonRow
-                android:id="@+id/layoutRosterAdd"
+                android:id="@+id/layoutRosterActions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
@@ -257,37 +257,62 @@
                     android:layout_weight="1"
                     android:text="Thêm mới"
                     app:drawableStartCompat="@drawable/ic_add_white"
-                    android:drawablePadding="4dp"
-                    android:layout_marginEnd="6dp" />
+                    android:drawablePadding="4dp" />
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                    android:id="@+id/btnImportCsv"
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
+                    android:id="@+id/btnIdentify"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="Nhập CSV"
-                    app:drawableStartCompat="@drawable/ic_csv_import"
+                    android:text="Điểm danh"
+                    app:drawableStartCompat="@drawable/ic_checkin_white"
                     android:drawablePadding="4dp"
-                    android:layout_marginStart="6dp" />
+                    android:visibility="gone" />
+
+                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                    android:id="@+id/btnExport"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:text="Xuất dữ liệu"
+                    app:drawableStartCompat="@drawable/ic_export"
+                    android:drawablePadding="4dp"
+                    android:visibility="gone" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnRosterCsv"
+                    style="@style/ButtonSecondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="8dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/roster_csv"
+                    android:contentDescription="@string/roster_csv_open"
+                    app:drawableEndCompat="@drawable/ic_ui_expand_more" />
             </com.iritech.irissample.EqualHeightButtonRow>
 
-            <com.iritech.irissample.EqualHeightButtonRow android:id="@+id/layoutRosterFiles" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:baselineAligned="false">
-            <Button
-                android:id="@+id/btnExportRoster"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="match_parent"
-                android:minHeight="48dp" android:layout_marginVertical="4dp" android:layout_marginEnd="6dp"
-                android:enabled="false"
-                android:text="@string/student_roster_export_title"  style="@style/ButtonSecondary"/>
+            <com.iritech.irissample.EqualHeightButtonRow
+                android:id="@+id/layoutRosterFiles"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-            <Button
-                android:id="@+id/btnCsvTemplate"
-                android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="match_parent"
-                android:minHeight="48dp" android:layout_marginVertical="4dp" android:layout_marginStart="6dp"
-                android:text="@string/csv_template_save"  style="@style/ButtonSecondary"/>
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnImportCsv"
+                    style="@style/RosterCsvButton"
+                    android:text="@string/roster_csv_import" />
 
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnExportRoster"
+                    style="@style/RosterCsvButton"
+                    android:enabled="false"
+                    android:text="@string/student_roster_export_title" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnCsvTemplate"
+                    style="@style/RosterCsvButton"
+                    android:text="@string/roster_csv_template" />
             </com.iritech.irissample.EqualHeightButtonRow>
 
             <com.iritech.irissample.EqualHeightButtonRow
@@ -315,33 +340,6 @@
                     android:visibility="gone"  style="@style/ButtonSecondary"/>
             </com.iritech.irissample.EqualHeightButtonRow>
 
-            <com.iritech.irissample.EqualHeightButtonRow
-                android:id="@+id/layoutAttendanceActions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="8dp">
-
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
-                    android:id="@+id/btnIdentify"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:text="Điểm danh"
-                    app:drawableStartCompat="@drawable/ic_checkin_white"
-                    android:drawablePadding="4dp"
-                    android:layout_marginEnd="6dp" />
-
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                    android:id="@+id/btnExport"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:text="Xuất dữ liệu"
-                    app:drawableStartCompat="@drawable/ic_export"
-                    android:drawablePadding="4dp"
-                    android:layout_marginStart="6dp" />
-            </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 

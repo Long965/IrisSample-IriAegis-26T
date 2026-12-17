@@ -25,21 +25,39 @@ public class StudentFooterHeightRobolectricTest {
         View screen = LayoutInflater.from(context).inflate(R.layout.activity_student_list, null);
         Button export = screen.findViewById(R.id.btnExportRoster);
         Button template = screen.findViewById(R.id.btnCsvTemplate);
-        FeatureUi.styleButton(export, false);
-        FeatureUi.styleButton(template, false);
-        export.setText(context.getString(R.string.student_roster_export, 472));
+        Button importCsv = screen.findViewById(R.id.btnImportCsv);
+        View actions = screen.findViewById(R.id.layoutRosterActions);
+        Button csv = screen.findViewById(R.id.btnRosterCsv);
+        csv.setTextSize(textSize);
+        int width = Math.round(296 * context.getResources().getDisplayMetrics().density);
+        assertEquals(View.GONE, screen.findViewById(R.id.layoutRosterFiles).getVisibility());
+        for (int id : new int[]{R.id.btnAddStudent, R.id.btnIdentify}) {
+            Button primary = screen.findViewById(id);
+            primary.setVisibility(View.VISIBLE);
+            primary.setTextSize(textSize);
+            actions.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            actions.layout(0, 0, width, actions.getMeasuredHeight());
+            assertTrue(primary.getWidth() > 0 && primary.getRight() < csv.getLeft());
+            assertEquals(1, csv.getLineCount());
+            assertEquals(primary.getHeight(), csv.getHeight());
+            assertTrue(csv.getRight() <= width);
+            primary.setVisibility(View.GONE);
+        }
+        importCsv.setTextSize(textSize);
         export.setTextSize(textSize);
         template.setTextSize(textSize);
         View row = (View) export.getParent();
-        int width = Math.round(296 * context.getResources().getDisplayMetrics().density);
+        row.setVisibility(View.VISIBLE);
         row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         row.layout(0, 0, row.getMeasuredWidth(), row.getMeasuredHeight());
-        assertTrue(export.getLineCount() > 1);
-        assertEquals(export.getWidth(), template.getWidth());
+        if (textSize == 24) assertTrue(template.getLineCount() > 1);
         assertEquals(export.getTop(), template.getTop());
         assertEquals(export.getBottom(), template.getBottom());
-        for (Button button : new Button[]{export, template}) {
+        for (Button button : new Button[]{importCsv, export, template}) {
+            assertTrue(Math.abs(button.getWidth() - export.getWidth()) <= 1);
+            assertEquals(export.getHeight(), button.getHeight());
             assertTrue(button.getHeight() >= button.getLayout().getHeight()
                     + button.getCompoundPaddingTop() + button.getCompoundPaddingBottom());
         }

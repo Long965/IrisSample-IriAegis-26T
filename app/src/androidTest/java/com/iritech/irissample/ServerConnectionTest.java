@@ -45,8 +45,13 @@ public class ServerConnectionTest {
         Context base = InstrumentationRegistry.getInstrumentation().getTargetContext();
         IsolatedContext context = new IsolatedContext(base, UUID.randomUUID().toString());
         File backup = null;
+        String previousEmail = AccessPolicy.email();
+        String actor = "backup-qa@example.invalid";
+        DatabaseHelper.resetInstance();
         try {
             try (DatabaseHelper helper = new DatabaseHelper(context)) {
+                assertTrue(helper.insertSuperAdmin(actor, "instrumentation-only-password", "QA", "", "", "", null, ""));
+                AccessPolicy.signIn(actor);
                 helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('BACKUP_TEST','Before backup')");
             }
             BackupRestoreHelper backups = new BackupRestoreHelper(context);
@@ -62,6 +67,9 @@ public class ServerConnectionTest {
                 assertEquals("Before backup", studentName(helper, "BACKUP_TEST"));
             }
         } finally {
+            if (previousEmail == null) AccessPolicy.signOut();
+            else AccessPolicy.signIn(previousEmail);
+            DatabaseHelper.resetInstance();
             if (backup != null) backup.delete();
             context.deleteDatabase("attendance.db");
         }
@@ -143,7 +151,14 @@ public class ServerConnectionTest {
                         "student_id=?", new String[]{studentId}));
                 assertTrue(assertSynced(managerA).getPushedCount() > 0);
                 assertSynced(managerB);
-                assertEquals(0, count(helperB, "students", studentId));
+                // The receiver keeps the tombstone for history and later re-enrollment.
+                try (Cursor row = helperB.getReadableDatabase().rawQuery(
+                        "SELECT deleted_at FROM students WHERE student_id=?", new String[]{studentId})) {
+                    assertTrue("Expected the synchronized student tombstone", row.moveToFirst());
+                    assertFalse("Deleted student is still active", row.isNull(0));
+                    assertTrue("Expected a deletion timestamp", row.getLong(0) > 0);
+                    assertFalse("Duplicate student after delete", row.moveToNext());
+                }
                 assertEquals(0, repoA.getPendingCount());
                 assertEquals(0, repoB.getPendingCount());
             } finally {
@@ -292,7 +307,10 @@ public class ServerConnectionTest {
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("Cannot create test directory");
             return dir;
         }
-        @Override public File getDatabasePath(String name) { return new File(root, name); }
+        @Override public File getDatabasePath(String name) {
+            // SQLiteOpenHelper may supply an absolute path for the audit database.
+            return new File(root, new File(name).getName());
+        }
         @Override public SQLiteDatabase openOrCreateDatabase(String name, int mode, SQLiteDatabase.CursorFactory factory) {
             return SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name), factory);
         }

@@ -15,7 +15,7 @@
         android:layout_height="@dimen/ui_toolbar_height"
         app:navigationIcon="@drawable/ic_modern_back_dark"
         app:navigationContentDescription="@string/feature_back"
-        app:title="Điểm danh thử nghiệm" />
+        app:title="Điểm danh thử" />
 
     <TextView
         android:layout_width="wrap_content"

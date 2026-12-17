@@ -18,7 +18,10 @@ final class Cv1TestContext extends ContextWrapper {
     @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
         return super.getSharedPreferences("cv1_instrumentation_" + name, mode);
     }
-    @Override public File getDatabasePath(String name) { return new File(getFilesDir(), name); }
+    @Override public File getDatabasePath(String name) {
+        // SQLiteOpenHelper may supply an absolute path for the audit database.
+        return new File(getFilesDir(), new File(name).getName());
+    }
     @Override public File getFilesDir() { File dir = new File(root, "files"); dir.mkdirs(); return dir; }
     @Override public File getCacheDir() { return root; }
     @Override public File getExternalFilesDir(String type) {

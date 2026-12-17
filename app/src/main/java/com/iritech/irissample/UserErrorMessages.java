@@ -73,6 +73,8 @@ final class UserErrorMessages {
                 return "Máy chủ không gửi được email. Vui lòng thử lại sau.";
             case "FORBIDDEN":
                 return "Tài khoản không có quyền gửi email này.";
+            case "RECIPIENTS_CHANGED":
+                return "Danh sách người nhận đã thay đổi. Hãy kiểm tra lại trước khi gửi.";
             case "NO_RECIPIENTS":
                 return "Môn học chưa có người nhận nào được chọn trên máy chủ.";
             case "SUBJECT_NOT_FOUND":

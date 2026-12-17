@@ -34,7 +34,7 @@ public interface SyncApiService {
 
     @GET("api/v1/subjects/{subject_id}/email-recipients")
     Call<JsonObject> listEmailRecipients(@retrofit2.http.Path("subject_id") String subjectId,
-                                         @Query("limit") int limit);
+                                         @Query("limit") int limit, @Query("offset") int offset);
 
     @POST("api/v1/subjects/{subject_id}/email-recipients")
     Call<JsonObject> addEmailRecipient(@retrofit2.http.Path("subject_id") String subjectId,

@@ -23,7 +23,8 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height"
             android:background="@color/home_bg"
-            app:title="Danh sách môn học"
+            app:title="Môn học"
+            app:navigationContentDescription="@string/feature_back"
             app:titleTextColor="@color/colorTextPrimary"
             app:navigationIcon="@drawable/ic_modern_back_dark" app:popupTheme="@style/AppTheme.PopupOverlay"  style="@style/UiToolbar"/>
     </com.google.android.material.appbar.AppBarLayout>
@@ -48,7 +49,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
-                android:hint="Tìm kiếm môn học hoặc mã môn..."
+                android:hint="Tên hoặc mã môn"
                 android:inputType="text"
                 android:maxLines="1"
                 android:imeOptions="actionSearch"  style="@style/UiInput"/>

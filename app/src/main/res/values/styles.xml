@@ -88,6 +88,18 @@
         <item name="android:textColor">@color/button_text_secondary</item>
     </style>
 
+    <style name="RosterCsvButton" parent="ButtonSecondary">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <style name="ButtonDanger" parent="ButtonBase">
         <item name="android:background">@drawable/button_danger</item>
         <item name="android:textColor">@color/button_text_on_solid</item>

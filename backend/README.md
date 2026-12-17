@@ -176,8 +176,15 @@ Tạo file `.env` tại thư mục gốc dựa trên file mẫu `.env.example` v
 `BREVO_SMTP_KEY` và `BREVO_SENDER_EMAIL` trong `backend/.env`, sau đó chạy
 `docker compose up -d --force-recreate api`. Mã đặt lại được server gửi qua email
 và hết hạn sau 2 phút; nếu thiếu SMTP, API trả 503 thay vì báo đặt lại thành công.
-Email báo cáo điểm danh ở bản phát hành cũng dùng cấu hình SMTP này qua API
-`POST /api/v1/email/report`; ứng dụng Android không chứa SMTP key.
+Trong Server Mode, Super Admin quản lý người nhận ở
+`/api/v1/subjects/{subject_id}/email-recipients`. Android gửi khoảng ngày và
+danh sách đối chiếu đến `POST /api/v1/subjects/{subject_id}/send-report`.
+Server trả 202 và mã tác vụ để tra cứu tại `GET /api/v1/jobs/{job_id}`.
+Worker tạo CSV từ lịch sử điểm danh đã đồng bộ, kiểm tra lại quyền và
+danh sách đã chọn (1–20 địa chỉ) rồi gửi qua SMTP. Sau khi thay cấu hình
+SMTP, chạy `docker compose up -d --force-recreate api worker` để cả hai
+dịch vụ nhận cấu hình mới. API cũ `POST /api/v1/email/report` vẫn nhận
+tệp CSV do client tạo. APK không chứa khóa SMTP.
 Trong chế độ Local, ứng dụng không gửi được email đặt lại mật khẩu; hãy dùng
 chức năng đặt lại bằng mống mắt đã đăng ký. Email thông báo tạo/cập nhật/xóa
 tài khoản trong Server Mode được gửi qua API `POST /api/v1/email/account-notification`

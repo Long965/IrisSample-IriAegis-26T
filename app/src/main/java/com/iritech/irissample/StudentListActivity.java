@@ -153,34 +153,16 @@ public class StudentListActivity extends AppCompatActivity {
         }
     };
 
-    /** Course screen: attendance stays on the surface, management sits behind the menu button. */
     private void setUpCourseScreen() {
-        ((android.widget.LinearLayout.LayoutParams) findViewById(R.id.btnIdentify).getLayoutParams()).setMarginEnd(0);
         try (android.database.Cursor subject = dbHelper.getSubjectById(currentSubjectId)) {
             if (subject.moveToFirst()) ((TextView) findViewById(R.id.tvStudentListTitle)).setText(
                     subject.getString(subject.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME)));
         }
-        findViewById(R.id.layoutRosterAdd).setVisibility(View.GONE);
-        findViewById(R.id.layoutRosterFiles).setVisibility(View.GONE);
-        findViewById(R.id.btnExport).setVisibility(View.GONE);
+        findViewById(R.id.btnAddStudent).setVisibility(View.GONE);
+        findViewById(R.id.btnIdentify).setVisibility(View.VISIBLE);
         View more = findViewById(R.id.btnCourseMore);
         more.setVisibility(View.VISIBLE);
         more.setOnClickListener(v -> showCourseMenu());
-    }
-
-    private void setUpAllStudentsScreen() {
-        findViewById(R.id.layoutRosterFiles).setVisibility(View.GONE);
-        View more = findViewById(R.id.btnCourseMore);
-        more.setVisibility(View.VISIBLE);
-        more.setOnClickListener(v -> {
-            List<CharSequence> labels = new ArrayList<>();
-            List<Runnable> actions = new ArrayList<>();
-            addButtonAction(labels, actions, R.id.btnCsvTemplate);
-            addButtonAction(labels, actions, R.id.btnExportRoster);
-            new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.course_more)
-                    .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> actions.get(which).run())
-                    .show();
-        });
     }
 
     private void showCourseMenu() {
@@ -194,9 +176,6 @@ public class StudentListActivity extends AppCompatActivity {
         }
         // The hidden buttons keep their own permission checks and enabled state.
         addButtonAction(labels, actions, R.id.btnAddStudent);
-        addButtonAction(labels, actions, R.id.btnImportCsv);
-        addButtonAction(labels, actions, R.id.btnCsvTemplate);
-        addButtonAction(labels, actions, R.id.btnExportRoster);
         addButtonAction(labels, actions, R.id.btnExport);
         new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.course_more)
                 .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
@@ -208,8 +187,7 @@ public class StudentListActivity extends AppCompatActivity {
 
     private void addButtonAction(List<CharSequence> labels, List<Runnable> actions, int id) {
         Button button = findViewById(id);
-        boolean offered = id == R.id.btnExport || button.getVisibility() == View.VISIBLE;
-        if (!offered || !button.isEnabled()) return;
+        if (!button.isEnabled()) return;
         labels.add(button.getText());
         actions.add(button::performClick);
     }
@@ -219,8 +197,7 @@ public class StudentListActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_student_list);
         FeatureUi.backArrow(this);
-        for (int id : new int[] {R.id.btnExportRoster, R.id.btnCsvTemplate,
-                R.id.btnStudentBatchSelect, R.id.btnStudentBatchAssign})
+        for (int id : new int[] {R.id.btnStudentBatchSelect, R.id.btnStudentBatchAssign})
             FeatureUi.styleButton(findViewById(id), false);
 
         if (savedInstanceState != null) {
@@ -296,14 +273,11 @@ public class StudentListActivity extends AppCompatActivity {
             isAllStudentsMode = true;
         }
 
-        View layoutAttendanceActions = findViewById(R.id.layoutAttendanceActions);
-        if (layoutAttendanceActions != null) {
-            layoutAttendanceActions.setVisibility(isAllStudentsMode ? View.GONE : View.VISIBLE);
-        }
+        findViewById(R.id.btnRosterCsv).setOnClickListener(v ->
+                setCsvExpanded(findViewById(R.id.layoutRosterFiles).getVisibility() != View.VISIBLE));
 
         if (isAllStudentsMode) currentSubjectId = null;
         if (!isAllStudentsMode) setUpCourseScreen();
-        else setUpAllStudentsScreen();
         if (!isAllStudentsMode) { batchMode = false; batchSelected.clear(); }
         findViewById(R.id.layoutStudentBatch).setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
         findViewById(R.id.btnStudentBatchSelect).setOnClickListener(v -> {
@@ -343,6 +317,7 @@ public class StudentListActivity extends AppCompatActivity {
         findViewById(R.id.btnExportRoster).setOnClickListener(v -> {
             if (!listLoaded || listFailed || !AccessPolicy.matchesIntentEmail(getIntent())
                     || !listModel.authorized() || !rosterExport.prepare(filteredStudentIds)) return;
+            setCsvExpanded(false);
             updateRosterExport();
             try {
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -422,6 +397,7 @@ public class StudentListActivity extends AppCompatActivity {
         btnImportCsv.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_IMPORT, currentSubjectId)) return;
             if (!ImportPermissions.canImportStudents(dbHelper, currentUserEmail, currentSubjectId)) return;
+            setCsvExpanded(false);
             Intent intent = new Intent(StudentListActivity.this, ImportCsvActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             if (!isAllStudentsMode) {
@@ -435,6 +411,7 @@ public class StudentListActivity extends AppCompatActivity {
         template.setOnClickListener(v -> {
             if (!AccessPolicy.matchesIntentEmail(getIntent())
                     || !ImportPermissions.canImportStudents(dbHelper, currentUserEmail, currentSubjectId)) return;
+            setCsvExpanded(false);
             Intent intent = new Intent(this, CsvTemplateActivity.class).putExtra("USER_EMAIL", currentUserEmail);
             if (!isAllStudentsMode) intent.putExtra("subject_id", currentSubjectId);
             startActivity(intent);
@@ -751,8 +728,8 @@ public class StudentListActivity extends AppCompatActivity {
             } else {
                 tvEmptyMessage.setText("Chưa có sinh viên nào");
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText(isAllStudentsMode
-                        ? "Bấm 'Thêm sinh viên' hoặc 'Nhập CSV' để thêm sinh viên"
-                        : "Bấm ⋮ để thêm sinh viên hoặc nhập CSV");
+                        ? "Bấm ‘Thêm mới’ để thêm sinh viên"
+                        : "Mở CSV để nhập danh sách hoặc bấm ⋮ để thêm sinh viên");
             }
         }
 
@@ -760,11 +737,19 @@ public class StudentListActivity extends AppCompatActivity {
         updateRosterExport();
     }
 
+    private void setCsvExpanded(boolean expanded) {
+        findViewById(R.id.layoutRosterFiles).setVisibility(expanded ? View.VISIBLE : View.GONE);
+        Button toggle = findViewById(R.id.btnRosterCsv);
+        toggle.setContentDescription(getString(expanded ? R.string.roster_csv_close : R.string.roster_csv_open));
+        toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0,
+                expanded ? R.drawable.ic_ui_expand_less : R.drawable.ic_ui_expand_more, 0);
+    }
+
     private void updateRosterExport() {
         Button button = findViewById(R.id.btnExportRoster);
         boolean busy = rosterExport != null && rosterExport.busy();
-        button.setText(busy ? getString(R.string.student_roster_busy)
-                : getString(R.string.student_roster_export, filteredStudentIds.size()));
+        button.setText(busy ? R.string.student_roster_busy : R.string.student_roster_export_title);
+        button.setContentDescription(busy ? null : getString(R.string.student_roster_export, filteredStudentIds.size()));
         button.setEnabled(listLoaded && !listFailed && !filteredStudentIds.isEmpty() && !busy);
     }
 
