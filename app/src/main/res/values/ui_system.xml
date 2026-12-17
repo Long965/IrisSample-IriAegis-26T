@@ -65,7 +65,7 @@
         <item name="tabTextAppearance">@style/UiTabText</item>
         <item name="tabTextColor">@color/colorTextSecondary</item>
         <item name="tabSelectedTextColor">@color/colorPrimaryDark</item>
-        <item name="tabIndicatorColor">@color/colorPrimary</item>
+        <item name="tabIndicatorColor">@color/home_accent</item>
         <item name="tabIndicatorHeight">3dp</item>
         <item name="tabRippleColor">@color/colorPrimaryLight</item>
         <item name="tabMinWidth">96dp</item>
@@ -79,7 +79,7 @@
         <item name="android:paddingEnd">8dp</item>
     </style>
     <style name="UiDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
-        <item name="colorAccent">@color/colorPrimary</item>
+        <item name="colorAccent">@color/home_accent</item>
         <item name="android:windowBackground">@drawable/bg_ui_dialog</item>
         <item name="android:textColorPrimary">@color/colorTextPrimary</item>
         <item name="android:textColorSecondary">@color/colorTextSecondary</item>
@@ -87,8 +87,10 @@
         <item name="buttonBarNegativeButtonStyle">@style/ButtonText</item>
         <item name="buttonBarNeutralButtonStyle">@style/ButtonText</item>
     </style>
-    <style name="UiPlatformDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">@color/colorPrimary</item>
+    <!-- Bản tối nằm ở values-night/theme.xml. -->
+    <style name="UiPlatformDialogBase" parent="android:style/Theme.Material.Light.Dialog.Alert" />
+    <style name="UiPlatformDialog" parent="UiPlatformDialogBase">
+        <item name="android:colorAccent">@color/home_accent</item>
         <item name="android:windowBackground">@drawable/bg_ui_dialog</item>
         <item name="android:textColorPrimary">@color/colorTextPrimary</item>
         <item name="android:textColorSecondary">@color/colorTextSecondary</item>

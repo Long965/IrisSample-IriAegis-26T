@@ -138,7 +138,7 @@
                         android:minHeight="48dp"
                         android:text="Chế độ độc lập (Standalone - SQLite)" android:textSize="15sp"
                         android:textColor="@color/colorTextPrimary"
-                        android:buttonTint="@color/colorPrimary"
+                        android:buttonTint="@color/home_accent"
                         android:checked="true" />
 
                     <RadioButton
@@ -148,7 +148,7 @@
                         android:minHeight="48dp"
                         android:text="Chế độ máy chủ (Server - PostgreSQL qua API)" android:textSize="15sp"
                         android:textColor="@color/colorTextPrimary"
-                        android:buttonTint="@color/colorPrimary" />
+                        android:buttonTint="@color/home_accent" />
 
                 </RadioGroup>
 

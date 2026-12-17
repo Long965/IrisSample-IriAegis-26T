@@ -12,7 +12,7 @@
         android:id="@+id/checkBoxSelect"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:buttonTint="@color/colorPrimary"  android:textSize="15sp" android:minHeight="48dp"/>
+        android:buttonTint="@color/home_accent"  android:textSize="15sp" android:minHeight="48dp"/>
 
     <LinearLayout
         android:layout_width="0dp"

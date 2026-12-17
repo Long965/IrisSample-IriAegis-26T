@@ -10,7 +10,7 @@
     <item android:state_focused="true">
         <shape>
             <solid android:color="@color/colorSurface" />
-            <stroke android:width="2dp" android:color="@color/colorPrimary" />
+            <stroke android:width="2dp" android:color="@color/home_accent" />
             <corners android:radius="16dp" />
             <padding android:left="14dp" android:top="14dp" android:right="14dp" android:bottom="14dp" />
         </shape>

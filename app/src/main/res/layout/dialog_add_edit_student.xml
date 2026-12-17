@@ -83,7 +83,7 @@
             android:layout_height="wrap_content"
             android:text="Hiển thị mật khẩu" android:textSize="15sp"
             android:textColor="@color/colorTextSecondary"
-            android:buttonTint="@color/colorPrimary"
+            android:buttonTint="@color/home_accent"
             android:layout_marginBottom="8dp"  android:minHeight="48dp"/>
 
     </LinearLayout>

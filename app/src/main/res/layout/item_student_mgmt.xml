@@ -20,7 +20,7 @@
             android:layout_height="50dp"
             app:cardCornerRadius="25dp"
             app:cardElevation="0dp"
-            app:cardBackgroundColor="#E0F2F1"
+            app:cardBackgroundColor="@color/cardAccentTeal"
             android:layout_marginEnd="16dp">
 
             <ImageView

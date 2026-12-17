@@ -55,7 +55,7 @@
                 android:layout_height="wrap_content"
                 android:text="Sử dụng thời gian tuỳ chỉnh" android:textSize="15sp"
                 android:textColor="@color/colorTextPrimary"
-                android:buttonTint="@color/colorPrimary"
+                android:buttonTint="@color/home_accent"
                 android:layout_marginBottom="8dp"  android:minHeight="48dp"/>
 
             <EditText

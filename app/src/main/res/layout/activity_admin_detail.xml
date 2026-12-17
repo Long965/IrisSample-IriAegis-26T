@@ -259,7 +259,7 @@
                         android:layout_height="wrap_content"
                         android:text="Hiển thị mật khẩu" android:textSize="15sp"
                         android:textColor="@color/colorTextSecondary"
-                        android:buttonTint="@color/colorPrimary"  android:minHeight="48dp"/>
+                        android:buttonTint="@color/home_accent"  android:minHeight="48dp"/>
 
                 </LinearLayout>
             </androidx.cardview.widget.CardView>

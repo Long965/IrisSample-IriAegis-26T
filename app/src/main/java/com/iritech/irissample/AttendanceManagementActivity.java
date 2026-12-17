@@ -390,7 +390,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             viewModeTabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);
             viewModeTabLayout.setTabTextColors(ContextCompat.getColor(this, R.color.colorTextSecondary),
                     ContextCompat.getColor(this, R.color.colorPrimaryDark));
-            viewModeTabLayout.setSelectedTabIndicatorColor(ContextCompat.getColor(this, R.color.colorPrimary));
+            viewModeTabLayout.setSelectedTabIndicatorColor(ContextCompat.getColor(this, R.color.home_accent));
             viewModeTabLayout.setSelectedTabIndicatorHeight((int) (3 * getResources().getDisplayMetrics().density));
 
             viewModeTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
