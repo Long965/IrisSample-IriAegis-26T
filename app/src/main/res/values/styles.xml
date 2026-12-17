@@ -79,12 +79,12 @@
     </style>
 
     <style name="ButtonPrimary" parent="ButtonBase">
-        <item name="android:background">@drawable/button_primary</item>
+        <item name="android:background">@drawable/bg_action_primary</item>
         <item name="android:textColor">@color/button_text_on_solid</item>
     </style>
 
     <style name="ButtonSecondary" parent="ButtonBase">
-        <item name="android:background">@drawable/button_secondary</item>
+        <item name="android:background">@drawable/bg_action_secondary</item>
         <item name="android:textColor">@color/button_text_secondary</item>
     </style>
 
@@ -101,22 +101,22 @@
     </style>
 
     <style name="ButtonDanger" parent="ButtonBase">
-        <item name="android:background">@drawable/button_danger</item>
+        <item name="android:background">@drawable/bg_action_danger</item>
         <item name="android:textColor">@color/button_text_on_solid</item>
     </style>
 
     <style name="ButtonSuccess" parent="ButtonBase">
-        <item name="android:background">@drawable/button_success</item>
+        <item name="android:background">@drawable/bg_action_success</item>
         <item name="android:textColor">@color/button_text_on_solid</item>
     </style>
 
     <style name="ButtonWarning" parent="ButtonBase">
-        <item name="android:background">@drawable/button_warning</item>
+        <item name="android:background">@drawable/bg_action_warning</item>
         <item name="android:textColor">@color/button_text_on_solid</item>
     </style>
 
     <style name="ButtonIris" parent="ButtonBase">
-        <item name="android:background">@drawable/button_iris</item>
+        <item name="android:background">@drawable/bg_action_iris</item>
         <item name="android:textColor">@color/button_text_on_solid</item>
     </style>
 
