@@ -101,12 +101,26 @@ public class NavigationStateRobolectricTest {
         assertTrue(homeCourses.getStrokeWidth() > 0);
         assertTrue(homeStudents.getStrokeWidth() > 0);
         float density = activity.getResources().getDisplayMetrics().density;
+        android.view.ViewGroup.MarginLayoutParams statisticsParams =
+                (android.view.ViewGroup.MarginLayoutParams) activity.findViewById(R.id.homeStatistics)
+                        .getLayoutParams();
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_lg),
+                statisticsParams.bottomMargin);
         android.widget.LinearLayout.LayoutParams coursesParams =
                 (android.widget.LinearLayout.LayoutParams) homeCourses.getLayoutParams();
         android.widget.LinearLayout.LayoutParams studentsParams =
                 (android.widget.LinearLayout.LayoutParams) homeStudents.getLayoutParams();
         assertEquals(4f, coursesParams.getMarginEnd() / density, 0.1f);
         assertEquals(4f, studentsParams.getMarginStart() / density, 0.1f);
+
+        com.google.android.material.card.MaterialCardView adminCard =
+                activity.findViewById(R.id.cardQuanLyAdmin);
+        com.google.android.material.card.MaterialCardView mockCheckinCard =
+                activity.findViewById(R.id.cardMockCheckin);
+        assertTrue(adminCard.getStrokeWidth() > 0);
+        assertTrue(mockCheckinCard.getStrokeWidth() > 0);
+        assertNull(adminCard.getChildAt(0).getBackground());
+        assertNull(mockCheckinCard.getChildAt(0).getBackground());
 
         View subjectItem = android.view.LayoutInflater.from(activity)
                 .inflate(R.layout.item_subject, null, false);

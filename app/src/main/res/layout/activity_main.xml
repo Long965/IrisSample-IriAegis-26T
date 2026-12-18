@@ -12,8 +12,9 @@
   <LinearLayout android:id="@+id/smartScheduleContent" android:layout_width="match_parent"
       android:layout_height="wrap_content" android:orientation="vertical" />
   <TextView android:id="@+id/homeScope" style="@style/HomeTitle" android:text="@string/modern_overview" />
-  <com.iritech.irissample.EqualHeightButtonRow android:layout_width="match_parent"
-      android:layout_height="wrap_content" android:background="@color/home_bg">
+  <com.iritech.irissample.EqualHeightButtonRow android:id="@+id/homeStatistics"
+      android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:layout_marginBottom="@dimen/ui_spacing_lg" android:background="@color/home_bg">
       <com.google.android.material.card.MaterialCardView android:id="@+id/cardMonHoc" android:layout_width="0dp"
           android:layout_height="match_parent" android:layout_weight="1" android:clickable="true"
           android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="visible"
@@ -41,12 +42,14 @@
           </LinearLayout>
       </com.google.android.material.card.MaterialCardView>
   </com.iritech.irissample.EqualHeightButtonRow>
-    <androidx.cardview.widget.CardView android:id="@+id/cardQuanLyAdmin" android:visibility="gone"
+    <com.google.android.material.card.MaterialCardView android:id="@+id/cardQuanLyAdmin" android:visibility="gone"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
         android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="@dimen/ui_card_radius"
-        app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
-    <LinearLayout android:clickable="false" android:focusable="false" android:layout_marginBottom="0dp" style="@style/CompactRow">
+        app:strokeColor="@color/colorDivider" app:strokeWidth="1dp"
+        app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
+    <LinearLayout android:clickable="false" android:focusable="false" android:background="@null"
+        android:layout_marginBottom="0dp" style="@style/CompactRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_modern_shield" />
@@ -60,13 +63,15 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
-    </androidx.cardview.widget.CardView>
-    <androidx.cardview.widget.CardView android:id="@+id/cardMockCheckin" android:visibility="gone"
+    </com.google.android.material.card.MaterialCardView>
+    <com.google.android.material.card.MaterialCardView android:id="@+id/cardMockCheckin" android:visibility="gone"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
         android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="@dimen/ui_card_radius"
-        app:cardElevation="0dp" app:cardBackgroundColor="@color/home_surface">
-    <LinearLayout android:clickable="false" android:focusable="false" android:layout_marginBottom="0dp" style="@style/CompactRow">
+        app:strokeColor="@color/colorDivider" app:strokeWidth="1dp"
+        app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
+    <LinearLayout android:clickable="false" android:focusable="false" android:background="@null"
+        android:layout_marginBottom="0dp" style="@style/CompactRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_modern_check" />
@@ -80,7 +85,7 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
-    </androidx.cardview.widget.CardView>
+    </com.google.android.material.card.MaterialCardView>
     <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary" android:id="@+id/btnDemoData"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginBottom="8dp" android:text="Tạo dữ liệu mẫu" android:visibility="gone" />
