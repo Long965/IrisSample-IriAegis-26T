@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="@dimen/ui_spacing_sm" app:cardCornerRadius="@dimen/ui_card_radius" app:cardElevation="0dp"
@@ -11,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="@dimen/ui_gutter"
+        android:padding="16dp"
         android:gravity="center_vertical">
 
         <!-- Avatar container -->
@@ -26,7 +25,7 @@
                 android:layout_height="48dp"
                 android:background="@drawable/bg_initials_circle"
                 android:gravity="center"
-                tools:text="NA"
+                android:text="NA"
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="@android:color/white" />
@@ -44,7 +43,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:scaleType="centerCrop"
-                    android:contentDescription="@string/admin_avatar_description" />
+                    android:contentDescription="Ảnh đại diện quản trị viên" />
             </androidx.cardview.widget.CardView>
         </FrameLayout>
 
@@ -54,13 +53,13 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:layout_marginStart="@dimen/ui_spacing_lg">
+            android:layout_marginStart="14dp">
 
             <TextView
                 android:id="@+id/textViewFullName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                tools:text="Họ và tên"
+                android:text="Họ và tên"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:textColor="@color/colorTextPrimary"
@@ -73,7 +72,7 @@
                 android:layout_height="wrap_content"
                 android:textSize="12sp"
                 android:textColor="@color/colorPrimaryDark"
-                android:layout_marginTop="@dimen/ui_spacing_xs"
+                android:layout_marginTop="2dp"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:visibility="gone" />
@@ -82,10 +81,10 @@
                 android:id="@+id/textViewEmail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                tools:text="email@example.com"
+                android:text="email@example.com"
                 android:textSize="13sp"
                 android:textColor="@color/colorTextSecondary"
-                android:layout_marginTop="@dimen/ui_spacing_xs"
+                android:layout_marginTop="2dp"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -93,10 +92,10 @@
                 android:id="@+id/textViewPhone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                tools:text="Số điện thoại"
+                android:text="Số điện thoại"
                 android:textSize="13sp"
                 android:textColor="@color/colorTextHint"
-                android:layout_marginTop="@dimen/ui_spacing_xs"
+                android:layout_marginTop="2dp"
                 android:maxLines="1"
                 android:ellipsize="end" />
 

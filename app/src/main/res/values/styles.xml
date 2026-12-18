@@ -162,7 +162,7 @@
     <style name="SubtitleText">
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/colorTextSecondary</item>
-        <item name="android:lineSpacingExtra">@dimen/ui_spacing_xs</item>
+        <item name="android:lineSpacingExtra">4dp</item>
     </style>
 
     <!-- Caption -->
@@ -195,10 +195,10 @@
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@android:color/white</item>
         <item name="android:background">@drawable/bg_role_badge</item>
-        <item name="android:paddingStart">@dimen/ui_spacing_md</item>
-        <item name="android:paddingEnd">@dimen/ui_spacing_md</item>
-        <item name="android:paddingTop">@dimen/ui_spacing_xs</item>
-        <item name="android:paddingBottom">@dimen/ui_spacing_xs</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
     </style>
 
     <!-- Form Label -->

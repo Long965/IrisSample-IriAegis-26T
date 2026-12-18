@@ -37,7 +37,7 @@
                     android:background="@drawable/avatar_circle_bg"
                     android:padding="14dp"
                     android:elevation="4dp"
-                    android:contentDescription="@string/login_logo_description" />
+                    android:contentDescription="Logo ứng dụng" />
 
                 <TextView
                     android:id="@+id/textViewAppName"
@@ -68,8 +68,8 @@
                 android:id="@+id/loginCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/ui_gutter"
-                android:layout_marginEnd="@dimen/ui_gutter" android:layout_marginTop="0dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginEnd="20dp" android:layout_marginTop="0dp"
                 android:layout_marginBottom="@dimen/ui_spacing_xl" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
                 app:cardBackgroundColor="@color/colorCard">
 
@@ -77,12 +77,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="@dimen/ui_spacing_xl">
+                    android:padding="24dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/login_title"
+                        android:text="Đăng nhập"
                         android:textSize="24sp"
                         android:textColor="@color/colorTextPrimary"
                         android:textStyle="bold" />
@@ -90,7 +90,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/login_intro" android:textSize="15sp"
+                        android:text="Vui lòng nhập thông tin tài khoản" android:textSize="15sp"
                         android:textColor="@color/colorTextSecondary"
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="24dp" />
@@ -99,7 +99,7 @@
                         android:id="@+id/tilEmail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="@string/login_email_hint"
+                        android:hint="Email"
                         style="@style/InputLayoutStyle"
                         android:layout_marginBottom="12dp">
 
@@ -114,7 +114,7 @@
                         android:id="@+id/tilPassword"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="@string/login_password_hint"
+                        android:hint="Mật khẩu"
                         style="@style/InputLayoutStyle"
                         app:passwordToggleEnabled="true"
                         app:passwordToggleTint="@color/colorTextHint">
@@ -132,7 +132,7 @@
                         android:layout_height="wrap_content"
                         android:layout_gravity="end"
                         android:layout_marginTop="8dp"
-                        android:text="@string/login_forgot_password"
+                        android:text="Quên mật khẩu?"
                         android:textColor="@color/colorPrimaryDark"
                         android:textSize="13sp"
                         android:textStyle="bold"
@@ -146,7 +146,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="20dp"
-                        android:text="@string/login_title" />
+                        android:text="Đăng nhập" />
 
                     <LinearLayout android:visibility="gone"
                         android:layout_width="match_parent"
@@ -165,7 +165,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/login_or"
+                            android:text="hoặc"
                             android:textColor="@color/colorTextHint"
                             android:textSize="13sp"
                             android:paddingStart="16dp"
@@ -182,7 +182,7 @@
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/login_iris_action"
+                        android:text="Đăng nhập bằng mống mắt"
                         android:drawableStart="@android:drawable/ic_menu_view"
                         android:drawablePadding="12dp" />
 
@@ -191,7 +191,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="@string/login_register_action"
+                        android:text="Đăng ký tài khoản"
                         android:visibility="gone"  style="@style/ButtonText" />
 
                     <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
@@ -199,7 +199,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="@string/login_server_settings" />
+                        android:text="Cấu hình máy chủ" />
 
                     <TextView
                         android:id="@+id/textViewError"
@@ -208,7 +208,7 @@
                         android:textColor="@color/colorError"
                         android:layout_marginTop="12dp"
                         android:visibility="gone"
-                        android:text="@string/login_invalid_credentials"
+                        android:text="Sai tài khoản hoặc mật khẩu"
                         android:textAlignment="center"
                         android:background="@drawable/bg_error_box"
                         android:padding="12dp"
