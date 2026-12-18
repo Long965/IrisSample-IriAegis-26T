@@ -116,6 +116,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         FeatureUi.card(header);
+        setBottomSpacing(header, R.dimen.ui_spacing_lg);
         header.setBackgroundResource(R.drawable.home_banner);
         header.setPadding(dp(16), dp(16), dp(16), dp(16));
         ImageView avatar = new ImageView(this);
@@ -152,7 +153,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         code.setTextColor(android.graphics.Color.WHITE);
         code.setTextIsSelectable(true);
         LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-2, -2);
-        codeParams.topMargin = dp(2); who.addView(code, codeParams);
+        codeParams.topMargin = spacing(R.dimen.ui_spacing_sm); who.addView(code, codeParams);
         who.addView(badge(profile.disabled), badgeParams());
         header.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(header);
@@ -161,6 +162,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
         FeatureUi.card(details);
+        setBottomSpacing(details, R.dimen.ui_spacing_lg);
         detailRow(details, "Email", value(profile.email), true);
         detailRow(details, "Điện thoại", value(profile.phone), true);
         detailRow(details, "Môn đang tham gia", String.valueOf(profile.courses.size()), false);
@@ -208,7 +210,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         body.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorTextPrimary));
         body.setTextIsSelectable(true);
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, -2);
-        bodyParams.topMargin = dp(2);
+        bodyParams.topMargin = spacing(R.dimen.ui_spacing_sm);
         parent.addView(body, bodyParams);
         if (!divider) return;
         View line = new View(this);
@@ -280,7 +282,9 @@ public final class StudentDetailActivity extends AppCompatActivity {
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
-        content.addView(filter);
+        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
+        filterParams.bottomMargin = spacing(R.dimen.ui_spacing_sm);
+        content.addView(filter, filterParams);
         button("Từ ngày: " + (fromDate.isEmpty() ? "Tất cả" : fromDate), () -> pickDate(true));
         button("Đến ngày: " + (toDate.isEmpty() ? "Tất cả" : toDate), () -> pickDate(false));
         if (!fromDate.isEmpty() || !toDate.isEmpty()) button("Xóa bộ lọc ngày", () -> {
@@ -329,7 +333,16 @@ public final class StudentDetailActivity extends AppCompatActivity {
         view.setText(label); FeatureUi.body(view);
         view.setTextIsSelectable(true);
         FeatureUi.card(view);
-        if (heading) FeatureUi.heading(view);
+        if (heading) {
+            FeatureUi.heading(view);
+            // Include the preceding item's bottom margin in the 16dp group gap.
+            int previousGap = content.getChildCount() == 0 ? 0
+                    : ((LinearLayout.LayoutParams) content.getChildAt(content.getChildCount() - 1)
+                            .getLayoutParams()).bottomMargin;
+            ((LinearLayout.LayoutParams) view.getLayoutParams()).topMargin =
+                    content.getChildCount() == 0 ? 0
+                            : Math.max(0, spacing(R.dimen.ui_spacing_lg) - previousGap);
+        }
         content.addView(view);
     }
     private void button(String label, Runnable action) {
@@ -337,5 +350,9 @@ public final class StudentDetailActivity extends AppCompatActivity {
         view.setOnClickListener(clicked -> { if (model.sameIdentity()) action.run(); else finish(); });
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private int spacing(int resource) { return getResources().getDimensionPixelSize(resource); }
+    private void setBottomSpacing(View view, int resource) {
+        ((LinearLayout.LayoutParams) view.getLayoutParams()).bottomMargin = spacing(resource);
+    }
     private static String value(String value) { return value == null || value.trim().isEmpty() ? "Chưa cập nhật" : value; }
 }

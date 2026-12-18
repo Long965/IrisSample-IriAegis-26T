@@ -79,3 +79,9 @@ build_log.txt
 *_REPORT.md
 /PERMISSIONS.md
 /FACE_CAPTURE_LIVENESS.md
+
+# Local UI evidence and TV6 preservation snapshots (keep on disk)
+/spacing-review/
+/tv6-review-artifacts/
+/camera_debug.txt
+/logcat_debug.txt

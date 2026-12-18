@@ -14,7 +14,7 @@
   <TextView android:id="@+id/homeScope" style="@style/HomeTitle" android:text="@string/modern_overview" />
   <com.iritech.irissample.EqualHeightButtonRow android:id="@+id/homeStatistics"
       android:layout_width="match_parent" android:layout_height="wrap_content"
-      android:layout_marginBottom="@dimen/ui_spacing_lg" android:background="@color/home_bg">
+      android:layout_marginBottom="@dimen/ui_spacing_sm" android:background="@color/home_bg">
       <com.google.android.material.card.MaterialCardView android:id="@+id/cardMonHoc" android:layout_width="0dp"
           android:layout_height="match_parent" android:layout_weight="1" android:clickable="true"
           android:focusable="true" android:foreground="?attr/selectableItemBackground" android:visibility="visible"
@@ -44,7 +44,7 @@
   </com.iritech.irissample.EqualHeightButtonRow>
     <com.google.android.material.card.MaterialCardView android:id="@+id/cardQuanLyAdmin" android:visibility="gone"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
+        android:layout_marginBottom="@dimen/ui_spacing_sm" android:clickable="true" android:focusable="true"
         android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="@dimen/ui_card_radius"
         app:strokeColor="@color/colorDivider" app:strokeWidth="1dp"
         app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
@@ -66,7 +66,7 @@
     </com.google.android.material.card.MaterialCardView>
     <com.google.android.material.card.MaterialCardView android:id="@+id/cardMockCheckin" android:visibility="gone"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" android:clickable="true" android:focusable="true"
+        android:layout_marginBottom="@dimen/ui_spacing_sm" android:clickable="true" android:focusable="true"
         android:foreground="?attr/selectableItemBackground" app:cardCornerRadius="@dimen/ui_card_radius"
         app:strokeColor="@color/colorDivider" app:strokeWidth="1dp"
         app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard">
