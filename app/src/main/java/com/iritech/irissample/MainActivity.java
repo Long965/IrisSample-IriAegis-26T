@@ -82,6 +82,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean navigationDepartureObserved;
     private boolean adminDeviceCredentialPending;
     private int adminAuthGeneration;
+    private int selectedTab;
 
     private Intent pendingIrisIntent;
     private int pendingRequestCode;
@@ -161,9 +162,9 @@ public class MainActivity extends AppCompatActivity {
                 || !AccessPolicy.require(this, dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
         currentUserEmail = AccessPolicy.email();
         currentUserRole = dbHelper.getAdminRole(currentUserEmail);
-        findViewById(R.id.navHome).setOnClickListener(v -> showTab(false));
-        findViewById(R.id.navMe).setOnClickListener(v -> showTab(true));
-        findViewById(R.id.navCourses).setOnClickListener(v -> findViewById(R.id.cardMonHoc).performClick());
+        findViewById(R.id.navHome).setOnClickListener(v -> showTab(0));
+        findViewById(R.id.navCourses).setOnClickListener(v -> showTab(1));
+        findViewById(R.id.navMe).setOnClickListener(v -> showTab(2));
         findViewById(R.id.openProfile).setOnClickListener(v -> menuAction(R.id.action_profile));
         findViewById(R.id.openBackup).setOnClickListener(v -> menuAction(R.id.action_backup_restore));
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
@@ -173,9 +174,17 @@ public class MainActivity extends AppCompatActivity {
         darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
         darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
                 IrisApplication.setDarkModeEnabled(this, enabled));
+        if (getSupportFragmentManager().findFragmentByTag("subjects_tab") == null) {
+            getSupportFragmentManager().beginTransaction()
+                    .add(R.id.tabCourses, new SubjectListFragment(), "subjects_tab")
+                    .commitNow();
+        }
         getOnBackPressedDispatcher().addCallback(this, meBack);
-        showTab(savedInstanceState != null ? savedInstanceState.getBoolean("tab_me")
-                : getIntent().getBooleanExtra("show_me", false));
+        int initialTab = savedInstanceState != null
+                ? savedInstanceState.getInt("selected_tab",
+                        savedInstanceState.getBoolean("tab_me") ? 2 : 0)
+                : (getIntent().getBooleanExtra("show_me", false) ? 2 : 0);
+        showTab(initialTab);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 
@@ -250,17 +259,8 @@ public class MainActivity extends AppCompatActivity {
         btnQuanLyAdmin = findViewById(R.id.btnQuanLyAdmin);
 
         // Môn học
-        cardMonHoc.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
-            intent.putExtra("USER_EMAIL", currentUserEmail);
-            openMenuActivity(intent);
-        });
-
-        btnMonHoc.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, SubjectListActivity.class);
-            intent.putExtra("USER_EMAIL", currentUserEmail);
-            openMenuActivity(intent);
-        });
+        cardMonHoc.setOnClickListener(v -> showTab(1));
+        btnMonHoc.setOnClickListener(v -> showTab(1));
 
         // Mock Checkin
         cardMockCheckin.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
@@ -429,7 +429,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.hasExtra("show_me")) showTab(intent.getBooleanExtra("show_me", false));
+        if (intent.hasExtra("show_me")) showTab(intent.getBooleanExtra("show_me", false) ? 2 : 0);
     }
 
     @Override
@@ -485,13 +485,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
-        outState.putBoolean("tab_me", meBack.isEnabled());
+        outState.putInt("selected_tab", selectedTab);
+        outState.putBoolean("tab_me", selectedTab == 2);
         super.onSaveInstanceState(outState);
     }
 
     private final androidx.activity.OnBackPressedCallback meBack =
             new androidx.activity.OnBackPressedCallback(false) {
-                @Override public void handleOnBackPressed() { showTab(false); }
+                @Override public void handleOnBackPressed() { showTab(0); }
             };
 
     private static final int REQUEST_SCHEDULE_NOTIFICATIONS = 71;
@@ -517,12 +518,38 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showTab(boolean me) {
-        findViewById(R.id.tabHome).setVisibility(me ? View.GONE : View.VISIBLE);
-        findViewById(R.id.tabMe).setVisibility(me ? View.VISIBLE : View.GONE);
-        FeatureUi.markActiveNav(this, me ? R.id.navMe : R.id.navHome);
+        showTab(me ? 2 : 0);
+    }
+
+    private void showTab(int tab) {
+        int nextTab = Math.max(0, Math.min(2, tab));
+        if (nextTab != selectedTab) {
+            View next = nextTab == 1 ? findViewById(R.id.tabCourses)
+                    : nextTab == 2 ? findViewById(R.id.tabMe) : findViewById(R.id.tabHome);
+            next.animate().cancel();
+            next.setAlpha(0f);
+            next.setVisibility(View.VISIBLE);
+            next.animate().alpha(1f).setDuration(150L).start();
+        }
+        selectedTab = nextTab;
+        View home = findViewById(R.id.tabHome);
+        View courses = findViewById(R.id.tabCourses);
+        View me = findViewById(R.id.tabMe);
+        if (selectedTab != 0) hideTab(home);
+        if (selectedTab != 1) hideTab(courses);
+        if (selectedTab != 2) hideTab(me);
+        int selectedNav = selectedTab == 1 ? R.id.navCourses
+                : selectedTab == 2 ? R.id.navMe : R.id.navHome;
+        FeatureUi.markActiveNav(this, selectedNav);
         findViewById(R.id.openBackup).setVisibility(
                 "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
-        meBack.setEnabled(me);
+        meBack.setEnabled(selectedTab != 0);
+    }
+
+    private void hideTab(View tab) {
+        tab.animate().cancel();
+        tab.setAlpha(1f);
+        tab.setVisibility(View.GONE);
     }
 
     private boolean canStartMenuAction() {

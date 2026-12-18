@@ -37,4 +37,7 @@
     <color name="colorInfoLight">#123444</color>
     <color name="cardAccentTeal">@color/home_tint</color>
     <color name="colorDanger">#FFB3B9</color>
+    <color name="colorDangerText">#FFB3B9</color>
+    <color name="colorWarningText">#F8C881</color>
+    <color name="colorIris">#C3B1F0</color>
 </resources>

@@ -1,0 +1,414 @@
+package com.iritech.irissample;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.PopupMenu;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.iritech.irissample.adapter.SubjectWithSchedulesAdapter;
+import com.iritech.irissample.model.SubjectWithSchedules;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+public class SubjectListFragment extends Fragment {
+    private DatabaseHelper dbHelper;
+    private SubjectWithSchedulesAdapter adapter;
+    private final List<SubjectWithSchedules> subjects = new ArrayList<>();
+    private final List<SubjectWithSchedules> allSubjects = new ArrayList<>();
+    private final List<String> instructorIds = new ArrayList<>();
+    private RecyclerView recycler;
+    private View emptyState;
+    private EditText search;
+    private Spinner instructorFilter;
+    private Spinner assignmentFilter;
+    private String currentEmail;
+    private String currentAdminId;
+    private String currentRole;
+    private String selectedInstructorId;
+    private int selectedAssignment;
+    private Bundle screenIdentity;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+            @Nullable Bundle state) {
+        return inflater.inflate(R.layout.fragment_subjects, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle state) {
+        dbHelper = DatabaseHelper.getInstance(requireContext());
+        currentEmail = AccessPolicy.email();
+        if (currentEmail == null
+                || !AccessPolicy.require(requireActivity(), dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+            requireActivity().finish();
+            return;
+        }
+        currentAdminId = dbHelper.getAdminIdByEmail(currentEmail);
+        currentRole = dbHelper.getAdminRole(currentEmail);
+        screenIdentity = state == null ? ExistingStudentEnrollmentRepository.identity(requireContext())
+                : state.getBundle("subject_list_identity");
+        if (screenIdentity == null) screenIdentity = ExistingStudentEnrollmentRepository.identity(requireContext());
+        screenIdentity.putString(SubjectCsvImportViewModel.ROLE, currentRole);
+
+        recycler = view.findViewById(R.id.recyclerSubjects);
+        emptyState = view.findViewById(R.id.layoutEmptyState);
+        search = view.findViewById(R.id.editSearchSubject);
+        instructorFilter = view.findViewById(R.id.filterSubjectInstructor);
+        assignmentFilter = view.findViewById(R.id.filterSubjectAssignment);
+        adapter = new SubjectWithSchedulesAdapter(requireContext(), subjects);
+        recycler.setLayoutManager(new LinearLayoutManager(requireContext()));
+        recycler.setHasFixedSize(true);
+        recycler.setItemViewCacheSize(20);
+        recycler.setAdapter(adapter);
+        setupActions();
+        setupFilters(state);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { filterSubjects(); }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+        view.findViewById(R.id.btnSubjectFilters).setOnClickListener(v -> {
+            View filters = view.findViewById(R.id.layoutSubjectFilters);
+            boolean open = filters.getVisibility() != View.VISIBLE;
+            filters.setVisibility(open ? View.VISIBLE : View.GONE);
+            ((TextView) v).setText(open ? R.string.subject_filters_close : R.string.subject_filters_open);
+        });
+        FloatingActionButton add = view.findViewById(R.id.btnAddSubject);
+        boolean canCreate = AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null);
+        add.setVisibility(canCreate ? View.VISIBLE : View.GONE);
+        add.setOnClickListener(v -> {
+            if (!hasScreenAccess() || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+            startActivity(new Intent(requireContext(), AddSubjectActivity.class)
+                    .putExtra("USER_EMAIL", currentEmail).putExtra("MODE", "ADD"));
+        });
+        View importCsv = view.findViewById(R.id.btnImportSubjectsCsv);
+        boolean canImport = ImportPermissions.canImportSubjects(dbHelper, currentEmail);
+        importCsv.setVisibility(canImport ? View.VISIBLE : View.GONE);
+        importCsv.setOnClickListener(v -> {
+            if (!hasScreenAccess() || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)) return;
+            startActivity(new Intent(requireContext(), SubjectCsvImportActivity.class)
+                    .putExtra("USER_EMAIL", currentEmail)
+                    .putExtra(SubjectCsvImportActivity.IDENTITY, new Bundle(screenIdentity)));
+        });
+        loadSubjects();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBundle("subject_list_identity", screenIdentity);
+        outState.putString("subject_filter_instructor", selectedInstructorId);
+        outState.putInt("subject_filter_assignment", selectedAssignment);
+        if (search != null) outState.putString("subject_filter_search", search.getText().toString());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (recycler != null && isAdded()) {
+            loadSubjects();
+            com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
+                    requireActivity(), this::loadSubjects);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
+        super.onPause();
+    }
+
+    private void setupFilters(Bundle state) {
+        if (state != null) {
+            selectedInstructorId = state.getString("subject_filter_instructor");
+            selectedAssignment = Math.max(0, Math.min(2, state.getInt("subject_filter_assignment")));
+            search.setText(state.getString("subject_filter_search", ""));
+        }
+        ArrayAdapter<CharSequence> choices = ArrayAdapter.createFromResource(requireContext(),
+                R.array.subject_assignment_filters, R.layout.item_instructor_selected);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        assignmentFilter.setAdapter(choices);
+        assignmentFilter.setSelection(selectedAssignment);
+        assignmentFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                selectedAssignment = position;
+                filterSubjects();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    private void setupActions() {
+        adapter.setOnSubjectActionListener(new SubjectWithSchedulesAdapter.OnSubjectActionListener() {
+            @Override public void onSubjectClick(SubjectWithSchedules subject) { showDetails(subject); }
+            @Override public void onViewStudentsClick(SubjectWithSchedules subject) {
+                openSubjectScreen(subject, AccessPolicy.Action.STUDENT_VIEW, StudentListActivity.class);
+            }
+            @Override public void onHistoryClick(SubjectWithSchedules subject) {
+                openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class);
+            }
+            @Override public void onImportStudentsClick(SubjectWithSchedules subject) {
+                openSubjectScreen(subject, AccessPolicy.Action.STUDENT_IMPORT, ImportCsvActivity.class);
+            }
+            @Override public void onMoreOptionsClick(SubjectWithSchedules subject, View anchor) {
+                showSubjectMenu(subject, anchor);
+            }
+        });
+    }
+
+    private void loadSubjects() {
+        if (!isAdded() || recycler == null) return;
+        if (!hasScreenAccess()) {
+            Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        allSubjects.clear();
+        try (Cursor cursor = "SUPER_ADMIN".equals(currentRole)
+                ? dbHelper.getAllSubjectsWithInstructor() : dbHelper.getSubjectsByInstructor(currentAdminId)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                do {
+                    int instructorNameIndex = cursor.getColumnIndex("instructor_name");
+                    SubjectWithSchedules subject = new SubjectWithSchedules(
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_ID)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_NAME)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_TIME_SLOT)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_CREATED_BY)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)),
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_STATUS)),
+                            instructorNameIndex >= 0 ? cursor.getString(instructorNameIndex) : null,
+                            cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_CREATED_AT)));
+                    subject.setStudentCount(cursor.getInt(cursor.getColumnIndexOrThrow("student_count")));
+                    allSubjects.add(subject);
+                } while (cursor.moveToNext());
+            }
+        }
+        buildInstructorFilter();
+        filterSubjects();
+    }
+
+    private void buildInstructorFilter() {
+        instructorFilter.setOnItemSelectedListener(null);
+        instructorIds.clear();
+        instructorIds.add(null);
+        List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.subject_all_instructors));
+        for (SubjectWithSchedules subject : allSubjects) {
+            String id = subject.getInstructorId();
+            if (subject.isAssigned() && !instructorIds.contains(id)) {
+                instructorIds.add(id);
+                String name = subject.getInstructorName();
+                labels.add(name == null || name.trim().isEmpty() ? id : name + " (" + id + ")");
+            }
+        }
+        int position = instructorIds.indexOf(selectedInstructorId);
+        if (position < 0) {
+            position = 0;
+            selectedInstructorId = null;
+        }
+        ArrayAdapter<String> choices = new ArrayAdapter<>(requireContext(),
+                R.layout.item_instructor_selected, labels);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        instructorFilter.setAdapter(choices);
+        instructorFilter.setSelection(position);
+        instructorFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position >= 0 && position < instructorIds.size()) {
+                    selectedInstructorId = instructorIds.get(position);
+                    filterSubjects();
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    private void filterSubjects() {
+        if (search == null || adapter == null) return;
+        subjects.clear();
+        String query = search.getText().toString().trim();
+        for (SubjectWithSchedules subject : allSubjects) {
+            boolean matchesText = query.isEmpty()
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectName(), query)
+                    || VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getSubjectId(), query)
+                    || (subject.getInstructorName() != null
+                    && VietnameseStringUtils.containsIgnoreCaseAndAccents(subject.getInstructorName(), query));
+            boolean matchesInstructor = selectedInstructorId == null
+                    || selectedInstructorId.equals(subject.getInstructorId());
+            boolean matchesAssignment = selectedAssignment == 0
+                    || (selectedAssignment == 1 && subject.isAssigned())
+                    || (selectedAssignment == 2 && !subject.isAssigned());
+            if (matchesText && matchesInstructor && matchesAssignment) subjects.add(subject);
+        }
+        Collections.sort(subjects, (a, b) ->
+                Boolean.compare(ClassTime.isNow(b.getTimeSlot()), ClassTime.isNow(a.getTimeSlot())));
+        adapter.notifyDataSetChanged();
+        emptyState.setVisibility(subjects.isEmpty() ? View.VISIBLE : View.GONE);
+        recycler.setVisibility(subjects.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean hasScreenAccess() {
+        return screenIdentity != null
+                && new ExistingStudentEnrollmentRepository(requireContext(), null, screenIdentity).sameIdentity()
+                && AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)
+                && Objects.equals(screenIdentity.getString(SubjectCsvImportViewModel.ROLE),
+                dbHelper.getAdminRole(AccessPolicy.email()));
+    }
+
+    private boolean canAccessSubject(SubjectWithSchedules subject, AccessPolicy.Action action) {
+        if (!hasScreenAccess() || !Objects.equals(currentEmail, AccessPolicy.email())
+                || !AccessPolicy.can(dbHelper, action, subject.getSubjectId())) return false;
+        try (Cursor cursor = dbHelper.getSubjectById(subject.getSubjectId())) {
+            return cursor != null && cursor.moveToFirst();
+        }
+    }
+
+    private void openSubjectScreen(SubjectWithSchedules subject, AccessPolicy.Action action,
+            Class<? extends Activity> screen) {
+        if (!canAccessSubject(subject, action)) {
+            Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startActivity(new Intent(requireContext(), screen)
+                .putExtra("subject_id", subject.getSubjectId())
+                .putExtra("USER_EMAIL", currentEmail));
+    }
+
+    private void showDetails(SubjectWithSchedules subject) {
+        if (!canAccessSubject(subject, AccessPolicy.Action.SUBJECT_VIEW)) return;
+        String details = "Mã môn học: " + subject.getSubjectId() + "\n\n"
+                + "Tên môn học: " + subject.getSubjectName() + "\n\n"
+                + "Khung giờ: " + (subject.getTimeSlot() == null ? "Chưa thiết lập" : subject.getTimeSlot())
+                + "\n\nGiảng viên: " + (subject.getInstructorName() == null
+                ? "Chưa phân công" : subject.getInstructorName());
+        new AlertDialog.Builder(requireContext()).setTitle(subject.getSubjectName())
+                .setMessage(details).setPositiveButton("Đóng", null).show();
+    }
+
+    private void showSubjectMenu(SubjectWithSchedules subject, View anchor) {
+        if (!"SUPER_ADMIN".equals(currentRole)
+                && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
+            Toast.makeText(requireContext(), "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        PopupMenu popup = new PopupMenu(requireContext(), anchor);
+        popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
+        MenuItem assign = popup.getMenu().findItem(R.id.action_assign_instructor);
+        if (assign != null) assign.setVisible("SUPER_ADMIN".equals(currentRole));
+        popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_edit_subject) {
+                if (canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT)) {
+                    startActivity(new Intent(requireContext(), AddSubjectActivity.class)
+                            .putExtra("USER_EMAIL", currentEmail).putExtra("MODE", "EDIT")
+                            .putExtra("SUBJECT_ID", subject.getSubjectId()));
+                }
+                return true;
+            }
+            if (item.getItemId() == R.id.action_delete_subject) {
+                new AlertDialog.Builder(requireContext()).setTitle("Xóa môn học")
+                        .setMessage("Bạn có chắc muốn xóa môn học \"" + subject.getSubjectName()
+                                + "\" cùng dữ liệu ghi danh và điểm danh?")
+                        .setPositiveButton("Xóa", (dialog, which) -> {
+                            if (!canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT)) return;
+                            try {
+                                synchronized (DatabaseWriteLock.class) {
+                                    if (!dbHelper.deleteSubject(subject.getSubjectId())) {
+                                        Toast.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
+                                                Toast.LENGTH_SHORT).show();
+                                        return;
+                                    }
+                                }
+                                loadSubjects();
+                                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(requireContext());
+                                Toast.makeText(requireContext(), "Đã xóa môn học", Toast.LENGTH_SHORT).show();
+                            } catch (RuntimeException failure) {
+                                Toast.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        }).setNegativeButton("Hủy", null).show();
+                return true;
+            }
+            if (item.getItemId() == R.id.action_assign_instructor) {
+                if ("SUPER_ADMIN".equals(currentRole)
+                        && canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
+                    showAssignInstructorDialog(subject);
+                }
+                return true;
+            }
+            return false;
+        });
+        popup.show();
+    }
+
+    private void showAssignInstructorDialog(SubjectWithSchedules subject) {
+        if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) return;
+        List<String> ids = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        ids.add(null);
+        labels.add("— Chưa phân công —");
+        try (Cursor cursor = dbHelper.getAllInstructors()) {
+            if (cursor != null && cursor.moveToFirst()) {
+                do {
+                    String id = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_ID));
+                    String name = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_FULL_NAME));
+                    String code = cursor.getString(cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ADMIN_CODE));
+                    ids.add(id);
+                    labels.add(code == null || code.isEmpty() ? name : name + " (" + code + ")");
+                } while (cursor.moveToNext());
+            }
+        }
+        ArrayAdapter<String> choices = new ArrayAdapter<>(requireContext(),
+                R.layout.item_instructor_selected, labels);
+        choices.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        Spinner spinner = new Spinner(requireContext());
+        FeatureUi.spinner(spinner);
+        spinner.setAdapter(choices);
+        int selected = ids.indexOf(subject.getInstructorId());
+        spinner.setSelection(Math.max(0, selected));
+        new AlertDialog.Builder(requireContext()).setTitle("Phân công giảng viên")
+                .setMessage("Chọn giảng viên phụ trách môn " + subject.getSubjectName())
+                .setView(spinner)
+                .setPositiveButton("Lưu", (dialog, which) -> {
+                    if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
+                        Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    boolean saved = dbHelper.assignInstructor(subject.getSubjectId(),
+                            ids.get(spinner.getSelectedItemPosition()));
+                    if (!saved) {
+                        Toast.makeText(requireContext(), "Không thể phân công giảng viên",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(requireContext());
+                    boolean serverMode = new com.iritech.irissample.sync.data.AndroidSyncPrefs(requireContext())
+                            .isServerMode();
+                    Toast.makeText(requireContext(), serverMode ? R.string.subject_assignment_queued
+                            : R.string.subject_assignment_saved, Toast.LENGTH_LONG).show();
+                    loadSubjects();
+                }).setNegativeButton("Hủy", null).show();
+    }
+}

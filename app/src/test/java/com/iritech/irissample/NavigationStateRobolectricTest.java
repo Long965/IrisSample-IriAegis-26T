@@ -67,12 +67,61 @@ public class NavigationStateRobolectricTest {
         return null;
     }
 
-    @Test public void subjectMenuPassesSignedInEmail() {
+    @Test public void courseTabIsHostedInMainActivity() {
         MainActivity activity = main("ADMIN");
         assertTrue(activity.findViewById(R.id.cardMonHoc).performClick());
-        Intent opened = nextScreen(activity, SubjectListActivity.class);
-        assertNotNull(opened);
-        assertEquals("qa@example.invalid", opened.getStringExtra("USER_EMAIL"));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.tabHome).getVisibility());
+        assertNotNull(activity.getSupportFragmentManager().findFragmentByTag("subjects_tab"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    @Test public void courseTabRetainsSearchWhenSwitchingTabs() {
+        DatabaseHelper db = DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
+        String adminId = db.getAdminIdByEmail("qa@example.invalid");
+        assertTrue(db.createSubject("MATH-101", "Giải tích", null, adminId, adminId) > 0);
+        MainActivity activity = main("ADMIN");
+        activity.findViewById(R.id.navCourses).performClick();
+        android.widget.EditText search = activity.findViewById(R.id.editSearchSubject);
+        search.setText("giai tich");
+        androidx.recyclerview.widget.RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
+        assertEquals(1, list.getAdapter().getItemCount());
+        activity.findViewById(R.id.navMe).performClick();
+        activity.findViewById(R.id.navCourses).performClick();
+        assertEquals("giai tich", search.getText().toString());
+        assertEquals(1, list.getAdapter().getItemCount());
+    }
+
+    @Test public void dashboardAndSubjectCardsHaveBordersAndSeparatedStatistics() {
+        MainActivity activity = main("ADMIN");
+        com.google.android.material.card.MaterialCardView homeCourses = activity.findViewById(R.id.cardMonHoc);
+        com.google.android.material.card.MaterialCardView homeStudents = activity.findViewById(R.id.cardSinhVien);
+        assertEquals(0f, homeCourses.getCardElevation(), 0f);
+        assertEquals(0f, homeStudents.getCardElevation(), 0f);
+        assertTrue(homeCourses.getStrokeWidth() > 0);
+        assertTrue(homeStudents.getStrokeWidth() > 0);
+        float density = activity.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout.LayoutParams coursesParams =
+                (android.widget.LinearLayout.LayoutParams) homeCourses.getLayoutParams();
+        android.widget.LinearLayout.LayoutParams studentsParams =
+                (android.widget.LinearLayout.LayoutParams) homeStudents.getLayoutParams();
+        assertEquals(4f, coursesParams.getMarginEnd() / density, 0.1f);
+        assertEquals(4f, studentsParams.getMarginStart() / density, 0.1f);
+
+        View subjectItem = android.view.LayoutInflater.from(activity)
+                .inflate(R.layout.item_subject, null, false);
+        com.google.android.material.card.MaterialCardView subjectCard =
+                (com.google.android.material.card.MaterialCardView) subjectItem;
+        assertEquals(0f, subjectCard.getCardElevation(), 0f);
+        assertTrue(subjectCard.getStrokeWidth() > 0);
+        assertEquals(20f, subjectCard.getRadius() / activity.getResources().getDisplayMetrics().density, 0.1f);
+
+        View studentScreen = android.view.LayoutInflater.from(activity)
+                .inflate(R.layout.activity_student_list, null, false);
+        android.widget.ListView studentsList = studentScreen.findViewById(R.id.listViewStudents);
+        assertEquals(Math.round(8f * density), studentsList.getDividerHeight());
+        assertEquals(android.graphics.Color.TRANSPARENT,
+                ((android.graphics.drawable.ColorDrawable) studentsList.getDivider()).getColor());
     }
 
     @Test public void teacherCanOpenGlobalStudentMenu() {
@@ -94,14 +143,14 @@ public class NavigationStateRobolectricTest {
         assertEquals(View.GONE, activity.findViewById(R.id.cardQuanLyAdmin).getVisibility());
     }
 
-    @Test public void repeatedSubjectClicksOpenOnlyOneScreen() {
+    @Test public void repeatedCourseTabClicksStayInPlace() {
         MainActivity activity = main("ADMIN");
         for (int i = 0; i < 10; i++) {
             activity.findViewById(R.id.cardMonHoc).performClick();
             activity.findViewById(R.id.btnMonHoc).performClick();
         }
-        assertNotNull(nextScreen(activity, SubjectListActivity.class));
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
     }
 
     @Test public void firstDestinationWinsWhenDifferentCardsAreClickedTogether() {
@@ -113,7 +162,7 @@ public class NavigationStateRobolectricTest {
         activity.onOptionsItemSelected(profile);
 
         Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertEquals(SubjectListActivity.class.getName(), opened.getComponent().getClassName());
+        assertEquals(StudentListActivity.class.getName(), opened.getComponent().getClassName());
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
@@ -125,7 +174,8 @@ public class NavigationStateRobolectricTest {
             MainActivity activity = controller.get();
             discardStartupPermissionRequests(activity);
             activity.findViewById(R.id.cardMonHoc).performClick();
-            assertNotNull(nextScreen(activity, SubjectListActivity.class));
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
+            assertNull(nextScreen(activity, SubjectListActivity.class));
 
             controller.pause().stop().restart().start().resume();
             activity.onOptionsItemSelected(new RoboMenuItem(R.id.action_profile));
@@ -158,7 +208,8 @@ public class NavigationStateRobolectricTest {
                 new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
         assertNoNewStoragePermissionRequest(activity);
         activity.findViewById(R.id.cardMonHoc).performClick();
-        assertNotNull(nextScreen(activity, SubjectListActivity.class));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
+        assertNull(nextScreen(activity, SubjectListActivity.class));
     }
 
     @Test public void cancelledStorageRequestDoesNotRequestPermissionAgain() {
