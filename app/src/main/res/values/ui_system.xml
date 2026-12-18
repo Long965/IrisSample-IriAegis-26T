@@ -87,7 +87,6 @@
         <item name="buttonBarNegativeButtonStyle">@style/ButtonText</item>
         <item name="buttonBarNeutralButtonStyle">@style/ButtonText</item>
     </style>
-    <!-- Bản tối nằm ở values-night/theme.xml. -->
     <style name="UiPlatformDialogBase" parent="android:style/Theme.Material.Light.Dialog.Alert" />
     <style name="UiPlatformDialog" parent="UiPlatformDialogBase">
         <item name="android:colorAccent">@color/home_accent</item>

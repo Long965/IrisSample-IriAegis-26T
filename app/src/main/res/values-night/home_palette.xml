@@ -1,8 +1,8 @@
 <resources>
-    <color name="home_bg">#10191B</color>
-    <color name="home_surface">#1B292C</color>
-    <color name="home_ink">#EAF6F4</color>
-    <color name="home_muted">#B0C6C6</color>
+    <color name="home_bg">#17191B</color>
+    <color name="home_surface">#24282B</color>
+    <color name="home_ink">#F7F8F8</color>
+    <color name="home_muted">#B8BEC4</color>
     <color name="home_accent">#75DFCE</color>
     <color name="home_tint">#203F3C</color>
     <color name="home_line">#33474B</color>
@@ -37,7 +37,4 @@
     <color name="colorInfoLight">#123444</color>
     <color name="cardAccentTeal">@color/home_tint</color>
     <color name="colorDanger">#FFB3B9</color>
-    <color name="colorDangerText">#FFB3B9</color>
-    <color name="colorWarningText">#F8C881</color>
-    <color name="colorIris">#C3B1F0</color>
 </resources>

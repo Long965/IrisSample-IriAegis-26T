@@ -2,11 +2,13 @@ package com.iritech.irissample;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.os.StrictMode;
 import android.os.Bundle;
 import android.view.View;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -15,9 +17,28 @@ import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 
 /** Apply system bar/keyboard insets to the existing layouts on edge-to-edge Android. */
 public class IrisApplication extends Application {
+    public static final String APP_SETTINGS_PREF = "app_settings";
+    public static final String DARK_MODE_PREF = "dark_mode";
+
+    public static boolean isDarkModeEnabled(Context context) {
+        return context.getSharedPreferences(APP_SETTINGS_PREF, Context.MODE_PRIVATE)
+                .getBoolean(DARK_MODE_PREF, false);
+    }
+
+    public static void setDarkModeEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(APP_SETTINGS_PREF, Context.MODE_PRIVATE)
+                .edit().putBoolean(DARK_MODE_PREF, enabled).apply();
+        AppCompatDelegate.setDefaultNightMode(enabled
+                ? AppCompatDelegate.MODE_NIGHT_YES
+                : AppCompatDelegate.MODE_NIGHT_NO);
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         androidx.appcompat.app.AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
+        AppCompatDelegate.setDefaultNightMode(isDarkModeEnabled(this)
+                ? AppCompatDelegate.MODE_NIGHT_YES
+                : AppCompatDelegate.MODE_NIGHT_NO);
         AccessPolicy.restoreSession(this);
         if (new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isAccountTransitionPending()) {
             AccessPolicy.clearSession(this);

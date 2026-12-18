@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.AppCompatButton;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.TextViewCompat;
 
 /** Shared presentation for the account, session and audit screens. */
 final class FeatureUi {
@@ -278,16 +279,21 @@ final class FeatureUi {
         view.setVisibility(view.length() == 0 ? View.GONE : View.VISIBLE);
     }
 
-    /** Bottom bar: only the screen the user is on is bright and bold; the others are dim. */
+    /** Highlight the current destination in the bottom navigation. */
     static void markActiveNav(android.app.Activity activity, int activeId) {
         int[] ids = {R.id.navHome, R.id.navCourses, R.id.navMe};
         for (int id : ids) {
             android.widget.TextView item = activity.findViewById(id);
             if (item == null) continue;
             boolean active = id == activeId;
-            item.setAlpha(active ? 1f : 0.5f);
+            int tint = ContextCompat.getColor(activity,
+                    active ? R.color.home_accent : R.color.home_muted);
+            item.setAlpha(1f);
+            item.setTextColor(tint);
             item.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             item.setSelected(active);
+            TextViewCompat.setCompoundDrawableTintList(item,
+                    android.content.res.ColorStateList.valueOf(tint));
         }
     }
 }

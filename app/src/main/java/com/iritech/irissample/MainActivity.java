@@ -168,6 +168,11 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openBackup).setOnClickListener(v -> menuAction(R.id.action_backup_restore));
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
         findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
+        androidx.appcompat.widget.SwitchCompat darkModeSwitch =
+                findViewById(R.id.switchDarkMode);
+        darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
+        darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
+                IrisApplication.setDarkModeEnabled(this, enabled));
         getOnBackPressedDispatcher().addCallback(this, meBack);
         showTab(savedInstanceState != null ? savedInstanceState.getBoolean("tab_me")
                 : getIntent().getBooleanExtra("show_me", false));
