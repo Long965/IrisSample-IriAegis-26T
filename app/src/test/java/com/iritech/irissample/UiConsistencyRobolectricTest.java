@@ -39,7 +39,7 @@ public class UiConsistencyRobolectricTest {
                 "activity_student_detail", "activity_attendance_warning", "item_attendance_warning", "activity_subject_list",
                 "dialog_student_attendance_stats", "item_admin", "item_student_mgmt",
                 "item_email_recipient", "item_attendance_record", "item_instructor_dropdown",
-                "item_instructor_selected", "item_audit_entry", "activity_test",
+                "item_instructor_selected", "item_audit_entry", "activity_test", "fragment_subjects",
                 "home_loading", "home_schedule_action", "home_schedule_link", "view_bottom_nav"};
         int width = Math.round(320 * context.getResources().getDisplayMetrics().density);
         int height = Math.round(800 * context.getResources().getDisplayMetrics().density);
@@ -121,6 +121,33 @@ public class UiConsistencyRobolectricTest {
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) rows(group.getChildAt(i), name);
+        }
+    }
+
+    @Test public void sharedCardRadiusAndAccentColorsStayConsistentInBothThemes() {
+        Context app = RuntimeEnvironment.getApplication();
+        int cardRadius = app.getResources().getDimensionPixelSize(R.dimen.ui_card_radius);
+        for (int nightMode : new int[]{Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES}) {
+            Configuration config = new Configuration(app.getResources().getConfiguration());
+            config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | nightMode;
+            Context context = new ContextThemeWrapper(
+                    app.createConfigurationContext(config), R.style.AppTheme_StudentDetail);
+
+            View subject = LayoutInflater.from(context).inflate(R.layout.item_subject, null, false);
+            assertEquals(cardRadius,
+                    Math.round(((com.google.android.material.card.MaterialCardView) subject).getRadius()));
+            View student = LayoutInflater.from(context).inflate(R.layout.item_student_mgmt, null, false);
+            assertEquals(cardRadius,
+                    Math.round(((androidx.cardview.widget.CardView) student).getRadius()));
+
+            int accentText = androidx.core.content.ContextCompat.getColor(context, R.color.colorPrimaryDark);
+            int accentSurface = androidx.core.content.ContextCompat.getColor(context, R.color.cardAccentTeal);
+            assertTrue("accent text remains readable on its surface in both themes",
+                    androidx.core.graphics.ColorUtils.calculateContrast(accentText, accentSurface) >= 4.5);
+            int badgeSurface = androidx.core.content.ContextCompat.getColor(context, R.color.colorPrimary);
+            assertTrue("role badge keeps readable white text in both themes",
+                    androidx.core.graphics.ColorUtils.calculateContrast(
+                            android.graphics.Color.WHITE, badgeSurface) >= 4.5);
         }
     }
 }

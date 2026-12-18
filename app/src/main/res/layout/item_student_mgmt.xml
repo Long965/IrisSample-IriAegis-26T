@@ -4,24 +4,24 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="16dp"
-    android:layout_marginEnd="16dp"
-    android:layout_marginBottom="8dp" app:cardCornerRadius="20dp" app:cardElevation="0dp">
+    android:layout_marginStart="@dimen/ui_gutter"
+    android:layout_marginEnd="@dimen/ui_gutter"
+    android:layout_marginBottom="@dimen/ui_spacing_sm" app:cardCornerRadius="@dimen/ui_card_radius" app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="12dp"
+        android:padding="@dimen/ui_spacing_md"
         android:gravity="center_vertical">
 
         <androidx.cardview.widget.CardView
             android:layout_width="50dp"
             android:layout_height="50dp"
-            app:cardCornerRadius="25dp"
+            app:cardCornerRadius="@dimen/ui_avatar_radius"
             app:cardElevation="0dp"
             app:cardBackgroundColor="@color/cardAccentTeal"
-            android:layout_marginEnd="16dp">
+            android:layout_marginEnd="@dimen/ui_spacing_lg">
 
             <ImageView
                 android:id="@+id/imgStudentAvatar"
@@ -30,7 +30,7 @@
                 android:scaleType="centerCrop"
                 android:layout_gravity="center"
                 android:src="@android:drawable/ic_menu_camera"
-                android:contentDescription="Ảnh đại diện sinh viên" />
+                android:contentDescription="@string/student_avatar_description" />
         </androidx.cardview.widget.CardView>
 
         <LinearLayout
@@ -53,7 +53,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="12sp" android:textColor="@color/colorTextSecondary"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="@dimen/ui_spacing_xs"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -62,7 +62,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="12sp" android:textColor="@color/colorTextHint"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="@dimen/ui_spacing_xs"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -71,7 +71,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="12sp"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/ui_spacing_xs"
                 android:maxLines="1"
                 android:ellipsize="end" />
         </LinearLayout>
@@ -94,7 +94,7 @@
             android:background="@drawable/bg_action_edit"
             android:padding="14dp"
             android:scaleType="fitCenter"
-            android:contentDescription="Sửa sinh viên"
+            android:contentDescription="@string/student_edit"
             app:tint="@android:color/white"/>
 
         <ImageButton
@@ -105,7 +105,7 @@
             android:background="@drawable/bg_action_delete"
             android:padding="14dp"
             android:scaleType="fitCenter"
-            android:contentDescription="Xóa sinh viên"
+            android:contentDescription="@string/student_delete"
             app:tint="#EF6B73"/>
     </LinearLayout>
 

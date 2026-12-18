@@ -90,4 +90,23 @@
     <string name="student_subject_prompt">Chọn môn học</string>
     <string name="student_subject_required">Vui lòng chọn môn học</string>
     <string name="student_subject_empty">Chưa có môn học nào. Hãy tạo môn học hoặc đồng bộ dữ liệu trước.</string>
+    <string name="login_logo_description">Logo ứng dụng</string>
+    <string name="login_title">Đăng nhập</string>
+    <string name="login_intro">Vui lòng nhập thông tin tài khoản</string>
+    <string name="login_email_hint">Email</string>
+    <string name="login_password_hint">Mật khẩu</string>
+    <string name="login_forgot_password">Quên mật khẩu?</string>
+    <string name="login_or">hoặc</string>
+    <string name="login_iris_action">Đăng nhập bằng mống mắt</string>
+    <string name="login_register_action">Đăng ký tài khoản</string>
+    <string name="login_server_settings">Cấu hình máy chủ</string>
+    <string name="login_invalid_credentials">Tên đăng nhập hoặc mật khẩu không đúng.</string>
+    <string name="login_loading">Đang đăng nhập...</string>
+    <string name="home_demo_data_create">Tạo dữ liệu mẫu</string>
+    <string name="home_schedule_reminder">Nhắc lịch dạy</string>
+    <string name="me_dark_mode">Nền tối</string>
+    <string name="admin_avatar_description">Ảnh đại diện quản trị viên</string>
+    <string name="student_avatar_description">Ảnh đại diện sinh viên</string>
+    <string name="student_edit">Sửa sinh viên</string>
+    <string name="student_delete">Xóa sinh viên</string>
 </resources>

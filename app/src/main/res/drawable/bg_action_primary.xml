@@ -6,7 +6,7 @@
             <item>
                 <shape>
                     <solid android:color="@color/colorPrimary" />
-                    <corners android:radius="16dp" />
+                    <corners android:radius="@dimen/ui_action_radius" />
                 </shape>
             </item>
         </ripple>

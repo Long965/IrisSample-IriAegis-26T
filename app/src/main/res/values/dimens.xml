@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <dimen name="ui_spacing_xs">4dp</dimen>
+    <dimen name="ui_spacing_sm">8dp</dimen>
+    <dimen name="ui_spacing_md">12dp</dimen>
+    <dimen name="ui_spacing_lg">16dp</dimen>
+    <dimen name="ui_spacing_xl">24dp</dimen>
+
+    <dimen name="ui_touch_target">48dp</dimen>
+    <dimen name="ui_control_radius">12dp</dimen>
+    <dimen name="ui_card_radius">16dp</dimen>
+    <dimen name="ui_dialog_radius">24dp</dimen>
+    <dimen name="ui_avatar_radius">24dp</dimen>
+    <dimen name="ui_input_radius">@dimen/ui_control_radius</dimen>
+    <dimen name="ui_action_radius">@dimen/ui_control_radius</dimen>
+
+    <dimen name="ui_gutter">@dimen/ui_spacing_lg</dimen>
+    <dimen name="ui_panel_radius">@dimen/ui_card_radius</dimen>
+    <dimen name="ui_input_height">56dp</dimen>
+    <dimen name="ui_input_padding">12dp</dimen>
+    <dimen name="ui_toolbar_height">56dp</dimen>
+    <dimen name="ui_control_padding_horizontal">16dp</dimen>
+    <dimen name="ui_control_padding_vertical">12dp</dimen>
+    <dimen name="ui_spinner_end_padding">40dp</dimen>
+
     <dimen name="btn_distance">10dp</dimen>
 </resources>

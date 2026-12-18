@@ -214,10 +214,10 @@ protected void onCreate(Bundle savedInstanceState) {
             if (cursor != null) cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
             // Đăng nhập thất bại
             if (textViewError != null) {
-                textViewError.setText("Tên đăng nhập hoặc mật khẩu không đúng.");
+                textViewError.setText(R.string.login_invalid_credentials);
                 textViewError.setVisibility(View.VISIBLE);
             } else {
-                Toast.makeText(this, "Tên đăng nhập hoặc mật khẩu không đúng.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.login_invalid_credentials, Toast.LENGTH_SHORT).show();
             }
             editTextPassword.setText("");
         }
@@ -498,7 +498,7 @@ protected void onCreate(Bundle savedInstanceState) {
         pendingServerRepository = null;
         if (buttonLogin != null) {
             buttonLogin.setEnabled(true);
-            buttonLogin.setText("Đăng nhập");
+            buttonLogin.setText(R.string.login_title);
         }
         if (editTextPassword != null) editTextPassword.setText("");
         setIntent(intent);
@@ -785,7 +785,7 @@ protected void onCreate(Bundle savedInstanceState) {
         if (pendingServerRepository != null) pendingServerRepository.discard();
         textViewError.setVisibility(View.GONE);
         buttonLogin.setEnabled(false);
-        buttonLogin.setText("Đang đăng nhập...");
+        buttonLogin.setText(R.string.login_loading);
         final AuthRepository repository;
         try {
             repository = createAuthRepository();
@@ -838,7 +838,7 @@ protected void onCreate(Bundle savedInstanceState) {
                         pendingServerRepository = null;
                         editTextPassword.setText("");
                         buttonLogin.setEnabled(true);
-                        buttonLogin.setText("Đăng nhập");
+                        buttonLogin.setText(R.string.login_title);
                         // Scheduling is best effort after authentication, never a reason to lose a valid login.
                         try { scheduleServerSync(); }
                         catch (RuntimeException schedulingUnavailable) {
@@ -869,7 +869,7 @@ protected void onCreate(Bundle savedInstanceState) {
         if (pendingServerRepository != null) pendingServerRepository.discard();
         pendingServerRepository = null;
         buttonLogin.setEnabled(true);
-        buttonLogin.setText("Đăng nhập");
+        buttonLogin.setText(R.string.login_title);
         editTextPassword.setText("");
         textViewError.setText(message);
         textViewError.setVisibility(View.VISIBLE);

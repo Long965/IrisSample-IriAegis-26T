@@ -114,7 +114,10 @@ public class NavigationStateRobolectricTest {
                 (com.google.android.material.card.MaterialCardView) subjectItem;
         assertEquals(0f, subjectCard.getCardElevation(), 0f);
         assertTrue(subjectCard.getStrokeWidth() > 0);
-        assertEquals(20f, subjectCard.getRadius() / activity.getResources().getDisplayMetrics().density, 0.1f);
+        float expectedRadius = activity.getResources().getDimension(R.dimen.ui_card_radius)
+                / activity.getResources().getDisplayMetrics().density;
+        assertEquals(expectedRadius,
+                subjectCard.getRadius() / activity.getResources().getDisplayMetrics().density, 0.1f);
 
         View studentScreen = android.view.LayoutInflater.from(activity)
                 .inflate(R.layout.activity_student_list, null, false);

@@ -3,7 +3,7 @@
 
     <solid android:color="@color/colorPrimaryLight"/>
 
-    <corners android:radius="20dp"/>
+    <corners android:radius="@dimen/ui_card_radius"/>
 
     <stroke
         android:width="2dp"

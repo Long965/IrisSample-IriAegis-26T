@@ -1,15 +1,9 @@
 <resources>
-    <dimen name="ui_gutter">16dp</dimen>
-    <dimen name="ui_panel_radius">24dp</dimen>
-    <dimen name="ui_input_height">56dp</dimen>
-    <dimen name="ui_input_padding">14dp</dimen>
-    <dimen name="ui_toolbar_height">56dp</dimen>
-
     <style name="UiBody" parent="TextAppearance.AppCompat.Body1">
         <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/colorTextPrimary</item>
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:lineSpacingExtra">4dp</item>
+        <item name="android:lineSpacingExtra">@dimen/ui_spacing_xs</item>
     </style>
     <style name="UiSectionTitle" parent="UiBody">
         <item name="android:textSize">20sp</item>
@@ -45,7 +39,7 @@
         <item name="android:background">@drawable/spinner_background</item>
         <item name="android:minHeight">@dimen/ui_input_height</item>
         <item name="android:paddingStart">@dimen/ui_input_padding</item>
-        <item name="android:paddingEnd">40dp</item>
+        <item name="android:paddingEnd">@dimen/ui_spinner_end_padding</item>
         <item name="android:paddingTop">0dp</item>
         <item name="android:paddingBottom">0dp</item>
     </style>
@@ -75,8 +69,8 @@
         <item name="android:background">@drawable/bg_ui_tab</item>
         <item name="android:textColor">@color/ui_tab_text</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:paddingStart">8dp</item>
-        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingStart">@dimen/ui_spacing_sm</item>
+        <item name="android:paddingEnd">@dimen/ui_spacing_sm</item>
     </style>
     <style name="UiDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="colorAccent">@color/home_accent</item>
@@ -104,7 +98,10 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:padding">14dp</item>
+        <item name="android:minHeight">@dimen/ui_touch_target</item>
+        <item name="android:paddingStart">@dimen/ui_control_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/ui_control_padding_horizontal</item>
+        <item name="android:paddingTop">@dimen/ui_control_padding_vertical</item>
+        <item name="android:paddingBottom">@dimen/ui_control_padding_vertical</item>
     </style>
 </resources>

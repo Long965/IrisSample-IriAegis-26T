@@ -2,7 +2,7 @@
     <item>
         <selector>
             <item android:state_selected="true">
-                <shape><solid android:color="@color/colorPrimaryLight" /><corners android:radius="16dp" /></shape>
+                <shape><solid android:color="@color/colorPrimaryLight" /><corners android:radius="@dimen/ui_action_radius" /></shape>
             </item>
             <item android:drawable="@android:color/transparent" />
         </selector>

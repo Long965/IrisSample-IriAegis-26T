@@ -36,7 +36,7 @@ final class FeatureUi {
         scroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(activity, 16);
+        int padding = dimension(activity, R.dimen.ui_gutter);
         content.setPadding(padding, padding, padding, padding);
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -54,7 +54,7 @@ final class FeatureUi {
         toolbar.setNavigationIcon(R.drawable.ic_modern_back_dark);
         toolbar.setNavigationContentDescription(R.string.feature_back);
         toolbar.setNavigationOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
-        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(activity, 56)));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dimension(activity, R.dimen.ui_toolbar_height)));
     }
 
     /** Long explanations show two lines; tapping opens and closes them. */
@@ -71,7 +71,7 @@ final class FeatureUi {
             view.setCompoundDrawablesRelative(null, null, info, null);
             view.setCompoundDrawablePadding(dp(context, 8));
         }
-        view.setMinimumHeight(dp(context, 48));
+        view.setMinimumHeight(dimension(context, R.dimen.ui_touch_target));
         view.setOnClickListener(v -> view.setMaxLines(view.getMaxLines() == 2 ? Integer.MAX_VALUE : 2));
         return view;
     }
@@ -125,7 +125,8 @@ final class FeatureUi {
         back.setContentDescription(activity.getString(R.string.feature_back));
         back.setTag("screen-back");
         back.setOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
-        back.setLayoutParams(new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
+        int touchTarget = dimension(activity, R.dimen.ui_touch_target);
+        back.setLayoutParams(new LinearLayout.LayoutParams(touchTarget, touchTarget));
         return back;
     }
 
@@ -142,10 +143,10 @@ final class FeatureUi {
     static void card(View view) {
         Context context = view.getContext();
         view.setBackgroundResource(R.drawable.card_bordered);
-        int padding = dp(context, 16);
+        int padding = dimension(context, R.dimen.ui_gutter);
         view.setPadding(padding, padding, padding, padding);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(context, 12);
+        params.bottomMargin = dimension(context, R.dimen.ui_spacing_md);
         view.setLayoutParams(params);
     }
 
@@ -153,8 +154,8 @@ final class FeatureUi {
         view.setBackground(null);
         view.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-        headingParams.topMargin = dp(view.getContext(), 16);
-        headingParams.bottomMargin = dp(view.getContext(), 12);
+        headingParams.topMargin = dimension(view.getContext(), R.dimen.ui_spacing_lg);
+        headingParams.bottomMargin = dimension(view.getContext(), R.dimen.ui_spacing_md);
         view.setLayoutParams(headingParams);
         androidx.core.widget.TextViewCompat.setTextAppearance(view, R.style.UiSectionTitle);
         androidx.core.view.ViewCompat.setAccessibilityHeading(view, true);
@@ -166,7 +167,7 @@ final class FeatureUi {
         button.setText(label);
         styleButton(button, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(context, 8);
+        params.bottomMargin = dimension(context, R.dimen.ui_spacing_sm);
         parent.addView(button, params);
         return button;
     }
@@ -177,12 +178,12 @@ final class FeatureUi {
         parent.removeView(second);
         LinearLayout row = new EqualHeightButtonRow(parent.getContext(), null);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.bottomMargin = dp(parent.getContext(), 8);
+        rowParams.bottomMargin = dimension(parent.getContext(), R.dimen.ui_spacing_sm);
         parent.addView(row, position, rowParams);
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -1, 1);
-        left.setMarginEnd(dp(parent.getContext(), 6));
+        left.setMarginEnd(dimension(parent.getContext(), R.dimen.ui_spacing_xs));
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -1, 1);
-        right.setMarginStart(dp(parent.getContext(), 6));
+        right.setMarginStart(dimension(parent.getContext(), R.dimen.ui_spacing_xs));
         row.addView(first, left);
         row.addView(second, right);
         return row;
@@ -198,8 +199,9 @@ final class FeatureUi {
         button.setIncludeFontPadding(true);
         button.setLetterSpacing(0);
         button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(context, 48));
-        button.setMinimumHeight(dp(context, 48));
+        int touchTarget = dimension(context, R.dimen.ui_touch_target);
+        button.setMinHeight(touchTarget);
+        button.setMinimumHeight(touchTarget);
         button.setElevation(0);
         button.setStateListAnimator(null);
         androidx.core.view.ViewCompat.setBackgroundTintList(button, null);
@@ -211,8 +213,9 @@ final class FeatureUi {
         } finally {
             appearance.recycle();
         }
-        int padding = dp(context, 14);
-        button.setPadding(padding, padding, padding, padding);
+        int horizontalPadding = dimension(context, R.dimen.ui_control_padding_horizontal);
+        int verticalPadding = dimension(context, R.dimen.ui_control_padding_vertical);
+        button.setPaddingRelative(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
     }
 
     static void primary(Button button) {
@@ -229,18 +232,23 @@ final class FeatureUi {
         androidx.core.view.ViewCompat.setBackgroundTintList(input, null);
         input.setBackgroundResource(R.drawable.input_background);
         androidx.core.widget.TextViewCompat.setTextAppearance(input, R.style.UiInputText);
-        input.setMinHeight(dp(context, 56));
-        input.setMinimumHeight(dp(context, 56));
-        int padding = dp(context, 14);
-        input.setPadding(padding, padding, padding, padding);
+        int inputHeight = dimension(context, R.dimen.ui_input_height);
+        input.setMinHeight(inputHeight);
+        input.setMinimumHeight(inputHeight);
+        int padding = dimension(context, R.dimen.ui_input_padding);
+        input.setPaddingRelative(padding, padding, padding, padding);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(context, 12);
+        params.bottomMargin = dimension(context, R.dimen.ui_spacing_md);
         input.setLayoutParams(params);
     }
 
     static void body(TextView view) {
         androidx.core.widget.TextViewCompat.setTextAppearance(view, R.style.UiBody);
-        view.setLineSpacing(dp(view.getContext(), 4), 1);
+        view.setLineSpacing(dimension(view.getContext(), R.dimen.ui_spacing_xs), 1);
+    }
+
+    private static int dimension(Context context, int resource) {
+        return context.getResources().getDimensionPixelSize(resource);
     }
 
     static void label(TextView view) {
@@ -248,17 +256,18 @@ final class FeatureUi {
         view.setPadding(0, 0, 0, 0);
         androidx.core.widget.TextViewCompat.setTextAppearance(view, R.style.UiFormLabel);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(view.getContext(), 6);
+        params.bottomMargin = dimension(view.getContext(), R.dimen.ui_spacing_sm);
         view.setLayoutParams(params);
     }
 
     static void spinner(Spinner view) {
         Context context = view.getContext();
         view.setBackgroundResource(R.drawable.spinner_background);
-        view.setMinimumHeight(dp(context, 56));
-        view.setPaddingRelative(dp(context, 14), 0, dp(context, 40), 0);
+        view.setMinimumHeight(dimension(context, R.dimen.ui_input_height));
+        view.setPaddingRelative(dimension(context, R.dimen.ui_input_padding), 0,
+                dimension(context, R.dimen.ui_spinner_end_padding), 0);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(context, 12);
+        params.bottomMargin = dimension(context, R.dimen.ui_spacing_md);
         view.setLayoutParams(params);
     }
 
@@ -266,7 +275,7 @@ final class FeatureUi {
     static void status(TextView view) {
         body(view);
         view.setBackgroundResource(R.drawable.bg_modern_tint);
-        int padding = dp(view.getContext(), 16);
+        int padding = dimension(view.getContext(), R.dimen.ui_gutter);
         view.setPadding(padding, padding, padding, padding);
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         view.addTextChangedListener(new android.text.TextWatcher() {
