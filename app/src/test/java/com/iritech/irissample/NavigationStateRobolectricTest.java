@@ -104,7 +104,7 @@ public class NavigationStateRobolectricTest {
         android.view.ViewGroup.MarginLayoutParams statisticsParams =
                 (android.view.ViewGroup.MarginLayoutParams) activity.findViewById(R.id.homeStatistics)
                         .getLayoutParams();
-        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_lg),
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm),
                 statisticsParams.bottomMargin);
         android.widget.LinearLayout.LayoutParams coursesParams =
                 (android.widget.LinearLayout.LayoutParams) homeCourses.getLayoutParams();
