@@ -3,6 +3,7 @@ import time
 import uuid
 import sqlite3
 import logging
+import asyncio
 from datetime import datetime
 from typing import Tuple, Optional, List, Dict, Any
 import cv2
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
 from core.tflite_models import AntiSpoofHelper, FaceMatchHelper, SpoofObjectDetectorHelper
-from core.tflite_models import AntiSpoofHelper, FaceMatchHelper
+from core.deepfake_onnx import DeepfakeOnnxHelper
 
 # Cấu hình Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -26,6 +27,8 @@ DB_FILE = os.path.join(BASE_DIR, "attendance.db")
 MODEL_PATH = os.path.join(BASE_DIR, "models", "minivision_anti_spoof.tflite")
 FACE_MATCH_MODEL_PATH = os.path.join(BASE_DIR, "models", "mobile_face_net.tflite")
 OBJECT_DETECTOR_MODEL_PATH = os.path.join(BASE_DIR, "models", "efficientdet_lite0.tflite")
+DEEPFAKE_MODEL_PATH = os.path.join(BASE_DIR, "models", "deepfake_6ch.onnx")
+DEEPFAKE_CONFIG_PATH = os.path.join(BASE_DIR, "models", "deploy_config.json")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
 os.makedirs(os.path.join(UPLOAD_DIR, "students"), exist_ok=True)
@@ -35,7 +38,7 @@ os.makedirs(os.path.join(BASE_DIR, "models"), exist_ok=True)
 app = FastAPI(
     title="Web Liveness Detection & Face Recognition API (1:1 Android Port)",
     description="Backend FastAPI đồng bộ 1:1 với AntiSpoofHelper, FaceMatchHelper, LivenessLogic, FaceCaptureActivity, AddStudentActivity, AdminDetailActivity và DatabaseHelper.",
-    version="5.2.0"
+    version="5.3.0"
 )
 
 app.add_middleware(
@@ -46,20 +49,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
-# Nạp 2 mô hình AI & bộ phát hiện khuôn mặt cho ảnh upload tĩnh
+# Nạp các mô hình AI & bộ phát hiện khuôn mặt cho ảnh upload tĩnh
 anti_spoof_helper = AntiSpoofHelper(MODEL_PATH)
 face_match_helper = FaceMatchHelper(FACE_MATCH_MODEL_PATH)
 spoof_object_detector = SpoofObjectDetectorHelper(OBJECT_DETECTOR_MODEL_PATH)
+deepfake_detector = DeepfakeOnnxHelper(DEEPFAKE_MODEL_PATH, DEEPFAKE_CONFIG_PATH)
 haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
 # Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
 ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
-CHALLENGE_TTL_SECONDS = 35  # Khớp timeout 25s của client + thời gian upload
+CHALLENGE_TTL_SECONDS = 65  # Khớp timeout 45s + thời gian nháy Flash khi test
 
 
 # ==================== CƠ SỞ DỮ LIỆU SQLITE (attendance.db) ====================
@@ -517,7 +520,8 @@ async def health_check():
         "database": os.path.exists(DB_FILE),
         "anti_spoof_model_loaded": anti_spoof_helper.is_model_loaded,
         "face_match_model_loaded": face_match_helper.is_model_loaded,
-        "object_detector_loaded": spoof_object_detector.is_model_loaded
+        "object_detector_loaded": spoof_object_detector.is_model_loaded,
+        "deepfake_detector_loaded": deepfake_detector.is_model_loaded
     }
 
 
@@ -640,7 +644,8 @@ async def verify_liveness(
         bbox_h: float = Form(0.60),
         baseline_file: UploadFile = File(...),
         red_flash_file: UploadFile = File(...),
-        blue_flash_file: UploadFile = File(...)
+        blue_flash_file: UploadFile = File(...),
+        deepfake_frames: list[UploadFile] | None = File(None)
 ):
     users = fetch_all_users()
     target_user = next((u for u in users if u["entity_id"] == entity_id and u["folder"] == folder), None)
@@ -672,7 +677,7 @@ async def verify_liveness(
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
         return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
     challenge["used"] = True
-    
+
     # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
     if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
         diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
@@ -699,14 +704,39 @@ async def verify_liveness(
         save_liveness_log(entity_id, folder, full_name, "FAILED", flash_msg, shift_score=shift_score)
         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {flash_msg}"})
 
-    # 2. Kiểm tra MiniVision Anti-Spoofing (chấm chặt trên khung 2.7x chuẩn MiniVision)
+    #     # 2. Chạy SONG SONG MiniVision Anti-Spoofing (TFLite) & Deepfake 6ch (ONNX)
     expanded_crop = crop_expanded_face_2_7x(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
-    anti_spoof_res = anti_spoof_helper.classify_face(expanded_crop)
+
+    seq_frames: List[np.ndarray] = []
+    if deepfake_frames:
+        for df_file in deepfake_frames:
+            try:
+                seq_frames.append(decode_image(await df_file.read()))
+            except Exception:
+                pass
+    # Fallback nếu gọi từ Swagger không gửi deepfake_frames
+    if len(seq_frames) < 2:
+        seq_frames = [img_base, img_red, img_blue]
+
+    anti_spoof_res, deepfake_res = await asyncio.gather(
+        asyncio.to_thread(anti_spoof_helper.classify_face, expanded_crop),
+        asyncio.to_thread(
+            deepfake_detector.evaluate_sequence,
+            seq_frames,
+            (bbox_x, bbox_y, bbox_w, bbox_h),
+            1
+        )
+    )
 
     if not anti_spoof_res.is_real:
-        msg = f"Phát hiện video/ảnh giả mạo! (Score: {anti_spoof_res.spoof_score:.2f})"
+        msg = f"Phát hiện video/ảnh giả mạo! (MiniVision Score: {anti_spoof_res.spoof_score:.2f})"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+
+    # if deepfake_res.is_fake:
+    #     msg = f"Phát hiện Deepfake AI thời gian thực! (Fake Score: {deepfake_res.fake_score:.2f})"
+    #     save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
+    #     return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
     # 3. So khớp MobileFaceNet 1:1 (1.0x Tight Crop + chuẩn hóa ánh sáng CLAHE)
     ref_img = cv2.imread(registered_photo_path)
@@ -731,13 +761,14 @@ async def verify_liveness(
         "metrics": {
             "real_score": round(anti_spoof_res.real_score, 3),
             "spoof_score": round(anti_spoof_res.spoof_score, 3),
+            "deepfake_score": round(deepfake_res.fake_score, 4),
             "shift_score": shift_score,
             "match_similarity": round(sim_val, 4)
         }
     })
 
 
-# ==================== API ĐỘC LẬP CHO 2 MODEL ====================
+# ==================== API ĐỘC LẬP CHO CÁC MODEL AI ====================
 
 @app.post("/api/v1/ai/detect-spoof-object")
 async def api_detect_spoof_object(image: UploadFile = File(...)):
@@ -749,6 +780,25 @@ async def api_detect_spoof_object(image: UploadFile = File(...)):
 
     res = spoof_object_detector.detect_spoof_object(img_bgr)
     return {"success": True, "result": res.to_dict()}
+
+
+@app.post("/api/v1/ai/detect-deepfake")
+async def api_detect_deepfake(
+        frames: List[UploadFile] = File(...),
+        pair_gap: int = Form(1)
+):
+    """Test độc lập model deepfake_6ch.onnx với chuỗi từ 2 ảnh trở lên."""
+    decoded = []
+    for f in frames:
+        try:
+            decoded.append(decode_image(await f.read()))
+        except ValueError:
+            pass
+    if len(decoded) <= pair_gap:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Cần ít nhất 2 ảnh để tạo cặp 6 kênh!"})
+    res = deepfake_detector.evaluate_sequence(decoded, bbox=None, pair_gap=pair_gap)
+    return {"success": True, "result": res.to_dict()}
+
 
 @app.post("/api/v1/ai/anti-spoof")
 async def api_anti_spoof(
@@ -764,7 +814,6 @@ async def api_anti_spoof(
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
 
-    # Kiểm tra có khuôn mặt trong ảnh hay không
     if detect_and_crop_face_static(img_bgr) is None:
         return JSONResponse(status_code=200, content={
             "success": False,
@@ -812,7 +861,6 @@ async def api_check_duplicate(
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
 
-    # Đồng bộ margin 20% với lúc upload/đăng ký để tránh lệch embedding
     cropped = get_face_crop_for_matching(img_bgr)
     dup = check_if_face_already_exists(cropped, current_entity_id, folder)
     if dup:

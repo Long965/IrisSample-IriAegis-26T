@@ -9,8 +9,8 @@ const State = {
 };
 
 // Ngưỡng chuẩn từ LivenessLogic.java
-const EYE_CLOSED_THRESHOLD = 0.16;
-const EYE_OPEN_THRESHOLD = 0.22;
+const EYE_CLOSED_THRESHOLD = 0.16;  //.16
+const EYE_OPEN_THRESHOLD = 0.22;    //0.22
 const HEAD_SHAKE_LEFT_ANGLE = -11.5;
 const HEAD_SHAKE_RIGHT_ANGLE = 11.5;
 const HEAD_CENTER_ANGLE = 10.0;
@@ -24,7 +24,7 @@ const MAX_FRAME_PITCH_ROLL_DELTA = 25.0;
 const MAX_FRAME_YAW_DELTA_NORMAL = 35.0;
 const MIN_3D_PERSPECTIVE_VARIANCE = 0.015;
 const MIN_NOSE_PARALLAX_VARIANCE = 0.05;
-const DEFAULT_TIMEOUT_MS = 25000;
+const DEFAULT_TIMEOUT_MS = 45000;           // điều chỉnh 25 -> 45 test
 
 let currentState = State.IDLE;
 let timeoutTimer = null;
@@ -54,6 +54,13 @@ let latestFaceBBox = null;
 let isDetectingObject = false;
 let lastObjectDetectTimeMs = 0;
 const OBJECT_DETECT_INTERVAL_MS = 500; // 500ms/lần (~2 FPS)
+
+// Buffer thu thập chuỗi frame cho Deepfake 6ch ONNX (~150ms/frame, tối đa 12 frame)
+let deepfakeFrames = [];
+let isCapturingDeepfakeFrame = false;
+let lastDeepfakeCaptureMs = 0;
+const DEEPFAKE_CAPTURE_INTERVAL_MS = 150;
+const MAX_DEEPFAKE_FRAMES = 12;
 
 // Biến bảo mật luồng & phiên xác thực (Challenge Token)
 let activeMediaStream = null;
@@ -179,7 +186,7 @@ function checkFaceInOval(bbox) {
     return centerOk && sizeOk;
 }
 
-// ==================== PHÁT HIỆN THIẾT BỊ ĐIỆN TỬ SONG SONG (~2 FPS) ====================
+// ==================== PHÁT HIỆN THIẾT BỊ ĐIỆN TỬ & THU THẬP FRAME DEEPFAKE ====================
 
 async function scheduleWebObjectDetection() {
     if (isDetectingObject) return;
@@ -194,6 +201,15 @@ async function scheduleWebObjectDetection() {
 
     const now = Date.now();
     if (now - lastObjectDetectTimeMs < OBJECT_DETECT_INTERVAL_MS) return;
+
+    // Kiểm tra lại bảo mật luồng giữa phiên (chặn JS Hook chạy sau khi bấm Check-in)
+    if (typeof checkWebStreamSecurity === 'function') {
+        const sec = checkWebStreamSecurity(activeMediaStream);
+        if (!sec.isSafe) {
+            await failLiveness(sec.reason);
+            return;
+        }
+    }
 
     lastObjectDetectTimeMs = now;
     isDetectingObject = true;
@@ -234,11 +250,34 @@ async function scheduleWebObjectDetection() {
     }
 }
 
+async function scheduleDeepfakeFrameCapture() {
+    if (isCapturingDeepfakeFrame) return;
+    if (currentState !== State.BLINK_REQUESTED && currentState !== State.HEAD_SHAKE_REQUESTED) return;
+
+    const now = Date.now();
+    if (now - lastDeepfakeCaptureMs < DEEPFAKE_CAPTURE_INTERVAL_MS) return;
+
+    lastDeepfakeCaptureMs = now;
+    isCapturingDeepfakeFrame = true;
+    try {
+        const blob = await captureWebcamBlob();
+        if (blob) {
+            deepfakeFrames.push(blob);
+            if (deepfakeFrames.length > MAX_DEEPFAKE_FRAMES) {
+                deepfakeFrames.shift();
+            }
+        }
+    } finally {
+        isCapturingDeepfakeFrame = false;
+    }
+}
+
 // ==================== STATE MACHINE (1:1 LivenessLogic.java) ====================
 
 function onFaceMeshResults(results) {
-    // Chạy song song bộ phát hiện thiết bị điện tử (~2 FPS) ngay khi phiên Check-in đang hoạt động
+    // Chạy song song quét thiết bị điện tử (~2 FPS) và thu thập chuỗi frame cho Deepfake 6ch (~150ms/frame)
     scheduleWebObjectDetection();
+    scheduleDeepfakeFrameCapture();
 
     if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
         latestFaceBBox = null;
@@ -423,18 +462,18 @@ async function triggerEdgeFlashChallenge() {
 
     // 2. Nháy viền ĐỎ (#FF0000), giữa mặt trong suốt
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-red";
-    await new Promise(r => setTimeout(r, 350));
+    await new Promise(r => setTimeout(r, 4500)); // Thời gian test bạn đang đặt
     const redBlob = await captureWebcamBlob();
 
     // 3. Nháy viền XANH DƯƠNG (#0000FF), giữa mặt trong suốt
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-blue";
-    await new Promise(r => setTimeout(r, 350));
+    await new Promise(r => setTimeout(r, 4500)); // Thời gian test bạn đang đặt
     const blueBlob = await captureWebcamBlob();
 
     // Trả về màu mặc định
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
 
-    // 4. Gửi lên FastAPI kèm challenge_token để chấm điểm Flash + MiniVision AI + Object Detection
+    // 4. Gửi lên FastAPI kèm challenge_token + deepfake_frames để chạy song song MiniVision & Deepfake 6ch
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
@@ -448,6 +487,10 @@ async function triggerEdgeFlashChallenge() {
     formData.append("red_flash_file", redBlob, "red.jpg");
     formData.append("blue_flash_file", blueBlob, "blue.jpg");
 
+    deepfakeFrames.forEach((blob, idx) => {
+        formData.append("deepfake_frames", blob, `df_${idx}.jpg`);
+    });
+
     try {
         const res = await fetch("/api/v1/verify-liveness", { method: "POST", body: formData });
         const data = await res.json();
@@ -456,7 +499,7 @@ async function triggerEdgeFlashChallenge() {
 
         if (data.success) {
             changeState(State.COMPLETED, data.message);
-            updateStepUI('step-4', 'completed', `Real: ${data.metrics.real_score}`);
+            updateStepUI('step-4', 'completed', `Real: ${data.metrics.real_score} | DF: ${data.metrics.deepfake_score}`);
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
         } else {
             changeState(State.FAILED, data.message);
@@ -634,7 +677,7 @@ async function startCheckinMode() {
 
     timeoutTimer = setTimeout(() => {
         if (currentState !== State.COMPLETED && currentState !== State.FAILED) {
-            failLiveness("Hết thời gian xác thực (25s)");
+            failLiveness(`Hết thời gian xác thực (${DEFAULT_TIMEOUT_MS / 1000}s)`);
         }
     }, DEFAULT_TIMEOUT_MS);
 }
@@ -670,6 +713,9 @@ function resetLivenessState() {
     prevNoseX = null; prevNoseY = null; prevEAR = null;
     isDetectingObject = false;
     lastObjectDetectTimeMs = 0;
+    deepfakeFrames = [];
+    isCapturingDeepfakeFrame = false;
+    lastDeepfakeCaptureMs = 0;
 
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
     ['step-1', 'step-2', 'step-3', 'step-4'].forEach(id => updateStepUI(id, '', 'Chờ...'));
