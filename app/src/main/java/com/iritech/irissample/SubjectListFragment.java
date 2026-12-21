@@ -133,7 +133,12 @@ public class SubjectListFragment extends Fragment {
         if (recycler != null && isAdded()) {
             loadSubjects();
             com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
-                    requireActivity(), this::loadSubjects);
+                    requireActivity(), () -> {
+                        loadSubjects();
+                        if (getActivity() instanceof MainActivity) {
+                            ((MainActivity) getActivity()).refreshDashboard();
+                        }
+                    });
         }
     }
 

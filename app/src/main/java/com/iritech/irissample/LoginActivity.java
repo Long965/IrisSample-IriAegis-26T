@@ -837,14 +837,8 @@ protected void onCreate(Bundle savedInstanceState) {
                         repository.discard();
                         pendingServerRepository = null;
                         editTextPassword.setText("");
-                        buttonLogin.setEnabled(true);
-                        buttonLogin.setText("Đăng nhập");
-                        // Scheduling is best effort after authentication, never a reason to lose a valid login.
-                        try { scheduleServerSync(); }
-                        catch (RuntimeException schedulingUnavailable) {
-                            android.util.Log.w("LoginActivity", "Cannot schedule authenticated sync");
-                        }
-                        goToMain();
+                        buttonLogin.setText("Đang tải môn học và sinh viên...");
+                        preloadServerDataThenOpenMain(attempt);
                             });
                         }, "server-session-login").start();
                     }
@@ -857,6 +851,40 @@ protected void onCreate(Bundle savedInstanceState) {
                 serverLoginError(attempt, message);
             }
         });
+    }
+
+    /** Tối đa chờ tải dữ liệu lần đầu; quá hạn vẫn vào trang chủ, việc đồng bộ tiếp tục ở nền. */
+    private static final long SERVER_PRELOAD_TIMEOUT_MS = 20_000L;
+
+    /**
+     * Sau khi đăng nhập máy chủ thành công: kéo môn học và sinh viên về trước khi vào trang chủ
+     * để số liệu thống kê hiện đúng ngay. Lỗi mạng hoặc quá hạn không làm mất phiên đăng nhập.
+     */
+    private void preloadServerDataThenOpenMain(int attempt) {
+        final android.content.Context appContext = getApplicationContext();
+        new Thread(() -> {
+            Thread sync = new Thread(() -> {
+                try { com.iritech.irissample.sync.worker.SyncWorkScheduler.syncNow(appContext); }
+                catch (RuntimeException failure) {
+                    android.util.Log.w("LoginActivity", "Cannot preload server data: " + failure.getMessage());
+                }
+            }, "server-login-preload");
+            sync.setDaemon(true);
+            sync.start();
+            try { sync.join(SERVER_PRELOAD_TIMEOUT_MS); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            runOnUiThread(() -> {
+                if (!isCurrentServerAttempt(attempt)) return;
+                buttonLogin.setEnabled(true);
+                buttonLogin.setText("Đăng nhập");
+                // Scheduling is best effort after authentication, never a reason to lose a valid login.
+                try { scheduleServerSync(); }
+                catch (RuntimeException schedulingUnavailable) {
+                    android.util.Log.w("LoginActivity", "Cannot schedule authenticated sync");
+                }
+                goToMain();
+            });
+        }, "server-login-preload-wait").start();
     }
 
     private boolean isCurrentServerAttempt(int attempt) {

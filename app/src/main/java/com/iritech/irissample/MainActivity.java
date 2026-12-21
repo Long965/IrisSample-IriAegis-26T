@@ -426,6 +426,11 @@ public class MainActivity extends AppCompatActivity {
         }*/
     }
 
+    /** Gọi khi đồng bộ máy chủ vừa đưa dữ liệu mới về, để thống kê trang chủ không bị cũ. */
+    void refreshDashboard() {
+        if (dashboard != null) dashboard.refresh();
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
