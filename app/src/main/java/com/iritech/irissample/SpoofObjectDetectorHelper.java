@@ -20,19 +20,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
-
 public class SpoofObjectDetectorHelper {
 
     private static final String TAG = "SpoofObjectDetector";
     public static final String MODEL_FILE = "efficientdet_lite0.tflite";
 
-    // Ngưỡng xác suất sau Sigmoid tối thiểu để báo động
     private static final float SCORE_THRESHOLD = 0.45f;
-
-    // Bỏ qua 14.400 anchor stride-8 đầu tiên (vật thể quá nhỏ ở xa hậu cảnh) để tránh báo nhầm
     private static final int MIN_ANCHOR_INDEX = 14400;
 
-    // 4 Class ID chuẩn COCO 90-class (0-indexed) của MediaPipe EfficientDet-Lite0
     private static final int[] FORBIDDEN_IDS = {71, 72, 76, 83};
     private static final String[] FORBIDDEN_NAMES = {"tv", "laptop", "cell phone", "book"};
 
@@ -46,6 +41,13 @@ public class SpoofObjectDetectorHelper {
     private int boxesIdx = -1;
     private int numAnchors = 19206;
     private int numClasses = 90;
+
+    // Tái sử dụng buffer để tránh OutOfMemoryError / giật lag trên máy ảo
+    private int[] pixels;
+    private ByteBuffer inputBuffer;
+    private float[][][] rawScores;
+    private float[][][] rawBoxes;
+    private Map<Integer, Object> outputMap;
 
     public static class DetectionResult {
         public final boolean detected;
@@ -70,19 +72,24 @@ public class SpoofObjectDetectorHelper {
             }
 
             Interpreter.Options options = new Interpreter.Options();
-            options.setNumThreads(2);
+            if (StreamSecurityHelper.isEmulator()) {
+                options.setNumThreads(1);
+                options.setUseXNNPACK(false); // Tránh crash native XNNPACK trên máy ảo x86/x86_64
+                Log.w(TAG, "Đang chạy trên máy ảo -> đã tắt XNNPACK và đặt 1 thread");
+            } else {
+                options.setNumThreads(2);
+            }
+
             tflite = new Interpreter(modelBuffer, options);
 
-            // 1. Đọc Input Tensor
             Tensor inTensor = tflite.getInputTensor(0);
-            int[] inShape = inTensor.shape(); // [1, 320, 320, 3]
+            int[] inShape = inTensor.shape();
             if (inShape.length == 4) {
                 inputHeight = inShape[1];
                 inputWidth = inShape[2];
             }
             isQuantizedInput = (inTensor.dataType() == DataType.UINT8);
 
-            // 2. Tự động nhận diện 2 Output Tensors: [1, 19206, 90] và [1, 19206, 4]
             int outCount = tflite.getOutputTensorCount();
             for (int i = 0; i < outCount; i++) {
                 Tensor t = tflite.getOutputTensor(i);
@@ -102,22 +109,48 @@ public class SpoofObjectDetectorHelper {
                 }
             }
 
-            isModelLoaded = (scoresIdx != -1 && boxesIdx != -1);
+            if (scoresIdx != -1 && boxesIdx != -1) {
+                DataType scoreType = tflite.getOutputTensor(scoresIdx).dataType();
+                DataType boxType = tflite.getOutputTensor(boxesIdx).dataType();
+                if (scoreType != DataType.FLOAT32 || boxType != DataType.FLOAT32) {
+                    Log.e(TAG, "Output tensor không phải FLOAT32: scores=" + scoreType + ", boxes=" + boxType);
+                    isModelLoaded = false;
+                    return;
+                }
+
+                // Cấp phát buffer 1 lần duy nhất
+                pixels = new int[inputWidth * inputHeight];
+                int bytesPerChannel = isQuantizedInput ? 1 : 4;
+                inputBuffer = ByteBuffer.allocateDirect(inputWidth * inputHeight * 3 * bytesPerChannel);
+                inputBuffer.order(ByteOrder.nativeOrder());
+
+                rawScores = new float[1][numAnchors][numClasses];
+                rawBoxes = new float[1][numAnchors][4];
+                outputMap = new HashMap<>();
+                outputMap.put(scoresIdx, rawScores);
+                outputMap.put(boxesIdx, rawBoxes);
+
+                isModelLoaded = true;
+            }
+
             Log.d(TAG, String.format(
                     "EfficientDet-Lite0 sẵn sàng=%b! Input=%dx%d, Quantized=%b, Anchors=%d, Classes=%d",
                     isModelLoaded, inputWidth, inputHeight, isQuantizedInput, numAnchors, numClasses));
-        } catch (Exception e) {
-            Log.e(TAG, "Lỗi nạp model EfficientDet-Lite0: " + e.getMessage(), e);
+        } catch (Throwable t) {
+            Log.e(TAG, "Lỗi nạp model EfficientDet-Lite0: " + t.getMessage(), t);
             isModelLoaded = false;
         }
     }
 
     private ByteBuffer loadModelFile(Context context) {
-        try (AssetFileDescriptor fd = context.getAssets().openFd(MODEL_FILE);
-             FileInputStream fis = new FileInputStream(fd.getFileDescriptor())) {
-            FileChannel fc = fis.getChannel();
-            return fc.map(FileChannel.MapMode.READ_ONLY, fd.getStartOffset(), fd.getDeclaredLength());
+        try (AssetFileDescriptor fileDescriptor = context.getAssets().openFd(MODEL_FILE);
+             FileInputStream inputStream = new FileInputStream(fileDescriptor.getFileDescriptor());
+             FileChannel fileChannel = inputStream.getChannel()) {
+            long startOffset = fileDescriptor.getStartOffset();
+            long declaredLength = fileDescriptor.getDeclaredLength();
+            return fileChannel.map(FileChannel.MapMode.READ_ONLY, startOffset, declaredLength);
         } catch (IOException e) {
+            Log.w(TAG, "File model " + MODEL_FILE + " chưa được copy vào assets/ hoặc bị nén");
             return null;
         }
     }
@@ -126,35 +159,30 @@ public class SpoofObjectDetectorHelper {
         return (float) (1.0 / (1.0 + Math.exp(-x)));
     }
 
-    /**
-     * Quét khung hình tìm thiết bị điện tử / vật thể gian lận.
-     */
     public synchronized DetectionResult detectSpoofObject(Bitmap frameBitmap) {
-        if (!isModelLoaded || tflite == null || frameBitmap == null) {
+        if (!isModelLoaded || tflite == null || frameBitmap == null || frameBitmap.isRecycled()) {
             return new DetectionResult(false, "", 0f, null);
         }
 
         long startMs = SystemClock.uptimeMillis();
         try {
-            Bitmap scaled = Bitmap.createScaledBitmap(frameBitmap, inputWidth, inputHeight, true);
-            int[] pixels = new int[inputWidth * inputHeight];
+            Bitmap scaled = (frameBitmap.getWidth() == inputWidth && frameBitmap.getHeight() == inputHeight)
+                    ? frameBitmap
+                    : Bitmap.createScaledBitmap(frameBitmap, inputWidth, inputHeight, true);
+
             scaled.getPixels(pixels, 0, inputWidth, 0, 0, inputWidth, inputHeight);
             if (scaled != frameBitmap) {
                 scaled.recycle();
             }
 
-            ByteBuffer inputBuffer;
+            inputBuffer.clear();
             if (isQuantizedInput) {
-                inputBuffer = ByteBuffer.allocateDirect(inputWidth * inputHeight * 3);
-                inputBuffer.order(ByteOrder.nativeOrder());
                 for (int val : pixels) {
-                    inputBuffer.put((byte) ((val >> 16) & 0xFF)); // R
-                    inputBuffer.put((byte) ((val >> 8) & 0xFF));  // G
-                    inputBuffer.put((byte) (val & 0xFF));         // B
+                    inputBuffer.put((byte) ((val >> 16) & 0xFF));
+                    inputBuffer.put((byte) ((val >> 8) & 0xFF));
+                    inputBuffer.put((byte) (val & 0xFF));
                 }
             } else {
-                inputBuffer = ByteBuffer.allocateDirect(inputWidth * inputHeight * 3 * 4);
-                inputBuffer.order(ByteOrder.nativeOrder());
                 for (int val : pixels) {
                     inputBuffer.putFloat((((val >> 16) & 0xFF) - 127.5f) / 127.5f);
                     inputBuffer.putFloat((((val >> 8) & 0xFF) - 127.5f) / 127.5f);
@@ -163,16 +191,8 @@ public class SpoofObjectDetectorHelper {
             }
             inputBuffer.rewind();
 
-            float[][][] rawScores = new float[1][numAnchors][numClasses];
-            float[][][] rawBoxes  = new float[1][numAnchors][4];
-
-            Map<Integer, Object> outputMap = new HashMap<>();
-            outputMap.put(scoresIdx, rawScores);
-            outputMap.put(boxesIdx, rawBoxes);
-
             tflite.runForMultipleInputsOutputs(new Object[]{inputBuffer}, outputMap);
 
-            // Kiểm tra xem output là raw logits (có số âm) hay đã qua sigmoid ([0..1])
             boolean isLogit = false;
             for (int c = 0; c < Math.min(10, numClasses); c++) {
                 float v = rawScores[0][0][c];
@@ -193,7 +213,6 @@ public class SpoofObjectDetectorHelper {
                     if (cid >= numClasses) continue;
 
                     float raw = anchorScores[cid];
-                    // Tối ưu tốc độ: nếu là logit < -0.5 thì sigmoid chắc chắn < 0.37 -> bỏ qua nhanh
                     if (isLogit && raw < -0.5f) continue;
 
                     float prob = isLogit ? sigmoid(raw) : raw;
@@ -212,8 +231,8 @@ public class SpoofObjectDetectorHelper {
             }
 
             return new DetectionResult(false, "", bestScore, null);
-        } catch (Exception e) {
-            Log.e(TAG, "Lỗi chạy detectSpoofObject: " + e.getMessage());
+        } catch (Throwable t) {
+            Log.e(TAG, "Lỗi chạy detectSpoofObject: " + t.getMessage(), t);
             return new DetectionResult(false, "", 0f, null);
         }
     }
@@ -227,6 +246,11 @@ public class SpoofObjectDetectorHelper {
             tflite.close();
             tflite = null;
         }
+        outputMap = null;
+        rawScores = null;
+        rawBoxes = null;
+        inputBuffer = null;
+        pixels = null;
         isModelLoaded = false;
     }
 }

@@ -35,7 +35,7 @@ public class StreamSecurityHelper {
 
     public static SecurityCheckResult checkEnvironment(Context context) {
         //  máy Lớp 1: Chặnảo
-/*
+
         if (isEmulator()) {
             Log.w(TAG, "Blocked: Emulator detected");
             return new SecurityCheckResult(false, "Phát hiện thiết bị giả lập (Emulator)! Không cho phép xác thực.");
@@ -46,7 +46,7 @@ public class StreamSecurityHelper {
                 Log.w(TAG, "Blocked: Rooted device detected");
             return new SecurityCheckResult(false, "Phát hiện thiết bị đã Root! Không đảm bảo an toàn sinh trắc học.");
         }
-*/
+
         // Lớp 3: Chặn công cụ Hoo Cak /mera ảo (VCAM, Xposed, LSPosed, Frida)
         String hookThreat = detectHookOrVirtualCam(context);
         if (hookThreat != null) {
