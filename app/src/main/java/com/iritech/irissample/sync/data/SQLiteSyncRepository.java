@@ -5,37 +5,37 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.PointF;
 import android.util.Log;
 
-import com.iritech.irissample.DatabaseHelper;
+import com.google.android.gms.tasks.Tasks;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.face.FaceDetector;
+import com.google.mlkit.vision.face.FaceDetectorOptions;
 import com.iritech.irissample.CheckinCredential;
+import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
 import com.iritech.irissample.database.face.Mbf512EmbeddingConverter;
 import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.face.FaceAlignmentHelper;
 import com.iritech.irissample.face.Mbf512EmbeddingHelper;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.face.Face;
-import com.google.mlkit.vision.face.FaceDetection;
-import com.google.mlkit.vision.face.FaceDetector;
-import com.google.mlkit.vision.face.FaceDetectorOptions;
-import com.google.android.gms.tasks.Tasks;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.PointF;
 import com.iritech.irissample.sync.model.SyncChange;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 
 public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
@@ -64,16 +64,17 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
 
     @Override
-    public void recordStudentVersions(java.util.Map<String,Long> versions) {
-        synchronized(com.iritech.irissample.DatabaseWriteLock.class) {
-            SQLiteDatabase db=dbHelper.getWritableDatabase();
-            for(java.util.Map.Entry<String,Long> item:versions.entrySet()) {
-                if(item.getValue()==null||item.getValue()<1)continue;
-                db.execSQL("INSERT OR IGNORE INTO sync_student_versions(uuid,seq) VALUES(?,?)",new Object[]{item.getKey(),item.getValue()});
-                db.execSQL("UPDATE sync_student_versions SET seq=?,snapshot=NULL WHERE uuid=? AND seq<?",new Object[]{item.getValue(),item.getKey(),item.getValue()});
+    public void recordStudentVersions(java.util.Map<String, Long> versions) {
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            SQLiteDatabase db = dbHelper.getWritableDatabase();
+            for (java.util.Map.Entry<String, Long> item : versions.entrySet()) {
+                if (item.getValue() == null || item.getValue() < 1) continue;
+                db.execSQL("INSERT OR IGNORE INTO sync_student_versions(uuid,seq) VALUES(?,?)", new Object[]{item.getKey(), item.getValue()});
+                db.execSQL("UPDATE sync_student_versions SET seq=?,snapshot=NULL WHERE uuid=? AND seq<?", new Object[]{item.getValue(), item.getKey(), item.getValue()});
             }
         }
     }
+
     @Override
     public void close() {
         // DatabaseHelper là singleton dùng chung toàn ứng dụng, không đóng kết nối ở đây
@@ -150,8 +151,21 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     } else {
                         update.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA);
                     }
-                    if (db.update("students", update, "student_id=?",
-                            new String[]{row[0]}) == 1) rebuilt++;
+                    // FIX: Ngăn vòng lặp đồng bộ khi tái tạo vector 512D
+                    final int[] affected = {0};
+
+                    dbHelper.applyRemote(() -> {
+                        affected[0] = db.update(
+                                "students",
+                                update,
+                                "student_id=? AND photo_path=? AND embedding_512 IS NULL",
+                                new String[]{row[0], row[1]}
+                        );
+                    });
+
+                    if (affected[0] == 1) {
+                        rebuilt++;
+                    }
                 } catch (Exception e) {
                     Log.w(TAG, "Không tái tạo được MBF 512D cho sinh viên " + row[0], e);
                 }
@@ -214,9 +228,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         if (payloadText != null && !payloadText.trim().isEmpty()) {
                             payload = new JsonParser().parse(payloadText).getAsJsonObject();
                         } else {
-                            if("students".equals(tableName)&&"UPDATE".equals(operation)&&com.iritech.irissample.SyncVersionStore.profileOnly(db,changeId)) {
-                                try(Cursor profile=db.query("students",new String[]{"student_id","full_name","email","phone"},"uuid=?",new String[]{uuid},null,null,null,"1")) {
-                                    payload=profile.moveToFirst()?cursorToJson(profile):null;
+                            if ("students".equals(tableName) && "UPDATE".equals(operation) && com.iritech.irissample.SyncVersionStore.profileOnly(db, changeId)) {
+                                try (Cursor profile = db.query("students", new String[]{"student_id", "full_name", "email", "phone"}, "uuid=?", new String[]{uuid}, null, null, null, "1")) {
+                                    payload = profile.moveToFirst() ? cursorToJson(profile) : null;
                                 }
                             } else payload = loadPayload(db, tableName, uuid);
                         }
@@ -391,8 +405,6 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     }
 
 
-
-
     @Override
     public void applyPulledChanges(
             List<SyncChange> changes,
@@ -489,7 +501,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                                 new String[]{String.valueOf(deferred.getLong(0))});
                         if (saved.isDelete()) deleteRemoteChange(db, saved);
                         else upsertRemoteChange(db, saved);
-                        com.iritech.irissample.SyncVersionStore.remember(db,saved);
+                        com.iritech.irissample.SyncVersionStore.remember(db, saved);
                     }
                 }
 
@@ -521,7 +533,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     } else {
                         upsertRemoteChange(db, change);
                     }
-                    com.iritech.irissample.SyncVersionStore.remember(db,change);
+                    com.iritech.irissample.SyncVersionStore.remember(db, change);
                 }
 
                 // Lưu last_seq trong cùng transaction
@@ -553,8 +565,6 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
     }
-
-
 
 
     private JsonObject loadPayload(
@@ -615,7 +625,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         byte[] blob = cursor.getBlob(i);
                         if (blob != null) {
                             float[] floats = FaceEmbeddingConverter.toFloatArray(blob);
-                            if (floats == null) throw new IllegalArgumentException("Invalid local face embedding");
+                            if (floats == null)
+                                throw new IllegalArgumentException("Invalid local face embedding");
                             if (floats != null && floats.length == FaceEmbeddingConverter.EXPECTED_EMBEDDING_SIZE) {
                                 JsonArray jsonArray = new JsonArray();
                                 for (float f : floats) {
@@ -631,13 +642,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         if (cursor.getColumnIndex("student_id") >= 0 && cursor.getColumnIndex("embedding") >= 0) {
             int photo = cursor.getColumnIndex("photo_path");
-            if (photo >= 0) StudentPhotoCodec.addLocalPhoto(context, cursor.isNull(photo) ? null : cursor.getString(photo), json);
+            if (photo >= 0)
+                StudentPhotoCodec.addLocalPhoto(context, cursor.isNull(photo) ? null : cursor.getString(photo), json);
         }
         return json;
     }
 
 
-    /** Vector-only repair patches leave newer server profile fields untouched. */
+    /**
+     * Vector-only repair patches leave newer server profile fields untouched.
+     */
     public void prepareFaceRecovery(java.util.Map<String, SyncChange> remoteStudents) {
         prepareMediaRecovery(remoteStudents, true, false);
     }
@@ -649,15 +663,18 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             try (Cursor c = db.rawQuery("SELECT student_id,uuid,embedding,photo_path FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL", null)) {
                 while (c.moveToNext()) {
                     SyncChange remote = remoteStudents.get(c.getString(1));
-                    if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote)) continue;
+                    if (remote == null || remote.isDelete() || hasLocalPendingChange(db, remote))
+                        continue;
                     JsonObject patch = new JsonObject();
                     patch.addProperty("student_id", c.getString(0));
                     JsonElement stored = remote.getPayload().get("face_embedding");
                     if (faces && !c.isNull(2) && (stored == null || stored.isJsonNull())) {
                         float[] vector = FaceEmbeddingConverter.toFloatArray(c.getBlob(2));
-                        if (vector == null) throw new IllegalArgumentException("Invalid local face embedding");
+                        if (vector == null)
+                            throw new IllegalArgumentException("Invalid local face embedding");
                         JsonArray array = new JsonArray();
-                        for (float component : vector) array.add(new com.google.gson.JsonPrimitive(component));
+                        for (float component : vector)
+                            array.add(new com.google.gson.JsonPrimitive(component));
                         patch.add("face_embedding", array);
                     }
                     JsonElement remotePhoto = remote.getPayload().get("photo_base64");
@@ -678,7 +695,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 }
                 dbHelper.setLastSeq(0);
                 db.setTransactionSuccessful();
-            } finally { db.endTransaction(); }
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 
@@ -733,7 +752,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             int affected = db.update("students", disabled, "uuid = ?", new String[]{change.getUuid()});
             if (affected == 0 && payload != null) {
                 String[] key = naturalKey("students", payload);
-                if (key != null) db.update("students", disabled, key[0], Arrays.copyOfRange(key, 1, key.length));
+                if (key != null)
+                    db.update("students", disabled, key[0], Arrays.copyOfRange(key, 1, key.length));
             }
             return;
         }
@@ -1052,7 +1072,9 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         }
     }
 
-    /** Returns the stored form of a server MBF 512D vector, or null when it is not a valid one. */
+    /**
+     * Returns the stored form of a server MBF 512D vector, or null when it is not a valid one.
+     */
     static byte[] decodeRemoteFaceEmbedding512(JsonElement element) {
         if (element == null || !element.isJsonArray()) return null;
         JsonArray array = element.getAsJsonArray();
@@ -1060,7 +1082,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         float[] embedding = new float[array.size()];
         for (int i = 0; i < embedding.length; i++) {
             JsonElement component = array.get(i);
-            if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber()) return null;
+            if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber())
+                return null;
             try {
                 embedding[i] = component.getAsFloat();
             } catch (NumberFormatException e) {
@@ -1118,15 +1141,18 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             return cursor.moveToFirst();
         }
     }
+
     private String[] naturalKey(String table, JsonObject payload) {
         if ("admin".equals(table)) return key(payload, "admin_id");
         if ("subjects".equals(table)) return key(payload, "subject_id");
         if ("students".equals(table)) return key(payload, "student_id");
         if ("enrollments".equals(table)) return key(payload, "student_id", "subject_id");
-        if ("checkin_history".equals(table)) return key(payload, "student_id", "subject_id", "checkin_date");
+        if ("checkin_history".equals(table))
+            return key(payload, "student_id", "subject_id", "checkin_date");
         if ("email_recipients".equals(table)) return key(payload, "subject_id", "email_address");
         return null;
     }
+
     private String[] key(JsonObject payload, String... columns) {
         String[] result = new String[columns.length + 1];
         StringBuilder clause = new StringBuilder();
@@ -1140,6 +1166,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         result[0] = clause.toString();
         return result;
     }
+
     private Set<String> getTableColumns(
             SQLiteDatabase db,
             String table
@@ -1159,6 +1186,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
         return columns;
     }
+
     private boolean isRestrictedColumn(String column) {
         return "password".equals(column)
                 || "reset_token".equals(column)
@@ -1193,6 +1221,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             return cursor.moveToFirst();
         }
     }
+
     private JsonObject sanitizePushPayload(
             String tableName,
             JsonObject payload,

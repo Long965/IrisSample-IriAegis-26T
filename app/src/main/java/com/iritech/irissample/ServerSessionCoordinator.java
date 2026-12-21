@@ -15,6 +15,11 @@ final class ServerSessionCoordinator {
 
     private static boolean needsUpload(Context context, AndroidSyncPrefs prefs) {
         SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
+        android.util.Log.d("LOGOUT_DEBUG",
+                "pending=" + repo.getPendingCount()
+                        + ", failed=" + repo.getFailedCount()
+                        + ", facePrepared=" + prefs.isFaceSyncPrepared()
+                        + ", photoPrepared=" + prefs.isPhotoSyncPrepared());
         if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) return true;
         if (!prefs.isFaceSyncPrepared() || !prefs.isPhotoSyncPrepared()) {
             try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
@@ -102,9 +107,31 @@ final class ServerSessionCoordinator {
                 String token = prefs.getAuthToken();
                 boolean hasSession = token != null && !token.trim().isEmpty();
                 if (hasSession) {
-                    // Chỉ bắt đồng bộ hết khi thực sự có phiên server để gửi dữ liệu.
-                    drain(context, prefs,
-                            "Đồng bộ chưa hoàn tất; dữ liệu được giữ nguyên và bạn vẫn đang đăng nhập. Hãy thử lại sau.");
+                    SQLiteSyncRepository repo =
+                            new SQLiteSyncRepository(context);
+
+                    if (needsUpload(context, prefs)) {
+                        repo.retryFailedChanges();
+
+                        boolean success =
+                                SyncWorkScheduler.syncNow(context).isSuccess();
+
+                        int pending = repo.getPendingCount();
+                        int failed = repo.getFailedCount();
+
+                        android.util.Log.d("LOGOUT_DEBUG",
+                                "success=" + success
+                                        + ", pending=" + pending
+                                        + ", failed=" + failed);
+
+                        if (!success || pending > 0 || failed > 0) {
+                            throw new IllegalStateException(
+                                    "Đồng bộ chưa hoàn tất. "
+                                            + "Dữ liệu được giữ nguyên. "
+                                            + "Vui lòng thử lại sau."
+                            );
+                        }
+                    }
                 }
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();
