@@ -35,7 +35,7 @@ jobs:
       - name: Check dependency compatibility
         run: python -m pip check
       - name: Run isolated unit tests
-        run: python -m pytest tests/unit -q --tb=short --show-capture=no --junitxml=unit-results.xml
+        run: python -m pytest tests -q --tb=short --show-capture=no --junitxml=unit-results.xml
       - name: Save headless test results
         if: always()
         uses: actions/upload-artifact@v4
