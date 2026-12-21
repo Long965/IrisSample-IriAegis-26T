@@ -140,6 +140,10 @@ public class FaceCaptureActivity extends AppCompatActivity
     private LivenessLogic   livenessLogic;
     private LivenessLogic.State lastLivenessState;
     private volatile AntiSpoofHelper antiSpoofHelper;
+    private final ExecutorService objectDetectorExecutor = Executors.newSingleThreadExecutor();
+    private final ObjectScanWindow objectScans = new ObjectScanWindow();
+    // Only the detector worker accesses this interpreter.
+    private SpoofObjectDetectorHelper objectDetector;
     private final Handler   livenessHandler = new Handler(Looper.getMainLooper());
     private volatile int    verifyFailCount = 0;
 
@@ -479,12 +483,19 @@ public class FaceCaptureActivity extends AppCompatActivity
             });
             backgroundExecutor.shutdown();
         }
+        objectScans.reset();
+        objectDetectorExecutor.execute(() -> {
+            if (objectDetector != null) objectDetector.close();
+            objectDetector = null;
+        });
+        objectDetectorExecutor.shutdown();
         super.onDestroy();
     }
 
     // ==================== TIMEOUT ====================
 
     @Override protected void onPause() {
+        objectScans.reset();
         recognitionGate.pause();
         stopTimeout();
         if (livenessLogic != null) livenessLogic.reset();
@@ -668,6 +679,10 @@ public class FaceCaptureActivity extends AppCompatActivity
             sampleFlashFrame(data, camera);   // đang nháy Đỏ/Xanh: chỉ lấy mẫu màu da
             return;
         }
+        // Continue scanning during ML Kit processing, except during a committed match.
+        if (livenessEnabled && livenessLogic != null && (!isProcessingFrame || !livenessLogic.isCompleted())) {
+            scheduleSpoofObjectDetection(data, camera);
+        }
         if (isProcessingFrame) return;
         isProcessingFrame = true;
         final long session = recognitionGate.session();
@@ -695,6 +710,11 @@ public class FaceCaptureActivity extends AppCompatActivity
                         Face detectedFace = faces.get(0);
                         if (livenessEnabled && !runLivenessChecks(detectedFace, size.width, size.height)) {
                             isProcessingFrame = false;   // chưa qua Liveness / mặt chưa đúng vị trí
+                            return;
+                        }
+                        // Wait for the current scan. Never race an outstanding warning.
+                        if (!objectScans.canMatch(android.os.SystemClock.elapsedRealtime())) {
+                            isProcessingFrame = false;
                             return;
                         }
                         submitBackground(() -> {
@@ -893,6 +913,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 }
                 tvStatus.setText("Khuôn mặt không khớp. Vui lòng xác thực lại từ đầu...");
                 stopTimeout();
+                objectScans.reset();
                 livenessLogic.start();
             });
             timeoutHandler.postDelayed(() -> isProcessingFrame = false, 1000);
@@ -988,6 +1009,55 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
     }
 
+    private void scheduleSpoofObjectDetection(byte[] data, Camera camera) {
+        long ticket = objectScans.begin(android.os.SystemClock.elapsedRealtime());
+        if (ticket < 0) return;
+        try {
+            Camera.Size size = camera.getParameters().getPreviewSize();
+            int width = size.width, height = size.height, rotation = imageRotation;
+            byte[] copy = data.clone();
+            objectDetectorExecutor.execute(() -> {
+                String warning = null;
+                try {
+                    if (objectDetector == null) {
+                        objectDetector = new SpoofObjectDetectorHelper(getApplicationContext());
+                    }
+                    YuvImage image = new YuvImage(copy, ImageFormat.NV21, width, height, null);
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    if (!image.compressToJpeg(new Rect(0, 0, width, height), 75, bytes)) {
+                        throw new IllegalStateException("Invalid preview");
+                    }
+                    byte[] jpeg = bytes.toByteArray();
+                    Bitmap src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                    if (src == null) throw new IllegalStateException("Cannot decode preview");
+                    Bitmap frame = rotateAndRecycleSource(src, rotation);
+                    try {
+                        String label = objectDetector.detectSpoofObject(frame);
+                        if (label != null) warning = "Phát hiện " + label + " trong khung hình.";
+                    } finally {
+                        frame.recycle();
+                    }
+                } catch (RuntimeException | LinkageError | OutOfMemoryError e) {
+                    Log.e(TAG, "Object detection failed", e);
+                    warning = "Không thể kiểm tra vật thể. Vui lòng thử lại.";
+                }
+                finishObjectScan(ticket, warning);
+            });
+        } catch (RuntimeException | OutOfMemoryError e) {
+            Log.e(TAG, "Cannot schedule object scan", e);
+            finishObjectScan(ticket, "Không thể kiểm tra khung hình.");
+        }
+    }
+
+    private void finishObjectScan(long ticket, String warning) {
+        runOnUiThread(() -> {
+            if (!objectScans.finish(ticket, warning == null, android.os.SystemClock.elapsedRealtime())) return;
+            if (stopped || !isSafeToCapture || livenessLogic == null) return;
+            Log.d("Team2Object", warning == null ? "clear" : warning);
+            if (warning != null) livenessLogic.fail(warning);
+        });
+    }
+
     private void failLivenessOnUi(String reason) {
         runOnUiThread(() -> {
             if (!stopped && livenessLogic != null) livenessLogic.fail(reason);
@@ -1006,6 +1076,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 verifyFailCount = 0;
                 stopContinuousColorFlash();
                 stopTimeout();
+                objectScans.reset();
                 livenessLogic.start();
             }
             livenessLogic.processFace(null);
@@ -1909,6 +1980,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+        objectScans.reset();
         recognitionGate.invalidate();
         if (livenessEnabled && livenessLogic != null) {
             // Khong start() lai khi surface dang bi huy; surfaceChanged/onResume se khoi dong lai khi camera san sang.
