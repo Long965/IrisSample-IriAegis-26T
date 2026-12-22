@@ -24,6 +24,7 @@ public final class StudentRepository {
                 StudentEntity student = database.studentDao().getById(studentId);
                 if (student == null || student.deletedAt != null)
                     throw new IllegalArgumentException("Sinh viên không tồn tại");
+                com.iritech.irissample.ScheduleConflictGuard.enrollment(database.getOpenHelper().getWritableDatabase(), studentId, subjectId);
                 ContentValues values = new ContentValues();
                 values.put("student_id", studentId);
                 values.put("subject_id", subjectId);
@@ -115,6 +116,7 @@ public final class StudentRepository {
                     audit(com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_FACE_DELETE,
                             input.studentId, subjectId);
                 if (!edit && subjectId != null && !subjectId.trim().isEmpty()) {
+                    com.iritech.irissample.ScheduleConflictGuard.enrollment(database.getOpenHelper().getWritableDatabase(), input.studentId, subjectId);
                     ContentValues values = new ContentValues();
                     values.put("student_id", input.studentId);
                     values.put("subject_id", subjectId);

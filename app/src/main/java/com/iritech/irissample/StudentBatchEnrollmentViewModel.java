@@ -68,6 +68,7 @@ public final class StudentBatchEnrollmentViewModel extends ViewModel {
         }
     }
 
+    ScheduleConflictGuard.Conflict businessError;
     void save(String subject) {
         State current = state.getValue();
         if (closed || current == null || current.loading || current.saving || current.saved
@@ -75,12 +76,16 @@ public final class StudentBatchEnrollmentViewModel extends ViewModel {
         boolean offered = false;
         for (Course course : current.courses) if (course.id.equals(subject)) offered = true;
         if (!offered) return;
+        businessError = null;
         state.setValue(new State(current.courses, false, true, false, false));
         worker.execute(() -> {
             try {
                 if (!authorized()) throw new SecurityException();
                 new ExistingStudentEnrollmentRepository(context, subject, identity).save(students);
                 publish(new State(Collections.emptyList(), false, false, true, false));
+            } catch (ScheduleConflictGuard.Conflict conflict) {
+                businessError = conflict;
+                publish(new State(current.courses, false, false, false, false));
             } catch (Exception error) {
                 publish(new State(Collections.emptyList(), false, false, false, true));
             }

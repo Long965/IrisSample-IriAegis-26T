@@ -30,6 +30,7 @@ public final class ExistingStudentEnrollmentViewModel extends ViewModel {
     private final MutableLiveData<State> state = new MutableLiveData<>();
     private ExistingStudentEnrollmentRepository repository;
     private volatile boolean closed;
+    ScheduleConflictGuard.Conflict businessError;
     LiveData<State> state() { return state; }
 
     void initialize(Context context, String subjectId, Bundle identity) {
@@ -52,6 +53,7 @@ public final class ExistingStudentEnrollmentViewModel extends ViewModel {
         State current = state.getValue();
         if (closed || current == null || current.loading || current.saving
                 || current.saved || current.failed || selected.isEmpty()) return;
+        businessError = null;
         List<String> ids = new java.util.ArrayList<>(selected);
         state.setValue(new State(current.rows, false, true, false, false, 0));
         worker.execute(() -> {
@@ -59,6 +61,9 @@ public final class ExistingStudentEnrollmentViewModel extends ViewModel {
             try {
                 repository.save(ids);
                 next = new State(Collections.emptyList(), false, false, true, false, ids.size());
+            } catch (ScheduleConflictGuard.Conflict conflict) {
+                businessError = conflict;
+                next = new State(current.rows, false, false, false, false, 0);
             } catch (Exception error) {
                 next = new State(Collections.emptyList(), false, false, false, true, 0);
             }

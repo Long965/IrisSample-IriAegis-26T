@@ -464,7 +464,7 @@ public class AddStudentActivity extends AppCompatActivity {
         String email = edtStudentEmail.getText().toString().trim(), phone = edtStudentPhone.getText().toString().trim();
         String password = edtCheckinPassword.getText().toString().trim();
         boolean vId = FormValidator.required(edtStudentId, "Vui lòng nhập mã sinh viên");
-        boolean vName = FormValidator.required(edtStudentName, "Vui lòng nhập họ và tên");
+        boolean vName = FormValidator.required(edtStudentName, getString(R.string.student_name_letter_required));
         boolean vPass = isEditMode || FormValidator.required(edtCheckinPassword, "Vui lòng nhập mật khẩu điểm danh");
 
         if (!vId || !vName || !vPass) {

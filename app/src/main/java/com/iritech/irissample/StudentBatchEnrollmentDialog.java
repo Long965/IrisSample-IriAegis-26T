@@ -72,7 +72,13 @@ public final class StudentBatchEnrollmentDialog extends DialogFragment {
             if (next.saved) {
                 getParentFragmentManager().setFragmentResult(RESULT, new Bundle());
                 dismissAllowingStateLoss();
-            } else render();
+            } else {
+                if (model.businessError != null) {
+                    android.widget.Toast.makeText(requireContext(), model.businessError.message(requireContext()), android.widget.Toast.LENGTH_LONG).show();
+                    model.businessError = null;
+                }
+                render();
+            }
             });
         }
         render();

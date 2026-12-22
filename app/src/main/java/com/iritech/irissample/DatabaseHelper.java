@@ -1110,6 +1110,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
             db.beginTransaction();
             try {
+                ScheduleConflictGuard.subject(db, subjectId, timeSlot, semesterStart, semesterEnd, instructorId);
                 long row = db.insert(TABLE_SUBJECTS, null, values);
                 if (row != -1) TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_CREATE, subjectId, subjectId);
@@ -1147,6 +1148,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
             db.beginTransaction();
             try {
+                ScheduleConflictGuard.assignment(db, subjectId, instructorId);
                 int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
                 if (rows > 0) TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_ASSIGN, subjectId, subjectId);
@@ -1190,6 +1192,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
             db.beginTransaction();
             try {
+                ScheduleConflictGuard.update(db, subjectId, timeSlot, instructorId);
                 int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId});
                 if (rows > 0) TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_UPDATE, subjectId, subjectId);
@@ -1237,6 +1240,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             values.put(COL_TIME_SLOT, timeSlot);
             db.beginTransaction();
             try {
+                ScheduleConflictGuard.update(db, subjectId, timeSlot, adminId);
                 int rows = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ? AND " + COL_SUBJECT_INSTRUCTOR_ID + " = ?", new String[]{subjectId, adminId});
                 if (rows > 0) TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_UPDATE, subjectId, subjectId);

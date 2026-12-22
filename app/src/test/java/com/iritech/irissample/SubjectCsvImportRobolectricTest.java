@@ -132,4 +132,16 @@ public class SubjectCsvImportRobolectricTest {
         SubjectCsvImport.Result result = save(plan);
         assertEquals(0, result.added); assertEquals(1, result.skipped); assertEquals(1, result.failed); absent("ID01");
     }
-}
+    @Test public void conflictingCsvRowsKeepValidRowsAndReportLine() throws Exception {
+        SubjectCsvImport.Result result = save(prepare(
+                "QA01,QA,Thứ 2 - 7:00 đến 9:00," + teacher + "\n"
+                + "QA02,QA,Thứ 2 - 8:00 đến 10:00," + teacher + "\n"
+                + "QA03,QA,Thứ 2 - 9:00 đến 11:00," + teacher + "\n"));
+        assertEquals(2, result.added);
+        assertEquals(1, result.failed);
+        assertTrue(result.errors.toString().contains("Dòng 3"));
+        assertTrue(result.errors.toString().contains("trùng"));
+        absent("QA02");
+        assertAssignment("QA01", actor, teacher);
+        assertAssignment("QA03", actor, teacher);
+    }}

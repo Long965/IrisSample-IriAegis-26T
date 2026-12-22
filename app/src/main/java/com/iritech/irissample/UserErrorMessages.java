@@ -132,6 +132,7 @@ final class UserErrorMessages {
     }
 
     static String from(Throwable error, String fallback) {
+        if (error instanceof ScheduleConflictGuard.Conflict) return error.getMessage();
         if (error instanceof StudentCsvReader.EncodingException)
             return "Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR;
         return fromValidation(error == null ? null : error.getMessage(), fallback);
@@ -144,6 +145,7 @@ final class UserErrorMessages {
                 || message.startsWith("Khuôn mặt trùng với sinh viên ")) return message;
         if (message.startsWith("File CSV có cột trùng tên: ")) return message;
         switch (message) {
+            case StudentValidation.NAME_LETTER_REQUIRED:
             case "Thiếu mã hoặc tên sinh viên":
             case "Mã sinh viên trống":
             case "Mã sinh viên đã tồn tại":

@@ -528,31 +528,35 @@ public class AddSubjectActivity extends AppCompatActivity {
             instructorId = currentAdminId;
         }
 
-        if ("EDIT".equals(mode)) {
-            // Chế độ sửa
-            boolean success;
-            if (isSuperAdmin) {
-                success = dbHelper.updateSubjectBySuperAdmin(id, name, timeSlot.isEmpty() ? null : timeSlot, instructorId);
+        try {
+            if ("EDIT".equals(mode)) {
+                // Chế độ sửa
+                boolean success;
+                if (isSuperAdmin) {
+                    success = dbHelper.updateSubjectBySuperAdmin(id, name, timeSlot.isEmpty() ? null : timeSlot, instructorId);
+                } else {
+                    success = dbHelper.updateSubjectByAdmin(id, currentAdminId, name, timeSlot.isEmpty() ? null : timeSlot);
+                }
+                if (success) {
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                    Toast.makeText(this, "Cập nhật môn học thành công!", Toast.LENGTH_SHORT).show();
+                    finish();
+                } else {
+                    Toast.makeText(this, "Lỗi khi cập nhật môn học", Toast.LENGTH_SHORT).show();
+                }
             } else {
-                success = dbHelper.updateSubjectByAdmin(id, currentAdminId, name, timeSlot.isEmpty() ? null : timeSlot);
+                // Chế độ thêm mới
+                long result = dbHelper.createSubject(id, name, timeSlot.isEmpty() ? null : timeSlot, currentAdminId, instructorId);
+                if (result != -1) {
+                    com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                    Toast.makeText(this, "Thêm môn học thành công!", Toast.LENGTH_SHORT).show();
+                    finish();
+                } else {
+                    Toast.makeText(this, "Lỗi: Mã môn học đã tồn tại", Toast.LENGTH_SHORT).show();
+                }
             }
-            if (success) {
-                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                Toast.makeText(this, "Cập nhật môn học thành công!", Toast.LENGTH_SHORT).show();
-                finish();
-            } else {
-                Toast.makeText(this, "Lỗi khi cập nhật môn học", Toast.LENGTH_SHORT).show();
-            }
-        } else {
-            // Chế độ thêm mới
-            long result = dbHelper.createSubject(id, name, timeSlot.isEmpty() ? null : timeSlot, currentAdminId, instructorId);
-            if (result != -1) {
-                com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                Toast.makeText(this, "Thêm môn học thành công!", Toast.LENGTH_SHORT).show();
-                finish();
-            } else {
-                Toast.makeText(this, "Lỗi: Mã môn học đã tồn tại", Toast.LENGTH_SHORT).show();
-            }
+        } catch (ScheduleConflictGuard.Conflict conflict) {
+            Toast.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
         }
     }
 }

@@ -263,7 +263,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                 String pwd   = edtPwd.getText().toString().trim();
 
                 boolean vId = FormValidator.required(edtId, "Vui lòng nhập mã sinh viên");
-                boolean vName = FormValidator.required(edtName, "Vui lòng nhập họ và tên");
+                boolean vName = FormValidator.required(edtName, getString(R.string.student_name_letter_required));
                 boolean vPwd = isEdit || FormValidator.required(edtPwd, "Vui lòng nhập mật khẩu điểm danh");
 
                 if (!vId || !vName || !vPwd) {

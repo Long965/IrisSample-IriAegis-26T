@@ -137,4 +137,28 @@ public class StudentImportRepositoryRobolectricTest {
             }).get();
         } finally { worker.shutdown(); }
     }
-}
+    @Test public void scheduleConflictReportsCsvLineWithoutOverwritingStudent() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                android.content.Context context = RuntimeEnvironment.getApplication();
+                android.database.sqlite.SQLiteDatabase sql = DatabaseHelper.getInstance(context).getWritableDatabase();
+                sql.execSQL("INSERT INTO subjects(subject_id,subject_name,time_slot) VALUES('A','A','Thứ 2 - 7:00 đến 9:00'),('B','B','Thứ 2 - 8:00 đến 10:00')");
+                FaceRepository repo = FaceRepository.getInstance(context);
+                repo.insertStudentWithoutFace(new StudentEntity("SV1", "Tên cũ", "", "", null, "", null));
+                repo.students().enrollExisting("SV1", "A");
+                StudentCsvParser.Result parsed = StudentCsvEncodingTest.read(
+                        "student_id,full_name\nSV1,Tên mới\nSV2,Hợp lệ\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StudentImport.Result result = StudentImport.save(parsed, repo, "B", () -> true);
+                assertEquals(1, result.failed);
+                assertEquals(1, result.added);
+                assertTrue(result.errors.toString().contains("Dòng 2"));
+                assertTrue(result.errors.toString().contains("trùng"));
+                assertEquals("Tên cũ", repo.students().getById("SV1").fullName);
+                try (android.database.Cursor rows = sql.rawQuery("SELECT student_id FROM enrollments WHERE subject_id='B'", null)) {
+                    assertEquals(1, rows.getCount()); assertTrue(rows.moveToFirst()); assertEquals("SV2", rows.getString(0));
+                }
+                return null;
+            }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } finally { worker.shutdownNow(); }
+    }}

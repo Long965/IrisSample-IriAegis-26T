@@ -8,7 +8,7 @@ final class StudentFormValidation {
         EditText invalid = null;
         int message = R.string.student_required_error;
         if (StudentValidation.trim(id.getText().toString()).isEmpty()) invalid = id;
-        else if (StudentNameNormalizer.normalize(name.getText().toString()).isEmpty()) invalid = name;
+        else if (!StudentValidation.validName(name.getText().toString())) { invalid = name; message = R.string.student_name_letter_required; }
         else if (!StudentValidation.validEmail(email.getText().toString())) { invalid = email; message = R.string.student_email_error; }
         else if (!StudentValidation.validPhone(phone.getText().toString())) { invalid = phone; message = R.string.student_phone_error; }
         else if (!edit && StudentValidation.trim(password.getText().toString()).isEmpty()) invalid = password;

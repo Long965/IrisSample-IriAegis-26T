@@ -102,7 +102,9 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
         next.setId(R.id.enrollmentNext);
         next.setText(R.string.student_page_next);
         FeatureUi.styleButton(previous, false); FeatureUi.styleButton(next, false);
-        pager.addView(previous, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams previousParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        previousParams.setMarginEnd(getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm));
+        pager.addView(previous, previousParams);
         pager.addView(next, new LinearLayout.LayoutParams(0, -2, 1f));
         content.addView(pager, new LinearLayout.LayoutParams(-1, -2));
         adapter = new ArrayAdapter<>(context, android.R.layout.simple_list_item_multiple_choice,
@@ -147,7 +149,13 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
                 Toast.makeText(requireContext(), getString(R.string.student_existing_added, state.added),
                         Toast.LENGTH_SHORT).show();
                 dismissAllowingStateLoss();
-            } else render();
+            } else {
+                if (model.businessError != null) {
+                    Toast.makeText(requireContext(), model.businessError.message(requireContext()), Toast.LENGTH_LONG).show();
+                    model.businessError = null;
+                }
+                render();
+            }
         });
     }
 

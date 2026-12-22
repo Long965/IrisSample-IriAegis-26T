@@ -68,6 +68,16 @@ public class ExistingStudentEnrollmentRobolectricTest {
         options.getListView().performItemClick(null, 1, 1);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         AlertDialog picker = awaitPicker();
+        android.view.View previous = picker.findViewById(R.id.enrollmentPrevious);
+        android.view.View next = picker.findViewById(R.id.enrollmentNext);
+        android.widget.LinearLayout.LayoutParams previousParams =
+                (android.widget.LinearLayout.LayoutParams) previous.getLayoutParams();
+        android.widget.LinearLayout.LayoutParams nextParams =
+                (android.widget.LinearLayout.LayoutParams) next.getLayoutParams();
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm),
+                previousParams.getMarginEnd() + nextParams.getMarginStart());
+        assertEquals(previousParams.weight, nextParams.weight, 0f);
+        assertEquals(previousParams.height, nextParams.height);
         ListView list = picker.findViewById(android.R.id.list);
         assertEquals(2, list.getCount());
         assertFalse(list.getAdapter().getItem(0).toString().contains("S1"));
@@ -313,4 +323,27 @@ public class ExistingStudentEnrollmentRobolectricTest {
         ExistingStudentEnrollmentDialog.show(controller.get(), "QA");
         assertFalse(picker.isShowing());
     }
-}
+    @Test public void conflictKeepsPickerSelectionAndAllowsRetry() throws Exception {
+        db.getWritableDatabase().execSQL("UPDATE subjects SET time_slot='Thứ 2 - 7:00 đến 9:00' WHERE subject_id='QA'");
+        db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name,time_slot) VALUES('OTHER','Other','Thứ 2 - 8:00 đến 10:00')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S2','OTHER','Enrolled')");
+        StudentListActivity activity=launch();
+        ExistingStudentEnrollmentDialog.show(activity,"QA");
+        AlertDialog picker=awaitPicker();
+        ListView candidates=picker.findViewById(android.R.id.list);
+        candidates.performItemClick(null,0,0);
+        candidates.performItemClick(null,1,1);
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        for(int i=0;i<6000&&!picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled();i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertTrue(picker.isShowing());
+        assertTrue(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+        assertTrue(candidates.isItemChecked(0));
+        assertTrue(candidates.isItemChecked(1));
+        assertMembershipCount(1);
+        candidates.performItemClick(null,0,0);
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        awaitDismissed(picker);
+        assertMembershipCount(2);
+    }}

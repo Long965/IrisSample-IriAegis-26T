@@ -134,6 +134,8 @@ final class SubjectCsvImport {
                     } else {
                         result.failed++; result.errors.add("Dòng " + entry.row.line + ": Không thể lưu môn học");
                     }
+                } catch (ScheduleConflictGuard.Conflict conflict) {
+                    result.failed++; result.errors.add("Dòng " + entry.row.line + ": " + conflict.getMessage());
                 } catch (RuntimeException failure) {
                     result.failed++; result.errors.add("Dòng " + entry.row.line + ": Không thể lưu môn học");
                 }
