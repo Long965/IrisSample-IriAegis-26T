@@ -196,4 +196,14 @@ public class StudentCsvParserTest {
         assertEquals("0987654321", result.students.get(1).phone);
         assertEquals("0987654321", result.students.get(2).phone);
     }
+    @Test public void mixedCsvRejectsNonLetterNamesAndPreservesQuotedNamesAndLines() throws Exception {
+        StudentCsvParser.Result result=parse("student_id,full_name\nS1,...\nS2,\",,,\"\nS3,;;;\nS4,123\nS5,!@#\nS6,   \nS7,\"Nguyễn, Văn An\"\nS8,Trần; Thị Bình\n");
+        assertEquals(6,result.skipped);
+        assertEquals(2,result.students.size());
+        assertEquals(java.util.Arrays.asList(8,9),result.lineNumbers);
+        assertEquals("Nguyễn, Văn An",result.students.get(0).fullName);
+        assertEquals("Trần Thị Bình",result.students.get(1).fullName);
+        for(int line=2;line<=7;line++) assertTrue(result.errors.toString().contains("Dòng "+line+":"));
+        for(String error:result.errors) assertTrue(error.contains(StudentValidation.NAME_LETTER_REQUIRED));
+    }
 }

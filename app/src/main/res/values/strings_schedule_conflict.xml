@@ -1,0 +1,5 @@
+﻿<resources>
+    <string name="schedule_conflict_instructor">Không thể lưu môn học: giảng viên đã có lịch dạy trùng thời gian.</string>
+    <string name="schedule_conflict_student">Không thể lưu: sinh viên %1$s bị trùng lịch học.</string>
+    <string name="schedule_conflict_invalid">Không thể xác minh lịch học cũ. Hãy kiểm tra khung giờ và ngày học kỳ trước khi tiếp tục.</string>
+</resources>

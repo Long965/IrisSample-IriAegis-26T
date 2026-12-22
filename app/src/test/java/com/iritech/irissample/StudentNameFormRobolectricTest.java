@@ -120,4 +120,30 @@ public class StudentNameFormRobolectricTest {
         assertNull(worker.submit(() -> FaceRepository.getInstance(activity).students().getById("S1")).get(30, TimeUnit.SECONDS));
         dialog.dismiss();
     }
+    @Test public void sharedFormRejectsNonLetterNamesWithClearMessage() {
+        android.content.Context context=RuntimeEnvironment.getApplication();
+        for(String invalid:new String[]{"...",",,,",";;;","!@#","12345","   "}) {
+            EditText name=field(context,invalid);
+            assertFalse(StudentFormValidation.check(field(context,"S"),name,field(context,""),field(context,""),field(context,"test"),false));
+            assertEquals(StudentValidation.NAME_LETTER_REQUIRED,name.getError().toString());
+        }
+    }
+    @Test public void manualSaveShowsLetterMessageForBlankAndPunctuationNames() throws Exception {
+        for(String invalid:new String[]{"   ","...","12345"}) {
+            AddStudentActivity activity=Robolectric.buildActivity(AddStudentActivity.class,new Intent()).get();
+            EditText name=field(activity,invalid);
+            set(activity,"edtStudentId",field(activity,"INVALID_NAME"));
+            set(activity,"edtStudentName",name);
+            set(activity,"edtStudentEmail",field(activity,""));
+            set(activity,"edtStudentPhone",field(activity,""));
+            set(activity,"edtCheckinPassword",field(activity,"test-only-password"));
+            set(activity,"btnSaveStudent",new Button(activity));
+            set(activity,"cardAvatar",new CardView(activity));
+            worker(activity,"worker");
+            java.lang.reflect.Method save=AddStudentActivity.class.getDeclaredMethod("saveStudent");
+            save.setAccessible(true);save.invoke(activity);
+            assertNotNull(name.getError());
+            assertEquals(StudentValidation.NAME_LETTER_REQUIRED,name.getError().toString());
+        }
+    }
 }

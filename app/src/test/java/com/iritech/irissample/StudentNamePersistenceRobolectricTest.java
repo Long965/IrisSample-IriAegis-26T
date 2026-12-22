@@ -113,4 +113,24 @@ public class StudentNamePersistenceRobolectricTest {
             return null;
         }).get(30, TimeUnit.SECONDS);
     }
+    @Test public void punctuationOnlyInsertAndRenameAreRejectedAtRepositoryBoundary() throws Exception {
+        worker.submit(()->{
+            StudentRepository repo=new StudentRepository(FaceDatabase.getInstance(context));
+            StudentEntity original=student("VALID","Đặng Thị Ánh","test-only-password");
+            repo.saveWithPassword(original,null,false,false);
+            StudentEntity before=repo.getById("VALID");
+            for(String invalid:new String[]{"...",",,,",";;;","!@#","12345","   "}) {
+                assertThrows(IllegalArgumentException.class,()->repo.saveWithPassword(student("BAD",invalid,""),null,false,false));
+                assertNull(repo.getById("BAD"));
+                StudentEntity edit=student("VALID",invalid,"");
+                assertThrows(IllegalArgumentException.class,()->repo.save(edit,null,true,false));
+                StudentEntity after=repo.getById("VALID");
+                assertEquals(before.fullName,after.fullName); assertEquals(before.checkinPassword,after.checkinPassword);
+                assertEquals(before.uuid,after.uuid); assertEquals(before.email,after.email);
+                assertEquals(before.phone,after.phone); assertEquals(before.photoPath,after.photoPath);
+                assertArrayEquals(before.embedding,after.embedding,0);
+            }
+            return null;
+        }).get(60,TimeUnit.SECONDS);
+    }
 }

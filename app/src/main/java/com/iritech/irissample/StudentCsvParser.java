@@ -62,7 +62,7 @@ final class StudentCsvParser {
                 if (row.size() != columns.size()) throw new IllegalArgumentException("Sai số cột");
                 String id = value(row, index, "student_id");
                 String name = StudentNameNormalizer.normalize(value(row, index, "full_name"));
-                if (id.isEmpty() || name.isEmpty()) throw new IllegalArgumentException("Thiếu mã hoặc tên");
+                if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã hoặc tên");
                 String email = value(row, index, "email");
                 String phone = value(row, index, "phone");
                 if (!phone.isEmpty()) {

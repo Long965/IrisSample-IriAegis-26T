@@ -401,8 +401,12 @@ public class SubjectListFragment extends Fragment {
                         Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    boolean saved = dbHelper.assignInstructor(subject.getSubjectId(),
-                            ids.get(spinner.getSelectedItemPosition()));
+                    boolean saved;
+                    try { saved = dbHelper.assignInstructor(subject.getSubjectId(),
+                            ids.get(spinner.getSelectedItemPosition())); } catch (ScheduleConflictGuard.Conflict conflict) {
+                        Toast.makeText(requireContext(), conflict.message(requireContext()), Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if (!saved) {
                         Toast.makeText(requireContext(), "Không thể phân công giảng viên",
                                 Toast.LENGTH_SHORT).show();

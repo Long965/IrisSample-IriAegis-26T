@@ -653,7 +653,11 @@ public class SubjectListActivity extends AppCompatActivity {
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
-                    boolean success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId);
+                    boolean success;
+                    try { success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId); } catch (ScheduleConflictGuard.Conflict conflict) {
+                        Toast.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if (success) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                         boolean serverMode = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();

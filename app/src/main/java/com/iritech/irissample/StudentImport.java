@@ -50,6 +50,9 @@ final class StudentImport {
                         repo.saveStudentWithPassword(student, subject, false, false);
                         result.added++;
                     }
+                } catch (ScheduleConflictGuard.Conflict conflict) {
+                    result.failed++;
+                    result.errors.add("Dòng " + line + ": " + conflict.getMessage());
                 } catch (RuntimeException failed) {
                     result.failed++;
                     result.errors.add("Dòng " + line + ": Không thể lưu bản ghi");
