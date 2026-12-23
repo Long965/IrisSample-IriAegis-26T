@@ -46,68 +46,102 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Thanh tìm kiếm -->
-    <androidx.cardview.widget.CardView
+    <!-- Tìm kiếm + nút lọc, nhãn lọc nhanh; ô lọc chi tiết mở trong bảng từ dưới lên -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginTop="0dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
-        app:cardBackgroundColor="@color/colorCard">
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
-        <LinearLayout
+        <EditText
+            android:id="@+id/edtSearch"
+            android:saveEnabled="false"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
+            android:hint="Tên hoặc mã sinh viên"
+            android:inputType="text"
+            android:singleLine="true"  style="@style/UiInput"/>
+
+        <ImageButton
+            android:id="@+id/btnStudentFilters"
+            style="@style/UiFilterButton" />
+    </LinearLayout>
+
+    <com.iritech.irissample.FilterChips
+        android:id="@+id/studentChips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="4dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp" />
+
+    <LinearLayout
+        android:id="@+id/layoutStudentFilters"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchFilterAttendance" android:minHeight="48dp"
+            android:saveEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="12dp">
+            android:text="@string/student_filter_not_attended_today"
+            android:textSize="15sp"
+            android:textColor="@color/colorTextPrimary"
+            android:layout_marginBottom="8dp" />
 
-            <EditText
-                android:id="@+id/edtSearch"
-                android:saveEnabled="false"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
-                android:hint="Tìm kiếm sinh viên..."
-                android:inputType="text"
-                android:singleLine="true"  style="@style/UiInput"/>
+        <TextView
+            android:id="@+id/labelStudentCourse"
+            style="@style/UiFormLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:labelFor="@id/spinnerStudentCourse"
+            android:text="Môn học"
+            android:visibility="gone" />
 
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchFilterAttendance" android:minHeight="48dp"
-                android:saveEnabled="false"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/student_filter_not_attended_today"
-                android:textSize="14sp"
-                android:textColor="@color/colorTextSecondary"
-                android:layout_marginTop="8dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp" />
+        <Spinner
+            android:id="@+id/spinnerStudentCourse"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:saveEnabled="false"
+            android:visibility="gone"
+            android:contentDescription="@string/student_course_filter_label"  style="@style/UiSpinner"/>
 
-            <Spinner
-                android:id="@+id/spinnerStudentCourse"
-                android:layout_marginTop="@dimen/ui_spacing_sm"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:saveEnabled="false"
-                android:visibility="gone"
-                android:contentDescription="@string/student_course_filter_label"  style="@style/UiSpinner"/>
+        <TextView
+            style="@style/UiFormLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:labelFor="@id/spinnerStudentSort"
+            android:text="Sắp xếp" />
 
-            <Spinner
-                android:id="@+id/spinnerStudentSort"
-                android:layout_marginTop="@dimen/ui_spacing_sm"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:saveEnabled="false"
-                android:contentDescription="@string/student_sort_label"
-                android:entries="@array/student_sort_options"  style="@style/UiSpinner"/>
-        </LinearLayout>
-    </androidx.cardview.widget.CardView>
+        <Spinner
+            android:id="@+id/spinnerStudentSort"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:saveEnabled="false"
+            android:contentDescription="@string/student_sort_label"
+            android:entries="@array/student_sort_options"  style="@style/UiSpinner"/>
+    </LinearLayout>
 
     <!-- Danh sách -->
-    <FrameLayout
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/refreshStudents"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
         <ListView
             android:id="@+id/listViewStudents"
@@ -158,6 +192,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
     </FrameLayout>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
     <LinearLayout
         android:id="@+id/layoutStudentPager"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="absenceReason" type="id" />
+    <item name="plannedSessions" type="id" />
+    <item name="btnDetailFilters" type="id" />
+    <item name="sessionStrip" type="id" />
+    <color name="colorExcused">#F2B632</color>
+    <item name="btnSpotDraw" type="id" />
+    <item name="btnSemesterStart" type="id" />
+    <item name="btnSemesterEnd" type="id" />
+</resources>

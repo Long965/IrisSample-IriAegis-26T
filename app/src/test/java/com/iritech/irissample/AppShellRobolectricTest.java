@@ -51,8 +51,8 @@ public class AppShellRobolectricTest {
         assertNull(today.findViewById(R.id.openSchedule));
         assertNotNull(me.findViewById(R.id.openSchedule));
         assertNotNull(me.findViewById(R.id.switchSchedule));
-        assertNull(me.findViewById(R.id.cardMockCheckin));
-        assertNotNull(today.findViewById(R.id.cardMockCheckin));
+        assertNotNull(me.findViewById(R.id.cardMockCheckin));
+        assertNull(today.findViewById(R.id.cardMockCheckin));
         home.findViewById(R.id.navMe).performClick();
         assertEquals(View.VISIBLE, home.findViewById(R.id.tabMe).getVisibility());
         assertEquals(View.VISIBLE, management.getVisibility());

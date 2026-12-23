@@ -122,11 +122,28 @@ public class StudentDetailLifecycleRobolectricTest {
         fail("Missing control: " + label);
     }
 
+    private android.app.Dialog sheet;
+
+    /** Mở bảng lọc và trả về mọi ô nằm trong đó. */
+    private java.util.List<View> filters() {
+        controller.get().findViewById(R.id.btnDetailFilters).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        java.util.List<View> found = new java.util.ArrayList<>();
+        sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        collect(sheet.getWindow().getDecorView(), found);
+        return found;
+    }
+
+    private static void collect(View view, java.util.List<View> found) {
+        found.add(view);
+        if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++)
+            collect(((ViewGroup) view).getChildAt(i), found);
+    }
+
     private void course(String id) {
-        ViewGroup group = controller.get().findViewById(R.id.studentDetailContent);
-        for (int i = 0; i < group.getChildCount(); i++) {
-            if (!(group.getChildAt(i) instanceof Spinner)) continue;
-            Spinner spinner = (Spinner) group.getChildAt(i);
+        for (View view : filters()) {
+            if (!(view instanceof Spinner)) continue;
+            Spinner spinner = (Spinner) view;
             for (int position = 0; position < spinner.getCount(); position++) {
                 if (spinner.getItemAtPosition(position).toString().startsWith(id + " · ")) {
                     spinner.setSelection(position);
@@ -138,9 +155,7 @@ public class StudentDetailLifecycleRobolectricTest {
     }
 
     private void date(boolean from, int day) {
-        ViewGroup group = controller.get().findViewById(R.id.studentDetailContent);
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
+        for (View child : filters()) {
             if (child instanceof android.widget.Button && ((TextView) child).getText().toString()
                     .startsWith(from ? "Từ ngày:" : "Đến ngày:")) {
                 child.performClick();
@@ -237,6 +252,9 @@ public class StudentDetailLifecycleRobolectricTest {
         assertTrue(content().contains("Từ ngày: 02/12/2026"));
         assertTrue(content().contains("Đến ngày: 02/12/2026"));
         date(false, 1);
+        assertTrue("ngày sai thì bảng lọc vẫn mở để sửa", sheet.isShowing());
+        sheet.dismiss();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue(content().contains("Đến ngày: 02/12/2026"));
         assertTrue(content().contains("Đã ghi nhận: 51 lượt điểm danh"));
         course("B");

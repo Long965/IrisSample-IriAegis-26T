@@ -9,6 +9,10 @@
         android:title="Sửa môn học"
         android:icon="@android:drawable/ic_menu_edit" />
     <item
+        android:id="@+id/action_subject_semester"
+        android:title="Ngày học kì"
+        android:icon="@android:drawable/ic_menu_my_calendar" />
+    <item
         android:id="@+id/action_delete_subject"
         android:title="Xóa môn học"
         android:icon="@android:drawable/ic_menu_delete" />

@@ -654,6 +654,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
 
             CheckinFeedback.success(this);
+            NameSpeaker.speak(this, studentName);
             new AlertDialog.Builder(this)
                     .setTitle("Điểm danh thành công!")
                     .setMessage("Sinh viên: " + studentName + "\n" +

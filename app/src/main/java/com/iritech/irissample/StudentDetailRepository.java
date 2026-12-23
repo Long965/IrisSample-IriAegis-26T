@@ -31,6 +31,9 @@ final class StudentDetailRepository {
         final List<Course> availableCourses = new ArrayList<>();
         final List<Course> reportCourses = new ArrayList<>();
         final List<Checkin> history = new ArrayList<>();
+        /** Mã môn -> chuyên cần trong kì và các buổi được tính của môn đó. */
+        final java.util.Map<String, AttendanceSummary.Row> absences = new java.util.HashMap<>();
+        final java.util.Map<String, List<String>> sessionDays = new java.util.HashMap<>();
     }
 
     private final Context context;
@@ -96,6 +99,14 @@ final class StudentDetailRepository {
                     + "WHERE EXISTS(SELECT 1 FROM enrollments e WHERE e.subject_id=s.subject_id AND e.student_id=?)"
                     + scopeSql + " ORDER BY s.subject_name,s.subject_id", args)) {
                 while (rows.moveToNext()) result.courses.add(course(rows));
+            }
+            for (Course course : result.courses) {
+                if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, course.id)) continue;
+                AttendanceSummary summary = AttendanceSummary.of(helper, course.id);
+                AttendanceSummary.Row absence = summary.row(studentId);
+                if (absence == null) continue;
+                result.absences.put(course.id, absence);
+                result.sessionDays.put(course.id, summary.sessionDays);
             }
             if (!result.disabled) {
                 try (Cursor rows = db.rawQuery(courseColumns

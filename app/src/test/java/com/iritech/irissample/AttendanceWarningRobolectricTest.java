@@ -131,8 +131,8 @@ public class AttendanceWarningRobolectricTest {
         String csv = AttendanceSummary.load(db, "OWN", null, null).toCsv("OWN", "Owned");
 
         assertTrue(csv.startsWith("﻿"));
-        assertTrue(csv.contains("Mã Sinh Viên;Họ Tên;Email;Số buổi có mặt;Số buổi vắng;Tổng số buổi;Tỉ lệ vắng;Cảnh báo\r\n"));
-        assertTrue(csv.contains("A;\"'=HYPERLINK(\"\"x\"\");An\";;1;0;1;0%;\r\n"));
+        assertTrue(csv.contains("Mã Sinh Viên;Họ Tên;Email;Số buổi có mặt;Số buổi vắng;Số buổi có phép;Tổng số buổi;Tỉ lệ vắng;Cảnh báo\r\n"));
+        assertTrue(csv.contains("A;\"'=HYPERLINK(\"\"x\"\");An\";;1;0;0;1;0%;\r\n"));
     }
 
     @Test public void screenShowsEveryEnrolledStudentAndExportsToAFile() {
@@ -146,9 +146,9 @@ public class AttendanceWarningRobolectricTest {
         RecyclerView list = activity.findViewById(R.id.recyclerWarning);
         assertEquals(2, list.getAdapter().getItemCount());
         assertEquals("Đã điểm danh 1 buổi", text(activity, R.id.textWarningSummary));
-        assertEquals("Quá 20% (1)", text(activity, R.id.btnFilterDanger));
-        assertEquals("Sắp quá (0)", text(activity, R.id.btnFilterWarning));
-        activity.findViewById(R.id.btnExportWarning).performClick();
+        assertEquals("Quá 20% (1)", chip(activity, 1).getText().toString());
+        assertEquals("Sắp quá (0)", chip(activity, 2).getText().toString());
+        Shadows.shadowOf(activity).clickMenuItem(R.id.action_warning_export);
         Intent picker = Shadows.shadowOf(activity).getNextStartedActivityForResult().intent;
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.getAction());
         assertTrue(picker.getStringExtra(Intent.EXTRA_TITLE).startsWith("ChuyenCan_OWN"));
@@ -162,15 +162,15 @@ public class AttendanceWarningRobolectricTest {
         AttendanceWarningActivity activity = open("OWN");
         RecyclerView list = activity.findViewById(R.id.recyclerWarning);
 
-        activity.findViewById(R.id.btnFilterDanger).performClick();
+        chip(activity, 1).performClick();
         assertEquals(1, list.getAdapter().getItemCount());
         assertEquals(View.GONE, activity.findViewById(R.id.textWarningEmpty).getVisibility());
 
-        activity.findViewById(R.id.btnFilterWarning).performClick();
+        chip(activity, 2).performClick();
         assertEquals(0, list.getAdapter().getItemCount());
         assertEquals("Không có sinh viên nào ở mức này", text(activity, R.id.textWarningEmpty));
 
-        activity.findViewById(R.id.btnFilterAll).performClick();
+        chip(activity, 0).performClick();
         assertEquals(2, list.getAdapter().getItemCount());
     }
 
@@ -190,6 +190,10 @@ public class AttendanceWarningRobolectricTest {
         Intent started = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(AttendanceWarningActivity.class.getName(), started.getComponent().getClassName());
         assertEquals("OWN", started.getStringExtra("subject_id"));
+    }
+
+    private static TextView chip(AttendanceWarningActivity activity, int index) {
+        return ((FilterChips) activity.findViewById(R.id.warningChips)).chipAt(index);
     }
 
     private static String text(AttendanceWarningActivity activity, int id) {

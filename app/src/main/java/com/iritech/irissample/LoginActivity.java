@@ -337,6 +337,7 @@ protected void onCreate(Bundle savedInstanceState) {
         intent.putExtra("USER_EMAIL", pendingEmail);
         intent.putExtra("USER_ROLE",  pendingRole);
         intent.putExtra("USER_NAME",  pendingName);
+        AppShortcuts.forward(getIntent(), intent);
         startActivity(intent);
         finish();
     }

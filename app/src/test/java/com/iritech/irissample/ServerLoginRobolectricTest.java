@@ -54,7 +54,7 @@ public class ServerLoginRobolectricTest {
         AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         prefs=new AndroidSyncPrefs(RuntimeEnvironment.getApplication());
         prefs.setServerMode(true);
-        prefs.setServerUrl("http://127.0.0.1:5000/");
+        prefs.setServerUrl("http://127.0.0.1:1/");
         prefs.setAuthToken("old-access"); prefs.setRefreshToken("old-refresh");
         db=DatabaseHelper.getInstance(RuntimeEnvironment.getApplication());
         OkHttpClient client=new OkHttpClient.Builder().addInterceptor(chain -> {
@@ -86,7 +86,7 @@ public class ServerLoginRobolectricTest {
             return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(status).message("test").body(ResponseBody.create(MediaType.parse("application/json"),malformed?"{broken":body)).build();
         }).build();
-        AuthApi api=new Retrofit.Builder().baseUrl("http://127.0.0.1:5000/")
+        AuthApi api=new Retrofit.Builder().baseUrl("http://127.0.0.1:1/")
             .client(client).callbackExecutor(command -> new android.os.Handler(android.os.Looper.getMainLooper()).post(command)).addConverterFactory(GsonConverterFactory.create()).build().create(AuthApi.class);
         repository=new AuthRepository(RuntimeEnvironment.getApplication(),api);
     }

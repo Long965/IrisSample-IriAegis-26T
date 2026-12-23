@@ -11,11 +11,28 @@ final class DashboardRepository {
         final boolean global;
         DashboardSessionSummary sessions;
         boolean online;
+        /** Môn đang trong kì có sinh viên vắng quá mức / chưa có khuôn mặt, theo thứ tự tên môn. */
+        final java.util.List<Attention> absent = new java.util.ArrayList<>();
+        final java.util.List<Attention> withoutFace = new java.util.ArrayList<>();
+        /** Môn chưa nhập đủ ngày kì nên không được đếm: mã môn và tên môn. */
+        final java.util.Map<String, String> undated = new java.util.LinkedHashMap<>();
+        /** Số ngày chưa sao lưu; -1 là không cần nhắc, 0 là chưa sao lưu lần nào. */
+        int backupDays = -1;
         Snapshot(long subjects, long students, long instructors, boolean global) {
             this.subjects = subjects;
             this.students = students;
             this.instructors = instructors;
             this.global = global;
+        }
+    }
+
+    static final class Attention {
+        final String subjectId, name;
+        final int students;
+        Attention(String subjectId, String name, int students) {
+            this.subjectId = subjectId;
+            this.name = name;
+            this.students = students;
         }
     }
 
@@ -100,32 +117,32 @@ final class DashboardRepository {
             if (!authorized()) throw new SecurityException();
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             boolean global = "SUPER_ADMIN".equals(helper.getAdminRole(AccessPolicy.email()));
-            String scope = global ? "" : " WHERE instructor_id=?";
-            String[] args = global ? null : new String[]{helper.getAdminIdByEmail(AccessPolicy.email())};
             android.database.sqlite.SQLiteDatabase db = helper.getReadableDatabase();
             {
-                // Only courses whose semester covers today count, using the same date rules as the timetable.
-                long now = System.currentTimeMillis();
-                java.util.List<String> active = new java.util.ArrayList<>();
-                try (Cursor rows = db.rawQuery("SELECT subject_id,semester_start_date,semester_end_date FROM subjects"
-                        + scope, args)) {
-                    while (rows.moveToNext())
-                        if (SmartSchedulePlanner.inSemester(rows.getString(1), rows.getString(2), now))
-                            active.add(rows.getString(0));
-                }
-                // A student shared by several active courses counts once.
-                java.util.Set<String> students = new java.util.HashSet<>();
-                if (!active.isEmpty()) try (Cursor rows = db.rawQuery("SELECT e.student_id,e.subject_id FROM enrollments e "
-                        + "JOIN students st ON st.student_id=e.student_id WHERE st.deleted_at IS NULL", null)) {
-                    java.util.Set<String> open = new java.util.HashSet<>(active);
-                    while (rows.moveToNext()) if (open.contains(rows.getString(1))) students.add(rows.getString(0));
-                }
+                // Chỉ đếm môn có đủ ngày kì và đang học; môn thiếu ngày được nhắc riêng.
+                ActiveCourses courses = ActiveCourses.load(helper);
                 long instructors = -1;
                 if (global) try (Cursor rows = db.rawQuery("SELECT COUNT(*) FROM admin WHERE role='ADMIN'", null)) {
                     if (!rows.moveToFirst()) throw new IllegalStateException("Missing dashboard snapshot");
                     instructors = rows.getLong(0);
                 }
-                Snapshot result = new Snapshot(active.size(), students.size(), instructors, global);
+                Snapshot result = new Snapshot(courses.ids.size(), courses.students(db).size(), instructors, global);
+                result.undated.putAll(courses.undated);
+                java.util.Set<String> current = new java.util.TreeSet<>(courses.ids);
+                current.addAll(courses.undated.keySet()); // vẫn cảnh báo vắng cho môn thiếu ngày kì
+                for (String subject : current) {
+                    if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subject)) continue;
+                    String name = AttendanceSummary.subjectName(helper, subject);
+                    int over = AttendanceSummary.of(helper, subject).count(AttendanceSummary.Level.DANGER);
+                    if (over > 0) result.absent.add(new Attention(subject, name, over));
+                    try (Cursor rows = db.rawQuery("SELECT COUNT(DISTINCT student_id) FROM students WHERE deleted_at IS NULL"
+                            + " AND student_id IN (SELECT student_id FROM enrollments WHERE subject_id=?) AND "
+                            + StudentListRepository.WITHOUT_FACE, new String[]{subject})) {
+                        if (rows.moveToFirst() && rows.getInt(0) > 0)
+                            result.withoutFace.add(new Attention(subject, name, rows.getInt(0)));
+                    }
+                }
+                result.backupDays = BackupReminder.overdueDays(context, helper);
                 if (!authorized()) throw new SecurityException();
                 return result;
             }

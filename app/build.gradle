@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// Cài lên điện thoại thật chỉ cần một loại CPU, file nhẹ hơn nhiều:
+//   gradlew assembleDebug -PapkAbi=arm64-v8a
+def apkAbi = providers.gradleProperty('apkAbi').getOrNull()
+
 android {
     testBuildType = providers.gradleProperty('instrumentationBuildType').getOrElse('debug')
     testOptions { unitTests.includeAndroidResources = true }
@@ -14,7 +18,11 @@ android {
 
     compileSdk = 36
     buildFeatures { buildConfig = true }
-    androidResources { noCompress += 'tflite' }
+    androidResources {
+        noCompress += 'tflite'
+        // Ảnh thô thử nghiệm của SDK mống mắt, không code nào đọc tới (3 MB).
+        ignoreAssetsPatterns.add('!test_2592_1200.raw')
+    }
     defaultConfig {
         manifestPlaceholders = [appLabel: '@string/app_name', allowCleartextTraffic: 'false']
         applicationId "com.iritech.android.irissample"
@@ -25,7 +33,8 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
+            if (apkAbi) abiFilters apkAbi
+            else abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
         javaCompileOptions {
             annotationProcessorOptions {
@@ -36,6 +45,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            shrinkResources true
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             buildConfigField "String", "BREVO_SMTP_LOGIN", '""'
@@ -50,7 +60,7 @@ android {
             buildConfigField "String", "BREVO_SMTP_KEY", '""'
             buildConfigField "String", "BREVO_SENDER_EMAIL", '""'
             buildConfigField "String", "BREVO_SENDER_NAME", '"Iris Sample System"'
-            ndk { abiFilters 'x86', 'x86_64', 'arm64-v8a' }
+            if (!apkAbi) ndk { abiFilters 'x86', 'x86_64', 'arm64-v8a' }
         }
         qa {
             initWith debug
@@ -68,6 +78,8 @@ android {
 
     packagingOptions {
         jniLibs {
+            // Bản gửi cho điện thoại: nén thư viện máy trong APK, tải nhẹ hơn; máy tự bung khi cài.
+            if (apkAbi) useLegacyPackaging = true
             keepDebugSymbols += ['**/libmqel_irisreg704.so', '**/libmqel_irisreg704s.so']
             // Unused legacy sanitizer runtimes are 4 KB-only. Keep source files for the Iris SDK owner.
             excludes += ['**/libclang_rt.ubsan_standalone-*-android.so']
@@ -112,6 +124,7 @@ dependencies {
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     //implementation project(path: ':iris')
     //implementation project(path: ':iricapture+')
 

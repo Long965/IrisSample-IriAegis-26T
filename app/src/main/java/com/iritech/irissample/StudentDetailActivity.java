@@ -265,8 +265,6 @@ public final class StudentDetailActivity extends AppCompatActivity {
         courses.put("", "Tất cả môn học");
         for (StudentDetailRepository.Course course : profile.courses) courses.put(course.id, course.toString());
         for (StudentDetailRepository.Checkin row : profile.history) courses.put(row.courseId, row.courseId + " · " + row.courseName);
-        text("Lịch sử điểm danh", true);
-        text(getString(R.string.student_detail_legacy_attendance), false);
         List<String> ids = new ArrayList<>(courses.keySet());
         Spinner filter = new Spinner(this);
         ArrayAdapter<String> choices = new ArrayAdapter<>(this, R.layout.item_instructor_selected,
@@ -278,18 +276,12 @@ public final class StudentDetailActivity extends AppCompatActivity {
         filter.setSelection(selected);
         filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                if (!courseFilter.equals(ids.get(position))) { courseFilter = ids.get(position); historyPage = 0; render(); }
+                if (!courseFilter.equals(ids.get(position))) { courseFilter = ids.get(position); historyPage = 0; applyFilterSheet(); }
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
-        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
-        filterParams.bottomMargin = spacing(R.dimen.ui_spacing_sm);
-        content.addView(filter, filterParams);
-        button("Từ ngày: " + (fromDate.isEmpty() ? "Tất cả" : fromDate), () -> pickDate(true));
-        button("Đến ngày: " + (toDate.isEmpty() ? "Tất cả" : toDate), () -> pickDate(false));
-        if (!fromDate.isEmpty() || !toDate.isEmpty()) button("Xóa bộ lọc ngày", () -> {
-            fromDate = ""; toDate = ""; historyPage = 0; render();
-        });
+        showFilterRow(profile, filter);
+        showSessionStrip(profile);
         List<StudentDetailRepository.Checkin> visible = new ArrayList<>();
         for (StudentDetailRepository.Checkin row : profile.history) {
             String date = DatabaseHelper.dateKey(row.date);
@@ -298,6 +290,10 @@ public final class StudentDetailActivity extends AppCompatActivity {
             if (!toDate.isEmpty() && (date == null || date.compareTo(DatabaseHelper.dateKey(toDate)) > 0)) continue;
             visible.add(row);
         }
+        text("Lịch sử điểm danh", true);
+        if (!fromDate.isEmpty() || !toDate.isEmpty()) button("Xóa bộ lọc ngày", () -> {
+            fromDate = ""; toDate = ""; historyPage = 0; render();
+        });
         text("Đã ghi nhận: " + visible.size() + " lượt điểm danh", true);
         if (visible.isEmpty()) { text("Chưa có kết quả trong khoảng đã chọn.", false); return; }
         int pages = (visible.size() + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE;
@@ -314,6 +310,72 @@ public final class StudentDetailActivity extends AppCompatActivity {
     }
 
 
+    /** Môn đang xem + nút lọc; chọn môn và khoảng ngày nằm trong bảng từ dưới lên. */
+    private void showFilterRow(StudentDetailRepository.Profile profile, Spinner courses) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView current = new TextView(this);
+        String dates = fromDate.isEmpty() && toDate.isEmpty() ? "Mọi ngày"
+                : (fromDate.isEmpty() ? "..." : fromDate) + " → " + (toDate.isEmpty() ? "nay" : toDate);
+        current.setText(courses.getSelectedItem() + "\n" + dates);
+        FeatureUi.body(current);
+        row.addView(current, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.ImageButton open = new android.widget.ImageButton(this);
+        open.setId(R.id.btnDetailFilters);
+        open.setImageResource(R.drawable.ic_filter);
+        open.setColorFilter(androidx.core.content.ContextCompat.getColor(this, R.color.colorPrimaryDark));
+        open.setBackgroundResource(R.drawable.bg_filter_button);
+        open.setContentDescription(getString(R.string.filter_open));
+        open.setSelected(!courseFilter.isEmpty() || !fromDate.isEmpty() || !toDate.isEmpty());
+        int size = spacing(R.dimen.ui_input_height);
+        row.addView(open, new LinearLayout.LayoutParams(size, size));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = spacing(R.dimen.ui_spacing_md);
+        content.addView(row, rowParams);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setVisibility(View.GONE);
+        TextView label = new TextView(this);
+        label.setText("Môn học");
+        FeatureUi.label(label);
+        panel.addView(label);
+        FeatureUi.spinner(courses);
+        panel.addView(courses);
+        Button from = FeatureUi.button(panel, "Từ ngày: " + (fromDate.isEmpty() ? "Tất cả" : fromDate));
+        Button to = FeatureUi.button(panel, "Đến ngày: " + (toDate.isEmpty() ? "Tất cả" : toDate));
+        content.addView(panel);
+        open.setOnClickListener(v -> {
+            if (!model.sameIdentity()) { finish(); return; }
+            filterSheet = FilterSheet.open(this, this, panel, () -> {
+                courseFilter = ""; fromDate = ""; toDate = ""; historyPage = 0;
+                applyFilterSheet();
+            });
+        });
+        // Chọn ngày xong thì đóng bảng để thấy ngay kết quả.
+        from.setOnClickListener(v -> pickDate(true));
+        to.setOnClickListener(v -> pickDate(false));
+    }
+
+    private com.google.android.material.bottomsheet.BottomSheetDialog filterSheet;
+
+    private void applyFilterSheet() {
+        if (filterSheet != null) filterSheet.dismiss();
+        filterSheet = null;
+        content.post(this::render);
+    }
+
+    /** Mỗi ô là một buổi của môn: có mặt, vắng hoặc có phép. Chọn một môn mới có dải ô. */
+    private void showSessionStrip(StudentDetailRepository.Profile profile) {
+        for (StudentDetailRepository.Course course : profile.courses) {
+            if (!courseFilter.isEmpty() && !courseFilter.equals(course.id)) continue;
+            AttendanceSummary.Row row = profile.absences.get(course.id);
+            if (row == null || row.total == 0) continue;
+            SessionStrip.add(content, course.toString(), row, profile.sessionDays.get(course.id),
+                    v -> AbsenceDialogs.absences(this, course.id, row, model::refresh));
+        }
+    }
+
     private void pickDate(boolean from) {
         Calendar calendar = Calendar.getInstance();
         new DatePickerDialog(this, (view, year, month, day) -> {
@@ -322,7 +384,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
             if (!start.isEmpty() && !end.isEmpty() && DatabaseHelper.dateKey(start).compareTo(DatabaseHelper.dateKey(end)) > 0) {
                 AppNotice.makeText(this, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", Toast.LENGTH_LONG).show(); return;
             }
-            fromDate = start; toDate = end; historyPage = 0; render();
+            fromDate = start; toDate = end; historyPage = 0; applyFilterSheet();
         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show();
     }
 

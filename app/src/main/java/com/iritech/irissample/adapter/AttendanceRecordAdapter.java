@@ -32,6 +32,7 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
     private final int COLOR_ON_TIME; // xanh lá đậm (teal)
     private final int COLOR_LATE;    // cam nổi bật
     private final int COLOR_ABSENT;  // đỏ
+    private final int COLOR_EXCUSED; // xanh dương
 
     // Ngưỡng số buổi vắng để làm nổi bật sinh viên trong chế độ Theo kì
     private static final int ABSENT_HIGHLIGHT_THRESHOLD = 2;
@@ -53,6 +54,7 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
         COLOR_ON_TIME = ContextCompat.getColor(context, R.color.colorSuccess);
         COLOR_LATE = ContextCompat.getColor(context, R.color.colorWarning);
         COLOR_ABSENT = ContextCompat.getColor(context, R.color.colorError);
+        COLOR_EXCUSED = ContextCompat.getColor(context, R.color.colorInfo);
         this.recordList = recordList;
     }
 
@@ -116,6 +118,9 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
         } else if (AttendanceRecord.STATUS_ABSENT.equals(currentDisplayStatus)) {
             statusColor = COLOR_ABSENT;
             statusLabel = "Vắng mặt";
+        } else if (AttendanceRecord.STATUS_EXCUSED.equals(currentDisplayStatus)) {
+            statusColor = COLOR_EXCUSED;
+            statusLabel = "Có phép";
         } else {
             statusColor = COLOR_ON_TIME;
             statusLabel = "Đúng giờ";
@@ -173,8 +178,9 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
             holder.textTime.setTextColor(COLOR_LATE);
         } else {
             // Vắng mặt: chỉ hiện mã SV + tên, ẩn ngày/giờ
-            holder.textStatus.setText("Vắng mặt");
-            holder.textStatus.setTextColor(COLOR_ABSENT);
+            boolean excused = AttendanceRecord.STATUS_EXCUSED.equals(record.getStatus());
+            holder.textStatus.setText(excused ? "Có phép" : "Vắng mặt");
+            holder.textStatus.setTextColor(excused ? COLOR_EXCUSED : COLOR_ABSENT);
             holder.textDate.setVisibility(View.GONE);
             holder.textTime.setVisibility(View.GONE);
         }

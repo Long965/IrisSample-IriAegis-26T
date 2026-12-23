@@ -23,6 +23,7 @@ public class StudentAdapter extends BaseAdapter {
     private ArrayList<Integer> courseCounts;
     private boolean countsInOwnScope;
     private boolean batchMode;
+    private final java.util.Map<String, CharSequence> notes = new java.util.HashMap<>();
     /** Inside one course each row keeps a single menu instead of three buttons. */
     boolean compactRows;
     private final java.util.HashSet<String> batchSelected = new java.util.HashSet<>();
@@ -102,6 +103,14 @@ public class StudentAdapter extends BaseAdapter {
         selectedPosition = selectedId == null ? -1 : studentIds.indexOf(selectedId);
         notifyDataSetChanged();
         return true;
+    }
+
+    /** Mã sinh viên -> dòng tình trạng thay cho tên môn khi đang xem trong một môn. */
+    void setNotes(java.util.Map<String, CharSequence> values) {
+        if (notes.toString().equals(values.toString())) return;
+        notes.clear();
+        notes.putAll(values);
+        notifyDataSetChanged();
     }
 
     String getStudentId(int position) { return studentIds.get(position); }
@@ -203,7 +212,8 @@ public class StudentAdapter extends BaseAdapter {
             holder.layoutRoot.setBackgroundResource(R.drawable.bg_student_normal);
         }
 
-        holder.tvStudentStatus.setText(subjectName);
+        CharSequence note = notes.get(studentId);
+        holder.tvStudentStatus.setText(note == null ? subjectName : note);
         holder.tvCourseCount.setVisibility(courseCounts == null ? View.GONE : View.VISIBLE);
         if (courseCounts != null) holder.tvCourseCount.setText(context.getString(countsInOwnScope
                 ? R.string.student_course_count_owned : R.string.student_course_count, courseCounts.get(position)));

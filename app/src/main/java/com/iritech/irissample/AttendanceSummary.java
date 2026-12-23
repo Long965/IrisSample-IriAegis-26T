@@ -13,7 +13,8 @@ import java.util.Set;
 
 /**
  * Tổng hợp chuyên cần của một môn học. App không lưu lịch học, nên "tổng số buổi" là số ngày
- * môn đó có ít nhất một lượt điểm danh (cùng cách tính với chế độ "Theo kì").
+ * môn đó có ít nhất một lượt điểm danh (cùng cách tính với chế độ "Theo kì"), trừ các ngày giảng viên
+ * đánh dấu là quét nhầm. Buổi vắng có phép vẫn nằm trong tổng số buổi nhưng không tính là vắng.
  */
 final class AttendanceSummary {
     /** Vắng quá mức này (phần trăm) là mức đỏ. */
@@ -29,12 +30,15 @@ final class AttendanceSummary {
         final String email;
         final int attended;
         final int total;
-        /** Các buổi đã vắng (dd/MM/yyyy), cũ trước. */
+        /** Các buổi vắng không phép (dd/MM/yyyy), cũ trước. */
         final List<String> absentDays;
+        /** Các buổi vắng có phép (dd/MM/yyyy) và lý do, cũ trước. */
+        final Map<String, String> excusedDays;
 
         Row(String studentId, String fullName, String email, int attended, int total,
-            List<String> absentDays) {
+            List<String> absentDays, Map<String, String> excusedDays) {
             this.absentDays = absentDays;
+            this.excusedDays = excusedDays;
             this.studentId = studentId;
             this.fullName = fullName;
             this.email = email;
@@ -43,11 +47,28 @@ final class AttendanceSummary {
         }
 
         int absent() {
-            return total - attended;
+            return total - attended - excused();
+        }
+
+        int excused() {
+            return excusedDays.size();
         }
 
         int absentPercent() {
             return total == 0 ? 0 : Math.round(absent() * 100f / total);
+        }
+
+        /** "Vắng 3 buổi (1 có phép) • 13%": số buổi gồm cả có phép, phần trăm chỉ tính không phép. */
+        String absenceText() {
+            int missed = absent() + excused();
+            if (missed == 0) return "Chưa vắng buổi nào";
+            return "Vắng " + missed + " buổi" + (excused() == 0 ? "" : " (" + excused() + " có phép)")
+                    + " • " + absentPercent() + "%";
+        }
+
+        /** Số buổi còn được vắng trước khi vượt mức đỏ, theo tổng số buổi cả kì; âm là đã vượt. */
+        int absencesLeft(int plannedSessions) {
+            return plannedSessions * DANGER_PERCENT / 100 - absent();
         }
 
         /** So sánh bằng số nguyên để tỉ lệ làm tròn không đổi mức cảnh báo. */
@@ -61,10 +82,29 @@ final class AttendanceSummary {
     final int totalSessions;
     /** Vắng nhiều nhất đứng đầu, cùng số buổi vắng thì theo họ tên. */
     final List<Row> rows;
+    /** Mọi buổi được tính (dd/MM/yyyy), cũ trước. */
+    final List<String> sessionDays;
+    /** Các ngày có quét nhưng đã bị loại (dd/MM/yyyy), cũ trước. */
+    final List<String> ignoredDays;
 
-    private AttendanceSummary(int totalSessions, List<Row> rows) {
-        this.totalSessions = totalSessions;
+    private AttendanceSummary(List<String> sessionDays, List<String> ignoredDays, List<Row> rows) {
+        this.totalSessions = sessionDays.size();
+        this.sessionDays = sessionDays;
+        this.ignoredDays = ignoredDays;
         this.rows = rows;
+    }
+
+    /** Tên môn để hiển thị; môn không còn thì trả về mã. */
+    static String subjectName(DatabaseHelper helper, String subjectId) {
+        try (Cursor cursor = helper.getReadableDatabase().rawQuery(
+                "SELECT subject_name FROM subjects WHERE subject_id=?", new String[]{subjectId})) {
+            return cursor.moveToFirst() && cursor.getString(0) != null ? cursor.getString(0) : subjectId;
+        }
+    }
+
+    Row row(String studentId) {
+        for (Row row : rows) if (row.studentId.equals(studentId)) return row;
+        return null;
     }
 
     /** startDate/endDate (dd/MM/yyyy hoặc yyyy-MM-dd) giới hạn theo kì; thiếu một bên thì lấy tất cả. */
@@ -72,6 +112,9 @@ final class AttendanceSummary {
         String start = startDate == null || endDate == null ? null : DatabaseHelper.dateKey(startDate);
         String end = start == null ? null : DatabaseHelper.dateKey(endDate);
 
+        Set<String> ignored = AttendanceAdjustments.ignoredDays(db, subjectId);
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, subjectId);
+        Set<String> ignoredHere = new HashSet<>();
         Set<String> sessions = new HashSet<>();
         Map<String, Set<String>> daysByStudent = new HashMap<>();
         try (Cursor cursor = db.rawQuery("SELECT student_id, " + DatabaseHelper.sqlDateKey("checkin_date")
@@ -80,6 +123,10 @@ final class AttendanceSummary {
                 String day = cursor.getString(1);
                 if (day == null || day.isEmpty()) continue;
                 if (start != null && (day.compareTo(start) < 0 || day.compareTo(end) > 0)) continue;
+                if (ignored.contains(day)) {
+                    ignoredHere.add(day);
+                    continue;
+                }
                 sessions.add(day);
                 Set<String> days = daysByStudent.get(cursor.getString(0));
                 if (days == null) daysByStudent.put(cursor.getString(0), days = new HashSet<>());
@@ -95,17 +142,21 @@ final class AttendanceSummary {
                 new String[]{subjectId})) {
             while (cursor.moveToNext()) {
                 Set<String> days = daysByStudent.get(cursor.getString(0));
+                Map<String, String> reasons = excused.get(cursor.getString(0));
                 List<String> missed = new ArrayList<>();
+                Map<String, String> allowed = new java.util.LinkedHashMap<>();
                 for (String day : ordered) {
-                    if (days == null || !days.contains(day)) missed.add(display(day));
+                    if (days != null && days.contains(day)) continue;
+                    if (reasons != null && reasons.containsKey(day)) allowed.put(display(day), reasons.get(day));
+                    else missed.add(display(day));
                 }
                 rows.add(new Row(cursor.getString(0), text(cursor.getString(1)), text(cursor.getString(2)),
-                        days == null ? 0 : days.size(), sessions.size(), missed));
+                        days == null ? 0 : days.size(), sessions.size(), missed, allowed));
             }
         }
         Collections.sort(rows, (a, b) -> a.absent() != b.absent()
                 ? Integer.compare(b.absent(), a.absent()) : a.fullName.compareToIgnoreCase(b.fullName));
-        return new AttendanceSummary(sessions.size(), rows);
+        return new AttendanceSummary(displayAll(ordered), displayAll(ignoredHere), rows);
     }
 
     /** Tổng hợp theo đúng học kì của môn. */
@@ -113,6 +164,14 @@ final class AttendanceSummary {
         String[] range = helper.getSubjectSemesterRange(subjectId);
         return load(helper.getReadableDatabase(), subjectId,
                 range == null ? null : range[0], range == null ? null : range[1]);
+    }
+
+    private static List<String> displayAll(java.util.Collection<String> keys) {
+        List<String> sorted = new ArrayList<>(keys);
+        Collections.sort(sorted);
+        List<String> result = new ArrayList<>();
+        for (String key : sorted) result.add(display(key));
+        return result;
     }
 
     /** Khóa yyyyMMdd về dd/MM/yyyy. */
@@ -150,10 +209,10 @@ final class AttendanceSummary {
         line(csv, "Số buổi đã điểm danh: " + totalSessions);
         line(csv, "");
         line(csv, "Mã Sinh Viên", "Họ Tên", "Email", "Số buổi có mặt", "Số buổi vắng",
-                "Tổng số buổi", "Tỉ lệ vắng", "Cảnh báo");
+                "Số buổi có phép", "Tổng số buổi", "Tỉ lệ vắng", "Cảnh báo");
         for (Row row : rows) {
             line(csv, row.studentId, row.fullName, row.email, String.valueOf(row.attended),
-                    String.valueOf(row.absent()), String.valueOf(row.total),
+                    String.valueOf(row.absent()), String.valueOf(row.excused()), String.valueOf(row.total),
                     row.absentPercent() + "%", label(row.level()));
         }
         return csv.toString();

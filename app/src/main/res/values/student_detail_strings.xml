@@ -8,5 +8,4 @@
     <string name="student_detail_iris">Iris</string>
     <string name="student_detail_retry">Tải lại hồ sơ</string>
     <string name="student_detail_iris_unavailable">Chưa có dữ liệu Iris được xác nhận. Cần kết nối thiết bị và SDK Iris để đăng ký hoặc kiểm tra nhận diện.</string>
-    <string name="student_detail_legacy_attendance">Lịch sử điểm danh đã lưu theo ngày. Chọn môn hoặc khoảng ngày để lọc.</string>
 </resources>

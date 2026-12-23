@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/action_report_export" android:title="Xuất tệp CSV" app:showAsAction="never" />
+    <item android:id="@+id/action_report_pdf" android:title="Xuất PDF có chỗ ký" app:showAsAction="never" />
+    <item android:id="@+id/action_report_email" android:title="Gửi báo cáo qua email" app:showAsAction="never" />
+    <item android:id="@+id/action_sessions" android:title="Các buổi đã điểm danh" app:showAsAction="never" />
+</menu>

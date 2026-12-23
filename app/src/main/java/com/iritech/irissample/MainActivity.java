@@ -174,6 +174,9 @@ public class MainActivity extends AppCompatActivity {
         darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
         darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
                 IrisApplication.setDarkModeEnabled(this, enabled));
+        androidx.appcompat.widget.SwitchCompat speak = findViewById(R.id.switchSpeakName);
+        speak.setChecked(NameSpeaker.enabled(this));
+        speak.setOnCheckedChangeListener((button, enabled) -> NameSpeaker.setEnabled(this, enabled));
         if (getSupportFragmentManager().findFragmentByTag("subjects_tab") == null) {
             getSupportFragmentManager().beginTransaction()
                     .add(R.id.tabCourses, new SubjectListFragment(), "subjects_tab")
@@ -183,12 +186,15 @@ public class MainActivity extends AppCompatActivity {
         int initialTab = savedInstanceState != null
                 ? savedInstanceState.getInt("selected_tab",
                         savedInstanceState.getBoolean("tab_me") ? 2 : 0)
+                : AppShortcuts.COURSES.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)) ? 1
                 : (getIntent().getBooleanExtra("show_me", false) ? 2 : 0);
         showTab(initialTab);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 
         schedulePanel = new SchedulePanel(findViewById(R.id.smartScheduleContent), false, this::openMenuActivity);
+        if (savedInstanceState == null && AppShortcuts.SCHEDULE.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
+            openMenuActivity(SmartScheduleActivity.intent(this));
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
         findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
         findViewById(R.id.scheduleLeadRow).setOnClickListener(v -> chooseReminderLead());
@@ -203,6 +209,8 @@ public class MainActivity extends AppCompatActivity {
             TextView students = findViewById(R.id.homeStudents);
             TextView scope = findViewById(R.id.homeScope);
             TextView studentLabel = findViewById(R.id.homeStudentsLabel);
+            HomeAttention.show(this, findViewById(R.id.homeAttention), snapshot, this::openMenuActivity,
+                    () -> dashboard.refresh());
             if (snapshot == null) {
                 courses.setText(R.string.home_pending);
                 students.setText(R.string.home_pending);
@@ -261,12 +269,14 @@ public class MainActivity extends AppCompatActivity {
         btnQuanLyAdmin = findViewById(R.id.btnQuanLyAdmin);
 
         // Môn học
-        cardMonHoc.setOnClickListener(v -> showTab(1));
+        cardMonHoc.setOnClickListener(v -> {
+            ((SubjectListFragment) getSupportFragmentManager().findFragmentByTag("subjects_tab")).showActive();
+            showTab(1);
+        });
         btnMonHoc.setOnClickListener(v -> showTab(1));
 
         // Mock Checkin
-        cardMockCheckin.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
-                ? View.VISIBLE : View.GONE);
+        showDemoCard();
         cardMockCheckin.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
             Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
@@ -301,7 +311,8 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
-            // subject_id = null → StudentListActivity sẽ load tất cả sinh viên
+            // subject_id = null → danh sách toàn trường, mở sẵn nhãn khớp với con số trên thẻ
+            intent.putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_ACTIVE);
             openMenuActivity(intent);
         });
 
@@ -332,6 +343,12 @@ public class MainActivity extends AppCompatActivity {
         if (!demoAllowed() || prefs.getBoolean("seeded", false)) return;
         DemoData.create(dbHelper, dbHelper.getAdminIdByEmail(currentUserEmail));
         prefs.edit().putBoolean("seeded", true).apply();
+    }
+
+    private void showDemoCard() {
+        int visibility = AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null) ? View.VISIBLE : View.GONE;
+        cardMockCheckin.setVisibility(visibility);
+        findViewById(R.id.titleDemo).setVisibility(visibility);
     }
 
     private void showDemoButton() {
@@ -460,9 +477,7 @@ public class MainActivity extends AppCompatActivity {
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
         showScheduleReminders();
-        if (cardMockCheckin != null) cardMockCheckin.setVisibility(
-                AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
-                        ? View.VISIBLE : View.GONE);
+        if (cardMockCheckin != null) showDemoCard();
         if (cardSinhVien != null) cardSinhVien.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
                         ? View.VISIBLE : View.GONE);
@@ -960,29 +975,47 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(new Intent(this, ServerSettingsActivity.class));
             return true;
         } else if (id == R.id.action_logout) {
-            if (!canStartMenuAction()) return true;
-            AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
-            new Thread(() -> {
-                try { ServerSessionCoordinator.logout(getApplicationContext()); }
-                catch (RuntimeException failure) {
-                    runOnUiThread(() -> AppNotice.makeText(this,
-                            failure.getMessage() != null ? failure.getMessage()
-                                    : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
-                    return;
-                }
-                runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            AppNotice.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
-            SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
-            preferences.edit().clear().apply();
-            Intent intent = new Intent(this, LoginActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            openMenuActivity(intent);
-                });
-            }, "server-session-logout").start();
+            if (canStartMenuAction()) logout(false);
             return true;
         }
         return false;
+    }
+
+    private void logout(boolean keepUnsent) {
+        AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                ServerSessionCoordinator.logout(getApplicationContext(), keepUnsent);
+            } catch (ServerSessionCoordinator.UnsentChanges unsent) {
+                runOnUiThread(() -> askUnsentLogout(unsent.count));
+                return;
+            } catch (RuntimeException failure) {
+                runOnUiThread(() -> AppNotice.makeText(this,
+                        failure.getMessage() != null ? failure.getMessage()
+                                : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                AppNotice.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
+                getSharedPreferences("user_prefs", MODE_PRIVATE).edit().clear().apply();
+                Intent intent = new Intent(this, LoginActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                openMenuActivity(intent);
+            });
+        }, "server-session-logout").start();
+    }
+
+    private void askUnsentLogout(int count) {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Còn " + count + " thay đổi chưa gửi")
+                .setMessage("Chưa gửi được lên máy chủ. Nếu vẫn đăng xuất, dữ liệu được giữ trên máy này và gửi tiếp "
+                        + "khi bạn đăng nhập lại đúng tài khoản. Người khác chưa đăng nhập được máy này cho tới lúc đó.")
+                .setPositiveButton("Thử lại", (dialog, which) -> logout(false))
+                .setNeutralButton("Vẫn đăng xuất", (dialog, which) -> logout(true))
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     private static void checkPermissions(final Context context) {

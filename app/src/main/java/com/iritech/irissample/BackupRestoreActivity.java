@@ -269,6 +269,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                 if (backupFile != null) {
                     BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(backupFile);
                     pendingExport = backupFile;
+                    BackupReminder.markDone(this);
                     
                     new AlertDialog.Builder(this)
                         .setTitle("Sao lưu thành công!")

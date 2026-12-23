@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/action_warning_remind" android:title="Gửi email nhắc" app:showAsAction="never" />
+    <item android:id="@+id/action_warning_export" android:title="Xuất danh sách ra file" app:showAsAction="never" />
+    <item android:id="@+id/action_sessions" android:title="Các buổi đã điểm danh" app:showAsAction="never" />
+    <item android:id="@+id/action_planned_sessions" android:title="Tổng số buổi cả kì" app:showAsAction="never" />
+</menu>

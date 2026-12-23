@@ -41,6 +41,7 @@ public class SmartScheduleWorker extends Worker {
             // Doze may delay work. Never emit an obsolete or excessively late reminder.
             if(!eligible(c,getInputData(),now)||!scope.equals(SmartScheduleReminders.scope(c)))return Result.success();
             String subject=getInputData().getString("subject");
+            String report=before?"":AutoReport.sendAfterClass(c,subject,start);
             if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return Result.success();
             NotificationManager manager=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
             SmartScheduleReminders.channel(c);
@@ -53,7 +54,7 @@ public class SmartScheduleWorker extends Worker {
             clock.setTimeZone(SmartSchedulePlanner.ZONE);
             String title=before?c.getString(R.string.schedule_before_lead,lead):c.getString(R.string.schedule_end);
             String body=c.getString(before?R.string.schedule_before_body:R.string.schedule_end_body,
-                    course==null?c.getString(R.string.schedule_title):course,clock.format(new Date(before?start:getInputData().getLong("end",0))));
+                    course==null?c.getString(R.string.schedule_title):course,clock.format(new Date(before?start:getInputData().getLong("end",0))))+report;
             // The lock screen shows only the generic line; course details stay private.
             Notification hidden=new NotificationCompat.Builder(c,SmartScheduleReminders.CHANNEL).setSmallIcon(R.drawable.ic_modern_course)
                     .setContentTitle(title).setContentText(c.getString(R.string.schedule_notification_body)).build();
