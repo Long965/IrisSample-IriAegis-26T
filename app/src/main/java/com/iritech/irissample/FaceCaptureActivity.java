@@ -754,12 +754,19 @@ public class FaceCaptureActivity extends AppCompatActivity
                                     }
                                     Bitmap croppedFace;
                                     try {
-                                        // Keep the rotated frame for server check-in only.
-                                        // verifyFaceAuto owns it and still runs the liveness gate.
                                         boolean serverCheckin = photoOnly && isAutoCheckinMode
                                                 && MODE_CHECKIN.equals(getIntent().getStringExtra(EXTRA_MODE));
-                                        croppedFace = serverCheckin ? rotatedBitmap
-                                                : cropAndRecycleSource(rotatedBitmap, x, y, w, h);
+                                        if (serverCheckin) {
+                                            int frameW = rotatedBitmap.getWidth();
+                                            int frameH = rotatedBitmap.getHeight();
+                                            w = Math.min(frameW, Math.round(bounds.width() * 1.8f));
+                                            h = Math.min(frameH, Math.round(bounds.height() * 1.8f));
+                                            x = Math.max(0, Math.min(bounds.centerX() - w / 2, frameW - w));
+                                            y = Math.max(0, Math.min(bounds.centerY() - h / 2, frameH - h));
+                                            Log.d("FACE_CROP_DEBUG", "face=" + bounds.width() + "x" + bounds.height()
+                                                    + " crop=" + w + "x" + h + " frame=" + frameW + "x" + frameH);
+                                        }
+                                        croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
                                     } catch (RuntimeException e) {
                                         if (expandedFace != null) expandedFace.recycle();
                                         throw e;
