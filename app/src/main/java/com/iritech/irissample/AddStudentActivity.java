@@ -560,7 +560,7 @@ public class AddStudentActivity extends AppCompatActivity {
         btnSaveStudent.setEnabled(!value);
         cardAvatar.setEnabled(!value);
     }
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+    private void toast(String message) { AppNotice.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private void ui(Runnable action) { runOnUiThread(() -> { if (!destroyed && !isFinishing()) action.run(); }); }
     private void fail(Throwable e) {
         Log.e("AddStudentActivity", "Student operation failed", e);

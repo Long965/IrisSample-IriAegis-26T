@@ -113,7 +113,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Kiểm tra quyền Super Admin
         if (!isSuperAdmin()) {
-            Toast.makeText(this, "Chỉ Super Admin mới có quyền truy cập!", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Chỉ Super Admin mới có quyền truy cập!", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -187,9 +187,9 @@ public class BackupRestoreActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_STORAGE_PERMISSION) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "Quyền truy cập bộ nhớ đã được cấp", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Quyền truy cập bộ nhớ đã được cấp", Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(this, "Cần quyền truy cập bộ nhớ để sao lưu và khôi phục",
+                AppNotice.makeText(this, "Cần quyền truy cập bộ nhớ để sao lưu và khôi phục",
                         Toast.LENGTH_LONG).show();
             }
         }
@@ -416,7 +416,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         List<File> allBackups = backupHelper.getAllBackups();
         
         if (allBackups == null || allBackups.isEmpty()) {
-            Toast.makeText(this, "Không có bản sao lưu nào", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không có bản sao lưu nào", Toast.LENGTH_SHORT).show();
             return;
         }
         
@@ -484,7 +484,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         } else {
             message = "Không có bản sao lưu nào để xóa";
         }
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         updateBackupInfo();
     }
     
@@ -576,13 +576,13 @@ public class BackupRestoreActivity extends AppCompatActivity {
                         return;
                     }
                     if (!exporting) showRestoreDialog(transferFile);
-                    else Toast.makeText(this, R.string.backup_document_exported, Toast.LENGTH_LONG).show();
+                    else AppNotice.makeText(this, R.string.backup_document_exported, Toast.LENGTH_LONG).show();
                 });
             } catch (Exception unavailable) {
                 if (!exporting && local != null) local.delete();
                 runOnUiThread(() -> {
                     if (!isDestroyed() && !isFinishing() && ensureSession())
-                        Toast.makeText(this, R.string.backup_document_failed, Toast.LENGTH_LONG).show();
+                        AppNotice.makeText(this, R.string.backup_document_failed, Toast.LENGTH_LONG).show();
                 });
             }
         }).start();

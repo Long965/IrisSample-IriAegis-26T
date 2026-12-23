@@ -100,21 +100,32 @@ final class DashboardRepository {
             if (!authorized()) throw new SecurityException();
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             boolean global = "SUPER_ADMIN".equals(helper.getAdminRole(AccessPolicy.email()));
-            String scope = global ? "" : " WHERE s.instructor_id=?";
+            String scope = global ? "" : " WHERE instructor_id=?";
             String[] args = global ? null : new String[]{helper.getAdminIdByEmail(AccessPolicy.email())};
-            // One statement gives a consistent snapshot. A student shared by courses counts once.
-            String sql = "SELECT (SELECT COUNT(*) FROM subjects s" + scope + "),"
-                    + "(SELECT COUNT(DISTINCT st.student_id) FROM students st "
-                    + (global ? "WHERE st.deleted_at IS NULL" :
-                        "JOIN enrollments e ON e.student_id=st.student_id "
-                        + "JOIN subjects s ON s.subject_id=e.subject_id "
-                        + "WHERE st.deleted_at IS NULL AND s.instructor_id=?") + "),"
-                    + (global ? "(SELECT COUNT(*) FROM admin WHERE role='ADMIN')" : "NULL");
-            String[] queryArgs = global ? null : new String[]{args[0], args[0]};
-            try (Cursor rows = helper.getReadableDatabase().rawQuery(sql, queryArgs)) {
-                if (!rows.moveToFirst()) throw new IllegalStateException("Missing dashboard snapshot");
-                Snapshot result = new Snapshot(rows.getLong(0), rows.getLong(1),
-                        global ? rows.getLong(2) : -1, global);
+            android.database.sqlite.SQLiteDatabase db = helper.getReadableDatabase();
+            {
+                // Only courses whose semester covers today count, using the same date rules as the timetable.
+                long now = System.currentTimeMillis();
+                java.util.List<String> active = new java.util.ArrayList<>();
+                try (Cursor rows = db.rawQuery("SELECT subject_id,semester_start_date,semester_end_date FROM subjects"
+                        + scope, args)) {
+                    while (rows.moveToNext())
+                        if (SmartSchedulePlanner.inSemester(rows.getString(1), rows.getString(2), now))
+                            active.add(rows.getString(0));
+                }
+                // A student shared by several active courses counts once.
+                java.util.Set<String> students = new java.util.HashSet<>();
+                if (!active.isEmpty()) try (Cursor rows = db.rawQuery("SELECT e.student_id,e.subject_id FROM enrollments e "
+                        + "JOIN students st ON st.student_id=e.student_id WHERE st.deleted_at IS NULL", null)) {
+                    java.util.Set<String> open = new java.util.HashSet<>(active);
+                    while (rows.moveToNext()) if (open.contains(rows.getString(1))) students.add(rows.getString(0));
+                }
+                long instructors = -1;
+                if (global) try (Cursor rows = db.rawQuery("SELECT COUNT(*) FROM admin WHERE role='ADMIN'", null)) {
+                    if (!rows.moveToFirst()) throw new IllegalStateException("Missing dashboard snapshot");
+                    instructors = rows.getLong(0);
+                }
+                Snapshot result = new Snapshot(active.size(), students.size(), instructors, global);
                 if (!authorized()) throw new SecurityException();
                 return result;
             }

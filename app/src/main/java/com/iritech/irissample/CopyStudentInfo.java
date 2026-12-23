@@ -34,7 +34,7 @@ final class CopyStudentInfo {
                     ClipboardManager clipboard =
                             (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
                     clipboard.setPrimaryClip(ClipData.newPlainText("student", values.get(which)));
-                    Toast.makeText(context, "Đã sao chép", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(context, "Đã sao chép", Toast.LENGTH_SHORT).show();
                 })
                 .show();
     }

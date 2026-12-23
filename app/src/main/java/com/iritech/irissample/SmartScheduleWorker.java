@@ -18,11 +18,18 @@ public class SmartScheduleWorker extends Worker {
         if(scope==null||!scope.equals(SmartScheduleReminders.scope(c))||!SmartScheduleReminders.enabled(c,scope))return false;
         String kind=data.getString("kind");if(!"before".equals(kind)&&!"end".equals(kind))return false;
         long start=data.getLong("start",0),end=data.getLong("end",0);boolean before="before".equals(kind);
-        long when=before?start-10*SmartSchedulePlanner.MINUTE:end;
+        int lead=data.getInt("lead",SmartScheduleReminders.DEFAULT_LEAD);
+        if(before&&lead!=SmartScheduleReminders.lead(c))return false; // planned with an older lead time
+        long when=before?start-lead*SmartSchedulePlanner.MINUTE:end;
         if(now<when||now-when>10*SmartSchedulePlanner.MINUTE||before&&now>=start)return false;
         for(SmartSchedulePlanner.Occurrence row:SmartSchedulePlanner.upcoming(SmartScheduleRepository.courses(c,SmartScheduleReminders.email(c)),start-1,1))
             if(row.course.id.equals(data.getString("subject"))&&row.start==start&&row.end==end)return true;
         return false;
+    }
+    private static String courseName(Context c,String subject,long start){
+        for(SmartSchedulePlanner.Occurrence row:SmartSchedulePlanner.upcoming(SmartScheduleRepository.courses(c,SmartScheduleReminders.email(c)),start-1,1))
+            if(row.course.id.equals(subject)&&row.start==start)return row.course.name;
+        return null;
     }
     @NonNull @Override public Result doWork() {
         Context c=getApplicationContext();
@@ -40,10 +47,24 @@ public class SmartScheduleWorker extends Worker {
             Intent intent=new Intent(c,SmartScheduleActivity.class).putExtra("reminder_scope",scope);
             int id=Objects.hash(scope,subject,start,before);
             PendingIntent tap=PendingIntent.getActivity(c,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            int lead=getInputData().getInt("lead",SmartScheduleReminders.DEFAULT_LEAD);
+            String course=courseName(c,subject,start);
+            java.text.SimpleDateFormat clock=new java.text.SimpleDateFormat("HH:mm",new Locale("vi","VN"));
+            clock.setTimeZone(SmartSchedulePlanner.ZONE);
+            String title=before?c.getString(R.string.schedule_before_lead,lead):c.getString(R.string.schedule_end);
+            String body=c.getString(before?R.string.schedule_before_body:R.string.schedule_end_body,
+                    course==null?c.getString(R.string.schedule_title):course,clock.format(new Date(before?start:getInputData().getLong("end",0))));
+            // The lock screen shows only the generic line; course details stay private.
+            Notification hidden=new NotificationCompat.Builder(c,SmartScheduleReminders.CHANNEL).setSmallIcon(R.drawable.ic_modern_course)
+                    .setContentTitle(title).setContentText(c.getString(R.string.schedule_notification_body)).build();
             Notification notification=new NotificationCompat.Builder(c,SmartScheduleReminders.CHANNEL).setSmallIcon(R.drawable.ic_modern_course)
-                    .setContentTitle(c.getString(before?R.string.schedule_before:R.string.schedule_end))
-                    .setContentText(c.getString(R.string.schedule_notification_body)).setContentIntent(tap).setAutoCancel(true)
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build();
+                    .setColor(ContextCompat.getColor(c,R.color.colorPrimary))
+                    .setContentTitle(title).setContentText(body)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body+"\n"+c.getString(R.string.schedule_notification_body)))
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setWhen(before?start:System.currentTimeMillis()).setShowWhen(true)
+                    .setContentIntent(tap).setAutoCancel(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).build();
             manager.notify(id,notification);
         } catch(SecurityException ignored) { return Result.success(); }
         catch(RuntimeException ignored) { return Result.retry(); }

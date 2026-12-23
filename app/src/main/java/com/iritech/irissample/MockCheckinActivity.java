@@ -229,7 +229,7 @@ public class MockCheckinActivity extends AppCompatActivity {
         studentAdapter.addAll(studentNames);
         studentAdapter.notifyDataSetChanged();
         
-        Toast.makeText(this, "Đã tải " + studentList.size() + " sinh viên",
+        AppNotice.makeText(this, "Đã tải " + studentList.size() + " sinh viên",
                       Toast.LENGTH_SHORT).show();
     }
 
@@ -244,15 +244,15 @@ public class MockCheckinActivity extends AppCompatActivity {
             currentTime = timeFormat.format(new Date());
         }
         if (!isValidCheckinTime(currentTime)) {
-            Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
             return;
         }
         
         if (demoStore.record(studentId, selectedSubjectId, currentDate, currentTime)) {
-            Toast.makeText(this, studentName + " - Điểm danh lúc: " + currentTime, 
+            AppNotice.makeText(this, studentName + " - Điểm danh lúc: " + currentTime, 
                           Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Lỗi khi điểm danh " + studentName, 
+            AppNotice.makeText(this, "Lỗi khi điểm danh " + studentName, 
                           Toast.LENGTH_SHORT).show();
         }
     }
@@ -313,7 +313,7 @@ public class MockCheckinActivity extends AppCompatActivity {
     private void checkinStudentWithTime(StudentInfo student, int position, String time) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return;
         if (!isValidCheckinTime(time)) {
-            Toast.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Giờ không hợp lệ (HH:mm)", Toast.LENGTH_SHORT).show();
             return;
         }
         String currentDate = dateFormat.format(new Date());
@@ -326,10 +326,10 @@ public class MockCheckinActivity extends AppCompatActivity {
             // Refresh ListView
             refreshDemoRows();
             
-            Toast.makeText(this, student.fullName + " - Điểm danh lúc: " + time, 
+            AppNotice.makeText(this, student.fullName + " - Điểm danh lúc: " + time, 
                           Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Lỗi khi điểm danh " + student.fullName, 
+            AppNotice.makeText(this, "Lỗi khi điểm danh " + student.fullName, 
                           Toast.LENGTH_SHORT).show();
         }
     }
@@ -374,7 +374,7 @@ public class MockCheckinActivity extends AppCompatActivity {
     private void randomCheckinAllStudents() {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return;
         if (studentList.isEmpty()) {
-            Toast.makeText(this, "Không có sinh viên để điểm danh!", 
+            AppNotice.makeText(this, "Không có sinh viên để điểm danh!", 
                           Toast.LENGTH_SHORT).show();
             return;
         }
@@ -387,7 +387,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             successCount++;
         }
         
-        Toast.makeText(this, "Đã random điểm danh " + successCount + " sinh viên!\n" +
+        AppNotice.makeText(this, "Đã random điểm danh " + successCount + " sinh viên!\n" +
                       "(Có người sớm, đúng giờ, muộn - data thực tế)", 
                       Toast.LENGTH_LONG).show();
     }
@@ -398,7 +398,7 @@ public class MockCheckinActivity extends AppCompatActivity {
     private void checkinAllStudents() {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, selectedSubjectId)) return;
         if (studentList.isEmpty()) {
-            Toast.makeText(this, "Không có sinh viên để điểm danh!", 
+            AppNotice.makeText(this, "Không có sinh viên để điểm danh!", 
                           Toast.LENGTH_SHORT).show();
             return;
         }
@@ -412,7 +412,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             successCount++;
         }
         
-        Toast.makeText(this, "Đã điểm danh " + successCount + " sinh viên cùng lúc!", 
+        AppNotice.makeText(this, "Đã điểm danh " + successCount + " sinh viên cùng lúc!", 
                       Toast.LENGTH_LONG).show();
     }
     
@@ -435,7 +435,7 @@ public class MockCheckinActivity extends AppCompatActivity {
                 }
                 refreshDemoRows();
                 
-                Toast.makeText(this, "Đã xóa " + deleted + " bản ghi", 
+                AppNotice.makeText(this, "Đã xóa " + deleted + " bản ghi", 
                               Toast.LENGTH_SHORT).show();
             })
             .setNegativeButton("Hủy", null)

@@ -72,4 +72,8 @@
     <!-- Tab Colors -->
     <color name="tabActive">#0B766E</color>
     <color name="tabInactive">#667C8A</color>
+    <color name="notice_bg">#FF1F2A30</color>
+    <color name="notice_text">#FFF5F7F8</color>
+    <color name="ui_on_primary">#FFFFFFFF</color>
+    <color name="chart_value_text">#FFFFFFFF</color>
 </resources>

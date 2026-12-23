@@ -40,4 +40,7 @@
     <color name="colorDangerText">#FFB3B9</color>
     <color name="colorWarningText">#F8C881</color>
     <color name="colorIris">#C3B1F0</color>
+    <color name="notice_bg">#FFE9EEEF</color>
+    <color name="notice_text">#FF14191B</color>
+    <color name="chart_value_text">#FF14191B</color>
 </resources>

@@ -124,7 +124,7 @@ public class ProfileActivity extends AppCompatActivity {
         FeatureUi.backArrowAbove(this);
 
         if (TextUtils.isEmpty(currentUserEmail)) {
-            Toast.makeText(this, "Không tìm thấy thông tin người dùng", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không tìm thấy thông tin người dùng", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -409,7 +409,7 @@ public class ProfileActivity extends AppCompatActivity {
                     pendingFaceEmbedding = capturedMbf; // Admin luu MBF 512D
                     imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
                 } else {
-                    Toast.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
                 }
             }
             return;
@@ -428,9 +428,9 @@ public class ProfileActivity extends AppCompatActivity {
                     textViewIrisStatus.setText("Đã ghi danh mống mắt");
                     textViewIrisStatus.setTextColor(getColor(R.color.colorSuccess));
                     buttonEnrollIris.setText("Ghi danh lại");
-                    Toast.makeText(this, "Ghi danh mống mắt thành công!", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Ghi danh mống mắt thành công!", Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "Lỗi cập nhật database", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Lỗi cập nhật database", Toast.LENGTH_SHORT).show();
                 }
             } else {
                 String msg = data.getStringExtra(Constants.EXTRA_RESULT_MSG);
@@ -575,8 +575,8 @@ public class ProfileActivity extends AppCompatActivity {
                 dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess()               { attemptSave(); }
-                    @Override public void onAuthFailed()                { Toast.makeText(ProfileActivity.this, "Đã hủy xác thực", Toast.LENGTH_SHORT).show(); }
-                    @Override public void onAuthError(String errorMsg)  { Toast.makeText(ProfileActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
+                    @Override public void onAuthFailed()                { AppNotice.makeText(ProfileActivity.this, "Đã hủy xác thực", Toast.LENGTH_SHORT).show(); }
+                    @Override public void onAuthError(String errorMsg)  { AppNotice.makeText(ProfileActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
                 }
         );
     }
@@ -711,10 +711,10 @@ public class ProfileActivity extends AppCompatActivity {
                     setFaceBusy(false);
 
             if (completingSetup && completed) {
-                Toast.makeText(this, "Đã hoàn thành thiết lập tài khoản!", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Đã hoàn thành thiết lập tài khoản!", Toast.LENGTH_LONG).show();
                 isFirstLogin = false;
             } else if (!completingSetup) {
-                Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
             }
             loadUserData();
             setViewMode();
@@ -741,7 +741,7 @@ public class ProfileActivity extends AppCompatActivity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 openGallery();
             } else {
-                Toast.makeText(this, "Cần quyền truy cập bộ nhớ", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Cần quyền truy cập bộ nhớ", Toast.LENGTH_SHORT).show();
             }
         } else if (requestCode == REQUEST_IRIS_SDK_PERMISSION) {
             // fire-and-forget
@@ -752,7 +752,7 @@ public class ProfileActivity extends AppCompatActivity {
                 //LicenseCheckHelper.checkLicenseAndStartCapture(this, pendingIrisIntent, REQUEST_CODE_ENROLL_IRIS);
                 pendingIrisIntent = null;
             } else {
-                Toast.makeText(this, "Cần cấp quyền Camera và bộ nhớ để ghi danh mống mắt.", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Cần cấp quyền Camera và bộ nhớ để ghi danh mống mắt.", Toast.LENGTH_LONG).show();
             }
         }
     }

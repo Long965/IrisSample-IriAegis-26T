@@ -74,7 +74,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
         if (model == null) return;
         if (!model.sameIdentity()) {
             content.removeAllViews();
-            Toast.makeText(this, "Phiên làm việc đã thay đổi. Vui lòng mở lại hồ sơ.", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Phiên làm việc đã thay đổi. Vui lòng mở lại hồ sơ.", Toast.LENGTH_LONG).show();
             finish(); return;
         }
         model.refresh();
@@ -320,7 +320,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
             String selected = String.format(Locale.ROOT, "%02d/%02d/%04d", day, month + 1, year);
             String start = from ? selected : fromDate, end = from ? toDate : selected;
             if (!start.isEmpty() && !end.isEmpty() && DatabaseHelper.dateKey(start).compareTo(DatabaseHelper.dateKey(end)) > 0) {
-                Toast.makeText(this, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", Toast.LENGTH_LONG).show(); return;
+                AppNotice.makeText(this, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", Toast.LENGTH_LONG).show(); return;
             }
             fromDate = start; toDate = end; historyPage = 0; render();
         }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show();

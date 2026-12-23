@@ -4,7 +4,7 @@
     <ripple android:color="#30EF6B73">
         <item>
             <shape android:shape="oval">
-                <solid android:color="#FFEEEE" />
+                <solid android:color="@color/colorErrorLight" />
             </shape>
         </item>
     </ripple>

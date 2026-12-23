@@ -176,7 +176,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             else emails.add(email);
         }
         if (emails.isEmpty() && missing.length() == 0) {
-            Toast.makeText(this, "Không có sinh viên nào cần nhắc", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không có sinh viên nào cần nhắc", Toast.LENGTH_SHORT).show();
             return;
         }
         if (missing.length() == 0) {
@@ -208,7 +208,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         try {
             startActivity(mail);
         } catch (ActivityNotFoundException noMailApp) {
-            Toast.makeText(this, "Máy chưa cài ứng dụng email", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Máy chưa cài ứng dụng email", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -236,10 +236,10 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             if (out == null) throw new IOException("Không thể mở tệp để ghi");
             out.write(summary.toCsv(subjectId, subjectName).getBytes(StandardCharsets.UTF_8));
         } catch (IOException | SecurityException e) {
-            Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(this, "Đã xuất danh sách chuyên cần", Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, "Đã xuất danh sách chuyên cần", Toast.LENGTH_LONG).show();
     }
 
     private final class Adapter extends RecyclerView.Adapter<Holder> {

@@ -189,7 +189,7 @@ public class SubjectListFragment extends Fragment {
     private void loadSubjects() {
         if (!isAdded() || recycler == null) return;
         if (!hasScreenAccess()) {
-            Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
             return;
         }
         allSubjects.clear();
@@ -294,7 +294,7 @@ public class SubjectListFragment extends Fragment {
     private void openSubjectScreen(SubjectWithSchedules subject, AccessPolicy.Action action,
             Class<? extends Activity> screen) {
         if (!canAccessSubject(subject, action)) {
-            Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
             return;
         }
         startActivity(new Intent(requireContext(), screen)
@@ -316,7 +316,7 @@ public class SubjectListFragment extends Fragment {
     private void showSubjectMenu(SubjectWithSchedules subject, View anchor) {
         if (!"SUPER_ADMIN".equals(currentRole)
                 && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
-            Toast.makeText(requireContext(), "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(requireContext(), "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
             return;
         }
         PopupMenu popup = new PopupMenu(requireContext(), anchor);
@@ -341,16 +341,16 @@ public class SubjectListFragment extends Fragment {
                             try {
                                 synchronized (DatabaseWriteLock.class) {
                                     if (!dbHelper.deleteSubject(subject.getSubjectId())) {
-                                        Toast.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
+                                        AppNotice.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
                                                 Toast.LENGTH_SHORT).show();
                                         return;
                                     }
                                 }
                                 loadSubjects();
                                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(requireContext());
-                                Toast.makeText(requireContext(), "Đã xóa môn học", Toast.LENGTH_SHORT).show();
+                                AppNotice.makeText(requireContext(), "Đã xóa môn học", Toast.LENGTH_SHORT).show();
                             } catch (RuntimeException failure) {
-                                Toast.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
+                                AppNotice.makeText(requireContext(), "Không thể xóa môn học. Vui lòng thử lại.",
                                         Toast.LENGTH_SHORT).show();
                             }
                         }).setNegativeButton("Hủy", null).show();
@@ -398,24 +398,24 @@ public class SubjectListFragment extends Fragment {
                 .setView(spinner)
                 .setPositiveButton("Lưu", (dialog, which) -> {
                     if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
-                        Toast.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     boolean saved;
                     try { saved = dbHelper.assignInstructor(subject.getSubjectId(),
                             ids.get(spinner.getSelectedItemPosition())); } catch (ScheduleConflictGuard.Conflict conflict) {
-                        Toast.makeText(requireContext(), conflict.message(requireContext()), Toast.LENGTH_LONG).show();
+                        AppNotice.makeText(requireContext(), conflict.message(requireContext()), Toast.LENGTH_LONG).show();
                         return;
                     }
                     if (!saved) {
-                        Toast.makeText(requireContext(), "Không thể phân công giảng viên",
+                        AppNotice.makeText(requireContext(), "Không thể phân công giảng viên",
                                 Toast.LENGTH_SHORT).show();
                         return;
                     }
                     com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(requireContext());
                     boolean serverMode = new com.iritech.irissample.sync.data.AndroidSyncPrefs(requireContext())
                             .isServerMode();
-                    Toast.makeText(requireContext(), serverMode ? R.string.subject_assignment_queued
+                    AppNotice.makeText(requireContext(), serverMode ? R.string.subject_assignment_queued
                             : R.string.subject_assignment_saved, Toast.LENGTH_LONG).show();
                     loadSubjects();
                 }).setNegativeButton("Hủy", null).show();

@@ -312,7 +312,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                                      boolean edit, AlertDialog dialog) {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
         if (!edit && (pwd == null || pwd.trim().isEmpty())) {
-            Toast.makeText(this, "Vui lòng nhập mật khẩu điểm danh", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Vui lòng nhập mật khẩu điểm danh", Toast.LENGTH_LONG).show();
             return;
         }
         Button saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -333,14 +333,14 @@ public class StudentManagementActivity extends AppCompatActivity {
                     saveButton.setEnabled(true);
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
                     dialog.setCancelable(true);
-                    Toast.makeText(this, UserErrorMessages.from(e, "Không thể lưu sinh viên. Vui lòng thử lại."), Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(this, UserErrorMessages.from(e, "Không thể lưu sinh viên. Vui lòng thử lại."), Toast.LENGTH_LONG).show();
                 });
                 return;
             }
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 dialog.dismiss();
-                Toast.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, edit ? "Cập nhật thành công" : "Thêm sinh viên thành công", Toast.LENGTH_SHORT).show();
                 loadStudents();
             });
             try {
@@ -360,7 +360,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                     if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null)) return;
                     if (dbHelper.deleteStudent(student.studentId)) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                        Toast.makeText(this, "Đã vô hiệu hóa hồ sơ sinh viên", Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, "Đã vô hiệu hóa hồ sơ sinh viên", Toast.LENGTH_SHORT).show();
                         loadStudents();
                     }
                 })
@@ -389,7 +389,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         }
 
         if (subjectIds.isEmpty()) {
-            Toast.makeText(this, "Chưa có môn học nào!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Chưa có môn học nào!", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -428,7 +428,7 @@ public class StudentManagementActivity extends AppCompatActivity {
                     String studentId = edtStudentId.getText().toString().trim();
                     String password  = edtPassword.getText().toString().trim();
                     if (studentId.isEmpty() || password.isEmpty()) {
-                        Toast.makeText(this, "Vui lòng nhập đầy đủ", Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, "Vui lòng nhập đầy đủ", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     performCheckin(subjectId, subjectName, studentId, password);
@@ -481,7 +481,7 @@ public class StudentManagementActivity extends AppCompatActivity {
             enrollCursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         if (!enrolled) {
-            Toast.makeText(this, studentName + " không thuộc môn " + subjectName,
+            AppNotice.makeText(this, studentName + " không thuộc môn " + subjectName,
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -508,7 +508,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         }
 
         if (!AttendanceTimeUtils.isValidTimeSlot(timeSlot)) {
-            Toast.makeText(this, "Khung giờ học không hợp lệ; hãy sửa môn học trước khi điểm danh", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Khung giờ học không hợp lệ; hãy sửa môn học trước khi điểm danh", Toast.LENGTH_LONG).show();
             return;
         }
         AttendanceTimeUtils.TimeWindow window = AttendanceTimeUtils.parseTimeSlot(timeSlot);
@@ -517,7 +517,7 @@ public class StudentManagementActivity extends AppCompatActivity {
         boolean isToday = AttendanceTimeUtils.isScheduledToday(timeSlot);
         if (!isToday || AttendanceTimeUtils.STATUS_CLOSED.equals(windowStatus)
                 || AttendanceTimeUtils.STATUS_WAIT_END.equals(windowStatus)) {
-            Toast.makeText(this, !isToday
+            AppNotice.makeText(this, !isToday
                     ? "Cảnh báo: hôm nay không phải ngày học của môn này; vẫn có thể tiếp tục."
                     : "Cảnh báo: hiện ngoài khung giờ điểm danh; vẫn có thể tiếp tục.",
                     Toast.LENGTH_LONG).show();
@@ -603,11 +603,11 @@ public class StudentManagementActivity extends AppCompatActivity {
             if (resultCode == RESULT_OK && data != null
                     && !studentId.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID))) {
                 CheckinFeedback.failure(this);
-                Toast.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Phiên điểm danh không hợp lệ. Vui lòng thử lại.", Toast.LENGTH_LONG).show();
                 return;
             }
             if (resultCode != RESULT_OK || data == null) {
-                Toast.makeText(this, "Điểm danh bị hủy", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Điểm danh bị hủy", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -616,7 +616,7 @@ public class StudentManagementActivity extends AppCompatActivity {
 
             if (!matched || photoPath != null) {
                 CheckinFeedback.failure(this);
-                Toast.makeText(this, "❌ Khuôn mặt không khớp, điểm danh thất bại",
+                AppNotice.makeText(this, "❌ Khuôn mặt không khớp, điểm danh thất bại",
                         Toast.LENGTH_LONG).show();
                 return;
             }
@@ -628,13 +628,13 @@ public class StudentManagementActivity extends AppCompatActivity {
                         throw new SecurityException();
                     if (!AttendanceRecorder.record(this, studentId, subjectId)) {
                         CheckinFeedback.failure(this);
-                        Toast.makeText(this, "Sinh viên đã điểm danh trong ngày", Toast.LENGTH_LONG).show();
+                        AppNotice.makeText(this, "Sinh viên đã điểm danh trong ngày", Toast.LENGTH_LONG).show();
                         return;
                     }
                 }
             } catch (RuntimeException unavailable) {
                 CheckinFeedback.failure(this);
-                Toast.makeText(this, "Không thể lưu điểm danh; hãy kiểm tra quyền và thử lại", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Không thể lưu điểm danh; hãy kiểm tra quyền và thử lại", Toast.LENGTH_LONG).show();
                 return;
             }
             // Ghi điểm danh

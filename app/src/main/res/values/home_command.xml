@@ -14,7 +14,8 @@
     <string name="home_global">Toàn hệ thống</string>
     <string name="home_owned">Môn bạn phụ trách</string>
     <string name="home_active">SV đang hoạt động</string>
-    <string name="home_enrolled">SV đang ghi danh</string>
+    <string name="home_enrolled">SV đang hoạt động</string>
+    <string name="home_courses_active">Môn đang diễn ra</string>
     <string name="home_quick">Lịch giảng dạy</string>
     <string name="home_search">Tìm môn, sinh viên…</string>
     <style name="HomeLabel">

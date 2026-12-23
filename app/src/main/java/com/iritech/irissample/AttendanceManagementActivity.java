@@ -19,7 +19,6 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.ScrollView;
@@ -105,7 +104,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private ScrollView layoutSubTabOverview;
     private PieChart pieChartAttendance;
     private TextView txtNoChartDataMessage;
-    private GridLayout gridChartStats;
+    private View gridChartStats;
     private TextView txtStatRow1, txtStatRow2, txtStatRow3, txtStatRow4;
 
     private LinearLayout layoutSubTabDetail;
@@ -149,7 +148,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         if (!ensureReportAccess()) return;
 
         if (currentSubjectId == null) {
-            Toast.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -374,7 +373,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnSelectDateRange.setOnClickListener(v -> {
             if (isSemesterMode) {
-                Toast.makeText(this, "Đang xem theo kì học, chuyển sang \"Theo ngày\" để chọn ngày cụ thể.", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đang xem theo kì học, chuyển sang \"Theo ngày\" để chọn ngày cụ thể.", Toast.LENGTH_SHORT).show();
                 return;
             }
             pickSingleDate();
@@ -387,11 +386,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo ngày"));
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo kì"));
 
-            viewModeTabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);
-            viewModeTabLayout.setTabTextColors(ContextCompat.getColor(this, R.color.colorTextSecondary),
-                    ContextCompat.getColor(this, R.color.colorPrimaryDark));
-            viewModeTabLayout.setSelectedTabIndicatorColor(ContextCompat.getColor(this, R.color.home_accent));
-            viewModeTabLayout.setSelectedTabIndicatorHeight((int) (3 * getResources().getDisplayMetrics().density));
 
             viewModeTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
                 @Override
@@ -515,7 +509,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             @Override public void onError(String code, int status) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    Toast.makeText(AttendanceManagementActivity.this,
+                    AppNotice.makeText(AttendanceManagementActivity.this,
                             "Không " + action + " được người nhận trên máy chủ: "
                                     + UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
                     refreshRecipients = true;
@@ -544,7 +538,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     if (isDestroyed() || isFinishing()) return;
                     finishRecipientRequest();
                     btnSendEmail.setEnabled(false);
-                    Toast.makeText(AttendanceManagementActivity.this,
+                    AppNotice.makeText(AttendanceManagementActivity.this,
                             UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
                 });
             }
@@ -558,7 +552,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             return;
         }
         if (!recipientRemote.isAvailable()) {
-            Toast.makeText(this, "Hãy đăng nhập lại để lưu người nhận.", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Hãy đăng nhập lại để lưu người nhận.", Toast.LENGTH_LONG).show();
             return;
         }
         beginRecipientRequest();
@@ -572,7 +566,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             private void complete(String message) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    Toast.makeText(AttendanceManagementActivity.this, message, Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(AttendanceManagementActivity.this, message, Toast.LENGTH_LONG).show();
                     refreshRecipients = true;
                     finishRecipientRequest();
                 });
@@ -620,11 +614,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String name = editRecipientName.getText().toString().trim();
 
             if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                Toast.makeText(this, "Địa chỉ email không hợp lệ!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Địa chỉ email không hợp lệ!", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (hasEmailRecipient(email)) {
-                Toast.makeText(this, "Email này đã có trong danh sách người nhận",
+                AppNotice.makeText(this, "Email này đã có trong danh sách người nhận",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -642,7 +636,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnImportEmailCsv.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                Toast.makeText(this, "Chỉ Super Admin được nhập email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ Super Admin được nhập email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -659,7 +653,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         btnSendEmail.setOnClickListener(v -> {
             if (!ensureReportAccess()) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                Toast.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
@@ -667,18 +661,18 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             boolean useServer = syncPrefs.isServerMode();
             if (useServer && (syncPrefs.getAuthToken() == null
                     || syncPrefs.getAuthToken().trim().isEmpty())) {
-                Toast.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
+                AppNotice.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
                         Toast.LENGTH_LONG).show();
                 return;
             }
             if (useServer) {
                 String[] selection = emailAdapter.getSelectedEmails();
                 if (selection.length == 0 || selection.length > 20) {
-                    Toast.makeText(this, "Chọn từ 1 đến 20 người nhận.", Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(this, "Chọn từ 1 đến 20 người nhận.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 sendingReport = true;
-                Toast.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
                 final CharSequence serverButtonText = btnSendEmail.getText();
                 btnSendEmail.setEnabled(false);
                 btnSendEmail.setText(R.string.report_email_sending);
@@ -690,7 +684,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                             sendingReport = false;
                             btnSendEmail.setEnabled(recipientRequests == 0);
                             btnSendEmail.setText(serverButtonText);
-                            Toast.makeText(AttendanceManagementActivity.this,
+                            AppNotice.makeText(AttendanceManagementActivity.this,
                                     "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
                         });
                     }
@@ -701,7 +695,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                             btnSendEmail.setEnabled(recipientRequests == 0);
                             btnSendEmail.setText(serverButtonText);
                             if (recipientRequests == 0) loadServerRecipients();
-                            Toast.makeText(AttendanceManagementActivity.this,
+                            AppNotice.makeText(AttendanceManagementActivity.this,
                                     "Gửi email thất bại: " + error, Toast.LENGTH_LONG).show();
                         });
                     }
@@ -710,33 +704,33 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
             if (!isFileExported) {
-                Toast.makeText(this, "Vui lòng xuất file báo cáo trước khi gửi email!", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Vui lòng xuất file báo cáo trước khi gửi email!", Toast.LENGTH_LONG).show();
                 return;
             }
 
             String[] recipients = emailAdapter.getSelectedEmails();
             if (recipients == null || recipients.length == 0) {
-                Toast.makeText(this, "Nhập địa chỉ email, bấm Thêm vào danh sách và chọn ít nhất một email để gửi báo cáo", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Nhập địa chỉ email, bấm Thêm vào danh sách và chọn ít nhất một email để gửi báo cáo", Toast.LENGTH_LONG).show();
                 return;
             }
 
             java.io.File reportDir = new java.io.File(getCacheDir(), "attendance_reports");
             if (!reportDir.isDirectory() && !reportDir.mkdirs()) {
-                Toast.makeText(this, "Không tạo được thư mục báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Không tạo được thư mục báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             java.io.File tempCsvFile;
             try {
                 tempCsvFile = java.io.File.createTempFile("BaoCaoDiemDanh_", ".csv", reportDir);
             } catch (java.io.IOException e) {
-                Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
                 writeAttachmentCsv(tempCsvFile);
             } catch (java.io.IOException | SecurityException e) {
                 tempCsvFile.delete();
-                Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -757,7 +751,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     startActivity(Intent.createChooser(mailIntent, "Chọn ứng dụng email để gửi báo cáo"));
                 } catch (ActivityNotFoundException e) {
                     tempCsvFile.delete();
-                    Toast.makeText(this, "Chưa có ứng dụng email để gửi báo cáo",
+                    AppNotice.makeText(this, "Chưa có ứng dụng email để gửi báo cáo",
                             Toast.LENGTH_LONG).show();
                 }
                 return;
@@ -1093,17 +1087,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             pieChartAttendance.setVisibility(View.GONE);
             if (txtNoChartDataMessage != null) txtNoChartDataMessage.setVisibility(View.VISIBLE);
 
-            if (isSemesterMode) {
-                txtStatRow1.setText(String.format(Locale.getDefault(), "• Tổng số SV: %d SV", totalClassStudents));
-                txtStatRow2.setText("• Tỉ lệ đúng giờ: 0%");
-                txtStatRow3.setText("• Tỉ lệ đi muộn: 0%");
-                txtStatRow4.setText("• Tỉ lệ vắng mặt: 0%");
-            } else {
-                txtStatRow1.setText(String.format(Locale.getDefault(), "• Sĩ số lớp: %d SV", totalClassStudents));
-                txtStatRow2.setText("• Đúng giờ: 0 SV");
-                txtStatRow3.setText("• Đi muộn: 0 SV");
-                txtStatRow4.setText("• Vắng mặt: 0 SV");
-            }
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", totalClassStudents));
+            String zero = isSemesterMode ? "0%" : "0 SV";
+            txtStatRow2.setText(zero);
+            txtStatRow3.setText(zero);
+            txtStatRow4.setText(zero);
             return;
         }
 
@@ -1166,16 +1154,16 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         double absentPercent = (globalAbsentCount * 100.0) / grandTotalEvaluations;
 
         if (isSemesterMode) {
-            txtStatRow1.setText(String.format(Locale.getDefault(), "• Tổng số SV: %d SV", totalClassStudents));
-            txtStatRow2.setText(String.format(Locale.getDefault(), "• Tỉ lệ đúng giờ: %.0f%%", onTimePercent));
-            txtStatRow3.setText(String.format(Locale.getDefault(), "• Tỉ lệ đi muộn: %.0f%%", latePercent));
-            txtStatRow4.setText(String.format(Locale.getDefault(), "• Tỉ lệ vắng mặt: %.0f%%", absentPercent));
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", totalClassStudents));
+            txtStatRow2.setText(String.format(Locale.getDefault(), "%.0f%%", onTimePercent));
+            txtStatRow3.setText(String.format(Locale.getDefault(), "%.0f%%", latePercent));
+            txtStatRow4.setText(String.format(Locale.getDefault(), "%.0f%%", absentPercent));
         } else {
             int displayTotal = (totalClassStudents > 0) ? totalClassStudents : (globalOnTimeCount + globalLateCount);
-            txtStatRow1.setText(String.format(Locale.getDefault(), "• Sĩ số lớp: %d SV", displayTotal));
-            txtStatRow2.setText(String.format(Locale.getDefault(), "• Đúng giờ: %d SV", globalOnTimeCount));
-            txtStatRow3.setText(String.format(Locale.getDefault(), "• Đi muộn: %d SV", globalLateCount));
-            txtStatRow4.setText(String.format(Locale.getDefault(), "• Vắng mặt: %d SV", globalAbsentCount));
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", displayTotal));
+            txtStatRow2.setText(String.format(Locale.getDefault(), "%d SV", globalOnTimeCount));
+            txtStatRow3.setText(String.format(Locale.getDefault(), "%d SV", globalLateCount));
+            txtStatRow4.setText(String.format(Locale.getDefault(), "%d SV", globalAbsentCount));
         }
 
         List<PieEntry> entries = new ArrayList<>();
@@ -1185,8 +1173,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         PieDataSet dataSet = new PieDataSet(entries, "");
         dataSet.setColors(ContextCompat.getColor(this, R.color.colorSuccess), ContextCompat.getColor(this, R.color.colorWarning), ContextCompat.getColor(this, R.color.colorError));
-        dataSet.setSliceSpace(2f);
-        dataSet.setValueTextColor(Color.WHITE);
+        dataSet.setSliceSpace(3f);
+        dataSet.setSelectionShift(6f);
+        dataSet.setValueTextColor(ContextCompat.getColor(this, R.color.chart_value_text));
         dataSet.setValueTextSize(14f);
 
         PieData pieData = new PieData(dataSet);
@@ -1206,8 +1195,26 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         pieChartAttendance.setData(pieData);
         pieChartAttendance.setUsePercentValues(false);
         pieChartAttendance.getDescription().setEnabled(false);
-        pieChartAttendance.setDrawHoleEnabled(false);
-        pieChartAttendance.setDrawCenterText(false);
+        // Donut with the overall presence rate in the middle; colors follow the light/dark theme.
+        pieChartAttendance.setDrawHoleEnabled(true);
+        pieChartAttendance.setHoleRadius(58f);
+        pieChartAttendance.setTransparentCircleRadius(62f);
+        pieChartAttendance.setHoleColor(ContextCompat.getColor(this, R.color.colorCard));
+        pieChartAttendance.setTransparentCircleColor(ContextCompat.getColor(this, R.color.colorCard));
+        pieChartAttendance.setTransparentCircleAlpha(90);
+        double presentPercent = ((globalOnTimeCount + globalLateCount) * 100.0) / finalGrand;
+        android.text.SpannableString center = new android.text.SpannableString(String.format(Locale.getDefault(),
+                "%.0f%%\nCó mặt", presentPercent));
+        int split = center.toString().indexOf('\n');
+        center.setSpan(new android.text.style.RelativeSizeSpan(1.9f), 0, split, 0);
+        center.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, 0);
+        center.setSpan(new android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.colorTextSecondary)),
+                split, center.length(), 0);
+        pieChartAttendance.setCenterText(center);
+        pieChartAttendance.setCenterTextSize(14f);
+        pieChartAttendance.setCenterTextColor(ContextCompat.getColor(this, R.color.colorTextPrimary));
+        pieChartAttendance.setDrawCenterText(true);
+        pieChartAttendance.setExtraOffsets(4f, 4f, 4f, 4f);
         // Status names belong in the legend; zero-value entries share an angle
         // and their labels overlap when drawn directly on the chart.
         pieChartAttendance.setDrawEntryLabels(false);
@@ -1224,6 +1231,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         legend.setDrawInside(false);
         legend.setWordWrapEnabled(true);
         legend.setTextSize(13f);
+        legend.setTextColor(ContextCompat.getColor(this, R.color.colorTextSecondary));
         legend.setXEntrySpace(15f);
         legend.setYOffset(5f);
 
@@ -1485,7 +1493,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 reportIdentity, false);
         if (!allowed) {
             isFileExported = false;
-            Toast.makeText(this, "Phiên làm việc hoặc quyền truy cập đã thay đổi", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Phiên làm việc hoặc quyền truy cập đã thay đổi", Toast.LENGTH_SHORT).show();
             finish();
         }
         return allowed;
@@ -1497,11 +1505,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         try {
             writeGuardedCsv(false, () -> getContentResolver().openOutputStream(uri, "wt"));
         } catch (IOException | SecurityException e) {
-            Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
             return;
         }
         isFileExported = true;
-        Toast.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
     }
 
     private void writeAttachmentCsv(java.io.File file) throws IOException {
@@ -1785,10 +1793,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
             String message = "Đã nhập " + count + " email từ CSV";
             if (duplicates > 0) message += "; bỏ qua " + duplicates + " email trùng";
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1813,7 +1821,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 openCreateDocumentPicker();
             } else {
-                Toast.makeText(this, "Cần cấp quyền để xuất báo cáo!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Cần cấp quyền để xuất báo cáo!", Toast.LENGTH_SHORT).show();
             }
         }
     }

@@ -116,7 +116,7 @@ public class AdminDetailActivity extends AppCompatActivity {
         }
 
         if (TextUtils.isEmpty(currentSuperAdminEmail) || TextUtils.isEmpty(targetAdminEmail)) {
-            Toast.makeText(this, "Lỗi: Không tìm thấy thông tin", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi: Không tìm thấy thông tin", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -405,7 +405,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                     pendingFaceEmbedding = capturedMbf; // Admin luu MBF 512D
                     imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
                 } else {
-                    Toast.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
                 }
             }
             return;
@@ -531,8 +531,8 @@ public class AdminDetailActivity extends AppCompatActivity {
                 currentSuperAdminEmail, dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess()              { performDelete(); }
-                    @Override public void onAuthFailed()               { Toast.makeText(AdminDetailActivity.this, "Đã hủy xóa", Toast.LENGTH_SHORT).show(); }
-                    @Override public void onAuthError(String errorMsg) { Toast.makeText(AdminDetailActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
+                    @Override public void onAuthFailed()               { AppNotice.makeText(AdminDetailActivity.this, "Đã hủy xóa", Toast.LENGTH_SHORT).show(); }
+                    @Override public void onAuthError(String errorMsg) { AppNotice.makeText(AdminDetailActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
                 }
         );
     }
@@ -555,7 +555,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 } catch (RuntimeException schedulingFailure) {
                     android.util.Log.w("AdminDetailActivity", "Account deleted; sync scheduling unavailable");
                 }
-                Toast.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
                 try {
                     EmailService.sendAccountNotification(this, "account_deleted",
                             targetAdminEmail, adminFullName, "");
@@ -564,7 +564,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 }
                 finish();
             } else {
-                Toast.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
             }
         } else if (cursor != null) {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
@@ -588,8 +588,8 @@ public class AdminDetailActivity extends AppCompatActivity {
                 currentSuperAdminEmail, dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess()              { attemptSave(); }
-                    @Override public void onAuthFailed()               { Toast.makeText(AdminDetailActivity.this, "Đã hủy xác thực", Toast.LENGTH_SHORT).show(); }
-                    @Override public void onAuthError(String errorMsg) { Toast.makeText(AdminDetailActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
+                    @Override public void onAuthFailed()               { AppNotice.makeText(AdminDetailActivity.this, "Đã hủy xác thực", Toast.LENGTH_SHORT).show(); }
+                    @Override public void onAuthError(String errorMsg) { AppNotice.makeText(AdminDetailActivity.this, errorMsg, Toast.LENGTH_LONG).show(); }
                 }
         );
     }
@@ -686,7 +686,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                     pendingFaceEmbedding = null;
                     setFaceBusy(false);
 
-            Toast.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Cập nhật thành công", Toast.LENGTH_SHORT).show();
 
             StringBuilder changes = new StringBuilder();
             if (!TextUtils.isEmpty(password))          changes.append("- Mật khẩu đã được thay đổi\n");
@@ -726,7 +726,7 @@ public class AdminDetailActivity extends AppCompatActivity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 openGallery();
             } else {
-                Toast.makeText(this, "Cần quyền truy cập bộ nhớ", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Cần quyền truy cập bộ nhớ", Toast.LENGTH_SHORT).show();
             }
         }
     }

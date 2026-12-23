@@ -217,7 +217,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 textViewError.setText("Tên đăng nhập hoặc mật khẩu không đúng.");
                 textViewError.setVisibility(View.VISIBLE);
             } else {
-                Toast.makeText(this, "Tên đăng nhập hoặc mật khẩu không đúng.", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Tên đăng nhập hoặc mật khẩu không đúng.", Toast.LENGTH_SHORT).show();
             }
             editTextPassword.setText("");
         }
@@ -248,7 +248,7 @@ protected void onCreate(Bundle savedInstanceState) {
     private void onFaceVerifyFailed(String message) {
         faceFailCount++;
         hideError();
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         editTextPassword.setText("");
         if (faceFailCount >= MAX_FACE_ATTEMPTS) {
             showFaceFallbackDialog();
@@ -308,12 +308,12 @@ protected void onCreate(Bundle savedInstanceState) {
                         goToMain();
                     }
                     @Override public void onAuthFailed() {
-                        Toast.makeText(LoginActivity.this,
+                        AppNotice.makeText(LoginActivity.this,
                                 "Xác thực dự phòng bị huỷ.", Toast.LENGTH_SHORT).show();
                         showFaceFallbackDialog();
                     }
                     @Override public void onAuthError(String errorMessage) {
-                        Toast.makeText(LoginActivity.this,
+                        AppNotice.makeText(LoginActivity.this,
                                 errorMessage, Toast.LENGTH_SHORT).show();
                         showFaceFallbackDialog();
                     }
@@ -331,7 +331,7 @@ protected void onCreate(Bundle savedInstanceState) {
         AccessPolicy.signIn(pendingEmail, pendingRole, pendingAdminId);
         AccessPolicy.saveSession(this);
         if (showWelcome) {
-            Toast.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Đăng nhập thành công! Xin chào " + pendingName, Toast.LENGTH_SHORT).show();
         }
         Intent intent = new Intent(LoginActivity.this, MainActivity.class);
         intent.putExtra("USER_EMAIL", pendingEmail);
@@ -432,20 +432,20 @@ protected void onCreate(Bundle savedInstanceState) {
                                     startActivityForResult(faceIntent, REQUEST_CODE_FACE_VERIFY);
                                 } else {
                                     // KHÔNG có dữ liệu khuôn mặt -> Báo lỗi theo yêu cầu của bạn
-                                    Toast.makeText(this, "Admin chưa đăng kí mống mắt", Toast.LENGTH_LONG).show();
+                                    AppNotice.makeText(this, "Admin chưa đăng kí mống mắt", Toast.LENGTH_LONG).show();
                                 }
                             } else {
                                 if (cursor != null) cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
-                                Toast.makeText(this, "Không tìm thấy thông tin Admin", Toast.LENGTH_SHORT).show();
+                                AppNotice.makeText(this, "Không tìm thấy thông tin Admin", Toast.LENGTH_SHORT).show();
                             }
                         } else {
-                            Toast.makeText(this, "Không thể xác định email từ kết quả", Toast.LENGTH_SHORT).show();
+                            AppNotice.makeText(this, "Không thể xác định email từ kết quả", Toast.LENGTH_SHORT).show();
                         }
                     } else {
-                        Toast.makeText(this, "Không tìm thấy mống mắt khớp. Vui lòng thử lại hoặc đăng nhập bằng mật khẩu.", Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, "Không tìm thấy mống mắt khớp. Vui lòng thử lại hoặc đăng nhập bằng mật khẩu.", Toast.LENGTH_SHORT).show();
                     }
                 } else {
-                    Toast.makeText(this, "Lỗi nhận diện: " + resultMsg, Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Lỗi nhận diện: " + resultMsg, Toast.LENGTH_SHORT).show();
                 }
             }*/
         }
@@ -455,7 +455,7 @@ protected void onCreate(Bundle savedInstanceState) {
 
     private void loginWithIris() {
         if (!dbHelper.hasAnyAdminWithIris()) {
-            Toast.makeText(this,
+            AppNotice.makeText(this,
                     "Chưa có Admin nào đăng ký mống mắt.\nVui lòng đăng nhập bằng email và mật khẩu.",
                     Toast.LENGTH_LONG).show();
             return;
@@ -510,7 +510,7 @@ protected void onCreate(Bundle savedInstanceState) {
             android.net.Uri uri = intent.getData();
             if (uri != null && "irissample".equals(uri.getScheme())
                     && "login".equals(uri.getHost())) {
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Chào mừng bạn quay lại! Vui lòng đăng nhập để tiếp tục",
                         Toast.LENGTH_LONG).show();
                 String emailParam = uri.getQueryParameter("email");
@@ -543,7 +543,7 @@ protected void onCreate(Bundle savedInstanceState) {
                     startActivity(new Intent(this, RegisterAdminActivity.class));
                     finish();
                 } else {
-                    Toast.makeText(this,
+                    AppNotice.makeText(this,
                             "Không có quyền truy cập storage.", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(this, RegisterAdminActivity.class));
                     finish();
@@ -561,7 +561,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 //         this, pendingIrisIntent, REQUEST_CODE_IDENTIFY_LOGIN);
                 pendingIrisIntent = null;
             } else {
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Cần cấp quyền Camera và bộ nhớ để sử dụng đăng nhập bằng mống mắt.",
                         Toast.LENGTH_LONG).show();
             }
@@ -577,7 +577,7 @@ protected void onCreate(Bundle savedInstanceState) {
                     finish();
                 }
             } else {
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Không có quyền truy cập storage.", Toast.LENGTH_LONG).show();
                 startActivity(new Intent(this, RegisterAdminActivity.class));
                 finish();
@@ -648,7 +648,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 .setPositiveButton("OK", (d, w) -> {
                     String pwd = input.getText().toString().trim();
                     if (pwd.isEmpty()) {
-                        Toast.makeText(this, "Vui lòng nhập mật khẩu", Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, "Vui lòng nhập mật khẩu", Toast.LENGTH_SHORT).show();
                         showRestorePasswordDialog(backupFile, backupHelper);
                         return;
                     }

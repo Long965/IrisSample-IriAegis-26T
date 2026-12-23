@@ -47,7 +47,8 @@ public class SmartScheduleActivity extends AppCompatActivity {
     private void showSetting(){
         boolean enabled=SmartScheduleReminders.enabled(this,SmartScheduleReminders.scope(this));
         reminders.setText(enabled?R.string.schedule_disable:R.string.schedule_enable);
-        status.setText(enabled?(SmartScheduleReminders.notificationsAllowed(this)?R.string.schedule_enabled:R.string.schedule_blocked):R.string.schedule_disabled);
+        int lead=SmartScheduleReminders.lead(this);
+        status.setText(enabled?(SmartScheduleReminders.notificationsAllowed(this)?getString(R.string.schedule_enabled,lead):getString(R.string.schedule_blocked)):getString(R.string.schedule_disabled,lead));
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);
         if(request==71){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)enable();else if(status!=null)status.setText(R.string.schedule_blocked);}}

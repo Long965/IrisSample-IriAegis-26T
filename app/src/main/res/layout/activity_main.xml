@@ -132,6 +132,21 @@
       android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
       android:paddingStart="14dp" android:paddingEnd="14dp" android:background="@drawable/me_action"
       android:textColor="@color/home_ink" android:textSize="16sp" android:text="Nhắc lịch dạy" />
+  <LinearLayout android:id="@+id/scheduleLeadRow" style="@style/CompactRow" android:layout_marginTop="8dp"
+      android:contentDescription="@string/schedule_lead_title">
+      <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
+          android:background="@drawable/home_round_icon" android:contentDescription="@null"
+          app:tint="@color/home_accent" app:srcCompat="@drawable/ic_time" />
+      <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+          android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+          <TextView style="@style/HomeLabel" android:text="@string/schedule_lead_title"
+              android:textSize="16sp" android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+          <TextView android:id="@+id/scheduleLeadValue" style="@style/HomeLabel"
+              android:layout_marginTop="3dp" android:textSize="13sp" />
+      </LinearLayout>
+      <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
+          app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+  </LinearLayout>
   <TextView style="@style/HomeTitle" android:text="@string/me_system" />
   <FrameLayout android:id="@+id/homeSync" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/openSyncCenter" style="@style/CompactRow">

@@ -79,7 +79,7 @@ final class SchedulePanel {
                                 }catch(SecurityException ignored){navigating=false;}
                                 else {
                                     navigating=false;
-                                    if (active) Toast.makeText(parent.getContext(), R.string.schedule_error, Toast.LENGTH_SHORT).show();
+                                    if (active) AppNotice.makeText(parent.getContext(), R.string.schedule_error, Toast.LENGTH_SHORT).show();
                                 }});
                         });
                     });

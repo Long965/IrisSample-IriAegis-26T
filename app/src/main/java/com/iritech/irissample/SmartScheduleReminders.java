@@ -8,7 +8,10 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 final class SmartScheduleReminders {
-    static final String PREFS="smart_schedule", TAG="smart-schedule-reminder", CHANNEL="class_schedule";
+    static final String PREFS="smart_schedule", TAG="smart-schedule-reminder", CHANNEL="class_schedule", LEAD="lead_minutes";
+    /** Minutes before class a reminder may be shown; anything else stored is ignored. */
+    static final int[] LEAD_CHOICES={5,10,15,30,60};
+    static final int DEFAULT_LEAD=10;
     private SmartScheduleReminders() {}
     /** Durable principal binding, including login epoch; contains no credentials. */
     static String scope(Context context) {
@@ -37,6 +40,19 @@ final class SmartScheduleReminders {
             if(channel!=null&&channel.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return false;}
         return true;
     }
+    static int lead(Context c) {
+        int value=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getInt(LEAD,DEFAULT_LEAD);
+        for(int choice:LEAD_CHOICES) if(choice==value) return value;
+        return DEFAULT_LEAD;
+    }
+    /** Changing the lead time drops reminders planned with the old one and plans them again. */
+    static void setLead(Context c,int minutes) {
+        boolean known=false; for(int choice:LEAD_CHOICES) known|=choice==minutes;
+        if(!known) throw new IllegalArgumentException("Unsupported reminder lead");
+        c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putInt(LEAD,minutes).apply();
+        WorkManager.getInstance(c.getApplicationContext()).cancelAllWorkByTag(TAG);
+        refresh(c);
+    }
     static void enable(Context c,boolean enabled) {
         String scope=scope(c); if(scope==null) throw new SecurityException();
         c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(scope,enabled).apply();
@@ -52,12 +68,13 @@ final class SmartScheduleReminders {
     static void plan(Context c) {
         String scope=scope(c); if(!enabled(c,scope)) return;
         long now=System.currentTimeMillis();
+        int lead=lead(c);
         List<SmartSchedulePlanner.Occurrence> rows=SmartSchedulePlanner.upcoming(SmartScheduleRepository.courses(c,email(c)),now,2);
         for(SmartSchedulePlanner.Occurrence row:rows) for(String kind:new String[]{"before","end"}) {
-            long when="before".equals(kind)?row.start-10*SmartSchedulePlanner.MINUTE:row.end;
+            long when="before".equals(kind)?row.start-lead*SmartSchedulePlanner.MINUTE:row.end;
             if(when<=now) continue;
-            Data data=new Data.Builder().putString("scope",scope).putString("subject",row.course.id).putLong("start",row.start).putLong("end",row.end).putString("kind",kind).build();
-            String name=TAG+scope+row.key()+kind;
+            Data data=new Data.Builder().putString("scope",scope).putString("subject",row.course.id).putLong("start",row.start).putLong("end",row.end).putString("kind",kind).putInt("lead",lead).build();
+            String name=TAG+scope+row.key()+kind+("before".equals(kind)?lead:"");
             WorkManager.getInstance(c).enqueueUniqueWork(name,ExistingWorkPolicy.KEEP,new OneTimeWorkRequest.Builder(SmartScheduleWorker.class)
                     .setInputData(data).setInitialDelay(when-now,TimeUnit.MILLISECONDS).addTag(TAG).build());
         }

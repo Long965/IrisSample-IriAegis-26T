@@ -496,7 +496,7 @@ public class AddSubjectActivity extends AppCompatActivity {
 
         // 3. Validation khung giờ học (time_slot)
         if (hasTimeSlotError) {
-            Toast.makeText(this, "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng kiểm tra lại!", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Giờ kết thúc phải sau giờ bắt đầu. Vui lòng kiểm tra lại!", Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -508,13 +508,13 @@ public class AddSubjectActivity extends AppCompatActivity {
         boolean hasEnd = endHour >= 0 && endMinute >= 0;
 
         if ((hasAnyDay && (!hasStart || !hasEnd)) || (!hasAnyDay && (hasStart || hasEnd))) {
-            Toast.makeText(this, "Vui lòng chọn đầy đủ cả thứ và giờ học, hoặc bấm 'Bỏ chọn' để trống", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Vui lòng chọn đầy đủ cả thứ và giờ học, hoặc bấm 'Bỏ chọn' để trống", Toast.LENGTH_LONG).show();
             return;
         }
 
         String timeSlot = buildTimeSlotString();
         if (!timeSlot.isEmpty() && !SubjectValidator.isValidTimeSlot(timeSlot)) {
-            Toast.makeText(this, "Khung giờ học không hợp lệ", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Khung giờ học không hợp lệ", Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -539,24 +539,24 @@ public class AddSubjectActivity extends AppCompatActivity {
                 }
                 if (success) {
                     com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                    Toast.makeText(this, "Cập nhật môn học thành công!", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Cập nhật môn học thành công!", Toast.LENGTH_SHORT).show();
                     finish();
                 } else {
-                    Toast.makeText(this, "Lỗi khi cập nhật môn học", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Lỗi khi cập nhật môn học", Toast.LENGTH_SHORT).show();
                 }
             } else {
                 // Chế độ thêm mới
                 long result = dbHelper.createSubject(id, name, timeSlot.isEmpty() ? null : timeSlot, currentAdminId, instructorId);
                 if (result != -1) {
                     com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
-                    Toast.makeText(this, "Thêm môn học thành công!", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Thêm môn học thành công!", Toast.LENGTH_SHORT).show();
                     finish();
                 } else {
-                    Toast.makeText(this, "Lỗi: Mã môn học đã tồn tại", Toast.LENGTH_SHORT).show();
+                    AppNotice.makeText(this, "Lỗi: Mã môn học đã tồn tại", Toast.LENGTH_SHORT).show();
                 }
             }
         } catch (ScheduleConflictGuard.Conflict conflict) {
-            Toast.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
         }
     }
 }
