@@ -323,24 +323,53 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
 
     @Override
     public void markSynced(List<String> changeIds) {
-        if (changeIds == null || changeIds.isEmpty()) return;
+        markConfirmedBatch(changeIds, java.util.Collections.emptyList(), null);
+    }
 
+    // Only a confirmed full student update can supersede a failed photo edit.
+    // Never infer success from the local timestamp, UUID alone or an empty pull.
+    public void markConfirmedBatch(List<String> ids, List<SyncChange> sent, List<String> rejected) {
+        if (ids == null || ids.isEmpty()) return;
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         db.beginTransaction();
-
+        int superseded = 0;
         try {
-            for (String changeId : changeIds) {
-                db.delete(
-                        "sync_outbox",
-                        "change_id = ? AND status = 'PENDING'",
-                        new String[]{changeId}
-                );
+            for (String id : ids) {
+                if (id == null || (rejected != null && rejected.contains(id))) continue;
+                for (SyncChange item : sent) {
+                    if (!id.equals(item.getChangeId()) || !"UPDATE".equalsIgnoreCase(item.getOperation())
+                            || item.getUuid() == null || item.getUuid().trim().isEmpty()) continue;
+                    JsonObject data = item.getPayload();
+                    if (data == null || !data.has("full_name") || !data.has("email") || !data.has("phone")
+                            || !data.has("student_id") || !data.get("student_id").isJsonPrimitive()
+                            || !data.has("photo_base64") || !data.get("photo_base64").isJsonPrimitive()
+                            || data.get("photo_base64").getAsString().isEmpty()
+                            || (data.has("deleted_at") && !data.get("deleted_at").isJsonNull())) continue;
+                    String studentId = data.get("student_id").getAsString();
+                    if (studentId.trim().isEmpty()) continue;
+                    // NULL payload means a trigger-backed update reconstructed from the live row.
+                    // Keep explicit patches, passwords, deletes and changes newer than this ACK.
+                    superseded += db.delete("sync_outbox",
+                            "table_name='students' AND uuid=? AND operation='UPDATE' AND status='FAILED' " +
+                            "AND payload IS NULL AND password_changed=0 AND change_id < ? " +
+                            "AND instr(last_error, ?) > 0 " +
+                            "AND EXISTS (SELECT 1 FROM sync_outbox ack JOIN students s ON s.uuid=ack.uuid " +
+                            "WHERE ack.change_id=? AND ack.status='PENDING' AND ack.table_name='students' " +
+                            "AND ack.uuid=? AND ack.operation='UPDATE' AND ack.payload IS NULL " +
+                            "AND s.student_id=? AND s.deleted_at IS NULL) " +
+                            "AND NOT EXISTS (SELECT 1 FROM sync_outbox boundary WHERE boundary.table_name='students' " +
+                            "AND boundary.uuid=? AND boundary.operation IN ('INSERT','DELETE'))",
+                            new String[]{item.getUuid(), id, "Không thể tạo vector khuôn mặt cho sinh viên " + studentId + ".",
+                                    id, item.getUuid(), studentId, item.getUuid()});
+                    break;
+                }
+                db.delete("sync_outbox", "change_id = ? AND status = 'PENDING'", new String[]{id});
             }
-
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
+        if (superseded > 0) Log.i("SYNC_REPO", "superseded_photo_updates=" + superseded);
     }
 
     @Override

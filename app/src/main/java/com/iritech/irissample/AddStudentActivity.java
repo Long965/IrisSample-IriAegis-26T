@@ -404,7 +404,7 @@ public class AddStudentActivity extends AppCompatActivity {
                         throw new IllegalArgumentException(duplicateMbf.getMessage());
                     }
 
-                    stageSelectedPhoto(crop, vector, mbfVector);
+                    stageSelectedPhoto(raw, vector, mbfVector);
                 } catch (Exception | LinkageError e) {
                     fail(e);
                 } finally {
@@ -422,7 +422,8 @@ public class AddStudentActivity extends AppCompatActivity {
 
     private void stageSelectedPhoto(Bitmap bitmap, float[] vector, float[] mbfVector)
             throws java.io.IOException {
-        String path = FacePhotoFiles.stage(this, "students", bitmap);
+        String path = mbfVector != null ? FacePhotoFiles.stageStudentAvatar(this, bitmap)
+                : FacePhotoFiles.stage(this, "students", bitmap);
         runOnUiThread(() -> {
             if (destroyed || isFinishing()) {
                 FacePhotoFiles.deleteTemp(path);

@@ -247,7 +247,12 @@ public class SyncManager {
                     }
 
                     if (syncedIds != null && !syncedIds.isEmpty()) {
-                        repository.markSynced(syncedIds);
+                        if (repository instanceof com.iritech.irissample.sync.data.SQLiteSyncRepository) {
+                            ((com.iritech.irissample.sync.data.SQLiteSyncRepository) repository)
+                                    .markConfirmedBatch(syncedIds, pendingChanges, failedIds);
+                        } else {
+                            repository.markSynced(syncedIds);
+                        }
                         totalPushed += syncedIds.size();
                         logger.d(TAG, "Lô " + pushBatchCount + ": Push thành công " + syncedIds.size() + " bản ghi.");
                     }

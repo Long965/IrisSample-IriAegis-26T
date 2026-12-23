@@ -51,6 +51,45 @@ public final class FacePhotoFiles {
         return dir;
     }
 
+    /** Keep the full frame for sync. The caller owns the decoded bitmap. */
+    static String stageStudentAvatar(Context context, Bitmap source) throws IOException {
+        final int limit = com.iritech.irissample.sync.data.StudentPhotoCodec.MAX_BYTES;
+        final int width = source.getWidth(), height = source.getHeight();
+        final int longest = Math.max(width, height);
+        File temp = File.createTempFile("temp_avatar_", ".jpg", directory(context, "students"));
+        boolean saved = false;
+        try {
+            for (int edge : new int[]{640, 512, 384}) {
+                float scale = Math.min(1f, (float) edge / longest);
+                Bitmap image = scale == 1f ? source : Bitmap.createScaledBitmap(source,
+                        Math.max(1, Math.round(width * scale)),
+                        Math.max(1, Math.round(height * scale)), true);
+                try {
+                    for (int quality : new int[]{85, 75, 65}) {
+                        try (FileOutputStream out = new FileOutputStream(temp)) {
+                            if (!image.compress(Bitmap.CompressFormat.JPEG, quality, out)) {
+                                throw new IOException("Không thể ghi ảnh sinh viên");
+                            }
+                        }
+                        long size = temp.length();
+                        if (size > 0 && size <= limit) {
+                            android.util.Log.i("AVATAR_TEST", "full_frame=" + image.getWidth()
+                                    + "x" + image.getHeight() + ",bytes=" + size + ",quality=" + quality);
+                            saved = true;
+                            return temp.getAbsolutePath();
+                        }
+                    }
+                } finally {
+                    if (image != source) image.recycle();
+                }
+                if (longest <= 384) break;
+            }
+            throw new IOException("Không thể nén ảnh sinh viên trong giới hạn 256 KiB");
+        } finally {
+            if (!saved) temp.delete();
+        }
+    }
+
     public static String stage(Context context, String type, Bitmap bitmap) throws IOException {
         File temp = File.createTempFile("temp_avatar_", ".jpg", directory(context, type));
         try (FileOutputStream out = new FileOutputStream(temp)) {

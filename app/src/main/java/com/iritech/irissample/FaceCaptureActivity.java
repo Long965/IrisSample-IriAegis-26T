@@ -754,8 +754,12 @@ public class FaceCaptureActivity extends AppCompatActivity
                                     }
                                     Bitmap croppedFace;
                                     try {
-                                        // rotatedBitmap luôn được recycle trong helper (kể cả khi lỗi/OOM).
-                                        croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
+                                        // Keep the rotated frame for server check-in only.
+                                        // verifyFaceAuto owns it and still runs the liveness gate.
+                                        boolean serverCheckin = photoOnly && isAutoCheckinMode
+                                                && MODE_CHECKIN.equals(getIntent().getStringExtra(EXTRA_MODE));
+                                        croppedFace = serverCheckin ? rotatedBitmap
+                                                : cropAndRecycleSource(rotatedBitmap, x, y, w, h);
                                     } catch (RuntimeException e) {
                                         if (expandedFace != null) expandedFace.recycle();
                                         throw e;
@@ -1582,19 +1586,23 @@ public class FaceCaptureActivity extends AppCompatActivity
                         }
 
                         // Ảnh crop dành cho MobileFaceNet 192D.
-                        Bitmap croppedFace = cropAndRecycleSource(
-                                rotatedBitmap, x, y, w, h
-                        );
+                        // Keep the source alive until the worker saves the student avatar.
+                        boolean fullFrame = isStudentRegistration();
+                        Bitmap croppedFace = fullFrame
+                                ? Bitmap.createBitmap(rotatedBitmap, x, y, w, h)
+                                : cropAndRecycleSource(rotatedBitmap, x, y, w, h);
 
                         Bitmap finalAlignedFace = alignedFace;
 
                         if (!submitBackground(() ->
                                 processEmbeddingAndSave(
                                         croppedFace,
-                                        finalAlignedFace
+                                        finalAlignedFace,
+                                        fullFrame ? rotatedBitmap : null
                                 ))) {
 
                             croppedFace.recycle();
+                            if (fullFrame && !rotatedBitmap.isRecycled()) rotatedBitmap.recycle();
 
                             if (finalAlignedFace != null) {
                                 finalAlignedFace.recycle();
@@ -1725,9 +1733,15 @@ public class FaceCaptureActivity extends AppCompatActivity
 //        }
 //    }
 
+    private boolean isStudentRegistration() {
+        return !photoOnly && !isAutoCheckinMode && FOLDER_STUDENTS.equals(targetFolder)
+                && MODE_REGISTER.equals(getIntent().getStringExtra(EXTRA_MODE));
+    }
+
     private void processEmbeddingAndSave(
             Bitmap croppedFace,
-            Bitmap alignedFace
+            Bitmap alignedFace,
+            Bitmap avatarFrame
     ) {
         try {
             if (stopped) return;
@@ -1827,7 +1841,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             savePhotoAndReturn(
-                    croppedFace,
+                    avatarFrame != null ? avatarFrame : croppedFace,
                     currentEmbedding,
                     mbfEmbedding
             );
@@ -1846,6 +1860,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             });
 
         } finally {
+            if (avatarFrame != null && !avatarFrame.isRecycled()) avatarFrame.recycle();
             if (!croppedFace.isRecycled()) {
                 croppedFace.recycle();
             }
@@ -1925,7 +1940,9 @@ public class FaceCaptureActivity extends AppCompatActivity
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, float[] mbfEmbedding,
                                     long session) throws IOException {
         if (isAutoCheckinMode && !recognitionGate.allows(session)) return;
-        String path = FacePhotoFiles.stage(this, targetFolder, bitmap);
+        String path = isStudentRegistration() && mbfEmbedding != null
+                ? FacePhotoFiles.stageStudentAvatar(this, bitmap)
+                : FacePhotoFiles.stage(this, targetFolder, bitmap);
         runOnUiThread(() -> {
             if (stopped || isFinishing()
                     || (isAutoCheckinMode && !recognitionGate.allows(session))) {
