@@ -139,6 +139,7 @@ final class ServerSessionCoordinator {
                 SyncWorkScheduler.cancelAllSync(context);
             }
             AccessPolicy.clearSession(context);
+            NextClassWidget.signedOut(context);
         }
     }
 }

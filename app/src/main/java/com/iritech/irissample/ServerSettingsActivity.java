@@ -1,13 +1,20 @@
 
 package com.iritech.irissample;
 
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.data.SQLiteSyncRepository;
@@ -55,6 +62,9 @@ public class ServerSettingsActivity extends AppCompatActivity {
         RadioButton radioServer =
                 findViewById(R.id.radioServer);
 
+        describe(radioStandalone, "Không cần mạng. Dữ liệu nằm trong điện thoại này.");
+        describe(radioServer, "Nhiều máy dùng chung dữ liệu. Cần mạng và tài khoản máy chủ.");
+
         // Hiển thị chế độ đã lưu
         if (prefs.isServerMode()) {
             radioServer.setChecked(true);
@@ -75,9 +85,10 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             AppNotice.makeText(
                     this,
-                    "Đã chuyển sang Standalone Mode",
+                    "Dữ liệu chỉ lưu trên máy này",
                     Toast.LENGTH_SHORT
             ).show();
+            showSections();
         });
 
         radioServer.setOnClickListener(v -> {
@@ -91,9 +102,10 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             AppNotice.makeText(
                     this,
-                    "Đã chuyển sang chế độ máy chủ",
+                    "Đã chuyển sang máy chủ chung",
                     Toast.LENGTH_SHORT
             ).show();
+            showSections();
         });
 
 
@@ -116,9 +128,8 @@ public class ServerSettingsActivity extends AppCompatActivity {
         }
 
         String savedUrl = prefs.getServerUrl();
-        editServerUrl.setText(savedUrl.isEmpty()
-                ? "http://10.0.2.2:5000/"
-                : savedUrl);
+        editServerUrl.setText(savedUrl);
+        showSections();
 
         btnSaveServer.setOnClickListener(v -> {
             try {
@@ -159,6 +170,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                 prefs.setServerUrl(url);
                 SyncApiFactory.clearCache();
+                showSections();
 
                 AppNotice.makeText(this,
                         "Đã lưu cấu hình máy chủ",
@@ -277,7 +289,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                     if (workInfos == null || workInfos.isEmpty()) {
                         txtAutoSyncStatus.setText(
-                                "Chưa có lịch tự động đồng bộ"
+                                "Đang tắt"
                         );
                         return;
                     }
@@ -298,15 +310,15 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                     if (isRunning) {
                         txtAutoSyncStatus.setText(
-                                "đồng bộ tự động đang thực hiện đồng bộ..."
+                                "Đang đồng bộ..."
                         );
                     } else if (hasActiveWork) {
                         txtAutoSyncStatus.setText(
-                                "Đã lên lịch đồng bộ tự động (chu kỳ 15 phút)"
+                                "Đang bật"
                         );
                     } else {
                         txtAutoSyncStatus.setText(
-                                "đồng bộ tự động hiện không có lịch hoạt động"
+                                "Đang tắt"
                         );
                     }
                 });
@@ -352,11 +364,36 @@ public class ServerSettingsActivity extends AppCompatActivity {
         });
     }
 
+    /** Chỉ bày phần đang dùng được: địa chỉ khi chọn máy chủ, đồng bộ khi đã đăng nhập máy chủ. */
+    private void showSections() {
+        boolean server = prefs.isServerMode();
+        String token = prefs.getAuthToken();
+        boolean signedIn = server && token != null && !token.trim().isEmpty();
+        findViewById(R.id.sectionServer).setVisibility(server ? View.VISIBLE : View.GONE);
+        findViewById(R.id.sectionSync).setVisibility(signedIn ? View.VISIBLE : View.GONE);
+    }
+
+    private void showConnection(String message, int color) {
+        txtConnectionStatus.setText(message);
+        txtConnectionStatus.setTextColor(ContextCompat.getColor(this, color));
+    }
+
+    private void describe(RadioButton choice, String hint) {
+        SpannableStringBuilder text = new SpannableStringBuilder(choice.getText());
+        text.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), 0);
+        int start = text.append("\n").length();
+        text.append(hint);
+        text.setSpan(new RelativeSizeSpan(0.875f), start, text.length(), 0);
+        text.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.colorTextSecondary)),
+                start, text.length(), 0);
+        choice.setText(text);
+    }
+
     private String validateUrl() {
         String raw = editServerUrl.getText().toString().trim();
 
         if (raw.isEmpty()) {
-            throw new IllegalArgumentException("Vui lòng nhập Server URL");
+            throw new IllegalArgumentException("Vui lòng nhập địa chỉ máy chủ");
         }
 
         return SyncApiFactory.normalizeAndValidateBaseUrl(raw);
@@ -372,11 +409,12 @@ public class ServerSettingsActivity extends AppCompatActivity {
             return;
         }
 
-        txtConnectionStatus.setText("Đang kiểm tra kết nối...");
+        showConnection("Đang kiểm tra...", R.color.colorTextSecondary);
 
         new Thread(() -> {
             HttpURLConnection connection = null;
             String result;
+            boolean connected = false;
 
             try {
                 URL url = new URL(baseUrl + "health");
@@ -388,12 +426,13 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 int status = connection.getResponseCode();
 
                 if (status >= 200 && status < 300) {
-                    result = "Kết nối thành công (HTTP " + status + ")";
+                    result = "Kết nối được máy chủ";
+                    connected = true;
                 } else {
-                    result = "Máy chủ phản hồi HTTP " + status;
+                    result = "Máy chủ có trả lời nhưng báo lỗi (mã " + status + ").";
                 }
             } catch (Exception e) {
-                result = "Kết nối thất bại. Vui lòng kiểm tra địa chỉ máy chủ và kết nối mạng.";
+                result = "Không kết nối được. Hãy kiểm tra địa chỉ và mạng.";
             } finally {
                 if (connection != null) {
                     connection.disconnect();
@@ -401,7 +440,8 @@ public class ServerSettingsActivity extends AppCompatActivity {
             }
 
             final String message = result;
-            runOnUiThread(() -> txtConnectionStatus.setText(message));
+            final int color = connected ? R.color.colorSuccess : R.color.colorDangerText;
+            runOnUiThread(() -> showConnection(message, color));
 
         }).start();
     }

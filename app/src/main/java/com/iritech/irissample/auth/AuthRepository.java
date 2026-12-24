@@ -33,7 +33,7 @@ public class AuthRepository {
 
         if (serverUrl == null || serverUrl.trim().isEmpty()) {
             throw new IllegalStateException(
-                    "Chưa cấu hình Server URL"
+                    "Chưa cấu hình địa chỉ máy chủ"
             );
         }
 

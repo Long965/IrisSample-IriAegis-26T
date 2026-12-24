@@ -195,6 +195,8 @@ public class MainActivity extends AppCompatActivity {
         schedulePanel = new SchedulePanel(findViewById(R.id.smartScheduleContent), false, this::openMenuActivity);
         if (savedInstanceState == null && AppShortcuts.SCHEDULE.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
             openMenuActivity(SmartScheduleActivity.intent(this));
+        if (savedInstanceState == null && AppShortcuts.NEXT_CLASS.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
+            schedulePanel.openNextWhenReady();
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
         findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
         findViewById(R.id.scheduleLeadRow).setOnClickListener(v -> chooseReminderLead());
@@ -383,7 +385,7 @@ public class MainActivity extends AppCompatActivity {
         if (dbHelper.isFirstLogin(currentUserEmail)) {
             String title, message;
             if ("SUPER_ADMIN".equals(currentUserRole)) {
-                title   = "Chào mừng Super Admin!";
+                title   = "Chào mừng quản trị viên!";
                 message = "Bạn đang đăng nhập lần đầu tiên.\n\n" +
                         "Vui lòng cập nhật Avatar của bạn ngay bây giờ để sử dụng đầy đủ tính năng của hệ thống.";
             } else {
@@ -391,7 +393,7 @@ public class MainActivity extends AppCompatActivity {
                 message = "Bạn đang đăng nhập lần đầu tiên.\n\n" +
                         "Vui lòng thực hiện các bước sau:\n" +
                         "1. Cập nhật Avatar\n" +
-                        "2. Đổi mật khẩu (password do Super Admin tạo)\n\n" +
+                        "2. Đổi mật khẩu (mật khẩu do quản trị viên tạo)\n\n" +
                         "Để đảm bảo bảo mật và sử dụng đầy đủ tính năng.";
             }
 
@@ -476,6 +478,7 @@ public class MainActivity extends AppCompatActivity {
         if (dashboard != null) dashboard.refresh();
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
+        NextClassWidget.signedIn(this, currentUserEmail);
         showScheduleReminders();
         if (cardMockCheckin != null) showDemoCard();
         if (cardSinhVien != null) cardSinhVien.setVisibility(

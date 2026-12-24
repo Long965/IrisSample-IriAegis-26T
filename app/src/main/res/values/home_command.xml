@@ -9,15 +9,11 @@
     <string name="home_view">Xem lớp</string>
     <string name="home_empty">Tuần này bạn không còn buổi dạy nào.</string>
     <string name="home_load">Đang tải lịch học</string>
-    <string name="home_schedule">Lịch học</string>
-    <string name="home_sync">Đồng bộ</string>
     <string name="home_global">Toàn hệ thống</string>
     <string name="home_owned">Môn bạn phụ trách</string>
     <string name="home_active">SV đang hoạt động</string>
-    <string name="home_enrolled">SV đang hoạt động</string>
     <string name="home_courses_active">Môn đang diễn ra</string>
     <string name="home_quick">Lịch giảng dạy</string>
-    <string name="home_search">Tìm môn, sinh viên…</string>
     <style name="HomeLabel">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -63,7 +59,7 @@
         <item name="android:focusable">true</item>
     </style>
     <string name="hello_teacher">Xin chào, Giảng viên</string>
-    <string name="hello_admin">Xin chào, Super Admin</string>
+    <string name="hello_admin">Xin chào, quản trị viên</string>
     <string name="hello_user">Xin chào, %1$s</string>
     <string name="detail_missing">Chưa tải được thông tin sinh viên. Hãy thử lại.</string>
     <string name="waiting_profile">Đang tải hồ sơ…</string>
@@ -79,7 +75,7 @@
     <string name="hint_cardmockcheckin">Kiểm tra trong chế độ mô phỏng</string>
     <string name="row_opensynccenter">Đồng bộ</string>
     <string name="hint_opensynccenter">Trạng thái và lịch sử đồng bộ</string>
-    <string name="row_openbackup">Sao lưu và phục hồi</string>
+    <string name="row_openbackup">Sao lưu và khôi phục</string>
     <string name="hint_openbackup">Dữ liệu trên thiết bị</string>
     <string name="row_openserver">Cấu hình máy chủ</string>
     <string name="hint_openserver">Thiết lập kết nối</string>

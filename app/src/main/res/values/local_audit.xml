@@ -4,16 +4,17 @@
     <item name="localAuditRows" type="id" />
     <item name="localAuditPrevious" type="id" />
     <item name="localAuditNext" type="id" />
-    <string name="local_audit_title">Nhật ký thao tác trên thiết bị</string>
-    <string name="local_audit_description">Nhật ký chỉ lưu trên thiết bị này, không phải xác nhận của máy chủ. STARTED là bắt đầu; SUCCESS là hoàn tất; FAILURE là thất bại. Nếu chỉ có STARTED, kết quả chưa xác định. Các dòng cùng mã thao tác thuộc cùng một lần thực hiện.</string>
+    <string name="local_audit_title">Nhật ký thao tác</string>
+    <string name="local_audit_description">Các lần sao lưu, khôi phục và xuất tệp trên máy này. Dòng chỉ có “Bắt đầu” mà không có kết quả nghĩa là thao tác chưa rõ đã xong hay chưa.</string>
+    <string name="local_audit_empty">Chưa có thao tác nào</string>
     <string name="local_audit_previous">Trang trước</string>
     <string name="local_audit_next">Trang sau</string>
     <string name="local_audit_loading">Đang tải nhật ký…</string>
     <string name="local_audit_unavailable">Không thể đọc nhật ký. Mở lại màn hình để thử lại.</string>
-    <string name="local_audit_page">Trang %1$d · %2$d sự kiện</string>
-    <string name="local_audit_row">%1$s\nTài khoản: %2$s\nThao tác: %3$s\nKết quả: %4$s\nMã thao tác: %5$s\nĐối tượng: %6$s · %7$s</string>
+    <string name="local_audit_page">Trang %1$d · %2$d thao tác</string>
+    <string name="local_audit_row">%3$s · %4$s\n%1$s\nTài khoản: %2$s\nĐối tượng: %6$s · %7$s\nMã thao tác: %5$s</string>
     <string name="local_audit_transfers">Tệp và sao lưu</string>
     <string name="local_audit_mutations">Thay đổi dữ liệu</string>
-    <string name="local_mutation_description">Lịch sử thay đổi đã lưu thành công trên thiết bị, không phải xác nhận của máy chủ. Chỉ hiển thị phạm vi cục bộ hoặc tài khoản và máy chủ đang đăng nhập. Lịch sử này nằm trong dữ liệu sao lưu và có thể thay đổi khi khôi phục; không ghi các lần thao tác thất bại.</string>
-    <string name="local_mutation_row">%1$s\nTài khoản: %2$s\nThao tác: %3$s\nKết quả: %4$s\nMã sự kiện: %5$s\nĐối tượng: %6$s\nMôn: %7$s</string>
+    <string name="local_mutation_description">Các thay đổi đã lưu trên máy này. Khôi phục bản sao lưu có thể làm lịch sử này thay đổi.</string>
+    <string name="local_mutation_row">%3$s · %4$s\n%1$s\nTài khoản: %2$s\nĐối tượng: %6$s\nMôn: %7$s\nMã sự kiện: %5$s</string>
 </resources>

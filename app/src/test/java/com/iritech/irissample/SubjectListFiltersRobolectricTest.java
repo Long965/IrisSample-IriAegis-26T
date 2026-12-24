@@ -21,8 +21,8 @@ import static org.junit.Assert.*;
 @Config(sdk=29)
 public class SubjectListFiltersRobolectricTest {
     private DatabaseHelper db;
-    private ActivityController<? extends SubjectListActivity> controller;
-    private SubjectListActivity activity;
+    private ActivityController<MainActivity> controller;
+    private MainActivity activity;
     private String first, second;
     
 
@@ -51,10 +51,14 @@ public class SubjectListFiltersRobolectricTest {
     }
     private void launch(String email, Bundle state) {
         if (!email.equals(AccessPolicy.email())) AccessPolicy.signIn(email);
-        Intent intent=new Intent(RuntimeEnvironment.getApplication(), SubjectListActivity.class);
+        RuntimeEnvironment.getApplication().getSharedPreferences("demo_data", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("seeded", true).commit(); // không tự tạo môn mẫu
+        Intent intent=new Intent(RuntimeEnvironment.getApplication(), MainActivity.class);
         intent.putExtra("USER_EMAIL", email);
-        controller=Robolectric.buildActivity(SubjectListActivity.class,intent).create(state);
+        controller=Robolectric.buildActivity(MainActivity.class,intent);
+        if (state==null) controller.setup(); else controller.setup(state);
         activity=controller.get();
+        activity.findViewById(R.id.btnMonHoc).performClick();
         idle();
         assertFalse(activity.isFinishing());
     }
@@ -70,26 +74,35 @@ public class SubjectListFiltersRobolectricTest {
         return ((RecyclerView)activity.findViewById(R.id.recyclerSubjects)).getAdapter().getItemCount();
     }
 
-    @Test public void toolbarBackReturnsToPreviousScreen() {
-        launch("one@example.invalid", null);
-        androidx.appcompat.widget.Toolbar toolbar = activity.findViewById(R.id.toolbar);
-        for (int i = 0; i < toolbar.getChildCount(); i++) {
-            android.view.View child = toolbar.getChildAt(i);
-            if (activity.getString(R.string.feature_back).contentEquals(
-                    String.valueOf(child.getContentDescription()))) {
-                assertTrue(child.performClick());
-                assertTrue(activity.isFinishing());
-                return;
-            }
-        }
-        fail("Missing accessible back arrow");
+    private void pick(Spinner spinner, int position) {
+        spinner.setSelection(position);
+        spinner.getOnItemSelectedListener().onItemSelected(spinner, null, position, position);
+        idle();
     }
-
-    private void deleteFirstSubject() throws Exception {
-        java.lang.reflect.Method method = SubjectListActivity.class.getDeclaredMethod("deleteSubject",
-                com.iritech.irissample.model.SubjectWithSchedules.class);
-        method.setAccessible(true);
-        method.invoke(activity, new com.iritech.irissample.model.SubjectWithSchedules("A", "QA", first));
+    private android.view.View row(int position) {
+        RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
+        RecyclerView.Adapter adapter = list.getAdapter();
+        RecyclerView.ViewHolder holder = adapter.createViewHolder(list, adapter.getItemViewType(position));
+        adapter.bindViewHolder(holder, position);
+        return holder.itemView;
+    }
+    private android.view.View rowA() {
+        pick(instructor(), 1); assertEquals(1, count());
+        return row(0);
+    }
+    private void discardStarted() {
+        while (Shadows.shadowOf(activity).getNextStartedActivity() != null) { }
+    }
+    /** Chọn một mục trong menu ⋮ của môn A rồi trả về hộp thoại vừa mở. */
+    private AlertDialog menu(int item) {
+        rowA().findViewById(R.id.btnMoreOptions).performClick();
+        android.widget.PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        Shadows.shadowOf(popup).getOnMenuItemClickListener().onMenuItemClick(popup.getMenu().findItem(item));
+        idle();
+        return (AlertDialog) ShadowAlertDialog.getLatestDialog();
+    }
+    private void press(AlertDialog dialog) {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
     }
     private int rows(String table, String where) {
         try (android.database.Cursor c = db.getReadableDatabase().rawQuery(
@@ -102,20 +115,8 @@ public class SubjectListFiltersRobolectricTest {
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('QA-DELETE','A')");
         db.getWritableDatabase().execSQL("INSERT INTO checkin_history(student_id,subject_id) VALUES('QA-DELETE','A')");
     }
-    @Test public void localCourseExplainsUnavailableOnlineSessions() {
-        launch("super@example.invalid", null);
-        RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
-        RecyclerView.Adapter adapter = list.getAdapter();
-        RecyclerView.ViewHolder holder = adapter.createViewHolder(list, adapter.getItemViewType(0));
-        adapter.bindViewHolder(holder, 0); holder.itemView.performClick(); idle();
-        android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        assertNotNull(dialog);
-        assertTrue(dialog.findViewById(R.id.subjectDetailLegacyReports).isEnabled());
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-    }
-
-    @Test public void deletionCommitsChildrenAndActorHistoryTogether() throws Exception {
-        seedDeletionChildren(); launch("one@example.invalid",null); deleteFirstSubject();
+    @Test public void deletionCommitsChildrenAndActorHistoryTogether() {
+        seedDeletionChildren(); launch("one@example.invalid",null); press(menu(R.id.action_delete_subject));
         assertEquals(0,rows("subjects","subject_id='A'"));
         assertEquals(0,rows("enrollments","subject_id='A'"));
         assertEquals(0,rows("checkin_history","subject_id='A'"));
@@ -125,37 +126,45 @@ public class SubjectListFiltersRobolectricTest {
             assertEquals("A",c.getString(1)); assertEquals("A",c.getString(2)); assertFalse(c.moveToNext());
         }
     }
-    @Test public void deletionAuditFailurePreservesSubjectAndChildren() throws Exception {
-        seedDeletionChildren(); launch("super@example.invalid",null);
-        db.getWritableDatabase().execSQL("CREATE TRIGGER qa_deny_delete_event BEFORE INSERT ON local_mutation_events BEGIN SELECT RAISE(ABORT,'QA audit unavailable'); END");
-        deleteFirstSubject();
+    private void assertNothingDeleted() {
         assertEquals(1,rows("subjects","subject_id='A'"));
         assertEquals(1,rows("enrollments","subject_id='A'"));
         assertEquals(1,rows("checkin_history","subject_id='A'"));
         assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
     }
-    @Test public void deletionRejectsSameEmailNewSession() throws Exception {
-        launch("super@example.invalid",null);
-        AccessPolicy.signOut(); AccessPolicy.signIn("super@example.invalid"); deleteFirstSubject();
-        assertEquals(1,rows("subjects","subject_id='A'"));
-        assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
+    @Test public void deletionAuditFailurePreservesSubjectAndChildren() {
+        seedDeletionChildren(); launch("super@example.invalid",null);
+        db.getWritableDatabase().execSQL("CREATE TRIGGER qa_deny_delete_event BEFORE INSERT ON local_mutation_events BEGIN SELECT RAISE(ABORT,'QA audit unavailable'); END");
+        press(menu(R.id.action_delete_subject)); assertNothingDeleted();
     }
-    @Test public void deletionRejectsDifferentAuthorizedPrincipal() throws Exception {
-        launch("super@example.invalid",null); AccessPolicy.signIn("one@example.invalid"); deleteFirstSubject();
-        assertEquals(1,rows("subjects","subject_id='A'"));
-        assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
+    @Test public void deletionParentFailurePreservesChildren() {
+        seedDeletionChildren(); launch("super@example.invalid",null);
+        db.getWritableDatabase().execSQL("CREATE TRIGGER qa_deny_subject_delete BEFORE DELETE ON subjects BEGIN SELECT RAISE(ABORT,'QA delete unavailable'); END");
+        press(menu(R.id.action_delete_subject)); assertNothingDeleted();
     }
-    @Test public void deletionRejectsRevokedAssignment() throws Exception {
-        launch("one@example.invalid",null);
+    @Test public void openDeleteDialogRejectsSameEmailNewSession() {
+        seedDeletionChildren(); launch("super@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_delete_subject);
+        AccessPolicy.signOut(); AccessPolicy.signIn("super@example.invalid");
+        press(dialog); assertNothingDeleted();
+    }
+    @Test public void openDeleteDialogRejectsDifferentAuthorizedPrincipal() {
+        seedDeletionChildren(); launch("super@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_delete_subject);
+        AccessPolicy.signIn("one@example.invalid");
+        press(dialog); assertNothingDeleted();
+    }
+    @Test public void openDeleteDialogRejectsRevokedAssignment() {
+        seedDeletionChildren(); launch("one@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_delete_subject);
         db.getWritableDatabase().execSQL("UPDATE subjects SET instructor_id=? WHERE subject_id='A'",new Object[]{second});
-        deleteFirstSubject();
-        assertEquals(1,rows("subjects","subject_id='A'"));
-        assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
+        press(dialog); assertNothingDeleted();
     }
-    @Test public void deletionMissingTargetDoesNotInventHistory() throws Exception {
+    @Test public void deletionMissingTargetDoesNotInventHistory() {
         launch("super@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_delete_subject);
         db.getWritableDatabase().delete("subjects","subject_id=?",new String[]{"A"});
-        deleteFirstSubject(); assertFalse(db.deleteSubject("A"));
+        press(dialog); assertFalse(db.deleteSubject("A"));
         assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
     }
     @Test public void deletionRespectsOuterRollback() {
@@ -164,19 +173,7 @@ public class SubjectListFiltersRobolectricTest {
         connection.beginTransaction();
         try { assertTrue(db.deleteSubject("A")); }
         finally { connection.endTransaction(); }
-        assertEquals(1,rows("subjects","subject_id='A'"));
-        assertEquals(1,rows("enrollments","subject_id='A'"));
-        assertEquals(1,rows("checkin_history","subject_id='A'"));
-        assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
-    }
-    @Test public void deletionParentFailurePreservesChildren() throws Exception {
-        seedDeletionChildren(); launch("super@example.invalid",null);
-        db.getWritableDatabase().execSQL("CREATE TRIGGER qa_deny_subject_delete BEFORE DELETE ON subjects BEGIN SELECT RAISE(ABORT,'QA delete unavailable'); END");
-        deleteFirstSubject();
-        assertEquals(1,rows("subjects","subject_id='A'"));
-        assertEquals(1,rows("enrollments","subject_id='A'"));
-        assertEquals(1,rows("checkin_history","subject_id='A'"));
-        assertEquals(0,rows("local_mutation_events","action='SUBJECT_DELETE'"));
+        assertNothingDeleted();
     }
     @Test public void duplicateNamesStayDistinctAndFiltersIntersectAccentInsensitiveSearch() {
         launch("super@example.invalid",null);
@@ -184,14 +181,14 @@ public class SubjectListFiltersRobolectricTest {
         assertEquals(3,instructor().getCount());
         assertNotEquals(instructor().getItemAtPosition(1).toString(), instructor().getItemAtPosition(2).toString());
         search().setText("giai tich"); assertEquals(2,count());
-        instructor().setSelection(1); assertEquals(1,count());
-        assignment().setSelection(2); assertEquals(0,count());
-        instructor().setSelection(0); search().setText(""); assertEquals(1,count());
-        assignment().setSelection(1); assertEquals(2,count());
+        pick(instructor(), 1); assertEquals(1,count());
+        pick(assignment(), 2); assertEquals(0,count());
+        pick(instructor(), 0); search().setText(""); assertEquals(1,count());
+        pick(assignment(), 1); assertEquals(2,count());
     }
     @Test public void recreationRestoresStableInstructorSearchAndAssignment() {
         launch("super@example.invalid",null);
-        instructor().setSelection(2); assignment().setSelection(1); search().setText("giai");
+        pick(instructor(), 2); pick(assignment(), 1); search().setText("giai");
         assertEquals(1,count());
         String label=instructor().getSelectedItem().toString();
         Bundle state=new Bundle(); controller.saveInstanceState(state).destroy(); controller=null;
@@ -206,185 +203,80 @@ public class SubjectListFiltersRobolectricTest {
         assertTrue(instructor().getItemAtPosition(1).toString().contains(first));
         assertFalse(instructor().getItemAtPosition(1).toString().contains(second));
         search().setText("B"); assertEquals(0,count());
-        search().setText(""); assignment().setSelection(2); assertEquals(0,count());
+        search().setText(""); pick(assignment(), 2); assertEquals(0,count());
     }
     @Test public void missingRestoredInstructorFallsBackToAllWithinScope() {
-        Bundle state=new Bundle(); state.putString("subject_filter_instructor","removed-instructor");
-        state.putInt("subject_filter_assignment",2);
-        Bundle identity=ExistingStudentEnrollmentRepository.identity(RuntimeEnvironment.getApplication());
-        identity.putString(SubjectCsvImportViewModel.ROLE,"SUPER_ADMIN");
-        state.putBundle("subject_list_identity",identity);
+        launch("super@example.invalid",null);
+        pick(instructor(), 2); pick(assignment(), 1); assertEquals(1,count());
+        Bundle state=new Bundle(); controller.saveInstanceState(state).destroy(); controller=null;
+        db.getWritableDatabase().execSQL("UPDATE subjects SET instructor_id=NULL WHERE subject_id='B'");
         launch("super@example.invalid",state);
         assertEquals(0,instructor().getSelectedItemPosition()); assertEquals(1,count());
     }
 
-    private AlertDialog openFirstDetail() {
-        RecyclerView list=activity.findViewById(R.id.recyclerSubjects);
-        SubjectWithSchedulesAdapter adapter=(SubjectWithSchedulesAdapter)list.getAdapter();
-        SubjectWithSchedulesAdapter.ViewHolder holder=adapter.onCreateViewHolder(list,0);
-        adapter.onBindViewHolder(holder,0);
-        holder.itemView.performClick(); idle();
-        return (AlertDialog)ShadowAlertDialog.getLatestDialog();
-    }
-    private AlertDialog openAssignment() {
-        launch("super@example.invalid",null);
-        instructor().setSelection(1); assertEquals(1,count());
-        AlertDialog detail=openFirstDetail();
-        detail.getButton(AlertDialog.BUTTON_NEUTRAL).performClick(); idle();
-        return (AlertDialog)ShadowAlertDialog.getLatestDialog();
-    }
-    @Test public void assignmentDialogCannotWriteAfterPrincipalChanges() {
-        AlertDialog dialog=openAssignment();
-        assertTrue(db.insertSuperAdmin("other@example.invalid", "test-password", "Other", "", "", "", null, ""));
-        AccessPolicy.signIn("other@example.invalid");
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
+    private String instructorOfA() {
         try (android.database.Cursor row=db.getSubjectById("A")) {
             assertTrue(row.moveToFirst());
-            assertEquals(first,row.getString(row.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID)));
+            return row.getString(row.getColumnIndexOrThrow(DatabaseHelper.COL_SUBJECT_INSTRUCTOR_ID));
         }
     }
+    @Test public void assignmentDialogCannotWriteAfterPrincipalChanges() {
+        launch("super@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_assign_instructor);
+        assertTrue(db.insertSuperAdmin("other@example.invalid", "test-password", "Other", "", "", "", null, ""));
+        AccessPolicy.signIn("other@example.invalid");
+        press(dialog); assertEquals(first,instructorOfA());
+        assertEquals(activity.getString(R.string.subject_access_changed),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+    }
     @Test public void assignmentDialogCannotWriteAfterCourseDeleted() {
-        AlertDialog dialog=openAssignment();
+        launch("super@example.invalid",null);
+        AlertDialog dialog=menu(R.id.action_assign_instructor);
         db.getWritableDatabase().delete("subjects","subject_id=?",new String[]{"A"});
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
+        press(dialog);
         assertEquals(activity.getString(R.string.subject_access_changed),
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
     @Test public void localAssignmentReportsLocalSave() {
-        AlertDialog dialog=openAssignment();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); idle();
+        launch("super@example.invalid",null);
+        press(menu(R.id.action_assign_instructor));
         assertEquals(activity.getString(R.string.subject_assignment_saved),
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
-    private void until(java.util.function.BooleanSupplier done) throws Exception {
-        long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        do { idle(); if(done.getAsBoolean()) return; Thread.sleep(10); } while(System.nanoTime()<deadline);
-        fail("Assignment directory did not finish");
-    }
-    private Spinner dialogSpinner(android.view.View view) {
-        if(view instanceof Spinner) return (Spinner)view;
-        if(view instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group=(android.view.ViewGroup)view;
-            for(int i=0;i<group.getChildCount();i++) { Spinner found=dialogSpinner(group.getChildAt(i)); if(found!=null) return found; }
-        }
-        return null;
-    }
-    private void assertRoute(AlertDialog dialog, int button, Class<?> screen) {
-        dialog.findViewById(button).performClick(); idle();
-        Intent route=Shadows.shadowOf(activity).getNextStartedActivity();
-        assertNotNull(route);
-        assertEquals(screen.getName(),route.getComponent().getClassName());
-        assertEquals("A",route.getStringExtra("subject_id"));
-        assertEquals(AccessPolicy.email(),route.getStringExtra("USER_EMAIL"));
-    }
 
-    @Test public void subjectRowOpensHistoryWithoutASeparateDialog() {
-        launch("one@example.invalid", null);
-        RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
-        RecyclerView.Adapter adapter = list.getAdapter();
-        RecyclerView.ViewHolder holder = adapter.createViewHolder(list, adapter.getItemViewType(0));
-        adapter.bindViewHolder(holder, 0);
-        android.view.View history = holder.itemView.findViewById(R.id.subjectDetailLegacyReports);
-        assertEquals(android.view.View.VISIBLE, history.getVisibility());
-        assertTrue(history.performClick());
-        idle();
-        Intent target = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertNotNull(target);
-        assertEquals(AttendanceManagementActivity.class.getName(), target.getComponent().getClassName());
-        assertEquals("A", target.getStringExtra("subject_id"));
-    }
-
-    @Test @Config(application=android.app.Application.class)
-    public void detailReusesScopedRosterImportAndReportRoutes() {
-        prefs().setServerMode(true); prefs().setAuthToken("synthetic-route-access");
-        prefs().setServerUrl("https://server.example.invalid/");
-        prefs().setServerAccountId(first);
+    private static final int[] ROUTES={R.id.btnViewStudents,R.id.subjectDetailLegacyReports,R.id.btnImportStudents};
+    @Test public void rowButtonsOpenTheScreensOfThatSubject() {
         launch("one@example.invalid",null);
-        AlertDialog dialog=openFirstDetail();
-        assertTrue(dialog.isShowing());
-        assertEquals(android.view.View.GONE, dialog.findViewById(R.id.subjectDetailImport).getVisibility());
-        assertEquals(android.view.View.GONE, dialog.findViewById(R.id.subjectDetailTemplate).getVisibility());
-        assertRoute(dialog,R.id.subjectDetailStudents,StudentListActivity.class);
-        assertRoute(dialog,R.id.subjectDetailImport,ImportCsvActivity.class);
-        assertRoute(dialog,R.id.subjectDetailTemplate,CsvTemplateActivity.class);
-        assertRoute(dialog,R.id.subjectDetailLegacyReports,AttendanceManagementActivity.class);
-        dialog.dismiss();
-    }
-    @Test public void openDetailCannotNavigateAfterAssignmentRevoked() {
-        launch("one@example.invalid",null);
-        AlertDialog dialog=openFirstDetail();
-        AccessPolicy.signIn("super@example.invalid");
-        assertTrue(db.assignInstructor("A",second));
-        AccessPolicy.signIn("one@example.invalid");
-        dialog.findViewById(R.id.subjectDetailStudents).performClick();
-        dialog.findViewById(R.id.subjectDetailImport).performClick();
-        dialog.findViewById(R.id.subjectDetailTemplate).performClick();
-        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        dialog.dismiss();
-    }
-    @Test public void openDetailCannotNavigateWithDifferentPrincipalEvenWhenAuthorized() {
-        launch("one@example.invalid",null);
-        AlertDialog dialog=openFirstDetail();
-        AccessPolicy.signIn("super@example.invalid");
-        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        AccessPolicy.signOut();
-        dialog.findViewById(R.id.subjectDetailImport).performClick(); idle();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        dialog.dismiss();
-    }
-    @Test public void openDetailCannotNavigateToDeletedCourseEvenAsSuperAdmin() {
-        launch("super@example.invalid",null);
-        search().setText("A");
-        // The search also matches the shared instructor name; select the assigned instructor.
-        instructor().setSelection(1); assertEquals(1,count());
-        AlertDialog dialog=openFirstDetail();
-        db.getWritableDatabase().delete("subjects","subject_id=?",new String[]{"A"});
-        dialog.findViewById(R.id.subjectDetailLegacyReports).performClick(); idle();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        dialog.dismiss();
-    }
-
-    @Test public void importRouteCarriesOriginalIdentityAndRole() {
-        launch("one@example.invalid",null);
-        activity.findViewById(R.id.btnImportSubjectsCsv).performClick();
-        Intent route=Shadows.shadowOf(activity).getNextStartedActivity();
-        assertNotNull(route); assertEquals(SubjectCsvImportActivity.class.getName(),route.getComponent().getClassName());
-        assertEquals("one@example.invalid",route.getStringExtra("USER_EMAIL"));
-        Bundle identity=route.getBundleExtra(SubjectCsvImportActivity.IDENTITY);
-        assertNotNull(identity); assertEquals("ADMIN",identity.getString(SubjectCsvImportViewModel.ROLE));
-        assertTrue(new ExistingStudentEnrollmentRepository(activity,null,identity).sameIdentity());
-    }
-
-    @Test public void changedServerBlocksImportAndOpenDetailRoutes() {
-        launch("one@example.invalid",null); AlertDialog dialog=openFirstDetail();
-        prefs().setServerUrl("https://other.example.invalid");
-        activity.findViewById(R.id.btnImportSubjectsCsv).performClick();
-        dialog.findViewById(R.id.subjectDetailStudents).performClick(); idle();
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity()); dialog.dismiss();
-        activity.onResume(); assertTrue(activity.isFinishing()); assertEquals(0,count());
-    }
-
-    @Test public void recreationCannotAdoptChangedServerOrPromotedRole() {
-        for (int change=0;change<2;change++) {
-            launch("one@example.invalid",null);
-            Bundle saved=new Bundle(); controller.saveInstanceState(saved).destroy(); controller=null;
-            if (change==0) prefs().setServerUrl("https://other.example.invalid");
-            else db.getWritableDatabase().execSQL("UPDATE admin SET role='SUPER_ADMIN' WHERE email='one@example.invalid'");
-            controller=Robolectric.buildActivity(SubjectListActivity.class,
-                    new Intent().putExtra("USER_EMAIL","one@example.invalid")).create(saved);
-            assertTrue(controller.get().isFinishing()); controller.destroy(); controller=null;
-            prefs().setServerUrl("");
+        Class<?>[] screens={StudentListActivity.class,AttendanceManagementActivity.class,ImportCsvActivity.class};
+        android.view.View row=rowA(); discardStarted();
+        for (int i=0;i<ROUTES.length;i++) {
+            row.findViewById(ROUTES[i]).performClick(); idle();
+            Intent route=Shadows.shadowOf(activity).getNextStartedActivity();
+            assertNotNull(route); assertEquals(screens[i].getName(),route.getComponent().getClassName());
+            assertEquals("A",route.getStringExtra("subject_id"));
+            assertEquals("one@example.invalid",route.getStringExtra("USER_EMAIL"));
         }
     }
-
-    @Test public void recreationRejectsSameEmailNewSession() {
-        launch("super@example.invalid",null);
-        Bundle saved=new Bundle(); controller.saveInstanceState(saved).destroy(); controller=null;
-        AccessPolicy.signOut(); AccessPolicy.signIn("super@example.invalid");
-        controller=Robolectric.buildActivity(SubjectListActivity.class,
-                new Intent().putExtra("USER_EMAIL","super@example.invalid")).create(saved);
-        assertTrue(controller.get().isFinishing());
+    private void assertRoutesBlocked(android.view.View row) {
+        discardStarted();
+        for (int route:ROUTES) row.findViewById(route).performClick();
+        idle(); assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+    @Test public void rowButtonsAreBlockedAfterAssignmentRevoked() {
+        launch("one@example.invalid",null); android.view.View row=rowA();
+        db.getWritableDatabase().execSQL("UPDATE subjects SET instructor_id=? WHERE subject_id='A'",new Object[]{second});
+        assertRoutesBlocked(row);
+    }
+    @Test public void rowButtonsAreBlockedForAnotherPrincipal() {
+        launch("one@example.invalid",null); android.view.View row=rowA();
+        AccessPolicy.signIn("super@example.invalid"); assertRoutesBlocked(row);
+    }
+    @Test public void rowButtonsAreBlockedForDeletedCourse() {
+        launch("super@example.invalid",null); android.view.View row=rowA();
+        db.getWritableDatabase().delete("subjects","subject_id=?",new String[]{"A"}); assertRoutesBlocked(row);
+    }
+    @Test public void rowButtonsAreBlockedAfterServerChanged() {
+        launch("one@example.invalid",null); android.view.View row=rowA();
+        prefs().setServerUrl("https://other.example.invalid"); assertRoutesBlocked(row);
     }
 }

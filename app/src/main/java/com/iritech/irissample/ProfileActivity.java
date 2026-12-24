@@ -253,12 +253,12 @@ public class ProfileActivity extends AppCompatActivity {
 
             String role = cursor.getString(cursor.getColumnIndexOrThrow("role"));
             currentUserRole = role;
-            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Giảng viên"));
+            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Quản trị viên" : "Giảng viên"));
 
             if ("SUPER_ADMIN".equals(role)) {
                 textViewEmployeeCode.setVisibility(View.GONE);
                 ((TextView) findViewById(R.id.textViewEmailHint))
-                        .setText("* Email Super Admin không thể thay đổi");
+                        .setText("* Email quản trị viên không thể thay đổi");
             } else {
                 int codeIdx = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
                 if (codeIdx != -1) {

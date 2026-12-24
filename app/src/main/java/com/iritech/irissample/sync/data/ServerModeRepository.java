@@ -83,7 +83,7 @@ public class ServerModeRepository {
      */
     public void checkinFaceOnline(String studentId, String subjectId, String checkinTime, String checkinDate, String uuid, File photoFile, final ApiCallback<CheckinFaceResponse> callback) {
         if (apiService == null) {
-            if (callback != null) callback.onError("Dịch vụ API chưa được khởi tạo hoặc chưa cấu hình Server URL", "SERVICE_UNAVAILABLE");
+            if (callback != null) callback.onError("Dịch vụ API chưa được khởi tạo hoặc chưa cấu hình địa chỉ máy chủ", "SERVICE_UNAVAILABLE");
             return;
         }
 
@@ -109,7 +109,7 @@ public class ServerModeRepository {
                             if (callback != null) {
                                 ServerError error = ServerError.read("/api/v1/attendance/face", response);
                                 String msg = response.code() == 422 ? "Khuôn mặt không khớp hoặc chưa ghi danh môn học" :
-                                             response.code() == 503 ? "Hệ thống nhận diện Server tạm thời không khả dụng" :
+                                             response.code() == 503 ? "Hệ thống nhận diện trên máy chủ tạm thời không khả dụng" :
                                              "Lỗi máy chủ (" + response.code() + ")";
                                 callback.onError(error.callbackMessage(msg), error.callbackCode(response.code()));
                             }
@@ -172,7 +172,7 @@ public class ServerModeRepository {
                         } else {
                             ServerError error = ServerError.read("/api/v1/students", response);
                             if (callback != null) {
-                                String msg = response.code() == 409 ? "Mã sinh viên đã tồn tại trên Server" :
+                                String msg = response.code() == 409 ? "Mã sinh viên đã tồn tại trên máy chủ" :
                                              response.code() == 422 ? "Dữ liệu đăng ký không hợp lệ." :
                                              "Đăng ký thất bại (" + response.code() + ")";
                                 callback.onError(error.callbackMessage(msg), error.callbackCode(response.code()));

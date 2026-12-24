@@ -87,7 +87,7 @@ public class EmailService {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
         if (!prefs.isServerMode() || prefs.getAuthToken() == null
                 || prefs.getAuthToken().trim().isEmpty()) {
-            if (callback != null) callback.onError("Cần đăng nhập Server để gửi email báo cáo");
+            if (callback != null) callback.onError("Cần đăng nhập máy chủ để gửi email báo cáo");
             return;
         }
         Context appContext = context.getApplicationContext();
@@ -208,20 +208,20 @@ public class EmailService {
      * @param adminCode Mã số giảng viên
      */
     public static void sendAccountCreatedEmail(String recipientEmail, String fullName, String adminCode) {
-        String subject = "Tài khoản Admin đã được tạo - " + SENDER_NAME;
+        String subject = "Tài khoản giảng viên đã được tạo - " + SENDER_NAME;
         String body = "<html><body style='font-family: Arial, sans-serif;'>" +
                 "<p>Xin chào <strong>" + fullName + "</strong>,</p>" +
-                "<p>Super Admin đã tạo tài khoản Admin cho bạn trên hệ thống " + SENDER_NAME + ".</p>" +
+                "<p>Quản trị viên đã tạo tài khoản giảng viên cho bạn trên hệ thống " + SENDER_NAME + ".</p>" +
                 "<h3>Thông tin đăng nhập:</h3>" +
                 "<ul>" +
                 "<li>Email: " + recipientEmail + "</li>" +
                 "<li><strong>Mã số giảng viên: " + adminCode + "</strong></li>" +
-                "<li>Mật khẩu: <em>(Super Admin sẽ cung cấp trực tiếp cho bạn)</em></li>" +
+                "<li>Mật khẩu: <em>(Quản trị viên sẽ cung cấp trực tiếp cho bạn)</em></li>" +
                 "</ul>" +
                 "<div style='background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 15px 0;'>" +
                 "<h4 style='margin-top: 0; color: #856404;'>LƯU Ý QUAN TRỌNG:</h4>" +
                 "<ul style='margin-bottom: 0;'>" +
-                "<li>Vui lòng liên hệ Super Admin để nhận mật khẩu</li>" +
+                "<li>Vui lòng liên hệ quản trị viên để nhận mật khẩu</li>" +
                 "<li>Đăng nhập và đổi mật khẩu ngay sau lần đăng nhập đầu tiên</li>" +
                 "<li>Không chia sẻ mật khẩu với bất kỳ ai</li>" +
                 "<li>Xác thực bằng Device Lock (Vân tay/PIN thiết bị) khi thực hiện các thao tác quan trọng</li>" +
@@ -305,11 +305,11 @@ public class EmailService {
         String subject = "Thông tin tài khoản đã được cập nhật - " + SENDER_NAME;
         String body = "<html><body style='font-family: Arial, sans-serif;'>" +
                 "<p>Xin chào <strong>" + fullName + "</strong>,</p>" +
-                "<p>Super Admin đã cập nhật thông tin tài khoản của bạn trên hệ thống " + SENDER_NAME + ".</p>" +
+                "<p>Quản trị viên đã cập nhật thông tin tài khoản của bạn trên hệ thống " + SENDER_NAME + ".</p>" +
                 "<h3>Các thay đổi:</h3>" +
                 "<p>" + changesDescription.replace("\n", "<br/>") + "</p>" +
                 "<div style='background-color: #f8d7da; border-left: 4px solid #dc3545; padding: 12px; margin: 15px 0;'>" +
-                "<p style='margin: 0; color: #721c24;'>Nếu bạn không yêu cầu thay đổi này, vui lòng liên hệ với Super Admin ngay lập tức.</p>" +
+                "<p style='margin: 0; color: #721c24;'>Nếu bạn không yêu cầu thay đổi này, vui lòng liên hệ với quản trị viên ngay lập tức.</p>" +
                 "</div>" +
                 "<p style='margin-top: 20px;'>" +
                 "<a href='" + APP_REDIRECT_URL + "' style='display: inline-block; padding: 12px 24px; background-color: #2196F3; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;'>" +
@@ -333,7 +333,7 @@ public class EmailService {
         String subject = "Tài khoản đã bị xóa - " + SENDER_NAME;
         String body = "<html><body style='font-family: Arial, sans-serif;'>" +
                 "<p>Xin chào <strong>" + fullName + "</strong>,</p>" +
-                "<p>Tài khoản Admin của bạn trên hệ thống " + SENDER_NAME + " đã bị Super Admin xóa.</p>" +
+                "<p>Tài khoản giảng viên của bạn trên hệ thống " + SENDER_NAME + " đã bị quản trị viên xóa.</p>" +
                 "<h3>Thông tin:</h3>" +
                 "<ul>" +
                 "<li>Email: " + recipientEmail + "</li>" +
@@ -342,7 +342,7 @@ public class EmailService {
                 "<div style='background-color: #f8d7da; border-left: 4px solid #dc3545; padding: 12px; margin: 15px 0;'>" +
                 "<p style='margin: 0; color: #721c24;'>Bạn sẽ không thể đăng nhập vào hệ thống bằng tài khoản này nữa.</p>" +
                 "</div>" +
-                "<p>Nếu bạn cho rằng đây là một sai sót, vui lòng liên hệ với Super Admin để được hỗ trợ.</p>" +
+                "<p>Nếu bạn cho rằng đây là một sai sót, vui lòng liên hệ với quản trị viên để được hỗ trợ.</p>" +
                 "<p style='margin-top: 30px;'>Trân trọng,<br/>" + SENDER_NAME + "</p>" +
                 "</body></html>";
         

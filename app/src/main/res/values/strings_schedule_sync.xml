@@ -1,19 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
  <string name="schedule_title">Lịch dạy</string>
- <string name="schedule_notice">Lịch giảng dạy được phân công · giờ Việt Nam. Bấm vào lớp để mở điểm danh; các bước xác thực và quy định giờ điểm danh vẫn áp dụng. Lịch sai định dạng không được tự suy đoán.</string>
  <string name="schedule_current">Lớp đang diễn ra: %1$s\n%2$s · Mở điểm danh</string>
  <string name="schedule_upcoming">Sắp tới: %1$s\n%2$s · Xem lớp</string>
  <string name="schedule_ended">Lớp vừa kết thúc: %1$s\n%2$s · Kiểm tra buổi điểm danh</string>
- <string name="schedule_none_now">Chưa có lớp được phân công đang diễn ra hoặc bắt đầu trong 60 phút tới.</string>
- <string name="schedule_empty">Chưa có lịch hợp lệ trong 8 ngày tới. Kiểm tra phân công, thứ/giờ và ngày học kỳ.</string>
  <string name="schedule_error">Chưa tải được lịch học. Vui lòng mở lại màn hình.</string>
  <string name="schedule_enable">Bật nhắc lịch</string>
  <string name="schedule_disable">Tắt nhắc lịch</string>
  <string name="schedule_enabled">Đang bật nhắc trước %1$d phút và khi hết tiết.</string>
  <string name="schedule_disabled">Nhắc trước giờ học %1$d phút và khi hết tiết.</string>
  <string name="schedule_blocked">Thông báo đang bị hệ thống chặn. Cho phép thông báo trong cài đặt Android để nhận nhắc lịch.</string>
- <string name="schedule_before">Sắp đến giờ giảng dạy</string>
  <string name="schedule_end">Đã hết tiết — rà soát buổi điểm danh</string>
  <string name="schedule_before_lead">Còn %1$d phút đến giờ dạy</string>
  <string name="schedule_before_body">%1$s · bắt đầu lúc %2$s</string>
@@ -30,7 +26,6 @@
  <string name="sync_center_counts">Chờ gửi: %1$d bản ghi\nGửi thất bại: %2$d\nCập nhật máy chủ đang đợi áp dụng: %3$d</string>
  <string name="sync_center_online">Mạng: đã kết nối</string>
  <string name="sync_center_offline">Mạng: chưa kết nối — dữ liệu tiếp tục được giữ trong hàng đợi</string>
- <string name="sync_center_local">Chế độ Local · không đồng bộ máy chủ</string>
  <string name="sync_center_now">Đồng bộ ngay</string>
  <string name="sync_center_queued">Đã xếp lịch đồng bộ. WorkManager sẽ chờ có mạng; chỉ giảm số đếm sau khi máy chủ xác nhận.</string>
  <string name="sync_center_error">Chưa đọc được trạng thái đồng bộ. Dữ liệu không bị xóa.</string>
@@ -39,10 +34,6 @@
  <string name="sync_center_history_row">%1$s · %2$s\nĐẩy: %3$d · Kéo: %4$d · Bị từ chối: %5$d</string>
  <string name="sync_center_running">Đang đồng bộ…</string>
  <string name="sync_center_idle">Chưa có lượt đồng bộ đang chạy</string>
- <string name="sync_center_conflicts">Rà soát dữ liệu đang chờ</string>
- <string name="sync_center_conflict_notice">Cập nhật đang đợi có thể do bản sửa cục bộ chưa gửi hoặc thiếu bản ghi liên quan. Mở công cụ liên thiết bị để so sánh và hợp nhất từng trường hồ sơ theo phiên bản. Cần backend hỗ trợ hợp đồng phiên bản; điện thoại cũ vẫn dùng giao thức thời gian. Giữ hàng đợi khi chưa xác nhận được kết quả.</string>
- <string name="sync_center_review">Rà soát hồ sơ: %1$s</string>
- <string name="sync_center_review_empty">Chưa tìm thấy hồ sơ sinh viên chồng lấn trong phạm vi bạn được sửa khi rà soát 200 cập nhật đang đợi gần nhất. Tối đa 20 hồ sơ được hiển thị.</string>
  <string name="sync_center_result_success">Hoàn tất</string>
  <string name="sync_center_result_auth">Cần đăng nhập / kiểm tra quyền</string>
  <string name="sync_center_result_validation">Cần rà soát dữ liệu</string>

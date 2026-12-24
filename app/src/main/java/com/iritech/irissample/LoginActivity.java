@@ -78,7 +78,7 @@ public class LoginActivity extends AppCompatActivity {
 
     /** Số lần quét khuôn mặt thất bại liên tiếp cho phiên đăng nhập hiện tại. */
     private int faceFailCount = 0;
-    /** Sau số lần thất bại này sẽ hiện tuỳ chọn đăng nhập dự phòng. */
+    /** Sau số lần thất bại này sẽ hiện tùy chọn đăng nhập dự phòng. */
     private static final int MAX_FACE_ATTEMPTS = 3;
 
     // ==================== LIFECYCLE ====================
@@ -140,6 +140,7 @@ protected void onCreate(Bundle savedInstanceState) {
         textViewError        = findViewById(R.id.textViewError);
         textViewForgotPassword = findViewById(R.id.textViewForgotPassword);
 
+        showDataSource();
         handleDeepLink(getIntent());
 
         buttonRegister.setVisibility(View.GONE);
@@ -157,7 +158,7 @@ protected void onCreate(Bundle savedInstanceState) {
     // ==================== ĐĂNG NHẬP BẰNG EMAIL + PASSWORD ====================
 
     private void attemptLogin() {
-        // Xoá thông báo lỗi cũ để không bị hiển thị chồng với lỗi của lần thử này
+        // Xóa thông báo lỗi cũ để không bị hiển thị chồng với lỗi của lần thử này
         hideError();
         faceFailCount = 0;
 
@@ -223,6 +224,21 @@ protected void onCreate(Bundle savedInstanceState) {
         }
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        showDataSource(); // vừa quay lại từ Cấu hình máy chủ
+    }
+
+    /** Cho biết đang đăng nhập vào đâu, tránh gõ tài khoản máy chủ khi app đang ở chế độ trên máy. */
+    private void showDataSource() {
+        TextView source = findViewById(R.id.textDataSource);
+        if (source == null) return;
+        AndroidSyncPrefs prefs = new AndroidSyncPrefs(this);
+        String host = android.net.Uri.parse(prefs.getServerUrl()).getAuthority();
+        source.setText(!prefs.isServerMode() ? "Đang dùng: dữ liệu trên máy này"
+                : host == null ? "Chưa nhập địa chỉ máy chủ" : "Đang dùng máy chủ " + host);
+    }
+
     private void hideError() {
         if (textViewError != null) {
             textViewError.setText("");
@@ -241,9 +257,9 @@ protected void onCreate(Bundle savedInstanceState) {
     }
 
     /**
-     * Xử lý khi quét khuôn mặt thất bại / bị huỷ / hết thời gian.
+     * Xử lý khi quét khuôn mặt thất bại / bị hủy / hết thời gian.
      * Chỉ hiện thông báo của luồng khuôn mặt (không dùng khung lỗi mật khẩu) và
-     * từ lần thất bại thứ MAX_FACE_ATTEMPTS thì mở tuỳ chọn dự phòng.
+     * từ lần thất bại thứ MAX_FACE_ATTEMPTS thì mở tùy chọn dự phòng.
      */
     private void onFaceVerifyFailed(String message) {
         faceFailCount++;
@@ -269,16 +285,16 @@ protected void onCreate(Bundle savedInstanceState) {
 
     /**
      * Luồng dự phòng khi không quét được khuôn mặt (camera lỗi, nhận diện thất bại):
-     * xác thực bằng PIN/mẫu hình/vân tay của thiết bị (nếu thiết bị chưa đặt khoá thì
+     * xác thực bằng PIN/mẫu hình/vân tay của thiết bị (nếu thiết bị chưa đặt khóa thì
      * BiometricAuthHelper tự yêu cầu nhập lại mật khẩu tài khoản), hoặc quay lại đăng nhập.
      */
     private void showFaceFallbackDialog() {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Không thể xác thực khuôn mặt")
-                .setMessage("Bạn có thể xác thực bằng mã PIN/khoá thiết bị, thử quét lại, "
-                        + "hoặc liên hệ Super Admin để được hỗ trợ.")
+                .setMessage("Bạn có thể xác thực bằng mã PIN/khóa thiết bị, thử quét lại, "
+                        + "hoặc liên hệ quản trị viên để được hỗ trợ.")
                 .setCancelable(false)
-                .setPositiveButton("Dùng PIN / khoá thiết bị", (d, w) -> startFallbackAuth())
+                .setPositiveButton("Dùng PIN / khóa thiết bị", (d, w) -> startFallbackAuth())
                 .setNeutralButton("Thử quét lại", (d, w) -> {
                     faceFailCount = 0;
                     startFaceVerify();
@@ -309,7 +325,7 @@ protected void onCreate(Bundle savedInstanceState) {
                     }
                     @Override public void onAuthFailed() {
                         AppNotice.makeText(LoginActivity.this,
-                                "Xác thực dự phòng bị huỷ.", Toast.LENGTH_SHORT).show();
+                                "Xác thực dự phòng bị hủy.", Toast.LENGTH_SHORT).show();
                         showFaceFallbackDialog();
                     }
                     @Override public void onAuthError(String errorMessage) {
@@ -384,8 +400,8 @@ protected void onCreate(Bundle savedInstanceState) {
                     onFaceVerifyFailed("Xác thực khuôn mặt thất bại. Vui lòng thử lại.");
                 }
             } else {
-                // Người dùng bấm huỷ hoặc camera không khởi tạo được
-                onFaceVerifyFailed("Đã huỷ xác thực khuôn mặt.");
+                // Người dùng bấm hủy hoặc camera không khởi tạo được
+                onFaceVerifyFailed("Đã hủy xác thực khuôn mặt.");
             }
             return; // Đã xử lý xong, không rơi xuống các case khác
         }
@@ -433,11 +449,11 @@ protected void onCreate(Bundle savedInstanceState) {
                                     startActivityForResult(faceIntent, REQUEST_CODE_FACE_VERIFY);
                                 } else {
                                     // KHÔNG có dữ liệu khuôn mặt -> Báo lỗi theo yêu cầu của bạn
-                                    AppNotice.makeText(this, "Admin chưa đăng kí mống mắt", Toast.LENGTH_LONG).show();
+                                    AppNotice.makeText(this, "Tài khoản chưa đăng kí mống mắt", Toast.LENGTH_LONG).show();
                                 }
                             } else {
                                 if (cursor != null) cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
-                                AppNotice.makeText(this, "Không tìm thấy thông tin Admin", Toast.LENGTH_SHORT).show();
+                                AppNotice.makeText(this, "Không tìm thấy thông tin tài khoản", Toast.LENGTH_SHORT).show();
                             }
                         } else {
                             AppNotice.makeText(this, "Không thể xác định email từ kết quả", Toast.LENGTH_SHORT).show();
@@ -457,7 +473,7 @@ protected void onCreate(Bundle savedInstanceState) {
     private void loginWithIris() {
         if (!dbHelper.hasAnyAdminWithIris()) {
             AppNotice.makeText(this,
-                    "Chưa có Admin nào đăng ký mống mắt.\nVui lòng đăng nhập bằng email và mật khẩu.",
+                    "Chưa có tài khoản nào đăng ký mống mắt.\nVui lòng đăng nhập bằng email và mật khẩu.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -618,7 +634,7 @@ protected void onCreate(Bundle savedInstanceState) {
         BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(backupFile);
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Phát hiện dữ liệu cũ")
-                .setMessage("Tìm thấy file backup:\n\n"
+                .setMessage("Tìm thấy file sao lưu:\n\n"
                         + "Tên: " + info.fileName + "\n"
                         + "Kích thước: " + info.getFormattedSize() + "\n"
                         + "Thời gian: " + info.getFormattedDate() + "\n\n"
@@ -644,7 +660,7 @@ protected void onCreate(Bundle savedInstanceState) {
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Nhập mật khẩu")
-                .setMessage("Nhập mật khẩu Super Admin đã dùng để mã hóa file backup:")
+                .setMessage("Nhập mật khẩu quản trị viên đã dùng để mã hóa file sao lưu:")
                 .setView(PasswordUi.withShowToggle(this, input))
                 .setPositiveButton("OK", (d, w) -> {
                     String pwd = input.getText().toString().trim();
@@ -683,7 +699,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 } else {
                     new androidx.appcompat.app.AlertDialog.Builder(this)
                             .setTitle("Khôi phục thất bại")
-                            .setMessage("Sai mật khẩu hoặc file backup bị hỏng.")
+                            .setMessage("Sai mật khẩu hoặc file sao lưu bị hỏng.")
                             .setPositiveButton("Thử lại",
                                     (d, w) -> showRestorePasswordDialog(backupFile, backupHelper))
                             .setNegativeButton("Bỏ qua", null)

@@ -7,23 +7,4 @@
     <item type="id" name="studentAccountSave" />
     <item type="id" name="studentAccountRetry" />
     <string name="student_account_title">Quản lý tài khoản sinh viên</string>
-    <string name="student_account_email">Email đăng nhập (riêng với email liên hệ)</string>
-    <string name="student_account_password">Mật khẩu mới (ít nhất 6 ký tự)</string>
-    <string name="student_account_confirmation">Nhập lại mật khẩu mới</string>
-    <string name="student_account_create">Cấp tài khoản</string>
-    <string name="student_account_reset">Đặt lại mật khẩu</string>
-    <string name="student_account_reload">Tải lại trạng thái tài khoản</string>
-    <string name="student_account_working">Đang xử lý…</string>
-    <string name="student_account_invalid_server">Địa chỉ máy chủ không hợp lệ.</string>
-    <string name="student_account_invalid_email">Email đăng nhập không hợp lệ.</string>
-    <string name="student_account_short_password">Mật khẩu cần ít nhất 6 ký tự.</string>
-    <string name="student_account_password_mismatch">Hai mật khẩu chưa khớp.</string>
-    <string name="student_account_denied">Phiên hết hạn hoặc không còn quyền. Vui lòng đăng nhập lại.</string>
-    <string name="student_account_saved">Đã lưu tài khoản. Hãy chuyển thông tin đăng nhập cho sinh viên qua kênh riêng. Nếu vừa reset, các phiên cũ đã hết hiệu lực.</string>
-    <string name="student_account_active">Tài khoản đang hoạt động. Reset sẽ thu hồi các phiên đăng nhập cũ.</string>
-    <string name="student_account_none">Chưa có tài khoản. Nhập email và mật khẩu để cấp tài khoản.</string>
-    <string name="student_account_disabled">Tài khoản đã vô hiệu hóa. Không thể cấp lại hoặc reset tại đây.</string>
-    <string name="student_account_conflict">Sinh viên hoặc email đã có tài khoản. Tải lại để kiểm tra trước khi thao tác tiếp.</string>
-    <string name="student_account_unknown">Chưa xác nhận được kết quả. Tải lại trạng thái; không tự động gửi lại mật khẩu. Nếu cần reset lại, nhập mật khẩu mới sau khi kiểm tra.</string>
-    <string name="student_account_load_failed">Không tải được tài khoản. Kiểm tra kết nối rồi tải lại.</string>
 </resources>

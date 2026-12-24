@@ -13,6 +13,10 @@
         android:title="Ngày học kì"
         android:icon="@android:drawable/ic_menu_my_calendar" />
     <item
+        android:id="@+id/action_new_term"
+        android:title="Mở lớp kì mới"
+        android:icon="@android:drawable/ic_menu_add" />
+    <item
         android:id="@+id/action_delete_subject"
         android:title="Xóa môn học"
         android:icon="@android:drawable/ic_menu_delete" />

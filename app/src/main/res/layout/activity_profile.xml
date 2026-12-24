@@ -148,7 +148,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:id="@+id/textViewEmailHint"
-                    android:text="* Admin có thể thay đổi Email trong chế độ chỉnh sửa"
+                    android:text="* Giảng viên có thể thay đổi Email trong chế độ chỉnh sửa"
                     android:textSize="11sp"
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="12dp" />
@@ -223,7 +223,7 @@
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="Huỷ bỏ"
+                        android:text="Hủy bỏ"
                         android:layout_marginEnd="8dp" />
 
                     <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"

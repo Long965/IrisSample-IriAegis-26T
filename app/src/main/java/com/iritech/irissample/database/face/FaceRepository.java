@@ -239,7 +239,7 @@ public final class FaceRepository {
                     com.iritech.irissample.AccessPolicy.requireAdminProfileWrite(context, db, email);
                     String id;
                     try (Cursor cursor = db.query("SELECT admin_id,photo_path FROM admin WHERE email = ?", new Object[]{email})) {
-                        if (!cursor.moveToFirst()) throw new IllegalStateException("Admin không còn tồn tại");
+                        if (!cursor.moveToFirst()) throw new IllegalStateException("Tài khoản không còn tồn tại");
                         id = cursor.getString(0);
                         originalPhoto[0] = cursor.getString(1);
                     }
@@ -279,7 +279,7 @@ public final class FaceRepository {
                     if (path != null) values.put("photo_path", path);
                     if (password != null && !password.isEmpty()) values.put("password", hashPassword(password));
                     if (db.update("admin", SQLiteDatabase.CONFLICT_ABORT, values, "admin_id = ?", new Object[]{id}) != 1) {
-                        throw new IllegalStateException("Không thể cập nhật Admin");
+                        throw new IllegalStateException("Không thể cập nhật tài khoản");
                     }
                     if (embedding != null) storeEmbedding(id, "admins", name, path, FaceEmbeddingConverter.fromFloatArray(embedding));
                     else {

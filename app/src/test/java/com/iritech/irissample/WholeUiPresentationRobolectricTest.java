@@ -93,19 +93,24 @@ public class WholeUiPresentationRobolectricTest {
                 View form = android.view.LayoutInflater.from(activity).inflate(R.layout.activity_add_subject, null);
                 render(form, "course-schedule-" + scale, activity);
                 for (int id : new int[]{R.id.layoutDaysOfWeek, R.id.layoutStartTimes}) {
-                    LinearLayout row = form.findViewById(id);
-                    android.widget.HorizontalScrollView scroll = (android.widget.HorizontalScrollView) row.getParent();
-                    for (int i = 0; i < row.getChildCount(); i++) {
-                        TextView chip = (TextView) row.getChildAt(i);
+                    LinearLayout group = form.findViewById(id);
+                    java.util.List<TextView> chips = new java.util.ArrayList<>();
+                    for (int r = 0; r < group.getChildCount(); r++) {
+                        LinearLayout row = (LinearLayout) group.getChildAt(r);
+                        for (int i = 0; i < row.getChildCount(); i++) {
+                            View child = row.getChildAt(i);
+                            if (!(child instanceof TextView)) continue;
+                            assertTrue("visible without scrolling", child.getLeft() >= 0 && child.getRight() <= row.getWidth());
+                            chips.add((TextView) child);
+                        }
+                    }
+                    assertEquals(id == R.id.layoutDaysOfWeek ? 7 : 5, chips.size());
+                    for (TextView chip : chips) {
                         assertTrue("touch width", chip.getWidth() >= FeatureUi.dp(activity, 48));
                         assertTrue("touch height", chip.getHeight() >= FeatureUi.dp(activity, 48));
                         assertTrue("label fits", chip.getHeight() >= chip.getLayout().getHeight()
                                 + chip.getCompoundPaddingTop() + chip.getCompoundPaddingBottom());
                     }
-                    assertTrue("narrow row can scroll", row.getWidth() > scroll.getWidth());
-                    scroll.scrollTo(row.getWidth(), 0);
-                    View last = row.getChildAt(row.getChildCount() - 1);
-                    assertTrue("last choice reachable", last.getRight() <= scroll.getScrollX() + scroll.getWidth());
                 }
                 for (int drawable : new int[]{R.drawable.bg_timeslot_chip_selected, R.drawable.bg_fab_secondary}) {
                     android.graphics.drawable.Drawable background = ContextCompat.getDrawable(activity, drawable);

@@ -309,7 +309,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="Xoá"
+                    android:text="Xóa"
                     android:layout_marginStart="6dp" />
             </com.iritech.irissample.EqualHeightButtonRow>
         </LinearLayout>
@@ -332,7 +332,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="Huỷ bỏ"
+                android:text="Hủy bỏ"
                 android:layout_marginEnd="6dp" />
 
             <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"

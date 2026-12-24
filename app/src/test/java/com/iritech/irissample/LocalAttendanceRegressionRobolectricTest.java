@@ -56,56 +56,19 @@ public class LocalAttendanceRegressionRobolectricTest {
         return new Intent().putExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, true)
                 .putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, id);
     }
-    private void pending(StudentManagementActivity activity) throws Exception {
-        set(activity, "pendingStudentId", "S"); set(activity, "pendingSubjectId", "M");
-        set(activity, "pendingStudentName", "Student"); set(activity, "pendingSubjectName", "Math");
-        set(activity, "pendingCheckinIdentity", ExistingStudentEnrollmentRepository.identity(activity));
-    }
-    private Intent managementIntent() { return new Intent().putExtra("USER_EMAIL", EMAIL); }
-
-    @Test public void managementRejectsRepeatedCheckin() throws Exception {
-        try (org.robolectric.android.controller.ActivityController<StudentManagementActivity> controller =
-                     Robolectric.buildActivity(StudentManagementActivity.class, managementIntent()).setup()) {
-            StudentManagementActivity activity = controller.get();
-            pending(activity); activity.onActivityResult(300, Activity.RESULT_OK, matched("S")); drain(activity, "studentWorker");
-            pending(activity); activity.onActivityResult(300, Activity.RESULT_OK, matched("S")); drain(activity, "studentWorker");
-            assertEquals(1, rows());
-        }
-    }
-    @Test public void managementRejectsMissingOrMismatchedPendingIdentity() throws Exception {
-        try (org.robolectric.android.controller.ActivityController<StudentManagementActivity> controller =
-                     Robolectric.buildActivity(StudentManagementActivity.class, managementIntent()).setup()) {
-            StudentManagementActivity activity = controller.get();
-            activity.onActivityResult(300, Activity.RESULT_OK, matched("S"));
-            pending(activity); activity.onActivityResult(300, Activity.RESULT_OK, matched("OTHER"));
-            drain(activity, "studentWorker"); assertEquals(0, rows());
-        }
-    }
-    @Test public void pendingIdentitySurvivesActivityRecreation() throws Exception {
-        Bundle state = new Bundle();
-        try (org.robolectric.android.controller.ActivityController<StudentManagementActivity> controller =
-                     Robolectric.buildActivity(StudentManagementActivity.class, managementIntent()).setup()) {
-            pending(controller.get()); controller.get().onSaveInstanceState(state);
-        }
-        try (org.robolectric.android.controller.ActivityController<StudentManagementActivity> controller =
-                     Robolectric.buildActivity(StudentManagementActivity.class, managementIntent()).create(state).start().resume()) {
-            StudentManagementActivity activity = controller.get();
-            activity.onActivityResult(300, Activity.RESULT_OK, matched("S")); drain(activity, "studentWorker");
-            assertEquals(1, rows());
-            try (Cursor c = db.getReadableDatabase().rawQuery("SELECT student_id,subject_id FROM checkin_history", null)) {
-                assertTrue(c.moveToFirst()); assertEquals("S", c.getString(0)); assertEquals("M", c.getString(1));
-            }
-        }
-    }
-    @Test public void managementRechecksEnrollmentAndPermissionAfterCapture() throws Exception {
-        try (org.robolectric.android.controller.ActivityController<StudentManagementActivity> controller =
-                     Robolectric.buildActivity(StudentManagementActivity.class, managementIntent()).setup()) {
-            StudentManagementActivity activity = controller.get();
+    @Test public void studentListRechecksEnrollmentAndPermissionAfterCapture() throws Exception {
+        Intent intent = new Intent().putExtra("subject_id", "M").putExtra("USER_EMAIL", EMAIL);
+        try (org.robolectric.android.controller.ActivityController<StudentListActivity> controller =
+                     Robolectric.buildActivity(StudentListActivity.class, intent).setup()) {
+            StudentListActivity activity = controller.get();
             db.getWritableDatabase().delete("enrollments", null, null);
-            pending(activity); activity.onActivityResult(300, Activity.RESULT_OK, matched("S")); drain(activity, "studentWorker");
+            set(activity, "pendingLocalStudentId", "S");
+            activity.onActivityResult(1002, Activity.RESULT_OK, matched("S")); drain(activity, "attendanceWorker");
             assertEquals(0, rows());
+            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S','M')");
             AccessPolicy.signOut();
-            pending(activity); activity.onActivityResult(300, Activity.RESULT_OK, matched("S")); drain(activity, "studentWorker");
+            set(activity, "pendingLocalStudentId", "S");
+            activity.onActivityResult(1002, Activity.RESULT_OK, matched("S")); drain(activity, "attendanceWorker");
             assertEquals(0, rows());
         }
     }

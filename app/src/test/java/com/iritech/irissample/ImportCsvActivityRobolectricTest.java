@@ -84,17 +84,8 @@ public class ImportCsvActivityRobolectricTest {
         return Uri.fromFile(file);
     }
 
-    @Test public void bothEntryPointsRejectCorruptionBeforeAnyDatabaseOrOutboxWrite() throws Exception {
+    @Test public void importRejectsCorruptionBeforeAnyDatabaseOrOutboxWrite() throws Exception {
         ImportCsvActivity importer = authorizedActivity();
-        StudentManagementActivity management = Robolectric.buildActivity(StudentManagementActivity.class,
-                new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).get();
-        Field dbField = StudentManagementActivity.class.getDeclaredField("dbHelper"); dbField.setAccessible(true);
-        dbField.set(management, DatabaseHelper.getInstance(management));
-        Field email = StudentManagementActivity.class.getDeclaredField("currentUserEmail"); email.setAccessible(true);
-        email.set(management, SUPER_EMAIL);
-        java.lang.reflect.Method method = StudentManagementActivity.class.getDeclaredMethod("openCsvPicker");
-        method.setAccessible(true);
-        Field worker = StudentManagementActivity.class.getDeclaredField("studentWorker"); worker.setAccessible(true);
         android.database.sqlite.SQLiteDatabase db = DatabaseHelper.getInstance(importer).getWritableDatabase();
         db.execSQL("INSERT INTO students(student_id,full_name) VALUES('OLD','Đỗ Thị Ánh')");
         long outboxBefore;
@@ -113,16 +104,6 @@ public class ImportCsvActivityRobolectricTest {
             assertTrue(importer.isFinishing());
             importer.onDestroy();
             importer = authorizedActivity();
-            method.invoke(management);
-            Intent launched = Shadows.shadowOf(management).getNextStartedActivityForResult().intent;
-            assertEquals(ImportCsvActivity.class.getName(), launched.getComponent().getClassName());
-            assertEquals(SUPER_EMAIL, launched.getStringExtra("USER_EMAIL"));
-            ImportCsvActivity fromManagement = Robolectric.buildActivity(ImportCsvActivity.class, launched).setup().get();
-            deliverAndWait(fromManagement, uri);
-            assertEquals("Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR,
-                    org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-            assertTrue(fromManagement.isFinishing());
-            fromManagement.onDestroy();
             try (Cursor rows = db.rawQuery("SELECT student_id,full_name FROM students", null)) {
                 assertEquals(1, rows.getCount()); assertTrue(rows.moveToFirst());
                 assertEquals("OLD", rows.getString(0)); assertEquals("Đỗ Thị Ánh", rows.getString(1));
@@ -131,7 +112,6 @@ public class ImportCsvActivityRobolectricTest {
                 assertTrue(count.moveToFirst()); assertEquals(outboxBefore, count.getLong(0));
             }
         }
-        ((ExecutorService) worker.get(management)).shutdownNow();
         importer.onDestroy();
     }
 
@@ -239,15 +219,8 @@ public class ImportCsvActivityRobolectricTest {
         try (Cursor rows = DatabaseHelper.getInstance(controller.get()).getAllStudents()) { assertEquals(1, rows.getCount()); }
         controller.pause().stop().destroy();
     }
-    @Test public void managementEntryPointKeepsValidRowsAndReportsPhysicalErrors() throws Exception {
-        org.robolectric.android.controller.ActivityController<StudentManagementActivity> management =
-                Robolectric.buildActivity(StudentManagementActivity.class,
-                        new Intent().putExtra("USER_EMAIL", SUPER_EMAIL)).setup();
-        management.get().findViewById(R.id.btnImportCsv).performClick();
-        Intent intent = Shadows.shadowOf(management.get()).getNextStartedActivityForResult().intent;
-        assertEquals(ImportCsvActivity.class.getName(), intent.getComponent().getClassName());
-        assertEquals(SUPER_EMAIL, intent.getStringExtra("USER_EMAIL"));
-        ImportCsvActivity activity = Robolectric.buildActivity(ImportCsvActivity.class, intent).setup().get();
+    @Test public void importKeepsValidRowsAndReportsPhysicalErrors() throws Exception {
+        ImportCsvActivity activity = authorizedActivity();
         deliverAndWait(activity, csv("student_id,full_name,phone,email\n"
                 + "SV300,\"Nguyễn, Văn An\",0912345678,an@gmail.com\n"
                 + "BAD,Invalid,abc123xyz,test@\n"
@@ -267,7 +240,7 @@ public class ImportCsvActivityRobolectricTest {
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         String message = Shadows.shadowOf(dialog).getMessage().toString();
         assertTrue(message.contains("Dòng 3:")); assertTrue(message.contains("Thêm mới: 2"));
-        management.pause().stop().destroy();
+        activity.onDestroy();
     }
 
     @Test public void cancellingPreviewNeverWritesOrDisplaysCredentials() throws Exception {

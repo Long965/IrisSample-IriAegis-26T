@@ -103,23 +103,6 @@ public class StudentNameFormRobolectricTest {
             for (int i = 0; i < group.getChildCount(); i++) collectFields(group.getChildAt(i), fields);
         }
     }
-    @Test public void managementDialogStaysOpenAndDoesNotSaveSeparatorOnlyName() throws Exception {
-        StudentManagementActivity activity = Robolectric.buildActivity(StudentManagementActivity.class, new Intent()).get();
-        set(activity, "dbHelper", DatabaseHelper.getInstance(activity));
-        ExecutorService worker = worker(activity, "studentWorker");
-        java.lang.reflect.Method show = StudentManagementActivity.class.getDeclaredMethod("showAddEditDialog", StudentManagementActivity.StudentItem.class);
-        show.setAccessible(true); show.invoke(activity, new Object[]{null});
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        List<EditText> fields = new ArrayList<>(); collectFields(dialog.getWindow().getDecorView(), fields);
-        assertEquals(5, fields.size());
-        fields.get(0).setText("S1"); fields.get(1).setText(",; \u00a0;"); fields.get(4).setText("123456");
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Shadows.shadowOf(Looper.getMainLooper()).idle();
-        assertTrue("Invalid form must keep its dialog open", dialog.isShowing());
-        assertNotNull(fields.get(1).getError()); assertTrue("Name must receive focus", fields.get(1).hasFocus());
-        assertNull(worker.submit(() -> FaceRepository.getInstance(activity).students().getById("S1")).get(30, TimeUnit.SECONDS));
-        dialog.dismiss();
-    }
     @Test public void sharedFormRejectsNonLetterNamesWithClearMessage() {
         android.content.Context context=RuntimeEnvironment.getApplication();
         for(String invalid:new String[]{"...",",,,",";;;","!@#","12345","   "}) {

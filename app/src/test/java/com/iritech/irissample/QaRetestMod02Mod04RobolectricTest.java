@@ -107,35 +107,6 @@ public class QaRetestMod02Mod04RobolectricTest {
         }
     }
 
-    @Test public void addStudentDialogMarksRequiredLabelsWithRedStar() throws Exception {
-        StudentManagementActivity activity =
-                Robolectric.buildActivity(StudentManagementActivity.class, new Intent()).get();
-        set(activity, "dbHelper", db());
-        Method show = StudentManagementActivity.class.getDeclaredMethod(
-                "showAddEditDialog", StudentManagementActivity.StudentItem.class);
-        show.setAccessible(true); show.invoke(activity, new Object[]{null});
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-
-        List<TextView> labels = new ArrayList<>();
-        collect(dialog.getWindow().getDecorView(), labels);
-        int red = ContextCompat.getColor(activity, R.color.student_required);
-        List<String> redStarred = new ArrayList<>();
-        for (TextView label : labels) {
-            if (!(label.getText() instanceof Spanned)) continue;
-            Spanned text = (Spanned) label.getText();
-            for (ForegroundColorSpan span : text.getSpans(0, text.length(), ForegroundColorSpan.class)) {
-                if (span.getForegroundColor() == red
-                        && "*".contentEquals(text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)))) {
-                    redStarred.add(text.toString());
-                }
-            }
-        }
-        assertEquals(java.util.Arrays.asList("Mã sinh viên *", "Họ và tên *", "Mật khẩu điểm danh *"),
-                redStarred);
-        dialog.dismiss();
-    }
-
     private static String stored(String id) {
         try (Cursor c = db().getReadableDatabase().rawQuery(
                 "SELECT checkin_password FROM students WHERE student_id=?", new String[]{id})) {

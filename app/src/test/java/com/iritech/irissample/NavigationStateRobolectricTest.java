@@ -192,7 +192,7 @@ public class NavigationStateRobolectricTest {
             discardStartupPermissionRequests(activity);
             activity.findViewById(R.id.cardMonHoc).performClick();
             assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
-            assertNull(nextScreen(activity, SubjectListActivity.class));
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
 
             controller.pause().stop().restart().start().resume();
             activity.onOptionsItemSelected(new RoboMenuItem(R.id.action_profile));
@@ -226,7 +226,7 @@ public class NavigationStateRobolectricTest {
         assertNoNewStoragePermissionRequest(activity);
         activity.findViewById(R.id.cardMonHoc).performClick();
         assertEquals(View.VISIBLE, activity.findViewById(R.id.tabCourses).getVisibility());
-        assertNull(nextScreen(activity, SubjectListActivity.class));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
     @Test public void cancelledStorageRequestDoesNotRequestPermissionAgain() {

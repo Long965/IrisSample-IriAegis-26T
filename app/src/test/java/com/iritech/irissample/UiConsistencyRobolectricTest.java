@@ -34,10 +34,10 @@ public class UiConsistencyRobolectricTest {
                 "activity_admin_list", "activity_attendance_management", "activity_backup_restore",
                 "activity_face_capture", "activity_forgot_password", "activity_login", "activity_mock_checkin",
                 "activity_profile", "activity_register_admin", "activity_server_settings",
-                "activity_student_list", "activity_student_management", "best_image_dialog",
-                "dialog_add_edit_student", "dialog_subject_detail", "activity_reset_password",
-                "activity_student_detail", "activity_attendance_warning", "item_attendance_warning", "activity_subject_list",
-                "dialog_student_attendance_stats", "item_admin", "item_student_mgmt",
+                "activity_student_list", "best_image_dialog",
+                "activity_reset_password",
+                "activity_student_detail", "activity_attendance_warning", "item_attendance_warning",
+                "dialog_student_attendance_stats", "item_admin",
                 "item_email_recipient", "item_attendance_record", "item_instructor_dropdown",
                 "item_instructor_selected", "item_audit_entry", "activity_test", "fragment_subjects",
                 "home_loading", "home_schedule_action", "home_schedule_link", "view_bottom_nav"};
@@ -54,12 +54,6 @@ public class UiConsistencyRobolectricTest {
                     card.setVisibility(View.VISIBLE);
                     assertTrue(card.isClickable());
                 }
-            }
-            if (name.equals("activity_student_management")) {
-                android.widget.Button importButton = screen.findViewById(R.id.btnImportCsv);
-                assertEquals("secondary import label contrast",
-                        androidx.core.content.ContextCompat.getColor(context, R.color.colorPrimaryDark),
-                        importButton.getCurrentTextColor());
             }
             screen.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
@@ -136,9 +130,9 @@ public class UiConsistencyRobolectricTest {
             View subject = LayoutInflater.from(context).inflate(R.layout.item_subject, null, false);
             assertEquals(cardRadius,
                     Math.round(((com.google.android.material.card.MaterialCardView) subject).getRadius()));
-            View student = LayoutInflater.from(context).inflate(R.layout.item_student_mgmt, null, false);
+            View warning = LayoutInflater.from(context).inflate(R.layout.item_attendance_warning, null, false);
             assertEquals(cardRadius,
-                    Math.round(((androidx.cardview.widget.CardView) student).getRadius()));
+                    Math.round(((androidx.cardview.widget.CardView) warning).getRadius()));
 
             int accentText = androidx.core.content.ContextCompat.getColor(context, R.color.colorPrimaryDark);
             int accentSurface = androidx.core.content.ContextCompat.getColor(context, R.color.cardAccentTeal);

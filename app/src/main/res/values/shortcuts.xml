@@ -2,4 +2,7 @@
 <resources>
     <string name="shortcut_checkin">Điểm danh</string>
     <string name="shortcut_schedule">Lịch dạy</string>
+    <string name="widget_name">Buổi dạy sắp tới</string>
+    <string name="widget_no_class">Tuần tới không có buổi dạy</string>
+    <string name="widget_sign_in">Bấm để đăng nhập và xem lịch</string>
 </resources>

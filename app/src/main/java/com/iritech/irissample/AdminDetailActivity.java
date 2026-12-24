@@ -299,7 +299,7 @@ public class AdminDetailActivity extends AppCompatActivity {
             oldDescription = cursor.getString(cursor.getColumnIndexOrThrow("description"));
 
             String role = cursor.getString(cursor.getColumnIndexOrThrow("role"));
-            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Super Admin" : "Giảng viên"));
+            textViewRole.setText("Vai trò: " + ("SUPER_ADMIN".equals(role) ? "Quản trị viên" : "Giảng viên"));
 
             int codeIdx = cursor.getColumnIndex(DatabaseHelper.COL_ADMIN_CODE);
             if (codeIdx != -1) {
@@ -527,7 +527,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     private void showBiometricAuthForDelete() {
         if (!requireScreenAccess()) return;
         BiometricAuthHelper.showBiometricPrompt(
-                this, "Xác thực Super Admin", "Xác thực để xóa Admin này",
+                this, "Xác thực quản trị viên", "Xác thực để xóa giảng viên này",
                 currentSuperAdminEmail, dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess()              { performDelete(); }
@@ -555,7 +555,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 } catch (RuntimeException schedulingFailure) {
                     android.util.Log.w("AdminDetailActivity", "Account deleted; sync scheduling unavailable");
                 }
-                AppNotice.makeText(this, "Đã xóa Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đã xóa giảng viên", Toast.LENGTH_SHORT).show();
                 try {
                     EmailService.sendAccountNotification(this, "account_deleted",
                             targetAdminEmail, adminFullName, "");
@@ -564,7 +564,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 }
                 finish();
             } else {
-                AppNotice.makeText(this, "Lỗi khi xóa Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi xóa giảng viên", Toast.LENGTH_SHORT).show();
             }
         } else if (cursor != null) {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
@@ -584,7 +584,7 @@ public class AdminDetailActivity extends AppCompatActivity {
     private void showBiometricAuthentication() {
         if (!requireScreenAccess()) return;
         BiometricAuthHelper.showBiometricPrompt(
-                this, "Xác thực Super Admin", "Xác thực để lưu thay đổi",
+                this, "Xác thực quản trị viên", "Xác thực để lưu thay đổi",
                 currentSuperAdminEmail, dbHelper,
                 new BiometricAuthHelper.AuthCallback() {
                     @Override public void onAuthSuccess()              { attemptSave(); }
@@ -658,7 +658,7 @@ public class AdminDetailActivity extends AppCompatActivity {
                 synchronized (DatabaseWriteLock.class) {
                 if (!hasScreenAccess()
                         || !"ADMIN".equals(dbHelper.getAdminRole(targetAdminEmail)))
-                    throw new SecurityException("Không có quyền sửa giáo viên");
+                    throw new SecurityException("Không có quyền sửa giảng viên");
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);

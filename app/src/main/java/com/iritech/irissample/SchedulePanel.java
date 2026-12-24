@@ -18,13 +18,15 @@ final class SchedulePanel {
     private final boolean full;
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean active,loading,navigating;
+    private boolean active,loading,navigating,openNext;
     private int epoch;
     private final Runnable tick=new Runnable(){@Override public void run(){refresh();if(active)handler.postDelayed(this,30_000);}};
     SchedulePanel(LinearLayout parent,boolean full,Navigator navigate) {
         this.parent=parent;this.full=full;this.navigate=navigate;
         repository=new SmartScheduleRepository(parent.getContext(),ExistingStudentEnrollmentRepository.identity(parent.getContext()));
     }
+    /** Bấm widget: mở luôn màn điểm danh nếu đang tới giờ, còn không thì dừng ở trang chủ. */
+    void openNextWhenReady() { openNext = true; }
     void start(){
         if(active)return;
         active=true;
@@ -86,6 +88,10 @@ final class SchedulePanel {
                                 }});
                         });
                     });
+                    if (openNext) {
+                        openNext = false;
+                        if (nearlyTime(row)) button.performClick();
+                    }
                     shown++;if(!full&&shown==3)break;
                 }
                 if (shown == 0) {
