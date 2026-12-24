@@ -249,6 +249,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             }
             TransactionalOperationAudit.install(db);
             AttendanceExceptionRepository.install(db);
+            AttendanceAdjustments.install(db);
+        SpotCheckStore.install(db);
             SyncVersionStore.install(db);
         }
     }
@@ -1131,6 +1133,36 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             cursor.close(); // truy vấn rỗng: vẫn phải đóng Cursor
         }
         return result;
+    }
+
+    /** Ngày kì dạng dd/MM/yyyy; kiểm tra trùng lịch như khi sửa môn học. */
+    boolean updateSubjectSemester(String subjectId, String start, String end) {
+        String from = dateKey(start), to = dateKey(end);
+        if (from == null || to == null || !from.matches("\\d{8}") || !to.matches("\\d{8}"))
+            throw new IllegalArgumentException("Chọn đủ ngày bắt đầu và kết thúc");
+        if (from.compareTo(to) > 0)
+            throw new IllegalArgumentException("Ngày kết thúc phải sau ngày bắt đầu");
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, subjectId))
+                throw new SecurityException("Bạn không có quyền sửa môn học này");
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                try (Cursor old = db.rawQuery("SELECT time_slot,instructor_id FROM subjects WHERE subject_id=?",
+                        new String[]{subjectId})) {
+                    if (!old.moveToFirst()) return false;
+                    ScheduleConflictGuard.subject(db, subjectId, old.getString(0), start, end, old.getString(1));
+                }
+                ContentValues values = new ContentValues();
+                values.put(COL_SUBJECT_SEMESTER_START, start);
+                values.put(COL_SUBJECT_SEMESTER_END, end);
+                boolean saved = db.update(TABLE_SUBJECTS, values, COL_SUBJECT_ID + " = ?", new String[]{subjectId}) > 0;
+                if (saved) TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_UPDATE, subjectId, subjectId);
+                db.setTransactionSuccessful();
+                return saved;
+            } finally { db.endTransaction(); }
+        }
     }
 
     public boolean assignInstructor(String subjectId, String instructorId) {

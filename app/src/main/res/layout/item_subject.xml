@@ -143,12 +143,20 @@
             android:layout_marginBottom="12dp" />
 
         <!-- Nút hành động -->
+        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
+            android:id="@+id/btnCheckinNow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="Điểm danh ngay"
+            android:visibility="gone" />
+
         <com.iritech.irissample.EqualHeightButtonRow
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
                 android:id="@+id/btnViewStudents"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"

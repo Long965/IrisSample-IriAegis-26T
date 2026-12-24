@@ -53,7 +53,8 @@ final class SchedulePanel {
                 }
                 long now=System.currentTimeMillis();int shown=0;
                 for(SmartSchedulePlanner.Occurrence row:ready){
-                    if(!full&&!row.ongoing(now)&&row.start-now>60*SmartSchedulePlanner.MINUTE)continue;
+                    // Trang chủ luôn có buổi gần nhất; các buổi sau chỉ hiện khi sắp vào học.
+                    if(!full&&shown>0&&!row.ongoing(now)&&row.start-now>60*SmartSchedulePlanner.MINUTE)continue;
                     SimpleDateFormat f=new SimpleDateFormat("EEE dd/MM HH:mm",new Locale("vi","VN"));f.setTimeZone(SmartSchedulePlanner.ZONE);
                     String time=f.format(new Date(row.start));
                     int label = row.end <= now ? R.string.schedule_ended
@@ -75,11 +76,13 @@ final class SchedulePanel {
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
                                 try {
                                     Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
+                                    if (!full && nearlyTime(row)) target.putExtra(
+                                            StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NOT_ATTENDED);
                                     navigate.open(target);
                                 }catch(SecurityException ignored){navigating=false;}
                                 else {
                                     navigating=false;
-                                    if (active) Toast.makeText(parent.getContext(), R.string.schedule_error, Toast.LENGTH_SHORT).show();
+                                    if (active) AppNotice.makeText(parent.getContext(), R.string.schedule_error, Toast.LENGTH_SHORT).show();
                                 }});
                         });
                     });
@@ -106,10 +109,25 @@ final class SchedulePanel {
         ((TextView) banner.findViewById(R.id.homePhase)).setText(ended ? R.string.home_finished
                 : current ? R.string.home_now : R.string.home_next);
         ((TextView) banner.findViewById(R.id.homeClass)).setText(row.course.name);
-        ((TextView) banner.findViewById(R.id.homeTime)).setText(time);
+        ((TextView) banner.findViewById(R.id.homeTime)).setText(ended ? time
+                : time + " • " + remaining(current ? row.end - now : row.start - now, current));
         ((TextView) banner.findViewById(R.id.homeAction)).setText(ended ? R.string.home_review
-                : current ? R.string.home_attend : R.string.home_view);
+                : nearlyTime(row) ? R.string.home_attend : R.string.home_view);
         return banner;
+    }
+
+    private static boolean nearlyTime(SmartSchedulePlanner.Occurrence row) {
+        long now = System.currentTimeMillis();
+        return row.ongoing(now) || row.start > now && row.start - now <= 60 * SmartSchedulePlanner.MINUTE;
+    }
+
+    /** "còn 2 giờ 15 phút", "còn 3 ngày"; buổi đang học thì là thời gian tới lúc tan. */
+    static String remaining(long millis, boolean ongoing) {
+        long minutes = Math.max(1, (millis + SmartSchedulePlanner.MINUTE - 1) / SmartSchedulePlanner.MINUTE);
+        String text = minutes >= 1440 ? minutes / 1440 + " ngày"
+                : minutes >= 60 ? minutes / 60 + " giờ" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " phút")
+                : minutes + " phút";
+        return ongoing ? "tan lớp sau " + text : "còn " + text;
     }
 
     private void homeFallback(int message) {

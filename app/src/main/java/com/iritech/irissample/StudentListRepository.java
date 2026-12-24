@@ -14,11 +14,22 @@ final class StudentListRepository {
         final List<String> ids = new ArrayList<>(), names = new ArrayList<>(),
                 subjects = new ArrayList<>(), photos = new ArrayList<>();
         final Set<String> attended = new HashSet<>();
+        /** Chưa có ảnh lẫn dữ liệu khuôn mặt nên chưa điểm danh được. */
+        final Set<String> withoutFace = new HashSet<>();
+        /** Chỉ có ở danh sách toàn trường: đang học ít nhất một môn đang diễn ra. */
+        final Set<String> active = new HashSet<>();
+        /** Chỉ có khi mở theo môn: giờ điểm danh hôm nay và chuyên cần trong kì của từng sinh viên. */
+        final java.util.Map<String, String> checkinTimes = new java.util.HashMap<>();
+        final java.util.Map<String, AttendanceSummary.Row> absences = new java.util.HashMap<>();
         final List<String> courseIds = new ArrayList<>(), courseLabels = new ArrayList<>();
         final java.util.Map<String, Set<String>> coursesByStudent = new java.util.HashMap<>();
         final java.util.Map<String, Integer> courseCounts = new java.util.HashMap<>();
         boolean countsInOwnScope;
     }
+
+    /** Điều kiện SQL trên bảng students. */
+    static final String WITHOUT_FACE = "embedding IS NULL AND embedding_512 IS NULL "
+            + "AND (photo_path IS NULL OR TRIM(photo_path)='')";
 
     private final Context context;
     private final String subject;
@@ -94,14 +105,24 @@ final class StudentListRepository {
                     + countScope + " GROUP BY e.student_id", countArgs)) {
                 while (rows.moveToNext()) result.courseCounts.put(rows.getString(0), rows.getInt(1));
             }
+            try (Cursor rows = db.rawQuery("SELECT student_id FROM students WHERE deleted_at IS NULL AND "
+                    + WITHOUT_FACE, null)) {
+                while (rows.moveToNext()) result.withoutFace.add(rows.getString(0));
+            }
+            if (subject == null) result.active.addAll(ActiveCourses.load(helper).students(db));
             if (subject != null) {
                 java.text.SimpleDateFormat date = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT);
                 date.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-                try (Cursor rows = db.rawQuery("SELECT student_id FROM checkin_history "
-                        + "WHERE subject_id=? AND " + DatabaseHelper.sqlDateKey("checkin_date") + "=?",
+                try (Cursor rows = db.rawQuery("SELECT student_id,MIN(checkin_time) FROM checkin_history "
+                        + "WHERE subject_id=? AND " + DatabaseHelper.sqlDateKey("checkin_date") + "=? GROUP BY student_id",
                         new String[]{subject, date.format(new java.util.Date())})) {
-                    while (rows.moveToNext()) result.attended.add(rows.getString(0));
+                    while (rows.moveToNext()) {
+                        result.attended.add(rows.getString(0));
+                        result.checkinTimes.put(rows.getString(0), rows.getString(1));
+                    }
                 }
+                for (AttendanceSummary.Row row : AttendanceSummary.of(helper, subject).rows)
+                    result.absences.put(row.studentId, row);
             }
             if (!authorized()) throw new SecurityException();
             return result;

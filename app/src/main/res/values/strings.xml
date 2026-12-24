@@ -15,8 +15,7 @@
     <string name="student_existing_added">Đã thêm %1$d sinh viên vào môn học</string>
     <string name="student_existing_failed">Không thể thêm sinh viên. Vui lòng kiểm tra quyền truy cập và thử lại.</string>
     <string name="csv_import_processing">Đang nhập dữ liệu CSV…</string>
-    <string name="app_name">IriAegis 26T
-    </string>
+    <string name="app_name">IrisSample</string>
     <string name="student_page_previous">Trang trước</string>
     <string name="student_page_next">Trang sau</string>
     <string name="student_page_summary">Trang %1$d/%2$d</string>

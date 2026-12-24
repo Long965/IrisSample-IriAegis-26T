@@ -28,11 +28,15 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
     private Context context;
     private List<SubjectWithSchedules> subjectList;
     private OnSubjectActionListener listener;
+    /** Chỉ bật ở màn có xử lý onCheckinClick. */
+    public boolean checkinShortcut;
 
     public interface OnSubjectActionListener {
         void onSubjectClick(SubjectWithSchedules subject);
         void onViewStudentsClick(SubjectWithSchedules subject);
         void onHistoryClick(SubjectWithSchedules subject);
+        /** Mở nhanh danh sách chưa điểm danh; màn nào không hỗ trợ thì bỏ qua. */
+        default void onCheckinClick(SubjectWithSchedules subject) { }
         void onImportStudentsClick(SubjectWithSchedules subject);
         void onMoreOptionsClick(SubjectWithSchedules subject, View anchor);
     }
@@ -69,7 +73,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         // Hiển thị khung giờ học
         String timeSlot = subject.getTimeSlot();
         if (!TextUtils.isEmpty(timeSlot)) {
-            holder.txtTimeSlot.setText(com.iritech.irissample.ClassTime.isNow(timeSlot)
+            holder.txtTimeSlot.setText(subject.isInTerm() && com.iritech.irissample.ClassTime.isNow(timeSlot)
                     ? timeSlot + " • Đang đến giờ học" : timeSlot);
             holder.layoutTimeSlot.setVisibility(View.VISIBLE);
         } else {
@@ -96,6 +100,16 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
             if (listener != null) {
                 listener.onSubjectClick(subject);
             }
+        });
+
+        // Môn học hôm nay hoặc chưa đặt lịch thì có nút điểm danh ngay
+        boolean today = !com.iritech.irissample.AttendanceTimeUtils.isValidTimeSlot(timeSlot)
+                || com.iritech.irissample.AttendanceTimeUtils.isScheduledToday(timeSlot);
+        holder.btnCheckinNow.setVisibility(checkinShortcut && today && subject.isInTerm()
+                && com.iritech.irissample.AttendanceSummaryText.canCheckin(context, subject.getSubjectId())
+                ? View.VISIBLE : View.GONE);
+        holder.btnCheckinNow.setOnClickListener(v -> {
+            if (listener != null) listener.onCheckinClick(subject);
         });
 
         // Nút xem sinh viên
@@ -136,7 +150,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot, txtStudentCount, txtAttendanceWarning;
         ImageView imgInstructorIcon;
         LinearLayout layoutTimeSlot;
-        Button btnViewStudents, btnImportStudents, btnMoreOptions;
+        Button btnViewStudents, btnImportStudents, btnMoreOptions, btnCheckinNow;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -151,6 +165,7 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
             btnViewStudents = itemView.findViewById(R.id.btnViewStudents);
             btnImportStudents = itemView.findViewById(R.id.btnImportStudents);
             btnMoreOptions = itemView.findViewById(R.id.btnMoreOptions);
+            btnCheckinNow = itemView.findViewById(R.id.btnCheckinNow);
         }
     }
 }

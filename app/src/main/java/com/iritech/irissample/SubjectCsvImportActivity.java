@@ -27,7 +27,7 @@ public class SubjectCsvImportActivity extends AppCompatActivity {
         model.initialize(getApplication(), identity);
         if (!hasAccess()) { deny(); return; }
         if (saved != null && saved.getBoolean("import_started") && !model.started) {
-            Toast.makeText(this, R.string.subject_csv_interrupted, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, R.string.subject_csv_interrupted, Toast.LENGTH_LONG).show();
             finish(); return;
         }
         model.state().observe(this, this::render);
@@ -42,7 +42,7 @@ public class SubjectCsvImportActivity extends AppCompatActivity {
         return AccessPolicy.matchesIntentEmail(getIntent()) && model != null && model.allowed();
     }
     private void deny() {
-        Toast.makeText(this, R.string.csv_import_permission_changed, Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, R.string.csv_import_permission_changed, Toast.LENGTH_LONG).show();
         finish();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -69,7 +69,7 @@ public class SubjectCsvImportActivity extends AppCompatActivity {
         }
         dismissProgress();
         if (state.error != null) {
-            Toast.makeText(this, state.error, Toast.LENGTH_LONG).show(); finish(); return;
+            AppNotice.makeText(this, state.error, Toast.LENGTH_LONG).show(); finish(); return;
         }
         if (dialog != null && dialog.isShowing()) return;
         if (state.result != null) {

@@ -119,7 +119,7 @@ public final class AccessPolicy {
 
     static boolean require(Activity activity, DatabaseHelper db, Action action, String subjectId) {
         if (can(db, action, subjectId)) return true;
-        Toast.makeText(activity, "Không có quyền truy cập", Toast.LENGTH_SHORT).show();
+        AppNotice.makeText(activity, "Không có quyền truy cập", Toast.LENGTH_SHORT).show();
         activity.finish();
         return false;
     }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Luôn đi qua màn đăng nhập; chỉ mở thẳng khi phiên còn hiệu lực. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="courses" android:enabled="true"
+        android:icon="@drawable/ic_modern_check"
+        android:shortcutShortLabel="@string/shortcut_checkin"
+        android:shortcutLongLabel="@string/shortcut_checkin">
+        <intent android:action="com.iritech.irissample.SHORTCUT_COURSES"
+            android:targetPackage="com.iritech.android.irissample"
+            android:targetClass="com.iritech.irissample.LoginActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="schedule" android:enabled="true"
+        android:icon="@drawable/ic_home_calendar"
+        android:shortcutShortLabel="@string/shortcut_schedule"
+        android:shortcutLongLabel="@string/shortcut_schedule">
+        <intent android:action="com.iritech.irissample.SHORTCUT_SCHEDULE"
+            android:targetPackage="com.iritech.android.irissample"
+            android:targetClass="com.iritech.irissample.LoginActivity" />
+    </shortcut>
+</shortcuts>

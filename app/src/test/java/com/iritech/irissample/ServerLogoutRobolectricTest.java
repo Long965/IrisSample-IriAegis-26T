@@ -81,6 +81,30 @@ public class ServerLogoutRobolectricTest {
         }
     }
 
+    @Test public void serverWithoutPhotoSupportCannotTrapTeacherInSession() {
+        // Có ảnh, cờ chuẩn bị ảnh chưa bật, mất mạng, nhưng không còn gì chờ gửi.
+        db.applyRemote(() -> db.getWritableDatabase().execSQL(
+                "INSERT INTO students(student_id,full_name,photo_path) VALUES('PHOTO','Synthetic','p.jpg')"));
+        assertFalse(prefs.isPhotoSyncPrepared());
+        assertEquals(0, new SQLiteSyncRepository(context).getPendingCount());
+
+        ServerSessionCoordinator.logout(context);
+
+        assertEquals("", prefs.getAuthToken());
+        assertNull(AccessPolicy.email());
+    }
+
+    @Test public void confirmedLogoutKeepsUnsentChangesForTheSameAccount() {
+        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
+
+        ServerSessionCoordinator.logout(context, true);
+
+        assertEquals("", prefs.getAuthToken());
+        assertNull(AccessPolicy.email());
+        assertEquals(1, new SQLiteSyncRepository(context).getPendingCount());
+        assertEquals("OWNER", prefs.getServerAccountId());
+    }
+
     @Test public void refreshStartedBeforeLogoutCannotRestoreTokens() {
         AuthTokenStore stale = AuthTokenStore.persisted(context);
         ServerSessionCoordinator.logout(context);

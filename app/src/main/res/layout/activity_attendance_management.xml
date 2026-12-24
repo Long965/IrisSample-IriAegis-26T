@@ -24,7 +24,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" android:background="@color/colorBackground"
         android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingBottom="16dp" android:paddingTop="16dp">
+        android:paddingBottom="4dp" android:paddingTop="4dp">
 
         <TextView
             android:id="@+id/textSubjectInfo"
@@ -41,106 +41,9 @@
             android:layout_marginTop="6dp" />
     </LinearLayout>
 
-    <com.iritech.irissample.EqualHeightButtonRow
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:background="@color/colorCard"
-        android:elevation="0dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
-
-        <Button
-            android:id="@+id/btnTabExport"
-            android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="Xuất dữ liệu"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="2dp"  style="@style/UiSegmentTab"/>
-
-        <Button
-            android:id="@+id/btnTabEmail"
-            android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="Gửi email"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"  style="@style/UiSegmentTab"/>
-
-        <Button
-            android:id="@+id/btnTabItemView"
-            android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="Xem chi tiết"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="4dp"  style="@style/UiSegmentTab"/>
-    </com.iritech.irissample.EqualHeightButtonRow>
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
-
-        <ScrollView
-            android:id="@+id/layoutExportTab"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fillViewport="true"
-            android:scrollbars="none"
-            android:visibility="visible">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <androidx.cardview.widget.CardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
-                    app:cardBackgroundColor="@color/colorCard">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" android:padding="@dimen/ui_gutter">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Xuất dữ liệu điểm danh" android:textSize="20sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/colorPrimaryDark"
-                            android:layout_marginBottom="8dp"  android:accessibilityHeading="true"/>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Xuất toàn bộ dữ liệu danh sách học viên và lịch sử điểm danh của môn học này ra tệp định dạng CSV." android:textSize="15sp"
-                            android:textColor="@color/colorTextSecondary"
-                            android:layout_marginBottom="20dp" />
-
-                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
-                            android:id="@+id/btnExportCsv"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Xuất tệp CSV" />
-
-                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                            android:id="@+id/btnAttendanceWarning"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="Cảnh báo chuyên cần" />
-
-                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                            android:id="@+id/btnMissingToday"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="Chưa điểm danh hôm nay" />
-                    </LinearLayout>
-                </androidx.cardview.widget.CardView>
-            </LinearLayout>
-        </ScrollView>
 
         <RelativeLayout
             android:id="@+id/layoutEmailTab"
@@ -159,10 +62,24 @@
                 android:text="Gửi báo cáo qua Email"
                 android:enabled="true" />
 
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchAutoReport"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_above="@id/btnSendEmail"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:minHeight="52dp"
+                android:saveEnabled="false"
+                android:text="Tự gửi sau mỗi buổi học"
+                android:textColor="@color/colorTextPrimary"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
             <ScrollView
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_above="@id/btnSendEmail"
+                android:layout_above="@id/switchAutoReport"
                 android:fillViewport="true"
                 android:scrollbars="vertical">
 
@@ -310,23 +227,7 @@
             android:id="@+id/layoutViewTab"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <com.google.android.material.tabs.TabLayout
-                android:id="@+id/subTabLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@color/colorCard" style="@style/UiTabs" app:tabMode="scrollable">
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Tổng quan" />
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Chi tiết" />
-            </com.google.android.material.tabs.TabLayout>
+            android:orientation="vertical">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -335,25 +236,85 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:paddingTop="12dp"
+                android:paddingBottom="4dp"
                 android:background="@color/colorBackground">
 
                 <com.google.android.material.tabs.TabLayout
-                    android:id="@+id/viewModeTabLayout"
+                    android:id="@+id/subTabLayout"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:background="@color/colorCard"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp" app:tabMode="scrollable"
-                    app:tabGravity="fill"
-                    app:tabIndicatorFullWidth="true"  style="@style/UiTabs"/>
+                    android:layout_height="44dp"
+                    style="@style/UiPillTabs">
+                    <com.google.android.material.tabs.TabItem
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tổng quan" />
+                    <com.google.android.material.tabs.TabItem
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Chi tiết" />
+                </com.google.android.material.tabs.TabLayout>
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                    android:id="@+id/btnSelectDateRange"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Ngày: Đang tải..."
-                    android:layout_marginBottom="4dp" />
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                        android:id="@+id/btnSelectDateRange"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="@dimen/ui_input_height"
+                        android:gravity="start|center_vertical"
+                        android:drawableStart="@drawable/ic_calendar"
+                        android:drawablePadding="10dp"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:textSize="14sp"
+                        android:text="Ngày: Đang tải..." />
+
+                    <ImageButton
+                        android:id="@+id/btnReportFilters"
+                        style="@style/UiFilterButton" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutReportFilters"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/UiFormLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="Khoảng thời gian" />
+
+                    <com.google.android.material.tabs.TabLayout
+                        android:id="@+id/viewModeTabLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        style="@style/UiPillTabs" />
+
+                    <TextView
+                        style="@style/UiFormLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="6dp"
+                        android:labelFor="@id/spinnerReportSort"
+                        android:text="Sắp xếp danh sách" />
+
+                    <Spinner
+                        android:id="@+id/spinnerReportSort"
+                        style="@style/UiSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
+                </LinearLayout>
             </LinearLayout>
 
             <FrameLayout
@@ -374,22 +335,11 @@
                         android:orientation="vertical"
                         android:padding="16dp">
 
-                        <com.github.mikephil.charting.charts.PieChart
-                            android:id="@+id/pieChartAttendance"
-                            android:layout_width="match_parent"
-                            android:layout_height="320dp"
-                            android:layout_marginBottom="8dp"
-                            android:background="@android:color/white"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="8dp"
-                            android:paddingTop="8dp"
-                            android:paddingBottom="16dp" />
-
                         <androidx.cardview.widget.CardView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
                             app:cardBackgroundColor="@color/colorCard"
-                            android:layout_marginBottom="16dp">
+                            android:layout_marginBottom="12dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -398,67 +348,110 @@
                                 android:padding="16dp">
 
                                 <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Tỉ lệ chuyên cần"
+                                    android:textSize="17sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/colorTextPrimary" />
+
+                                <com.github.mikephil.charting.charts.PieChart
+                                    android:id="@+id/pieChartAttendance"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="280dp"
+                                    android:layout_marginTop="4dp"
+                                    android:background="@android:color/transparent" />
+
+                                <TextView
                                     android:id="@+id/txtNoChartDataMessage"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:text="Không có dữ liệu điểm danh cho thời gian này."
                                     android:textSize="15sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/colorPrimaryDark"
+                                    android:textColor="@color/colorTextSecondary"
                                     android:gravity="center"
-                                    android:paddingTop="14dp"
-                                    android:paddingBottom="14dp"
-                                    android:layout_marginBottom="10dp"
+                                    android:paddingTop="28dp"
+                                    android:paddingBottom="28dp"
+                                    android:drawableTop="@drawable/ic_calendar"
+                                    android:drawablePadding="10dp"
                                     android:visibility="gone" />
-
-                                <GridLayout
-                                    android:id="@+id/gridChartStats"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:columnCount="2"
-                                    android:rowCount="2"
-                                    android:alignmentMode="alignBounds">
-
-                                    <TextView
-                                        android:id="@+id/txtStatRow1"
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_columnWeight="1"
-                                        android:layout_marginBottom="8dp"
-                                        android:text="• Sĩ số: --" android:textSize="15sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/colorTextPrimary" />
-
-                                    <TextView
-                                        android:id="@+id/txtStatRow2"
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_columnWeight="1"
-                                        android:layout_marginBottom="8dp"
-                                        android:text="• Đúng giờ: --" android:textSize="15sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/colorTextPrimary" />
-
-                                    <TextView
-                                        android:id="@+id/txtStatRow3"
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_columnWeight="1"
-                                        android:text="• Đi muộn: --" android:textSize="15sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/colorTextPrimary" />
-
-                                    <TextView
-                                        android:id="@+id/txtStatRow4"
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_columnWeight="1"
-                                        android:text="• Vắng mặt: --" android:textSize="15sp"
-                                        android:textStyle="bold"
-                                        android:textColor="@color/colorTextPrimary" />
-                                </GridLayout>
                             </LinearLayout>
                         </androidx.cardview.widget.CardView>
+
+                        <LinearLayout
+                            android:id="@+id/gridChartStats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal">
+
+                                <LinearLayout style="@style/UiStatTile" android:layout_marginEnd="6dp">
+                                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+                                        <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_stat_dot" android:backgroundTint="@color/colorInfo" />
+                                        <TextView style="@style/UiStatLabel" android:text="Sĩ số" />
+                                    </LinearLayout>
+                                    <TextView android:id="@+id/txtStatRow1" style="@style/UiStatValue" android:text="--" />
+                                </LinearLayout>
+
+                                <LinearLayout style="@style/UiStatTile" android:layout_marginStart="6dp">
+                                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+                                        <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_stat_dot" android:backgroundTint="@color/colorSuccess" />
+                                        <TextView style="@style/UiStatLabel" android:text="Đúng giờ" />
+                                    </LinearLayout>
+                                    <TextView android:id="@+id/txtStatRow2" style="@style/UiStatValue" android:text="--" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal">
+
+                                <LinearLayout style="@style/UiStatTile" android:layout_marginEnd="6dp">
+                                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+                                        <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_stat_dot" android:backgroundTint="@color/colorWarning" />
+                                        <TextView style="@style/UiStatLabel" android:text="Đi muộn" />
+                                    </LinearLayout>
+                                    <TextView android:id="@+id/txtStatRow3" style="@style/UiStatValue" android:text="--" />
+                                </LinearLayout>
+
+                                <LinearLayout style="@style/UiStatTile" android:layout_marginStart="6dp">
+                                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+                                        <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/bg_stat_dot" android:backgroundTint="@color/colorError" />
+                                        <TextView style="@style/UiStatLabel" android:text="Vắng mặt" />
+                                    </LinearLayout>
+                                    <TextView android:id="@+id/txtStatRow4" style="@style/UiStatValue" android:text="--" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/textReportAdjustments"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:textColor="@color/colorTextSecondary"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                            android:id="@+id/btnAttendanceWarning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="Cảnh báo chuyên cần" />
+
+                        <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                            android:id="@+id/btnMissingToday"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Chưa điểm danh hôm nay" />
                     </LinearLayout>
                 </ScrollView>
 
@@ -469,33 +462,21 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
-                    <com.google.android.material.tabs.TabLayout
-                        android:id="@+id/statusTabLayout"
+                    <com.iritech.irissample.FilterChips
+                        android:id="@+id/reportStatusChips"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="@color/colorCard" app:tabMode="scrollable" style="@style/UiTabs">
-                        <com.google.android.material.tabs.TabItem
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Đúng giờ" />
-                        <com.google.android.material.tabs.TabItem
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Đi muộn" />
-                        <com.google.android.material.tabs.TabItem
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Vắng mặt" />
-                    </com.google.android.material.tabs.TabLayout>
+                        android:paddingHorizontal="16dp"
+                        android:layout_marginTop="8dp" />
 
                     <TextView
                         android:id="@+id/textViewStats"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:padding="12dp"
-                        android:background="@color/cardAccentTeal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="10dp"
                         android:textSize="13sp"
-                        android:textColor="@color/colorPrimaryDark"
+                        android:textColor="@color/colorTextSecondary"
                         android:text="Thống kê danh sách điểm danh" />
 
                     <FrameLayout

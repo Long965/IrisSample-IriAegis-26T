@@ -162,7 +162,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
             
             if (TextUtils.isEmpty(email) || TextUtils.isEmpty(token)
                     || !resetHelper.isResetTokenValid(email, token)) {
-                Toast.makeText(this, "Dữ liệu không hợp lệ", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Dữ liệu không hợp lệ", Toast.LENGTH_SHORT).show();
                 navigateToLogin();
                 return;
             }
@@ -182,7 +182,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
 
             if (TextUtils.isEmpty(email) || TextUtils.isEmpty(token)) {
                 // Deep link không hợp lệ
-                Toast.makeText(this, "Link không hợp lệ", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Link không hợp lệ", Toast.LENGTH_SHORT).show();
                 navigateToLogin();
                 return;
             }
@@ -190,7 +190,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
             // Kiểm tra token có hợp lệ và chưa hết hạn không
             if (!resetHelper.isResetTokenValid(email, token)) {
                 // Token hết hạn hoặc không hợp lệ
-                Toast.makeText(this, "Link đã hết hạn hoặc không hợp lệ.\nVui lòng yêu cầu link mới.", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Link đã hết hạn hoặc không hợp lệ.\nVui lòng yêu cầu link mới.", Toast.LENGTH_LONG).show();
                 
                 navigateToLogin();
                 return;
@@ -201,7 +201,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
 
         } else {
             // Không có deep link và không phải từ iris → quay về login
-            Toast.makeText(this, "Truy cập không hợp lệ", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Truy cập không hợp lệ", Toast.LENGTH_SHORT).show();
             navigateToLogin();
         }
     }
@@ -267,7 +267,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
         boolean success = resetHelper.resetPassword(email, newPassword, token);
 
         if (success) {
-            Toast.makeText(this, "Đặt lại mật khẩu thành công!\nVui lòng đăng nhập bằng mật khẩu mới.", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Đặt lại mật khẩu thành công!\nVui lòng đăng nhập bằng mật khẩu mới.", Toast.LENGTH_LONG).show();
             navigateToLogin();
         } else {
             showError("Không thể đặt lại mật khẩu. Link có thể đã hết hạn.\nVui lòng yêu cầu link mới.");
@@ -296,7 +296,7 @@ public class ResetPasswordActivity extends AppCompatActivity {
                     showError(error);
                     return;
                 }
-                Toast.makeText(ResetPasswordActivity.this,
+                AppNotice.makeText(ResetPasswordActivity.this,
                         "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.", Toast.LENGTH_LONG).show();
                 navigateToLogin();
             }

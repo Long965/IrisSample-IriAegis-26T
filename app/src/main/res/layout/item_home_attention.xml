@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/CompactRow">
+
+    <ImageView
+        android:id="@+id/attentionIcon"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/home_round_icon"
+        android:contentDescription="@null"
+        android:padding="8dp"
+        app:tint="@color/colorWarningText" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/attentionTitle"
+            style="@style/HomeLabel"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/home_ink"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/attentionHint"
+            style="@style/HomeLabel"
+            android:layout_marginTop="3dp"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:contentDescription="@null"
+        app:srcCompat="@drawable/ic_modern_chevron"
+        app:tint="@color/home_muted" />
+</LinearLayout>

@@ -74,7 +74,7 @@ public class DashboardRepositoryRobolectricTest {
                 });
         DashboardRepository.Snapshot result = repo.load();
         assertTrue(result.online); assertNotNull(result.sessions);
-        assertEquals(3, result.subjects); assertEquals(4, result.students);
+        assertEquals(3, result.subjects); assertEquals(3, result.students);
         assertEquals(Long.valueOf(2), result.sessions.eligible_entries);
         assertEquals(Double.valueOf(50), result.sessions.present_percent);
     }
@@ -106,10 +106,23 @@ public class DashboardRepositoryRobolectricTest {
         assertThrows(SecurityException.class, () -> zero.validate("super", false));
     }
 
-    @Test public void superCountsActiveProfilesIncludingUnenrolledAndAdminAccounts() {
+    @Test public void superCountsOnlyStudentsEnrolledInActiveCoursesAndAdminAccounts() {
         DashboardRepository.Snapshot result = repository().load();
         assertTrue(result.global);
-        assertEquals(3, result.subjects); assertEquals(4, result.students); assertEquals(2, result.instructors);
+        assertEquals(3, result.subjects); assertEquals(3, result.students); assertEquals(2, result.instructors);
+    }
+
+    @Test public void endedFutureAndMalformedSemestersAreNotCurrent() {
+        db.getWritableDatabase().execSQL("UPDATE subjects SET semester_start_date='01/01/2000',"
+                + "semester_end_date='31/03/2000' WHERE subject_id='A'");
+        db.getWritableDatabase().execSQL("UPDATE subjects SET semester_start_date='01/01/2999' WHERE subject_id='B'");
+        db.getWritableDatabase().execSQL("UPDATE subjects SET semester_end_date='not-a-date' WHERE subject_id='C'");
+        DashboardRepository.Snapshot result = repository().load();
+        assertEquals(0, result.subjects); assertEquals(0, result.students);
+        db.getWritableDatabase().execSQL("UPDATE subjects SET semester_start_date='01/01/2000',"
+                + "semester_end_date='31/12/2999' WHERE subject_id='B'");
+        result = repository().load();
+        assertEquals(1, result.subjects); assertEquals(1, result.students);
     }
 
     @Test public void teacherCountsDistinctCurrentMembersOnlyInOwnCourses() {

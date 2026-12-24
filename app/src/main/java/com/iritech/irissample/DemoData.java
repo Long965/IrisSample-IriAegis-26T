@@ -96,6 +96,9 @@ public final class DemoData {
                 db.execSQL("DELETE FROM sync_outbox WHERE uuid IN (SELECT uuid FROM " + target[0]
                         + " WHERE " + target[1] + ")");
             }
+            for (String local : new String[]{"local_attendance_excused", "local_attendance_ignored_days",
+                    "local_attendance_plan", "local_spot_checks"})
+                db.delete(local, "subject_id IN " + demoSubjects, null);
             for (String[] target : targets) db.delete(target[0], target[1], null);
         });
     }

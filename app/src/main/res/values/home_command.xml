@@ -1,20 +1,21 @@
 <resources>
     <string name="home_pending">—</string>
-    <string name="home_attend">Mở điểm danh</string>
+    <string name="home_attend">Điểm danh ngay</string>
     <string name="home_choose">Chọn môn để điểm danh</string>
     <string name="home_now">Đang diễn ra</string>
     <string name="home_next">Sắp tới</string>
     <string name="home_finished">Vừa kết thúc</string>
     <string name="home_review">Kiểm tra buổi điểm danh</string>
     <string name="home_view">Xem lớp</string>
-    <string name="home_empty">Không có lớp đang học hoặc bắt đầu trong 60 phút tới.</string>
+    <string name="home_empty">Tuần này bạn không còn buổi dạy nào.</string>
     <string name="home_load">Đang tải lịch học</string>
     <string name="home_schedule">Lịch học</string>
     <string name="home_sync">Đồng bộ</string>
     <string name="home_global">Toàn hệ thống</string>
     <string name="home_owned">Môn bạn phụ trách</string>
     <string name="home_active">SV đang hoạt động</string>
-    <string name="home_enrolled">SV đang ghi danh</string>
+    <string name="home_enrolled">SV đang hoạt động</string>
+    <string name="home_courses_active">Môn đang diễn ra</string>
     <string name="home_quick">Lịch giảng dạy</string>
     <string name="home_search">Tìm môn, sinh viên…</string>
     <style name="HomeLabel">

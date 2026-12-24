@@ -311,7 +311,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         if (token == null) {
             progressBar.setVisibility(View.GONE);
             buttonSendResetLink.setEnabled(true);
-            Toast.makeText(this,
+            AppNotice.makeText(this,
                     "Nếu email tồn tại, mã đặt lại mật khẩu đã được gửi. Mã có hiệu lực 2 phút.",
                     Toast.LENGTH_LONG).show();
             editTextResetCode.setVisibility(View.VISIBLE);
@@ -332,7 +332,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                             if (isFinishing() || isDestroyed()) return;
                             progressBar.setVisibility(View.GONE);
                             buttonSendResetLink.setEnabled(true);
-                            Toast.makeText(ForgotPasswordActivity.this,
+                            AppNotice.makeText(ForgotPasswordActivity.this,
                                     "Mã đặt lại mật khẩu đã được gửi đến email của bạn.\nMã có hiệu lực trong 2 phút.",
                                     Toast.LENGTH_LONG).show();
                             editTextResetCode.setVisibility(View.VISIBLE);
@@ -376,7 +376,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
                     showError(error);
                     return;
                 }
-                Toast.makeText(ForgotPasswordActivity.this,
+                AppNotice.makeText(ForgotPasswordActivity.this,
                         "Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu sẽ được gửi.",
                         Toast.LENGTH_LONG).show();
                 showServerTokenEntry(email);

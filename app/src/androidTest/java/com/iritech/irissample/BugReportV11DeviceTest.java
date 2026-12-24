@@ -219,16 +219,15 @@ public class BugReportV11DeviceTest {
         Intent report = intent(AttendanceManagementActivity.class).putExtra("subject_id", subject);
         try (ActivityScenario<AttendanceManagementActivity> scenario = ActivityScenario.launch(report)) {
             scenario.onActivity(activity -> {
-                activity.findViewById(R.id.btnTabItemView).performClick();
                 assertEquals("Số bản ghi điểm danh: 2", text(activity.findViewById(R.id.textRecordCount)));
                 assertEquals("• Đúng giờ: 1 SV", text(activity.findViewById(R.id.txtStatRow2)));
                 assertEquals("• Đi muộn: 1 SV", text(activity.findViewById(R.id.txtStatRow3)));
                 assertEquals("• Vắng mặt: 1 SV", text(activity.findViewById(R.id.txtStatRow4)));
                 TabLayout reportTabs = activity.findViewById(R.id.subTabLayout);
-                TabLayout statuses = activity.findViewById(R.id.statusTabLayout);
+                FilterChips statuses = activity.findViewById(R.id.reportStatusChips);
                 reportTabs.getTabAt(1).select();
                 for (int index = 0; index < 3; index++) {
-                    statuses.getTabAt(index).select();
+                    statuses.chipAt(index).performClick();
                     assertTrue(text(activity.findViewById(R.id.textViewStats)).endsWith(": 1 sinh viên"));
                 }
                 reportTabs.getTabAt(0).select();

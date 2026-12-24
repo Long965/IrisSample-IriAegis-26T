@@ -125,7 +125,7 @@
         android:padding="14dp"
         android:scaleType="fitCenter"
         android:contentDescription="Xóa"
-        app:tint="#EF6B73" />
+        app:tint="@color/colorDanger" />
 
     <TextView
         android:id="@+id/btnRowMore"

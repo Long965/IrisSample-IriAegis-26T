@@ -140,18 +140,18 @@ public final class ExistingStudentEnrollmentDialog extends DialogFragment {
         model.state().observe(this, value -> {
             state = value;
             if (state.failed || !model.authorized()) {
-                Toast.makeText(requireContext(), R.string.student_existing_failed, Toast.LENGTH_LONG).show();
+                AppNotice.makeText(requireContext(), R.string.student_existing_failed, Toast.LENGTH_LONG).show();
                 dismissAllowingStateLoss();
             } else if (state.saved) {
                 Bundle result = new Bundle();
                 result.putString("subject", requireArguments().getString("subject"));
                 getParentFragmentManager().setFragmentResult(RESULT, result);
-                Toast.makeText(requireContext(), getString(R.string.student_existing_added, state.added),
+                AppNotice.makeText(requireContext(), getString(R.string.student_existing_added, state.added),
                         Toast.LENGTH_SHORT).show();
                 dismissAllowingStateLoss();
             } else {
                 if (model.businessError != null) {
-                    Toast.makeText(requireContext(), model.businessError.message(requireContext()), Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(requireContext(), model.businessError.message(requireContext()), Toast.LENGTH_LONG).show();
                     model.businessError = null;
                 }
                 render();

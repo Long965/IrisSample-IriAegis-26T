@@ -69,7 +69,7 @@ public class EmailService {
     /** Tells the user that the account notification email failed; the account change itself is kept. */
     private static void showAccountEmailFailure(Context appContext, String message) {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                android.widget.Toast.makeText(appContext,
+                AppNotice.makeText(appContext,
                         "Đã lưu tài khoản nhưng chưa gửi được email thông báo: " + message,
                         android.widget.Toast.LENGTH_LONG).show());
     }

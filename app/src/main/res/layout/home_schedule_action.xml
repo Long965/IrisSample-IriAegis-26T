@@ -17,7 +17,7 @@
             android:src="@drawable/home_stamp" android:contentDescription="@null" />
     </LinearLayout>
     <TextView android:id="@+id/homeAction" style="@style/HomeLabel"
-        android:layout_marginTop="10dp" android:gravity="center_vertical" android:minHeight="48dp"
-        app:drawableEndCompat="@drawable/ic_modern_chevron" app:drawableTint="#FFFFFF"
-        android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+        android:layout_width="match_parent" android:background="@drawable/bg_home_action"
+        android:layout_marginTop="14dp" android:gravity="center" android:minHeight="48dp"
+        android:textColor="@color/home_accent" android:textSize="16sp" android:textStyle="bold" />
 </LinearLayout>

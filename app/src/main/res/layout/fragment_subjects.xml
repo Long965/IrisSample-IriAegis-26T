@@ -16,37 +16,34 @@
         <EditText
             android:id="@+id/editSearchSubject"
             style="@style/UiInput"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:drawableStart="@drawable/ic_home_search"
             android:drawablePadding="10dp"
             android:hint="Tên hoặc mã môn"
             android:inputType="text"
             android:maxLines="1"
             android:imeOptions="actionSearch" />
+
+        <ImageButton
+            android:id="@+id/btnSubjectFilters"
+            style="@style/UiFilterButton" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/btnSubjectFilters"
-        android:layout_width="wrap_content"
+    <com.iritech.irissample.FilterChips
+        android:id="@+id/subjectChips"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:minHeight="48dp"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="16dp"
-        android:text="@string/subject_filters_open"
-        android:textStyle="bold"
-        android:textColor="@color/colorPrimaryDark"
-        android:background="?attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true" />
+        android:layout_marginTop="10dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp" />
 
     <LinearLayout
         android:id="@+id/layoutSubjectFilters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="16dp"
         android:visibility="gone">
         <TextView
             style="@style/UiFormLabel"
@@ -60,6 +57,7 @@
             style="@style/UiSpinner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
             android:saveEnabled="false" />
         <TextView
             style="@style/UiFormLabel"
@@ -80,6 +78,10 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/refreshSubjects"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerSubjects"
             android:layout_width="match_parent"
@@ -88,8 +90,9 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:paddingTop="12dp"
-            android:paddingBottom="80dp"
+            android:paddingBottom="88dp"
             android:scrollbars="vertical" />
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
         <LinearLayout
             android:id="@+id/layoutEmptyState"
             android:layout_width="match_parent"
@@ -128,18 +131,5 @@
             app:backgroundTint="@color/colorPrimary"
             app:elevation="0dp"
             app:tint="@android:color/white" />
-        <ImageButton
-            android:id="@+id/btnImportSubjectsCsv"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="84dp"
-            android:background="@drawable/bg_fab_secondary"
-            android:contentDescription="Nhập CSV môn học"
-            android:elevation="0dp"
-            android:padding="12dp"
-            android:scaleType="center"
-            android:src="@drawable/ic_upload_white" />
     </FrameLayout>
 </LinearLayout>

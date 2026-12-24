@@ -74,7 +74,7 @@ public final class StudentBatchEnrollmentDialog extends DialogFragment {
                 dismissAllowingStateLoss();
             } else {
                 if (model.businessError != null) {
-                    android.widget.Toast.makeText(requireContext(), model.businessError.message(requireContext()), android.widget.Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(requireContext(), model.businessError.message(requireContext()), android.widget.Toast.LENGTH_LONG).show();
                     model.businessError = null;
                 }
                 render();

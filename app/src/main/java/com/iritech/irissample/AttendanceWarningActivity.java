@@ -1,16 +1,19 @@
 package com.iritech.irissample;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -43,8 +46,13 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     private String subjectName = "";
     private AttendanceSummary summary;
     private boolean observingSync;
-    /** null là xem tất cả. */
+    /** Cùng thứ tự với các nhãn lọc; null là xem tất cả. */
+    private static final AttendanceSummary.Level[] LEVELS =
+            {null, AttendanceSummary.Level.DANGER, AttendanceSummary.Level.WARNING};
+    private static final String[] SORTS = {"Vắng nhiều nhất trước", "Theo tên", "Theo mã sinh viên"};
     private AttendanceSummary.Level filter;
+    private int sort;
+    private int plannedSessions;
     private final Adapter adapter = new Adapter();
     private final List<AttendanceSummary.Row> shown = new ArrayList<>();
 
@@ -64,8 +72,8 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         RecyclerView list = findViewById(R.id.recyclerWarning);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
-        findViewById(R.id.btnExportWarning).setOnClickListener(v -> pickFile());
-        findViewById(R.id.btnRemindWarning).setOnClickListener(v -> remind());
+        setUpSort(savedInstanceState);
+        PullRefresh.attach(findViewById(R.id.refreshWarning), list, this::load);
         this.<EditText>findViewById(R.id.editWarningSearch).addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
@@ -73,12 +81,52 @@ public class AttendanceWarningActivity extends AppCompatActivity {
                 if (summary != null) showRows();
             }
         });
-        findViewById(R.id.btnFilterAll).setOnClickListener(v -> show(null));
-        findViewById(R.id.btnFilterDanger).setOnClickListener(v -> show(AttendanceSummary.Level.DANGER));
-        findViewById(R.id.btnFilterWarning).setOnClickListener(v -> show(AttendanceSummary.Level.WARNING));
         load();
         FirstTimeHint.show(this, "warning",
-                "Bấm vào sinh viên để xem ngày vắng. Nhấn giữ để sao chép mã hoặc email.");
+                "Bấm vào sinh viên để xem ngày vắng và đánh dấu có phép. Nhấn giữ để sao chép mã hoặc email.");
+    }
+
+    private void setUpSort(Bundle state) {
+        if (state != null) sort = Math.max(0, Math.min(SORTS.length - 1, state.getInt("warning_sort")));
+        Spinner choices = findViewById(R.id.spinnerWarningSort);
+        ArrayAdapter<String> labels = new ArrayAdapter<>(this, R.layout.item_instructor_selected, SORTS);
+        labels.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        choices.setAdapter(labels);
+        choices.setSelection(sort);
+        choices.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (sort == position) return;
+                sort = position;
+                showRows();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        View panel = findViewById(R.id.layoutWarningFilters);
+        findViewById(R.id.btnWarningFilters).setOnClickListener(v ->
+                FilterSheet.open(this, this, panel, () -> choices.setSelection(0)));
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("warning_sort", sort);
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_attendance_warning, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_warning_remind) remind();
+        else if (id == R.id.action_warning_export) pickFile();
+        else if (id == R.id.action_sessions) AbsenceDialogs.sessions(this, subjectId, this::load);
+        else if (id == R.id.action_planned_sessions) AbsenceDialogs.plannedSessions(this, subjectId, this::load);
+        else return super.onOptionsItemSelected(item);
+        return true;
     }
 
     @Override
@@ -102,31 +150,28 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     }
 
     private void load() {
-        try (Cursor cursor = dbHelper.getReadableDatabase().rawQuery(
-                "SELECT subject_name FROM subjects WHERE subject_id=?", new String[]{subjectId})) {
-            if (cursor.moveToFirst() && cursor.getString(0) != null) subjectName = cursor.getString(0);
-        }
+        subjectName = AttendanceSummary.subjectName(dbHelper, subjectId);
         summary = AttendanceSummary.of(dbHelper, subjectId);
+        plannedSessions = AttendanceAdjustments.plannedSessions(dbHelper.getReadableDatabase(), subjectId);
 
         setText(R.id.textWarningSubject, "Môn học: " + subjectName);
-        setText(R.id.textWarningSummary, "Đã điểm danh " + summary.totalSessions + " buổi");
-        setText(R.id.btnFilterAll, "Tất cả (" + summary.rows.size() + ")");
-        setText(R.id.btnFilterDanger, "Quá " + AttendanceSummary.DANGER_PERCENT + "% ("
-                + summary.count(AttendanceSummary.Level.DANGER) + ")");
-        setText(R.id.btnFilterWarning, "Sắp quá (" + summary.count(AttendanceSummary.Level.WARNING) + ")");
-        showRows();
-    }
-
-    private void show(AttendanceSummary.Level level) {
-        filter = level;
+        setText(R.id.textWarningSummary, "Đã điểm danh " + summary.totalSessions
+                + (plannedSessions > 0 ? "/" + plannedSessions : "") + " buổi"
+                + (summary.ignoredDays.isEmpty() ? "" : " • Đã loại " + summary.ignoredDays.size() + " buổi"));
         showRows();
     }
 
     /** Bộ lọc chỉ đổi danh sách đang xem; file xuất luôn đủ cả lớp. */
     private void showRows() {
-        highlight(R.id.btnFilterAll, filter == null);
-        highlight(R.id.btnFilterDanger, filter == AttendanceSummary.Level.DANGER);
-        highlight(R.id.btnFilterWarning, filter == AttendanceSummary.Level.WARNING);
+        this.<FilterChips>findViewById(R.id.warningChips).show(new String[]{
+                "Tất cả (" + summary.rows.size() + ")",
+                "Quá " + AttendanceSummary.DANGER_PERCENT + "% (" + summary.count(AttendanceSummary.Level.DANGER) + ")",
+                "Sắp quá (" + summary.count(AttendanceSummary.Level.WARNING) + ")"
+        }, java.util.Arrays.asList(LEVELS).indexOf(filter), index -> {
+            filter = LEVELS[index];
+            showRows();
+        });
+        findViewById(R.id.btnWarningFilters).setSelected(sort != 0);
         String query = this.<EditText>findViewById(R.id.editWarningSearch).getText().toString().trim();
         shown.clear();
         for (AttendanceSummary.Row row : summary.rows) {
@@ -137,6 +182,9 @@ public class AttendanceWarningActivity extends AppCompatActivity {
                 shown.add(row);
             }
         }
+        // Thứ tự mặc định của summary đã là vắng nhiều nhất trước.
+        if (sort == 1) java.util.Collections.sort(shown, (a, b) -> a.fullName.compareToIgnoreCase(b.fullName));
+        if (sort == 2) java.util.Collections.sort(shown, (a, b) -> a.studentId.compareToIgnoreCase(b.studentId));
         setText(R.id.textWarningEmpty, summary.rows.isEmpty()
                 ? "Môn học chưa có sinh viên"
                 : query.isEmpty() ? "Không có sinh viên nào ở mức này" : "Không tìm thấy sinh viên");
@@ -144,25 +192,8 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         adapter.notifyDataSetChanged();
     }
 
-    private void highlight(int id, boolean selected) {
-        TextView tab = findViewById(id);
-        tab.setSelected(selected);
-        tab.setTextColor(color(selected ? R.color.colorPrimaryDark : R.color.colorTextSecondary));
-    }
-
     private void setText(int id, String value) {
         this.<TextView>findViewById(id).setText(value);
-    }
-
-    private void showAbsentDays(AttendanceSummary.Row row) {
-        StringBuilder message = new StringBuilder();
-        for (String day : row.absentDays) message.append("• ").append(day).append('\n');
-        new AlertDialog.Builder(this)
-                .setTitle(row.fullName + " (" + row.studentId + ")")
-                .setMessage(row.absentDays.isEmpty() ? "Chưa vắng buổi nào"
-                        : "Vắng " + row.absentDays.size() + "/" + row.total + " buổi:\n" + message.toString().trim())
-                .setPositiveButton("Đóng", null)
-                .show();
     }
 
     /** Soạn sẵn email cho các bạn đỏ và vàng; giảng viên tự đọc lại và bấm gửi. */
@@ -176,7 +207,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             else emails.add(email);
         }
         if (emails.isEmpty() && missing.length() == 0) {
-            Toast.makeText(this, "Không có sinh viên nào cần nhắc", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không có sinh viên nào cần nhắc", Toast.LENGTH_SHORT).show();
             return;
         }
         if (missing.length() == 0) {
@@ -192,24 +223,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     }
 
     private void compose(List<String> emails) {
-        String title = "Nhắc chuyên cần môn " + subjectName + " (" + subjectId + ")";
-        // Nội dung chung cho cả nhóm, không nêu tỉ lệ vắng của riêng ai.
-        String body = "Chào bạn,\n\nBạn đang vắng gần hoặc quá " + AttendanceSummary.DANGER_PERCENT
-                + "% số buổi của môn " + subjectName + ". Bạn chú ý đi học đầy đủ, "
-                + "nếu có nhầm lẫn hãy phản hồi sớm cho giảng viên.\n\nTrân trọng.";
-        String[] to = emails.toArray(new String[0]);
-        // Sinh viên ở BCC để không thấy địa chỉ của nhau; lặp trong URI vì có app mail bỏ qua extra.
-        Intent mail = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:?bcc="
-                + Uri.encode(android.text.TextUtils.join(",", to), "@,")
-                + "&subject=" + Uri.encode(title) + "&body=" + Uri.encode(body)));
-        mail.putExtra(Intent.EXTRA_BCC, to);
-        mail.putExtra(Intent.EXTRA_SUBJECT, title);
-        mail.putExtra(Intent.EXTRA_TEXT, body);
-        try {
-            startActivity(mail);
-        } catch (ActivityNotFoundException noMailApp) {
-            Toast.makeText(this, "Máy chưa cài ứng dụng email", Toast.LENGTH_LONG).show();
-        }
+        AttendanceReminderMail.group(this, subjectName, subjectId, emails);
     }
 
     private void pickFile() {
@@ -236,10 +250,10 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             if (out == null) throw new IOException("Không thể mở tệp để ghi");
             out.write(summary.toCsv(subjectId, subjectName).getBytes(StandardCharsets.UTF_8));
         } catch (IOException | SecurityException e) {
-            Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(this, "Đã xuất danh sách chuyên cần", Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, "Đã xuất danh sách chuyên cần", Toast.LENGTH_LONG).show();
     }
 
     private final class Adapter extends RecyclerView.Adapter<Holder> {
@@ -260,13 +274,18 @@ public class AttendanceWarningActivity extends AppCompatActivity {
                     : warning ? R.color.colorWarningLight : R.color.colorSurface);
 
             holder.itemView.setBackgroundColor(background);
-            holder.itemView.setOnClickListener(v -> showAbsentDays(row));
+            holder.itemView.setOnClickListener(v -> AbsenceDialogs.absences(
+                    AttendanceWarningActivity.this, subjectId, row, AttendanceWarningActivity.this::load));
             holder.itemView.setOnLongClickListener(v -> {
                 CopyStudentInfo.show(AttendanceWarningActivity.this, row.studentId);
                 return true;
             });
             holder.name.setText(row.fullName);
-            holder.detail.setText(row.studentId + " • Có mặt " + row.attended + "/" + row.total + " buổi");
+            int left = row.absencesLeft(plannedSessions);
+            holder.detail.setText(row.studentId + " • Có mặt " + row.attended + "/" + row.total + " buổi"
+                    + (row.excused() == 0 ? "" : " • " + row.excused() + " có phép")
+                    + (plannedSessions == 0 ? "" : left >= 0 ? "\nCòn được vắng " + left + " buổi"
+                    : "\nĐã vượt số buổi được vắng"));
             holder.rate.setText("Vắng " + row.absentPercent() + "%");
             holder.rate.setTextColor(color(danger ? R.color.colorDangerText
                     : warning ? R.color.colorWarningText : R.color.colorTextPrimary));

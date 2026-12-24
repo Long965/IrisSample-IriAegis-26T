@@ -10,7 +10,7 @@
     </item>
     <item android:top="4dp">
         <shape>
-            <solid android:color="#FFFFFF" />
+            <solid android:color="@color/colorCard" />
             <corners
                 android:topLeftRadius="10dp"
                 android:topRightRadius="10dp" />

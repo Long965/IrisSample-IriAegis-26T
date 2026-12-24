@@ -31,6 +31,17 @@ final class SmartSchedulePlanner {
         }
         throw new IllegalArgumentException("Invalid semester date");
     }
+    /** True when today (Vietnam time) falls inside the semester; a blank bound is open, a malformed one is never inferred. */
+    static boolean inSemester(String fromText,String toText,long now) {
+        try {
+            Long from=date(fromText),to=date(toText);
+            if(from!=null && to!=null && from>to) return false;
+            Calendar day=Calendar.getInstance(ZONE,Locale.ROOT); day.setTimeInMillis(now);
+            day.set(Calendar.HOUR_OF_DAY,0); day.set(Calendar.MINUTE,0); day.set(Calendar.SECOND,0); day.set(Calendar.MILLISECOND,0);
+            long midnight=day.getTimeInMillis();
+            return (from==null || midnight>=from) && (to==null || midnight<=to);
+        } catch(IllegalArgumentException invalid) { return false; }
+    }
     static List<Occurrence> upcoming(List<Course> courses,long now,int days) {
         if(days<1 || days>8) throw new IllegalArgumentException();
         List<Occurrence> result=new ArrayList<>();

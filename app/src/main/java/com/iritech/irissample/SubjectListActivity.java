@@ -113,7 +113,7 @@ public class SubjectListActivity extends AppCompatActivity {
         if (!hasScreenAccess()) { finish(); return; }
         isSuperAdmin = "SUPER_ADMIN".equals(currentRole);
         if (!ImportPermissions.canImportSubjects(dbHelper, currentUserEmail)) {
-            Toast.makeText(this, "Bạn không có quyền quản lý môn học", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Bạn không có quyền quản lý môn học", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -341,7 +341,7 @@ public class SubjectListActivity extends AppCompatActivity {
         if (!isSuperAdmin) {
             boolean isOwned = dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId);
             if (!isOwned) {
-                Toast.makeText(this, "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
                 return;
             }
         }
@@ -410,11 +410,11 @@ public class SubjectListActivity extends AppCompatActivity {
                 deleted = dbHelper.deleteSubject(subject.getSubjectId());
             }
         } catch (RuntimeException unavailable) {
-            Toast.makeText(this, "Không thể xóa môn học. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không thể xóa môn học. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
             return;
         }
         if (deleted) {
-            Toast.makeText(this, "Đã xóa môn học", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Đã xóa môn học", Toast.LENGTH_SHORT).show();
             loadSubjects();
             com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
         }
@@ -495,7 +495,7 @@ public class SubjectListActivity extends AppCompatActivity {
                                    Class<? extends Activity> screen) {
         // The dialog/card may outlive an assignment, account, or signed-in principal change.
         if (!canAccessSubject(subject, action)) {
-            Toast.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
             return;
         }
         Intent intent = new Intent(this, screen);
@@ -643,29 +643,29 @@ public class SubjectListActivity extends AppCompatActivity {
                 .setView(layout)
                 .setPositiveButton("Lưu", (dialog, which) -> {
                     if (!canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE)) {
-                        Toast.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     int selectedPos = spinner.getSelectedItemPosition();
                     String selectedId = (selectedPos > 0) ? instructorIds.get(selectedPos) : null;
                     if (unavailableId != null && unavailableId.equals(selectedId)) {
-                        Toast.makeText(this, "Phân công hiện tại không còn khả dụng, hãy chọn giảng viên khác.",
+                        AppNotice.makeText(this, "Phân công hiện tại không còn khả dụng, hãy chọn giảng viên khác.",
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
                     boolean success;
                     try { success = dbHelper.assignInstructor(subject.getSubjectId(), selectedId); } catch (ScheduleConflictGuard.Conflict conflict) {
-                        Toast.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
+                        AppNotice.makeText(this, conflict.message(this), Toast.LENGTH_LONG).show();
                         return;
                     }
                     if (success) {
                         com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                         boolean serverMode = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).isServerMode();
-                        Toast.makeText(this, serverMode ? R.string.subject_assignment_queued
+                        AppNotice.makeText(this, serverMode ? R.string.subject_assignment_queued
                                 : R.string.subject_assignment_saved, Toast.LENGTH_LONG).show();
                         loadSubjects();
                     } else {
-                        Toast.makeText(this, "Không thể phân công giảng viên", Toast.LENGTH_SHORT).show();
+                        AppNotice.makeText(this, "Không thể phân công giảng viên", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton("Hủy", null)

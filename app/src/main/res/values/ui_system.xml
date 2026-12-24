@@ -65,6 +65,49 @@
         <item name="tabMinWidth">96dp</item>
         <item name="tabMode">scrollable</item>
     </style>
+    <!-- Segmented control: rounded track with a filled pill on the selected tab. -->
+    <style name="UiPillTabs" parent="Widget.MaterialComponents.TabLayout">
+        <item name="android:background">@drawable/bg_pill_track</item>
+        <item name="android:padding">3dp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="tabTextAppearance">@style/UiTabText</item>
+        <item name="tabTextColor">@color/colorTextSecondary</item>
+        <item name="tabSelectedTextColor">@color/ui_on_primary</item>
+        <item name="tabIndicator">@drawable/bg_pill_indicator</item>
+        <item name="tabIndicatorColor">@color/colorPrimary</item>
+        <item name="tabIndicatorGravity">stretch</item>
+        <item name="tabIndicatorFullWidth">true</item>
+        <item name="tabIndicatorAnimationMode">elastic</item>
+        <item name="tabRippleColor">@android:color/transparent</item>
+        <item name="tabMode">fixed</item>
+        <item name="tabGravity">fill</item>
+        <item name="tabMinWidth">0dp</item>
+        <item name="tabPaddingStart">8dp</item>
+        <item name="tabPaddingEnd">8dp</item>
+    </style>
+    <style name="UiStatTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:background">@drawable/bg_stat_tile</item>
+    </style>
+    <style name="UiStatValue">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/colorTextPrimary</item>
+    </style>
+    <style name="UiStatLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/colorTextSecondary</item>
+    </style>
     <style name="UiSegmentTab" parent="ButtonBase">
         <item name="android:background">@drawable/bg_ui_tab</item>
         <item name="android:textColor">@color/ui_tab_text</item>

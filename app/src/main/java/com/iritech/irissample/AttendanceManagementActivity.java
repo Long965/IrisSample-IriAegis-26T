@@ -14,12 +14,13 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Patterns;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.ScrollView;
@@ -81,15 +82,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private String exportMode = EXPORT_MODE_DAY;
 
     private TextView textSubjectInfo, textRecordCount;
-    private Button btnTabExport, btnTabEmail, btnTabItemView;
-    private ScrollView layoutExportTab;
-
     private RelativeLayout layoutEmailTab;
 
     private LinearLayout layoutViewTab;
     private TabLayout subTabLayout;
-
-    private Button btnExportCsv;
 
     private EditText editEmailAddress, editRecipientName;
     private Button btnAddEmail, btnImportEmailCsv, btnSendEmail;
@@ -105,11 +101,17 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private ScrollView layoutSubTabOverview;
     private PieChart pieChartAttendance;
     private TextView txtNoChartDataMessage;
-    private GridLayout gridChartStats;
+    private View gridChartStats;
     private TextView txtStatRow1, txtStatRow2, txtStatRow3, txtStatRow4;
 
     private LinearLayout layoutSubTabDetail;
-    private TabLayout statusTabLayout;
+    /** Cùng thứ tự với các nhãn lọc nhanh trên danh sách. */
+    private static final String[] STATUSES = {AttendanceRecord.STATUS_ON_TIME, AttendanceRecord.STATUS_LATE,
+            AttendanceRecord.STATUS_ABSENT, AttendanceRecord.STATUS_EXCUSED};
+    private static final String[] STATUS_NAMES = {"Đúng giờ", "Đi muộn", "Vắng mặt", "Có phép"};
+    private static final String[] SORTS = {"Mặc định", "Theo tên", "Theo mã sinh viên"};
+    private int selectedStatus;
+    private int reportSort;
     private TextView textViewStats, textEmptyAttendanceList;
     private RecyclerView recyclerAttendanceList;
     private AttendanceRecordAdapter attendanceAdapter;
@@ -149,7 +151,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         if (!ensureReportAccess()) return;
 
         if (currentSubjectId == null) {
-            Toast.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không tìm thấy mã môn học!", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -166,11 +168,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         initViews();
         setupToolbar();
-        setupMainTabs();
+        setupEmailPage();
         setupSubTabs();
         setupViewModeTabs();
         setupEmailComponent();
         setupAttendanceComponent();
+        setupReportFilters(savedInstanceState);
+        setupAutoReport();
         findViewById(R.id.btnAttendanceWarning).setOnClickListener(v -> startActivity(
                 new Intent(this, AttendanceWarningActivity.class).putExtra("subject_id", currentSubjectId)));
 
@@ -201,17 +205,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             emailAdapter.notifyDataSetChanged();
             checkEmailListEmptyState();
             updateSelectedCount(emailAdapter.getSelectedCount());
-            int selectedTab = savedInstanceState.getInt("report_main_tab", R.id.btnTabExport);
-            if (selectedTab == R.id.btnTabEmail && btnTabEmail.getVisibility() == View.VISIBLE) {
-                btnTabEmail.performClick();
-            } else if (selectedTab == R.id.btnTabItemView) {
-                btnTabItemView.performClick();
-            } else {
-                btnTabExport.performClick();
-            }
+            selectedStatus = Math.max(0, Math.min(STATUSES.length - 1, savedInstanceState.getInt("report_status")));
+            this.<android.widget.Spinner>findViewById(R.id.spinnerReportSort).setSelection(reportSort);
+            applyFilterAndRefresh();
+            showEmailPage(savedInstanceState.getBoolean("report_email"));
             isFileExported = savedInstanceState.getBoolean("report_exported");
         } else {
-            loadAttendanceRecords();
+            applyFilterAndRefresh();
         }
     }
 
@@ -247,9 +247,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         state.putBoolean("report_semester", isSemesterMode);
         state.putString("report_export_mode", exportMode);
         state.putBoolean("report_exported", isFileExported);
-        state.putInt("report_main_tab", layoutEmailTab.getVisibility() == View.VISIBLE
-                ? R.id.btnTabEmail : layoutViewTab.getVisibility() == View.VISIBLE
-                ? R.id.btnTabItemView : R.id.btnTabExport);
+        state.putBoolean("report_email", layoutEmailTab.getVisibility() == View.VISIBLE);
+        state.putInt("report_status", selectedStatus);
+        state.putInt("report_sort", reportSort);
         ArrayList<Bundle> recipients = new ArrayList<>();
         for (EmailRecipient recipient : emailRecipientList) {
             Bundle item = new Bundle();
@@ -265,20 +265,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         textSubjectInfo = findViewById(R.id.textSubjectInfo);
         textRecordCount = findViewById(R.id.textRecordCount);
 
-        btnTabExport = findViewById(R.id.btnTabExport);
-        btnTabEmail = findViewById(R.id.btnTabEmail);
-        btnTabEmail.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND,
-                currentSubjectId) ? View.VISIBLE : View.GONE);
-        btnTabItemView = findViewById(R.id.btnTabItemView);
-
-        layoutExportTab = findViewById(R.id.layoutExportTab);
         layoutEmailTab = findViewById(R.id.layoutEmailTab);
 
         layoutViewTab = findViewById(R.id.layoutViewTab);
         subTabLayout = findViewById(R.id.subTabLayout);
-
-        btnExportCsv = findViewById(R.id.btnExportCsv);
-        btnExportCsv.setOnClickListener(v -> showExportModeDialog());
 
         editEmailAddress = findViewById(R.id.editEmailAddress);
         editRecipientName = findViewById(R.id.editRecipientName);
@@ -289,7 +279,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         textEmptyEmailList = findViewById(R.id.textEmptyEmailList);
         recyclerEmailList = findViewById(R.id.recyclerEmailList);
         btnSendEmail = findViewById(R.id.btnSendEmail);
-        btnSendEmail.setVisibility(btnTabEmail.getVisibility());
+        btnSendEmail.setVisibility(canEmail() ? View.VISIBLE : View.GONE);
 
         viewModeTabLayout = findViewById(R.id.viewModeTabLayout);
         btnSelectDateRange = findViewById(R.id.btnSelectDateRange);
@@ -304,7 +294,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         txtStatRow4 = findViewById(R.id.txtStatRow4);
 
         layoutSubTabDetail = findViewById(R.id.layoutSubTabDetail);
-        statusTabLayout = findViewById(R.id.statusTabLayout);
         textViewStats = findViewById(R.id.textViewStats);
         textEmptyAttendanceList = findViewById(R.id.textEmptyAttendanceList);
         recyclerAttendanceList = findViewById(R.id.recyclerAttendanceList);
@@ -319,35 +308,146 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
     }
 
-    private void setupMainTabs() {
-        btnTabExport.setSelected(true);
-        View.OnClickListener tabClickListener = v -> {
-            resetTabButtons();
-            v.setSelected(true);
-            layoutExportTab.setVisibility(View.GONE);
-            layoutEmailTab.setVisibility(View.GONE);
-            layoutViewTab.setVisibility(View.GONE);
+    private final androidx.activity.OnBackPressedCallback closeEmailPage =
+            new androidx.activity.OnBackPressedCallback(false) {
+                @Override public void handleOnBackPressed() { showEmailPage(false); }
+            };
 
-            int id = v.getId();
-            if (id == R.id.btnTabExport) {
-                layoutExportTab.setVisibility(View.VISIBLE);
-            } else if (id == R.id.btnTabEmail) {
-                layoutEmailTab.setVisibility(View.VISIBLE);
-            } else if (id == R.id.btnTabItemView) {
-                layoutViewTab.setVisibility(View.VISIBLE);
-                applyFilterAndRefresh();
-            }
-        };
-
-        btnTabExport.setOnClickListener(tabClickListener);
-        btnTabEmail.setOnClickListener(tabClickListener);
-        btnTabItemView.setOnClickListener(tabClickListener);
+    private void setupEmailPage() {
+        getOnBackPressedDispatcher().addCallback(this, closeEmailPage);
     }
 
-    private void resetTabButtons() {
-        btnTabExport.setSelected(false);
-        btnTabEmail.setSelected(false);
-        btnTabItemView.setSelected(false);
+    /** Gửi báo cáo là một trang phụ mở từ menu, bấm quay lại để về thống kê. */
+    private void showEmailPage(boolean open) {
+        boolean allowed = open && canEmail();
+        layoutEmailTab.setVisibility(allowed ? View.VISIBLE : View.GONE);
+        layoutViewTab.setVisibility(allowed ? View.GONE : View.VISIBLE);
+        closeEmailPage.setEnabled(allowed);
+        if (getSupportActionBar() != null)
+            getSupportActionBar().setTitle(allowed ? "Gửi báo cáo qua email" : "Quản lý điểm danh");
+    }
+
+    private final androidx.activity.result.ActivityResultLauncher<String> pdfPicker = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf"),
+            uri -> { if (uri != null) writePdf(uri); });
+
+    private void pickPdfFile() {
+        if (!ensureReportAccess()) return;
+        if (!isSemesterMode && !hasCheckinDataForPeriod) {
+            AppNotice.makeText(this, "Ngày này chưa có dữ liệu điểm danh", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pdfPicker.launch("BangDiemDanh_" + currentSubjectId + "_"
+                + (isSemesterMode ? "HocKi" : sanitizeDateForFileName(filterStartDate)) + ".pdf");
+    }
+
+    private void writePdf(Uri uri) {
+        if (!ensureReportAccess()) return;
+        try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+            if (output == null) throw new IOException();
+            pdf().write(output);
+            AppNotice.makeText(this, "Đã lưu file PDF", Toast.LENGTH_SHORT).show();
+        } catch (IOException | RuntimeException failed) {
+            android.util.Log.w("AttendanceReport", "PDF export failed", failed);
+            AppNotice.makeText(this, "Không lưu được file PDF", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Đúng danh sách đang xem: theo ngày thì có cột ký của từng sinh viên, theo kì thì là số buổi. */
+    AttendancePdf pdf() {
+        List<AttendanceRecord> records = new ArrayList<>(fullRecordList);
+        Collections.sort(records, (a, b) -> a.getStudentId().compareToIgnoreCase(b.getStudentId()));
+        List<String[]> rows = new ArrayList<>();
+        int number = 0;
+        if (isSemesterMode) {
+            for (AttendanceRecord r : records) rows.add(new String[]{String.valueOf(++number), r.getStudentId(),
+                    r.getFullName(), String.valueOf(r.getOnTimeSessionCount()), String.valueOf(r.getLateSessionCount()),
+                    String.valueOf(r.getExcusedSessionCount()), String.valueOf(r.getAbsentSessionCount())});
+            int sessions = records.isEmpty() ? 0 : records.get(0).getTotalSessionCount();
+            return new AttendancePdf("BẢNG TỔNG HỢP ĐIỂM DANH", currentSubjectName, currentInstructorName,
+                    filterStartDate + " - " + filterEndDate, "Số buổi: " + sessions + " • Sĩ số: " + records.size(),
+                    new String[]{"STT", "Mã SV", "Họ tên", "Đúng giờ", "Muộn", "Có phép", "Vắng"},
+                    new int[]{5, 15, 32, 11, 9, 11, 9}, rows);
+        }
+        int[] counts = new int[STATUSES.length];
+        for (AttendanceRecord r : records) {
+            int status = java.util.Arrays.asList(STATUSES).indexOf(r.getStatus());
+            if (status >= 0) counts[status]++;
+            rows.add(new String[]{String.valueOf(++number), r.getStudentId(), r.getFullName(),
+                    r.getCheckinTime() == null ? "" : r.getShortTime(), status < 0 ? "" : STATUS_NAMES[status], ""});
+        }
+        StringBuilder summary = new StringBuilder("Sĩ số: " + records.size());
+        for (int i = 0; i < counts.length; i++) summary.append(" • ").append(STATUS_NAMES[i]).append(": ").append(counts[i]);
+        return new AttendancePdf("BẢNG ĐIỂM DANH", currentSubjectName, currentInstructorName, filterStartDate,
+                summary.toString(), new String[]{"STT", "Mã SV", "Họ tên", "Giờ", "Trạng thái", "Ký tên"},
+                new int[]{5, 16, 33, 10, 14, 15}, rows);
+    }
+
+    private void setupAutoReport() {
+        androidx.appcompat.widget.SwitchCompat auto = findViewById(R.id.switchAutoReport);
+        String own = dbHelper.getAdminIdByEmail(AccessPolicy.email());
+        boolean mine = false;
+        try (Cursor subject = dbHelper.getReadableDatabase().rawQuery(
+                "SELECT instructor_id FROM subjects WHERE subject_id=?", new String[]{currentSubjectId})) {
+            if (subject.moveToFirst()) mine = own != null && own.equals(subject.getString(0));
+        }
+        // Lịch nhắc chỉ chạy cho môn mình trực tiếp dạy, nên chỉ môn đó tự gửi được.
+        auto.setVisibility(canEmail() && mine && isOnlineReport() ? View.VISIBLE : View.GONE);
+        auto.setChecked(AutoReport.enabled(this, currentSubjectId));
+        auto.setOnClickListener(v -> {
+            if (!auto.isChecked()) {
+                AutoReport.disable(this, currentSubjectId);
+                AppNotice.makeText(this, "Đã tắt tự gửi báo cáo", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            auto.setChecked(false);
+            String[] selection = emailAdapter.getSelectedEmails();
+            if (selection.length == 0 || selection.length > 20) {
+                AppNotice.makeText(this, "Chọn từ 1 đến 20 người nhận trước.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (SmartScheduleReminders.scope(this) == null
+                    || !AttendanceTimeUtils.isValidTimeSlot(subjectTimeSlotStr)) {
+                AppNotice.makeText(this, "Môn học cần có lịch dạy để biết lúc nào tan lớp.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Tự gửi báo cáo sau mỗi buổi?")
+                    .setMessage("Sau giờ tan lớp, máy chủ sẽ gửi báo cáo điểm danh của buổi đó tới:\n\n"
+                            + android.text.TextUtils.join("\n", selection)
+                            + "\n\nCần có mạng lúc tan lớp. Nhắc lịch dạy cũng được bật. Bạn tắt lại ở đây bất cứ lúc nào.")
+                    .setPositiveButton("Đồng ý", (dialog, which) -> {
+                        AutoReport.enable(this, currentSubjectId, selection);
+                        SmartScheduleReminders.enable(this, true);
+                        auto.setChecked(true);
+                    })
+                    .setNegativeButton("Không", null)
+                    .show();
+        });
+    }
+
+    private boolean canEmail() {
+        return AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId);
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        if (currentSubjectId == null || isFinishing()) return false;
+        getMenuInflater().inflate(R.menu.menu_attendance_report, menu);
+        menu.findItem(R.id.action_report_email).setVisible(canEmail());
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_report_export) showExportModeDialog();
+        else if (id == R.id.action_report_pdf) pickPdfFile();
+        else if (id == R.id.action_report_email) showEmailPage(true);
+        else if (id == R.id.action_sessions)
+            AbsenceDialogs.sessions(this, currentSubjectId, this::applyFilterAndRefresh);
+        else return super.onOptionsItemSelected(item);
+        return true;
     }
 
     private void setupSubTabs() {
@@ -374,7 +474,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnSelectDateRange.setOnClickListener(v -> {
             if (isSemesterMode) {
-                Toast.makeText(this, "Đang xem theo kì học, chuyển sang \"Theo ngày\" để chọn ngày cụ thể.", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đang xem theo kì học, chuyển sang \"Theo ngày\" để chọn ngày cụ thể.", Toast.LENGTH_SHORT).show();
                 return;
             }
             pickSingleDate();
@@ -387,11 +487,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo ngày"));
             viewModeTabLayout.addTab(viewModeTabLayout.newTab().setText("Theo kì"));
 
-            viewModeTabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);
-            viewModeTabLayout.setTabTextColors(ContextCompat.getColor(this, R.color.colorTextSecondary),
-                    ContextCompat.getColor(this, R.color.colorPrimaryDark));
-            viewModeTabLayout.setSelectedTabIndicatorColor(ContextCompat.getColor(this, R.color.home_accent));
-            viewModeTabLayout.setSelectedTabIndicatorHeight((int) (3 * getResources().getDisplayMetrics().density));
 
             viewModeTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
                 @Override
@@ -515,7 +610,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             @Override public void onError(String code, int status) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    Toast.makeText(AttendanceManagementActivity.this,
+                    AppNotice.makeText(AttendanceManagementActivity.this,
                             "Không " + action + " được người nhận trên máy chủ: "
                                     + UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
                     refreshRecipients = true;
@@ -544,7 +639,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     if (isDestroyed() || isFinishing()) return;
                     finishRecipientRequest();
                     btnSendEmail.setEnabled(false);
-                    Toast.makeText(AttendanceManagementActivity.this,
+                    AppNotice.makeText(AttendanceManagementActivity.this,
                             UserErrorMessages.recipientError(code, status), Toast.LENGTH_LONG).show();
                 });
             }
@@ -558,7 +653,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             return;
         }
         if (!recipientRemote.isAvailable()) {
-            Toast.makeText(this, "Hãy đăng nhập lại để lưu người nhận.", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Hãy đăng nhập lại để lưu người nhận.", Toast.LENGTH_LONG).show();
             return;
         }
         beginRecipientRequest();
@@ -572,7 +667,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             private void complete(String message) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    Toast.makeText(AttendanceManagementActivity.this, message, Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(AttendanceManagementActivity.this, message, Toast.LENGTH_LONG).show();
                     refreshRecipients = true;
                     finishRecipientRequest();
                 });
@@ -620,11 +715,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String name = editRecipientName.getText().toString().trim();
 
             if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                Toast.makeText(this, "Địa chỉ email không hợp lệ!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Địa chỉ email không hợp lệ!", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (hasEmailRecipient(email)) {
-                Toast.makeText(this, "Email này đã có trong danh sách người nhận",
+                AppNotice.makeText(this, "Email này đã có trong danh sách người nhận",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -642,7 +737,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnImportEmailCsv.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                Toast.makeText(this, "Chỉ Super Admin được nhập email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ Super Admin được nhập email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -659,7 +754,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         btnSendEmail.setOnClickListener(v -> {
             if (!ensureReportAccess()) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                Toast.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =
@@ -667,18 +762,18 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             boolean useServer = syncPrefs.isServerMode();
             if (useServer && (syncPrefs.getAuthToken() == null
                     || syncPrefs.getAuthToken().trim().isEmpty())) {
-                Toast.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
+                AppNotice.makeText(this, "Hãy đăng nhập bằng tài khoản máy chủ để gửi email báo cáo",
                         Toast.LENGTH_LONG).show();
                 return;
             }
             if (useServer) {
                 String[] selection = emailAdapter.getSelectedEmails();
                 if (selection.length == 0 || selection.length > 20) {
-                    Toast.makeText(this, "Chọn từ 1 đến 20 người nhận.", Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(this, "Chọn từ 1 đến 20 người nhận.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 sendingReport = true;
-                Toast.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Đang gửi yêu cầu gửi báo cáo tới máy chủ...", Toast.LENGTH_SHORT).show();
                 final CharSequence serverButtonText = btnSendEmail.getText();
                 btnSendEmail.setEnabled(false);
                 btnSendEmail.setText(R.string.report_email_sending);
@@ -690,7 +785,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                             sendingReport = false;
                             btnSendEmail.setEnabled(recipientRequests == 0);
                             btnSendEmail.setText(serverButtonText);
-                            Toast.makeText(AttendanceManagementActivity.this,
+                            AppNotice.makeText(AttendanceManagementActivity.this,
                                     "Gửi email báo cáo thành công!", Toast.LENGTH_LONG).show();
                         });
                     }
@@ -701,7 +796,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                             btnSendEmail.setEnabled(recipientRequests == 0);
                             btnSendEmail.setText(serverButtonText);
                             if (recipientRequests == 0) loadServerRecipients();
-                            Toast.makeText(AttendanceManagementActivity.this,
+                            AppNotice.makeText(AttendanceManagementActivity.this,
                                     "Gửi email thất bại: " + error, Toast.LENGTH_LONG).show();
                         });
                     }
@@ -710,33 +805,33 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
             // ĐÃ SỬA: Ràng buộc yêu cầu xuất file CSV trước khi gửi
             if (!isFileExported) {
-                Toast.makeText(this, "Vui lòng xuất file báo cáo trước khi gửi email!", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Hãy xuất tệp CSV trước (⋮ > Xuất tệp CSV) rồi gửi email!", Toast.LENGTH_LONG).show();
                 return;
             }
 
             String[] recipients = emailAdapter.getSelectedEmails();
             if (recipients == null || recipients.length == 0) {
-                Toast.makeText(this, "Nhập địa chỉ email, bấm Thêm vào danh sách và chọn ít nhất một email để gửi báo cáo", Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, "Nhập địa chỉ email, bấm Thêm vào danh sách và chọn ít nhất một email để gửi báo cáo", Toast.LENGTH_LONG).show();
                 return;
             }
 
             java.io.File reportDir = new java.io.File(getCacheDir(), "attendance_reports");
             if (!reportDir.isDirectory() && !reportDir.mkdirs()) {
-                Toast.makeText(this, "Không tạo được thư mục báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Không tạo được thư mục báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             java.io.File tempCsvFile;
             try {
                 tempCsvFile = java.io.File.createTempFile("BaoCaoDiemDanh_", ".csv", reportDir);
             } catch (java.io.IOException e) {
-                Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
                 writeAttachmentCsv(tempCsvFile);
             } catch (java.io.IOException | SecurityException e) {
                 tempCsvFile.delete();
-                Toast.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi khi tạo tệp đính kèm!", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -757,7 +852,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     startActivity(Intent.createChooser(mailIntent, "Chọn ứng dụng email để gửi báo cáo"));
                 } catch (ActivityNotFoundException e) {
                     tempCsvFile.delete();
-                    Toast.makeText(this, "Chưa có ứng dụng email để gửi báo cáo",
+                    AppNotice.makeText(this, "Chưa có ứng dụng email để gửi báo cáo",
                             Toast.LENGTH_LONG).show();
                 }
                 return;
@@ -773,20 +868,29 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         attendanceAdapter.setOnItemClickListener(this::showStudentStatsDialog);
         recyclerAttendanceList.setAdapter(attendanceAdapter);
 
-        if (statusTabLayout != null) {
-            statusTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-                @Override
-                public void onTabSelected(TabLayout.Tab tab) {
-                    filterAttendanceList("");
-                }
+    }
 
-                @Override
-                public void onTabUnselected(TabLayout.Tab tab) {}
-
-                @Override
-                public void onTabReselected(TabLayout.Tab tab) {}
-            });
-        }
+    private void setupReportFilters(@Nullable Bundle state) {
+        if (state != null) reportSort = Math.max(0, Math.min(SORTS.length - 1, state.getInt("report_sort")));
+        android.widget.Spinner sort = findViewById(R.id.spinnerReportSort);
+        android.widget.ArrayAdapter<String> labels = new android.widget.ArrayAdapter<>(this,
+                R.layout.item_instructor_selected, SORTS);
+        labels.setDropDownViewResource(R.layout.item_instructor_dropdown);
+        sort.setAdapter(labels);
+        sort.setSelection(reportSort);
+        sort.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (reportSort == position) return;
+                reportSort = position;
+                filterAttendanceList();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        View panel = findViewById(R.id.layoutReportFilters);
+        findViewById(R.id.btnReportFilters).setOnClickListener(v -> FilterSheet.open(this, this, panel, () -> {
+            viewModeTabLayout.getTabAt(0).select();
+            sort.setSelection(0);
+        }));
     }
 
     private void loadSubjectInfo() {
@@ -904,7 +1008,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             loadSemesterAggregateRecords();
             displayRecordList.clear();
             displayRecordList.addAll(fullRecordList);
-            filterAttendanceList("");
+            filterAttendanceList();
             return;
         }
 
@@ -950,13 +1054,16 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
         Cursor absentCursor = dbHelper.getAbsentStudents(currentSubjectId, filterStartDate, filterEndDate);
         if (absentCursor != null) {
             if (absentCursor.moveToFirst()) {
                 do {
                     String studentId = absentCursor.getString(0);
                     String fullName = absentCursor.getString(1);
-                    fullRecordList.add(new AttendanceRecord(studentId, fullName));
+                    fullRecordList.add(isExcused(excused, studentId, filterStartDate)
+                            ? new AttendanceRecord(studentId, fullName, AttendanceRecord.STATUS_EXCUSED, null, null)
+                            : new AttendanceRecord(studentId, fullName));
                 } while (absentCursor.moveToNext());
             }
             absentCursor.close();
@@ -965,11 +1072,28 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         displayRecordList.clear();
         displayRecordList.addAll(fullRecordList);
 
-        filterAttendanceList("");
+        filterAttendanceList();
+    }
+
+    private static boolean isExcused(Map<String, Map<String, String>> excused, String studentId, String date) {
+        Map<String, String> days = excused.get(studentId);
+        return days != null && days.containsKey(DatabaseHelper.dateKey(date));
+    }
+
+    /** Số buổi có phép trong các ngày đã cho mà sinh viên thật sự không điểm danh. */
+    private static int countExcused(Map<String, Map<String, String>> excused, String studentId,
+                                    Set<String> sessionKeys, Set<String> attendedKeys) {
+        Map<String, String> days = excused.get(studentId);
+        int count = 0;
+        if (days != null) for (String day : days.keySet())
+            if (sessionKeys.contains(day) && !attendedKeys.contains(day)) count++;
+        return count;
     }
 
     private void loadSemesterAggregateRecords() {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
+        Set<String> ignored = AttendanceAdjustments.ignoredDays(db, currentSubjectId);
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
 
         List<String[]> enrolledStudents = new ArrayList<>();
         try (Cursor enrollCursor = db.rawQuery(
@@ -1002,6 +1126,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 } while (dateCursor.moveToNext());
             }
         }
+        sessionDates.removeAll(ignored);
         int totalSessions = sessionDates.size();
 
         String[] timeWindow = computeStartTimeWindow();
@@ -1014,6 +1139,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
             int onTimeCount = 0;
             int lateCount = 0;
+            Set<String> attendedKeys = new HashSet<>();
 
             try (Cursor checkinCursor = db.rawQuery(
                     "SELECT " + DatabaseHelper.COL_CHECKIN_DATE + ", " + DatabaseHelper.COL_CHECKIN_TIME +
@@ -1026,9 +1152,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         String checkinDate = checkinCursor.getString(0);
                         String checkinTime = checkinCursor.getString(1);
 
-                        if (!isDateInRange(checkinDate, filterStartDate, filterEndDate)) {
+                        if (!isDateInRange(checkinDate, filterStartDate, filterEndDate)
+                                || ignored.contains(DatabaseHelper.dateKey(checkinDate))) {
                             continue;
                         }
+                        attendedKeys.add(DatabaseHelper.dateKey(checkinDate));
 
                         String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
                         if (AttendanceRecord.STATUS_LATE.equals(status)) {
@@ -1040,10 +1168,14 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 }
             }
 
-            int absentCount = totalSessions - onTimeCount - lateCount;
+            int excusedCount = countExcused(excused, studentId, sessionDates, attendedKeys);
+            int absentCount = totalSessions - onTimeCount - lateCount - excusedCount;
             if (absentCount < 0) absentCount = 0;
 
-            fullRecordList.add(new AttendanceRecord(studentId, fullName, onTimeCount, lateCount, absentCount, totalSessions));
+            AttendanceRecord record = new AttendanceRecord(studentId, fullName, onTimeCount, lateCount,
+                    absentCount, totalSessions);
+            record.setExcusedSessionCount(excusedCount);
+            fullRecordList.add(record);
         }
     }
 
@@ -1065,6 +1197,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
 
         int totalClassStudents = enrolledStudentIds.size();
+        Set<String> ignored = AttendanceAdjustments.ignoredDays(db, currentSubjectId);
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
+        int ignoredHere = 0;
 
         Set<String> sessionDates = new LinkedHashSet<>();
         StringBuilder sessionsSql = new StringBuilder(
@@ -1084,26 +1219,26 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         try (Cursor dateCursor = db.rawQuery(sessionsSql.toString(), sessionArgs.toArray(new String[0]))) {
             if (dateCursor != null && dateCursor.moveToFirst()) {
                 do {
-                    sessionDates.add(displayCheckinDate(dateCursor.getString(0)));
+                    if (ignored.contains(dateCursor.getString(0))) ignoredHere++;
+                    else sessionDates.add(displayCheckinDate(dateCursor.getString(0)));
                 } while (dateCursor.moveToNext());
             }
         }
 
+        TextView adjustments = findViewById(R.id.textReportAdjustments);
+        if (adjustments != null) adjustments.setVisibility(View.GONE);
         if (sessionDates.isEmpty()) {
+            if (txtNoChartDataMessage != null) txtNoChartDataMessage.setText(ignoredHere > 0
+                    ? "Buổi này đã được loại khỏi thống kê.\nMở ⋮ > Các buổi đã điểm danh để khôi phục."
+                    : "Không có dữ liệu điểm danh cho thời gian này.");
             pieChartAttendance.setVisibility(View.GONE);
             if (txtNoChartDataMessage != null) txtNoChartDataMessage.setVisibility(View.VISIBLE);
 
-            if (isSemesterMode) {
-                txtStatRow1.setText(String.format(Locale.getDefault(), "• Tổng số SV: %d SV", totalClassStudents));
-                txtStatRow2.setText("• Tỉ lệ đúng giờ: 0%");
-                txtStatRow3.setText("• Tỉ lệ đi muộn: 0%");
-                txtStatRow4.setText("• Tỉ lệ vắng mặt: 0%");
-            } else {
-                txtStatRow1.setText(String.format(Locale.getDefault(), "• Sĩ số lớp: %d SV", totalClassStudents));
-                txtStatRow2.setText("• Đúng giờ: 0 SV");
-                txtStatRow3.setText("• Đi muộn: 0 SV");
-                txtStatRow4.setText("• Vắng mặt: 0 SV");
-            }
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", totalClassStudents));
+            String zero = isSemesterMode ? "0%" : "0 SV";
+            txtStatRow2.setText(zero);
+            txtStatRow3.setText(zero);
+            txtStatRow4.setText(zero);
             return;
         }
 
@@ -1113,6 +1248,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         int globalOnTimeCount = 0;
         int globalLateCount = 0;
         int globalAbsentCount = 0;
+        int globalExcusedCount = 0;
 
         String[] timeWindow = computeStartTimeWindow();
         String startTimeStart = timeWindow[0];
@@ -1151,12 +1287,20 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 sessionAbsent = 0;
             }
 
+            int sessionExcused = 0;
+            for (String id : enrolledStudentIds) {
+                if (!attendedStudentsInSession.contains(id) && isExcused(excused, id, dateStr)) sessionExcused++;
+            }
+            sessionExcused = Math.min(sessionExcused, sessionAbsent);
+            sessionAbsent -= sessionExcused;
+            globalExcusedCount += sessionExcused;
+
             globalOnTimeCount += sessionOnTime;
             globalLateCount += sessionLate;
             globalAbsentCount += sessionAbsent;
         }
 
-        int grandTotalEvaluations = globalOnTimeCount + globalLateCount + globalAbsentCount;
+        int grandTotalEvaluations = globalOnTimeCount + globalLateCount + globalAbsentCount + globalExcusedCount;
         if (grandTotalEvaluations == 0) {
             grandTotalEvaluations = totalClassStudents > 0 ? totalClassStudents : 1;
         }
@@ -1166,27 +1310,37 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         double absentPercent = (globalAbsentCount * 100.0) / grandTotalEvaluations;
 
         if (isSemesterMode) {
-            txtStatRow1.setText(String.format(Locale.getDefault(), "• Tổng số SV: %d SV", totalClassStudents));
-            txtStatRow2.setText(String.format(Locale.getDefault(), "• Tỉ lệ đúng giờ: %.0f%%", onTimePercent));
-            txtStatRow3.setText(String.format(Locale.getDefault(), "• Tỉ lệ đi muộn: %.0f%%", latePercent));
-            txtStatRow4.setText(String.format(Locale.getDefault(), "• Tỉ lệ vắng mặt: %.0f%%", absentPercent));
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", totalClassStudents));
+            txtStatRow2.setText(String.format(Locale.getDefault(), "%.0f%%", onTimePercent));
+            txtStatRow3.setText(String.format(Locale.getDefault(), "%.0f%%", latePercent));
+            txtStatRow4.setText(String.format(Locale.getDefault(), "%.0f%%", absentPercent));
         } else {
             int displayTotal = (totalClassStudents > 0) ? totalClassStudents : (globalOnTimeCount + globalLateCount);
-            txtStatRow1.setText(String.format(Locale.getDefault(), "• Sĩ số lớp: %d SV", displayTotal));
-            txtStatRow2.setText(String.format(Locale.getDefault(), "• Đúng giờ: %d SV", globalOnTimeCount));
-            txtStatRow3.setText(String.format(Locale.getDefault(), "• Đi muộn: %d SV", globalLateCount));
-            txtStatRow4.setText(String.format(Locale.getDefault(), "• Vắng mặt: %d SV", globalAbsentCount));
+            txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", displayTotal));
+            txtStatRow2.setText(String.format(Locale.getDefault(), "%d SV", globalOnTimeCount));
+            txtStatRow3.setText(String.format(Locale.getDefault(), "%d SV", globalLateCount));
+            txtStatRow4.setText(String.format(Locale.getDefault(), "%d SV", globalAbsentCount));
+        }
+
+        String notes = (globalExcusedCount > 0 ? "Vắng có phép: " + globalExcusedCount + " lượt (không tính vắng)" : "")
+                + (globalExcusedCount > 0 && ignoredHere > 0 ? "\n" : "")
+                + (ignoredHere > 0 ? "Đã loại " + ignoredHere + " buổi quét nhầm khỏi thống kê" : "");
+        if (adjustments != null) {
+            adjustments.setText(notes);
+            adjustments.setVisibility(notes.isEmpty() ? View.GONE : View.VISIBLE);
         }
 
         List<PieEntry> entries = new ArrayList<>();
         entries.add(new PieEntry(globalOnTimeCount, "Đúng giờ"));
         entries.add(new PieEntry(globalLateCount, "Đi muộn"));
         entries.add(new PieEntry(globalAbsentCount, "Vắng mặt"));
+        if (globalExcusedCount > 0) entries.add(new PieEntry(globalExcusedCount, "Có phép"));
 
         PieDataSet dataSet = new PieDataSet(entries, "");
-        dataSet.setColors(ContextCompat.getColor(this, R.color.colorSuccess), ContextCompat.getColor(this, R.color.colorWarning), ContextCompat.getColor(this, R.color.colorError));
-        dataSet.setSliceSpace(2f);
-        dataSet.setValueTextColor(Color.WHITE);
+        dataSet.setColors(ContextCompat.getColor(this, R.color.colorSuccess), ContextCompat.getColor(this, R.color.colorWarning), ContextCompat.getColor(this, R.color.colorError), ContextCompat.getColor(this, R.color.colorInfo));
+        dataSet.setSliceSpace(3f);
+        dataSet.setSelectionShift(6f);
+        dataSet.setValueTextColor(ContextCompat.getColor(this, R.color.chart_value_text));
         dataSet.setValueTextSize(14f);
 
         PieData pieData = new PieData(dataSet);
@@ -1206,8 +1360,26 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         pieChartAttendance.setData(pieData);
         pieChartAttendance.setUsePercentValues(false);
         pieChartAttendance.getDescription().setEnabled(false);
-        pieChartAttendance.setDrawHoleEnabled(false);
-        pieChartAttendance.setDrawCenterText(false);
+        // Donut with the overall presence rate in the middle; colors follow the light/dark theme.
+        pieChartAttendance.setDrawHoleEnabled(true);
+        pieChartAttendance.setHoleRadius(58f);
+        pieChartAttendance.setTransparentCircleRadius(62f);
+        pieChartAttendance.setHoleColor(ContextCompat.getColor(this, R.color.colorCard));
+        pieChartAttendance.setTransparentCircleColor(ContextCompat.getColor(this, R.color.colorCard));
+        pieChartAttendance.setTransparentCircleAlpha(90);
+        double presentPercent = ((globalOnTimeCount + globalLateCount) * 100.0) / finalGrand;
+        android.text.SpannableString center = new android.text.SpannableString(String.format(Locale.getDefault(),
+                "%.0f%%\nCó mặt", presentPercent));
+        int split = center.toString().indexOf('\n');
+        center.setSpan(new android.text.style.RelativeSizeSpan(1.9f), 0, split, 0);
+        center.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, 0);
+        center.setSpan(new android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.colorTextSecondary)),
+                split, center.length(), 0);
+        pieChartAttendance.setCenterText(center);
+        pieChartAttendance.setCenterTextSize(14f);
+        pieChartAttendance.setCenterTextColor(ContextCompat.getColor(this, R.color.colorTextPrimary));
+        pieChartAttendance.setDrawCenterText(true);
+        pieChartAttendance.setExtraOffsets(4f, 4f, 4f, 4f);
         // Status names belong in the legend; zero-value entries share an angle
         // and their labels overlap when drawn directly on the chart.
         pieChartAttendance.setDrawEntryLabels(false);
@@ -1224,6 +1396,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         legend.setDrawInside(false);
         legend.setWordWrapEnabled(true);
         legend.setTextSize(13f);
+        legend.setTextColor(ContextCompat.getColor(this, R.color.colorTextSecondary));
         legend.setXEntrySpace(15f);
         legend.setYOffset(5f);
 
@@ -1231,24 +1404,34 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đúng giờ", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorSuccess)));
         legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Đi muộn", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorWarning)));
         legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Vắng mặt", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorError)));
+        if (globalExcusedCount > 0) legendEntries.add(new com.github.mikephil.charting.components.LegendEntry("Có phép", Legend.LegendForm.CIRCLE, 10f, 2f, null, ContextCompat.getColor(this, R.color.colorInfo)));
         legend.setCustom(legendEntries);
 
         pieChartAttendance.animateY(800);
         pieChartAttendance.invalidate();
     }
 
-    private String getSelectedStatusFilter() {
-        if (statusTabLayout == null) {
-            return AttendanceRecord.STATUS_ON_TIME;
+    private int countStatus(String status) {
+        int count = 0;
+        for (AttendanceRecord record : fullRecordList) {
+            if (isSemesterMode ? record.sessionCount(status) > 0 : status.equals(record.getStatus())) count++;
         }
-        int pos = statusTabLayout.getSelectedTabPosition();
-        if (pos == 1) return AttendanceRecord.STATUS_LATE;
-        if (pos == 2) return AttendanceRecord.STATUS_ABSENT;
-        return AttendanceRecord.STATUS_ON_TIME;
+        return isSemesterMode || hasCheckinDataForPeriod ? count : 0;
     }
 
-    private void filterAttendanceList(String query) {
-        String targetStatus = getSelectedStatusFilter();
+    private void showStatusChips() {
+        String[] labels = new String[STATUSES.length];
+        for (int i = 0; i < labels.length; i++) labels[i] = STATUS_NAMES[i] + " (" + countStatus(STATUSES[i]) + ")";
+        this.<FilterChips>findViewById(R.id.reportStatusChips).show(labels, selectedStatus, index -> {
+            selectedStatus = index;
+            filterAttendanceList();
+        });
+        findViewById(R.id.btnReportFilters).setSelected(isSemesterMode || reportSort != 0);
+    }
+
+    private void filterAttendanceList() {
+        String targetStatus = STATUSES[selectedStatus];
+        showStatusChips();
         List<AttendanceRecord> filteredList = new ArrayList<>();
 
         if (isSemesterMode) {
@@ -1271,8 +1454,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             textEmptyAttendanceList.setVisibility(View.VISIBLE);
             recyclerAttendanceList.setVisibility(View.GONE);
         } else if (filteredList.isEmpty()) {
-            String statusLabel = AttendanceRecord.STATUS_LATE.equals(targetStatus) ? "đi muộn" :
-                    AttendanceRecord.STATUS_ABSENT.equals(targetStatus) ? "vắng mặt" : "đúng giờ";
+            String statusLabel = STATUS_NAMES[selectedStatus].toLowerCase(Locale.ROOT);
             textEmptyAttendanceList.setText("Không có sinh viên nào " + statusLabel + ".");
             textEmptyAttendanceList.setVisibility(View.VISIBLE);
             recyclerAttendanceList.setVisibility(View.GONE);
@@ -1281,6 +1463,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             recyclerAttendanceList.setVisibility(View.VISIBLE);
         }
 
+        if (reportSort == 1) Collections.sort(filteredList, (a, b) ->
+                String.valueOf(a.getFullName()).compareToIgnoreCase(String.valueOf(b.getFullName())));
+        if (reportSort == 2) Collections.sort(filteredList, (a, b) ->
+                a.getStudentId().compareToIgnoreCase(b.getStudentId()));
         displayRecordList.clear();
         displayRecordList.addAll(filteredList);
         if (attendanceAdapter != null) {
@@ -1292,8 +1478,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             textViewStats.setVisibility(View.GONE);
         } else {
             textViewStats.setVisibility(View.VISIBLE);
-            String statusLabel = AttendanceRecord.STATUS_LATE.equals(targetStatus) ? "đi muộn" :
-                    AttendanceRecord.STATUS_ABSENT.equals(targetStatus) ? "vắng mặt" : "đúng giờ";
+            String statusLabel = STATUS_NAMES[selectedStatus].toLowerCase(Locale.ROOT);
 
             int displayCount = hasCheckinDataForPeriod ? filteredList.size() : 0;
             textViewStats.setText("Tổng số (" + statusLabel + "): " + displayCount + " sinh viên");
@@ -1304,9 +1489,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         int onTimeCount;
         int lateCount;
         int absentCount;
+        int excusedCount;
         int totalSessions;
 
         if (record.isSemesterAggregate()) {
+            excusedCount = record.getExcusedSessionCount();
             onTimeCount = record.getOnTimeSessionCount();
             lateCount = record.getLateSessionCount();
             absentCount = record.getAbsentSessionCount();
@@ -1320,6 +1507,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String semStart = range != null ? range[0] : null;
             String semEnd = range != null ? range[1] : null;
 
+            SQLiteDatabase readable = dbHelper.getReadableDatabase();
+            Set<String> ignored = AttendanceAdjustments.ignoredDays(readable, currentSubjectId);
             Set<String> onTimeDates = new HashSet<>();
             Set<String> lateDates = new HashSet<>();
 
@@ -1328,7 +1517,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     do {
                         String checkinDate = displayCheckinDate(cursor.getString(0));
                         String checkinTime = cursor.getString(1);
-                        if (!isDateInRange(checkinDate, semStart, semEnd)) {
+                        if (!isDateInRange(checkinDate, semStart, semEnd)
+                                || ignored.contains(DatabaseHelper.dateKey(checkinDate))) {
                             continue;
                         }
                         String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
@@ -1360,8 +1550,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                     } while (dateCursor.moveToNext());
                 }
             }
+            sessionDates.removeAll(ignored);
             totalSessions = sessionDates.size();
-            absentCount = totalSessions - onTimeCount - lateCount;
+            Set<String> attendedKeys = new HashSet<>(onTimeDates);
+            attendedKeys.addAll(lateDates);
+            excusedCount = countExcused(AttendanceAdjustments.excused(readable, currentSubjectId),
+                    record.getStudentId(), sessionDates, attendedKeys);
+            absentCount = totalSessions - onTimeCount - lateCount - excusedCount;
             if (absentCount < 0) absentCount = 0;
         }
 
@@ -1378,7 +1573,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         tvOnTime.setText(onTimeCount + " buổi");
         tvLate.setText(lateCount + " buổi");
         tvAbsent.setText(absentCount + " buổi");
-        tvTotal.setText("Tổng số buổi học: " + totalSessions);
+        tvTotal.setText("Tổng số buổi học: " + totalSessions
+                + (excusedCount == 0 ? "" : " • Có phép: " + excusedCount));
 
         new AlertDialog.Builder(this)
                 .setView(dialogView)
@@ -1485,7 +1681,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 reportIdentity, false);
         if (!allowed) {
             isFileExported = false;
-            Toast.makeText(this, "Phiên làm việc hoặc quyền truy cập đã thay đổi", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Phiên làm việc hoặc quyền truy cập đã thay đổi", Toast.LENGTH_SHORT).show();
             finish();
         }
         return allowed;
@@ -1497,11 +1693,11 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         try {
             writeGuardedCsv(false, () -> getContentResolver().openOutputStream(uri, "wt"));
         } catch (IOException | SecurityException e) {
-            Toast.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi ghi tệp CSV!", Toast.LENGTH_SHORT).show();
             return;
         }
         isFileExported = true;
-        Toast.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
+        AppNotice.makeText(this, "Xuất dữ liệu CSV thành công!", Toast.LENGTH_LONG).show();
     }
 
     private void writeAttachmentCsv(java.io.File file) throws IOException {
@@ -1522,6 +1718,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
 
         String[] timeWindow = computeStartTimeWindow();
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
 
         List<String[]> rows = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
@@ -1586,7 +1783,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String status;
             String timeDisplay;
             if (time == null) {
-                status = "Vắng mặt";
+                status = isExcused(excused, sid, exportDate) ? "Vắng có phép" : "Vắng mặt";
                 timeDisplay = "-";
             } else {
                 String st = classifyCheckinStatus(time, timeWindow[0], timeWindow[1]);
@@ -1637,6 +1834,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
+        uniqueSessionDates.removeAll(AttendanceAdjustments.ignoredDays(db, currentSubjectId));
+        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
         List<String> sessionDates = new ArrayList<>(uniqueSessionDates);
         Collections.sort(sessionDates);
 
@@ -1704,7 +1903,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             for (String date : sessionDates) {
                 String time = dateToTime.get(date);
                 if (time == null) {
-                    rowCols.add("Vắng mặt");
+                    rowCols.add(isExcused(excused, sid, date) ? "Vắng có phép" : "Vắng mặt");
                 } else {
                     String status = classifyCheckinStatus(time, timeWindow[0], timeWindow[1]);
                     String statusLabel = AttendanceRecord.STATUS_LATE.equals(status) ? "Đi muộn" : "Đúng giờ";
@@ -1785,10 +1984,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
             String message = "Đã nhập " + count + " email từ CSV";
             if (duplicates > 0) message += "; bỏ qua " + duplicates + " email trùng";
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1813,7 +2012,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 openCreateDocumentPicker();
             } else {
-                Toast.makeText(this, "Cần cấp quyền để xuất báo cáo!", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Cần cấp quyền để xuất báo cáo!", Toast.LENGTH_SHORT).show();
             }
         }
     }

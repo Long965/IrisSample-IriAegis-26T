@@ -14,6 +14,7 @@ public class SubjectWithSchedules {
     private String instructorName;
     private String createdAt;
     private int studentCount = -1;
+    private boolean inTerm = true;
 
     // Constructor đầy đủ
     public SubjectWithSchedules(String subjectId, String subjectName, String timeSlot,
@@ -35,6 +36,9 @@ public class SubjectWithSchedules {
     }
 
     public String getSubjectId() { return subjectId; }
+    /** Hôm nay nằm trong kì học; môn đã hết kì không còn "đến giờ" hay "học hôm nay". */
+    public boolean isInTerm() { return inTerm; }
+    public void setInTerm(boolean inTerm) { this.inTerm = inTerm; }
     public void setSubjectId(String subjectId) { this.subjectId = subjectId; }
 
     public String getSubjectName() { return subjectName; }

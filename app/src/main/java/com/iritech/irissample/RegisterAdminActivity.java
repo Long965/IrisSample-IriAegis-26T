@@ -124,7 +124,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             // Lấy email Super Admin từ Intent (để xác thực khi tạo Admin mới)
             superAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
             if (!java.util.Objects.equals(superAdminEmail, AccessPolicy.email())) {
-                Toast.makeText(this, "Lỗi: Không tìm thấy thông tin Super Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi: Không tìm thấy thông tin Super Admin", Toast.LENGTH_SHORT).show();
                 finish();
                 return;
             }
@@ -305,7 +305,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             String message = isCreatingSuperAdmin ?
                     "Tạo Super Admin thành công!" :
                     "Thêm giảng viên thành công!";
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, message, Toast.LENGTH_SHORT).show();
 
             if (isCreatingSuperAdmin) {
                 // Đăng ký trước khi đăng nhập không có token để gửi email qua server.
@@ -450,14 +450,14 @@ public class RegisterAdminActivity extends AppCompatActivity {
                     @Override
                     public void onAuthFailed() {
                         if (!requireRegistrationAccess()) return;
-                        Toast.makeText(RegisterAdminActivity.this,
+                        AppNotice.makeText(RegisterAdminActivity.this,
                                 "Xác thực không khớp", Toast.LENGTH_SHORT).show();
                     }
 
                     @Override
                     public void onAuthError(String error) {
                         if (!requireRegistrationAccess()) return;
-                        Toast.makeText(RegisterAdminActivity.this,
+                        AppNotice.makeText(RegisterAdminActivity.this,
                                 "Xác thực thất bại: " + error, Toast.LENGTH_SHORT).show();
                     }
                 }

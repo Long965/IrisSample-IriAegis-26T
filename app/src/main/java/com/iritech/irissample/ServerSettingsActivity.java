@@ -73,7 +73,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                     getApplicationContext()
             );
 
-            Toast.makeText(
+            AppNotice.makeText(
                     this,
                     "Đã chuyển sang Standalone Mode",
                     Toast.LENGTH_SHORT
@@ -89,7 +89,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
             prefs.setServerMode(true);
             SyncWorkScheduler.triggerSyncIfServerMode(this);
 
-            Toast.makeText(
+            AppNotice.makeText(
                     this,
                     "Đã chuyển sang chế độ máy chủ",
                     Toast.LENGTH_SHORT
@@ -160,7 +160,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
                 prefs.setServerUrl(url);
                 SyncApiFactory.clearCache();
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Đã lưu cấu hình máy chủ",
                         Toast.LENGTH_SHORT).show();
             } catch (IllegalArgumentException e) {
@@ -174,7 +174,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
         btnSyncNow.setOnClickListener(v -> {
             if (!prefs.isServerMode()) {
                 txtSyncStatus.setText("Vui lòng bật chế độ máy chủ");
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Chỉ đồng bộ khi sử dụng chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
@@ -184,7 +184,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
             if (token == null || token.trim().isEmpty()) {
                 txtSyncStatus.setText("Chưa đăng nhập máy chủ");
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Cần đăng nhập máy chủ trước khi đồng bộ",
                         Toast.LENGTH_SHORT).show();
                 return;
@@ -218,7 +218,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                 prefs.setAutoSyncEnabled(false);
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Đã tắt tự động đồng bộ",
                         Toast.LENGTH_SHORT).show();
                 return;
@@ -227,7 +227,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
             if (!prefs.isServerMode()) {
                 switchAutoSync.setChecked(false);
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Vui lòng bật chế độ máy chủ",
                         Toast.LENGTH_SHORT).show();
                 return;
@@ -238,7 +238,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
             if (token == null || token.trim().isEmpty()) {
                 switchAutoSync.setChecked(false);
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Cần đăng nhập máy chủ trước khi bật đồng bộ tự động",
                         Toast.LENGTH_SHORT).show();
                 return;
@@ -251,14 +251,14 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
                 prefs.setAutoSyncEnabled(true);
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Đã lên lịch tự động đồng bộ",
                         Toast.LENGTH_SHORT).show();
 
             } catch (Exception e) {
                 switchAutoSync.setChecked(false);
 
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Không thể bật đồng bộ tự động. Vui lòng thử lại.",
                         Toast.LENGTH_LONG).show();
             }

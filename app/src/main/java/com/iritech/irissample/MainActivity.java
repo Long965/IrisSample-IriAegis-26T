@@ -174,6 +174,9 @@ public class MainActivity extends AppCompatActivity {
         darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
         darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
                 IrisApplication.setDarkModeEnabled(this, enabled));
+        androidx.appcompat.widget.SwitchCompat speak = findViewById(R.id.switchSpeakName);
+        speak.setChecked(NameSpeaker.enabled(this));
+        speak.setOnCheckedChangeListener((button, enabled) -> NameSpeaker.setEnabled(this, enabled));
         if (getSupportFragmentManager().findFragmentByTag("subjects_tab") == null) {
             getSupportFragmentManager().beginTransaction()
                     .add(R.id.tabCourses, new SubjectListFragment(), "subjects_tab")
@@ -183,14 +186,18 @@ public class MainActivity extends AppCompatActivity {
         int initialTab = savedInstanceState != null
                 ? savedInstanceState.getInt("selected_tab",
                         savedInstanceState.getBoolean("tab_me") ? 2 : 0)
+                : AppShortcuts.COURSES.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)) ? 1
                 : (getIntent().getBooleanExtra("show_me", false) ? 2 : 0);
         showTab(initialTab);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
 
         schedulePanel = new SchedulePanel(findViewById(R.id.smartScheduleContent), false, this::openMenuActivity);
+        if (savedInstanceState == null && AppShortcuts.SCHEDULE.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
+            openMenuActivity(SmartScheduleActivity.intent(this));
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
         findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
+        findViewById(R.id.scheduleLeadRow).setOnClickListener(v -> chooseReminderLead());
         findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
 
@@ -202,6 +209,8 @@ public class MainActivity extends AppCompatActivity {
             TextView students = findViewById(R.id.homeStudents);
             TextView scope = findViewById(R.id.homeScope);
             TextView studentLabel = findViewById(R.id.homeStudentsLabel);
+            HomeAttention.show(this, findViewById(R.id.homeAttention), snapshot, this::openMenuActivity,
+                    () -> dashboard.refresh());
             if (snapshot == null) {
                 courses.setText(R.string.home_pending);
                 students.setText(R.string.home_pending);
@@ -213,7 +222,8 @@ public class MainActivity extends AppCompatActivity {
             scope.setText(snapshot.global ? R.string.home_global : R.string.home_owned);
             courses.setText(String.valueOf(snapshot.subjects));
             students.setText(String.valueOf(snapshot.students));
-            studentLabel.setText(snapshot.global ? R.string.home_active : R.string.home_enrolled);
+            studentLabel.setText(R.string.home_active);
+            ((TextView) findViewById(R.id.homeCoursesLabel)).setText(R.string.home_courses_active);
             String text = snapshot.global ? getString(R.string.dashboard_instructors, snapshot.instructors) : "";
             DashboardSessionSummary sessions = snapshot.sessions;
             if (sessions != null) text += "\n\n" + getString(R.string.dashboard_session_counts,
@@ -259,12 +269,14 @@ public class MainActivity extends AppCompatActivity {
         btnQuanLyAdmin = findViewById(R.id.btnQuanLyAdmin);
 
         // Môn học
-        cardMonHoc.setOnClickListener(v -> showTab(1));
+        cardMonHoc.setOnClickListener(v -> {
+            ((SubjectListFragment) getSupportFragmentManager().findFragmentByTag("subjects_tab")).showActive();
+            showTab(1);
+        });
         btnMonHoc.setOnClickListener(v -> showTab(1));
 
         // Mock Checkin
-        cardMockCheckin.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
-                ? View.VISIBLE : View.GONE);
+        showDemoCard();
         cardMockCheckin.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
             Intent intent = new Intent(MainActivity.this, MockCheckinActivity.class);
@@ -299,7 +311,8 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
-            // subject_id = null → StudentListActivity sẽ load tất cả sinh viên
+            // subject_id = null → danh sách toàn trường, mở sẵn nhãn khớp với con số trên thẻ
+            intent.putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_ACTIVE);
             openMenuActivity(intent);
         });
 
@@ -332,6 +345,12 @@ public class MainActivity extends AppCompatActivity {
         prefs.edit().putBoolean("seeded", true).apply();
     }
 
+    private void showDemoCard() {
+        int visibility = AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null) ? View.VISIBLE : View.GONE;
+        cardMockCheckin.setVisibility(visibility);
+        findViewById(R.id.titleDemo).setVisibility(visibility);
+    }
+
     private void showDemoButton() {
         Button button = findViewById(R.id.btnDemoData);
         boolean visible = demoAllowed();
@@ -343,7 +362,7 @@ public class MainActivity extends AppCompatActivity {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)) return;
         if (!DemoData.exists(dbHelper)) {
             boolean created = DemoData.create(dbHelper, dbHelper.getAdminIdByEmail(currentUserEmail));
-            Toast.makeText(this, created
+            AppNotice.makeText(this, created
                     ? "Đã tạo \"Môn mẫu\" với 6 sinh viên. Vào Môn học để xem."
                     : "Mã môn " + DemoData.SUBJECT_ID + " đang được dùng.", Toast.LENGTH_LONG).show();
             showDemoButton();
@@ -410,13 +429,13 @@ public class MainActivity extends AppCompatActivity {
                             LicenseCheckHelper.showLicenseDialog(MainActivity.this))
                     .setNegativeButton("Bật Mock Mode", (dialog, which) -> {
                         new DeveloperSettings(MainActivity.this).setMockModeEnabled(true);
-                        Toast.makeText(MainActivity.this,
+                        AppNotice.makeText(MainActivity.this,
                                 "Đã bật Mock Mode - Không cần license để test",
                                 Toast.LENGTH_LONG).show();
                         dialog.dismiss();
                     })
                     .setNeutralButton("Để sau", (dialog, which) -> {
-                        Toast.makeText(MainActivity.this,
+                        AppNotice.makeText(MainActivity.this,
                                 "Bạn có thể nhập License sau trong Settings",
                                 Toast.LENGTH_LONG).show();
                         dialog.dismiss();
@@ -458,9 +477,7 @@ public class MainActivity extends AppCompatActivity {
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
         showScheduleReminders();
-        if (cardMockCheckin != null) cardMockCheckin.setVisibility(
-                AccessPolicy.can(dbHelper, AccessPolicy.Action.DEMO, null)
-                        ? View.VISIBLE : View.GONE);
+        if (cardMockCheckin != null) showDemoCard();
         if (cardSinhVien != null) cardSinhVien.setVisibility(
                 AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
                         ? View.VISIBLE : View.GONE);
@@ -503,8 +520,38 @@ public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_SCHEDULE_NOTIFICATIONS = 71;
 
     private void showScheduleReminders() {
-        ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).setChecked(
-                SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this)));
+        boolean on = SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this));
+        ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).setChecked(on);
+        View row = findViewById(R.id.scheduleLeadRow);
+        row.setEnabled(on);
+        row.setAlpha(on ? 1f : 0.55f);
+        ((TextView) findViewById(R.id.scheduleLeadValue)).setText(on
+                ? getString(R.string.schedule_lead_value, SmartScheduleReminders.lead(this))
+                : getString(R.string.schedule_lead_off));
+    }
+
+    private void chooseReminderLead() {
+        if (SmartScheduleReminders.scope(this) == null
+                || !SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this))) return;
+        int[] choices = SmartScheduleReminders.LEAD_CHOICES;
+        String[] labels = new String[choices.length];
+        int current = SmartScheduleReminders.lead(this), checked = 0;
+        for (int i = 0; i < choices.length; i++) {
+            labels[i] = choices[i] == 60 ? getString(R.string.schedule_lead_hour)
+                    : getString(R.string.schedule_lead_choice, choices[i]);
+            if (choices[i] == current) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.schedule_lead_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (SmartScheduleReminders.scope(this) == null) return;
+                    SmartScheduleReminders.setLead(this, choices[which]);
+                    showScheduleReminders();
+                    AppNotice.makeText(this, getString(R.string.schedule_lead_saved, choices[which]), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void toggleScheduleReminders() {
@@ -520,6 +567,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         SmartScheduleReminders.enable(this, on);
+        showScheduleReminders();
     }
 
     private void showTab(boolean me) {
@@ -646,7 +694,7 @@ public class MainActivity extends AppCompatActivity {
             if (resultCode == RESULT_OK) openAdminManagement();
             else {
                 menuActionState = MenuActionState.IDLE;
-                Toast.makeText(this, "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
             }
             return;
         }
@@ -657,7 +705,7 @@ public class MainActivity extends AppCompatActivity {
             if (resultCode == RESULT_OK) {
                 processResult(requestCode, data);
             } else {
-                Toast.makeText(getApplicationContext(),
+                AppNotice.makeText(getApplicationContext(),
                         "Hoạt động chụp ảnh thất bại", Toast.LENGTH_LONG).show();
             }
         }*/
@@ -834,7 +882,7 @@ public class MainActivity extends AppCompatActivity {
                 SmartScheduleReminders.enable(this, true);
                 showScheduleReminders();
             } else {
-                Toast.makeText(this, R.string.schedule_blocked, Toast.LENGTH_LONG).show();
+                AppNotice.makeText(this, R.string.schedule_blocked, Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -848,7 +896,7 @@ public class MainActivity extends AppCompatActivity {
                  //       this, pendingIrisIntent, pendingRequestCode);
                 pendingIrisIntent = null;
             } else {
-                Toast.makeText(this,
+                AppNotice.makeText(this,
                         "Cần cấp quyền Camera và bộ nhớ để sử dụng tính năng mống mắt.",
                         Toast.LENGTH_LONG).show();
             }
@@ -927,29 +975,47 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(new Intent(this, ServerSettingsActivity.class));
             return true;
         } else if (id == R.id.action_logout) {
-            if (!canStartMenuAction()) return true;
-            Toast.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
-            new Thread(() -> {
-                try { ServerSessionCoordinator.logout(getApplicationContext()); }
-                catch (RuntimeException failure) {
-                    runOnUiThread(() -> Toast.makeText(this,
-                            failure.getMessage() != null ? failure.getMessage()
-                                    : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
-                    return;
-                }
-                runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            Toast.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
-            SharedPreferences preferences = getSharedPreferences("user_prefs", MODE_PRIVATE);
-            preferences.edit().clear().apply();
-            Intent intent = new Intent(this, LoginActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            openMenuActivity(intent);
-                });
-            }, "server-session-logout").start();
+            if (canStartMenuAction()) logout(false);
             return true;
         }
         return false;
+    }
+
+    private void logout(boolean keepUnsent) {
+        AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                ServerSessionCoordinator.logout(getApplicationContext(), keepUnsent);
+            } catch (ServerSessionCoordinator.UnsentChanges unsent) {
+                runOnUiThread(() -> askUnsentLogout(unsent.count));
+                return;
+            } catch (RuntimeException failure) {
+                runOnUiThread(() -> AppNotice.makeText(this,
+                        failure.getMessage() != null ? failure.getMessage()
+                                : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                AppNotice.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
+                getSharedPreferences("user_prefs", MODE_PRIVATE).edit().clear().apply();
+                Intent intent = new Intent(this, LoginActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                openMenuActivity(intent);
+            });
+        }, "server-session-logout").start();
+    }
+
+    private void askUnsentLogout(int count) {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Còn " + count + " thay đổi chưa gửi")
+                .setMessage("Chưa gửi được lên máy chủ. Nếu vẫn đăng xuất, dữ liệu được giữ trên máy này và gửi tiếp "
+                        + "khi bạn đăng nhập lại đúng tài khoản. Người khác chưa đăng nhập được máy này cho tới lúc đó.")
+                .setPositiveButton("Thử lại", (dialog, which) -> logout(false))
+                .setNeutralButton("Vẫn đăng xuất", (dialog, which) -> logout(true))
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     private static void checkPermissions(final Context context) {
@@ -1060,13 +1126,13 @@ public class MainActivity extends AppCompatActivity {
                         @Override public void onAuthFailed() {
                             if (!isCurrentAdminAuthentication(attempt)) return;
                             menuActionState = MenuActionState.IDLE;
-                            Toast.makeText(MainActivity.this,
+                            AppNotice.makeText(MainActivity.this,
                                     "Xác thực bị hủy", Toast.LENGTH_SHORT).show();
                         }
                         @Override public void onAuthError(String errorMessage) {
                             if (!isCurrentAdminAuthentication(attempt)) return;
                             menuActionState = MenuActionState.IDLE;
-                            Toast.makeText(MainActivity.this,
+                            AppNotice.makeText(MainActivity.this,
                                     errorMessage, Toast.LENGTH_SHORT).show();
                         }
                     }

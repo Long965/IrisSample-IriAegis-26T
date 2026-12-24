@@ -106,7 +106,7 @@
             android:padding="14dp"
             android:scaleType="fitCenter"
             android:contentDescription="Xóa sinh viên"
-            app:tint="#EF6B73"/>
+            app:tint="@color/colorDanger"/>
     </LinearLayout>
 
 </androidx.cardview.widget.CardView>

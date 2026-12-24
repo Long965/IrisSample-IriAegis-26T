@@ -46,7 +46,8 @@ public class ReportRecipientDeviceTest {
         try (ActivityScenario<AttendanceManagementActivity> screen = ActivityScenario.launch(intent)) {
             awaitCount(screen, 0);
             screen.onActivity(activity -> {
-                activity.findViewById(R.id.btnTabEmail).performClick();
+                activity.onOptionsItemSelected(new androidx.appcompat.view.menu.MenuBuilder(activity)
+                        .add(0, R.id.action_report_email, 0, ""));
                 activity.onActivityResult(AttendanceManagementActivity.REQUEST_CODE_IMPORT_EMAIL_CSV,
                         Activity.RESULT_OK, new Intent().setData(Uri.fromFile(csv)));
             });

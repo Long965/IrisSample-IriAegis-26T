@@ -241,7 +241,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         // trước khi Activity tăng độ sáng màn hình hay mở camera.
         StreamSecurityHelper.SecurityCheckResult secResult = StreamSecurityHelper.checkEnvironment(this);
         if (!secResult.isSafe) {
-            Toast.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
             Intent result = new Intent();
             result.putExtra(RESULT_FACE_MATCHED, false);
             result.putExtra(RESULT_LIVENESS_FAILED, true);
@@ -289,6 +289,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         ? AccessPolicy.Action.STUDENT_GLOBAL_VIEW : AccessPolicy.Action.STUDENT_EDIT, subjectId)
                         && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
             } else if (StudentListActivity.class.getName().equals(caller)
+                    || SpotCheckActivity.class.getName().equals(caller)
                     || StudentManagementActivity.class.getName().equals(caller)) {
                 allowed = MODE_CHECKIN.equals(mode)
                         && AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
@@ -447,7 +448,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     if (stopped) return;
                     tvStatus.setText(message);
                     if (MODE_CHECKIN.equals(mode)) {
-                        Toast.makeText(FaceCaptureActivity.this,
+                        AppNotice.makeText(FaceCaptureActivity.this,
                                 message, Toast.LENGTH_LONG).show();
                         setResult(RESULT_CANCELED);
                         finish();
@@ -543,7 +544,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             isProcessingFrame = true;
             runOnUiThread(() -> {
                 tvStatus.setText("Hết thời gian! Xác thực không thành công.");
-                Toast.makeText(FaceCaptureActivity.this,
+                AppNotice.makeText(FaceCaptureActivity.this,
                         "Quá thời gian quét! Tự động thoát...", Toast.LENGTH_LONG).show();
 
                 Intent result = new Intent();
@@ -583,7 +584,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startCamera();
             } else {
-                Toast.makeText(this, "Ứng dụng cần quyền truy cập Camera", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Ứng dụng cần quyền truy cập Camera", Toast.LENGTH_SHORT).show();
                 finish();
             }
         }
@@ -635,7 +636,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         } catch (Exception e) {
             Log.e(TAG, "Camera error", e);
-            Toast.makeText(this, "Không thể mở camera trước", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Không thể mở camera trước", Toast.LENGTH_SHORT).show();
             finish();
         }
     }
@@ -992,7 +993,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 runOnUiThread(() -> {
                     if (stopped) return;
                     tvStatus.setText(reason);
-                    Toast.makeText(FaceCaptureActivity.this, reason, Toast.LENGTH_LONG).show();
+                    AppNotice.makeText(FaceCaptureActivity.this, reason, Toast.LENGTH_LONG).show();
                     if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.RED);
                 });
                 // Trả về như "không khớp" để các màn hình gọi xử lý giống thất bại cũ.
@@ -1889,7 +1890,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             if (stopped) return;
             resetCaptureState();
             tvStatus.setText(message);
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         });
     }
 

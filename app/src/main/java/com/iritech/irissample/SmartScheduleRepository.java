@@ -13,8 +13,8 @@ final class SmartScheduleRepository {
     }
     boolean authorized() { return guard.sameIdentity() && AccessPolicy.can(DatabaseHelper.getInstance(context),AccessPolicy.Action.SUBJECT_LIST,null); }
     List<SmartSchedulePlanner.Occurrence> panel(long now,boolean full) {
-        // Keep the just-ended class reachable from its review reminder; include next-day starts on Dashboard.
-        return load(now-(full?10*SmartSchedulePlanner.MINUTE:0),full?8:2);
+        // Keep the just-ended class reachable from its review reminder; the Dashboard shows the nearest class of the coming week.
+        return load(now-(full?10*SmartSchedulePlanner.MINUTE:0),8);
     }
     List<SmartSchedulePlanner.Occurrence> load(long now,int days) {
         synchronized(DatabaseWriteLock.class) {

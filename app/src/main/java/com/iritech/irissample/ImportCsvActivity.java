@@ -23,7 +23,7 @@ public class ImportCsvActivity extends AppCompatActivity {
         subjectId = getIntent().getStringExtra("subject_id");
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         if (!canImportStudents()) {
-            Toast.makeText(this, "Bạn không có quyền import sinh viên", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Bạn không có quyền import sinh viên", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -31,7 +31,7 @@ public class ImportCsvActivity extends AppCompatActivity {
         worker = model.worker;
         if (state != null && state.getBoolean("import_started") && !model.started) {
             // Process death interrupts the worker. Never silently replay a partial import.
-            Toast.makeText(this, "Nhập CSV bị gián đoạn. Hãy kiểm tra danh sách trước khi nhập lại.", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Nhập CSV bị gián đoạn. Hãy kiểm tra danh sách trước khi nhập lại.", Toast.LENGTH_LONG).show();
             setResult(RESULT_OK);
             finish();
             return;
@@ -80,7 +80,7 @@ public class ImportCsvActivity extends AppCompatActivity {
         }
         dismissProgress();
         if (state.error != null) {
-            Toast.makeText(this, state.error, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, state.error, Toast.LENGTH_LONG).show();
             setResult(RESULT_OK); // Refresh any rows committed before an interruption.
             finish();
             return;

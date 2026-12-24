@@ -9,6 +9,8 @@ public class AttendanceRecord {
     public static final String STATUS_ON_TIME = "ON_TIME";
     public static final String STATUS_LATE = "LATE";
     public static final String STATUS_ABSENT = "ABSENT";
+    /** Vắng có phép: không điểm danh nhưng không tính là vắng. */
+    public static final String STATUS_EXCUSED = "EXCUSED";
 
     private String studentId;
     private String fullName;
@@ -22,6 +24,7 @@ public class AttendanceRecord {
     private int onTimeSessionCount;
     private int lateSessionCount;
     private int absentSessionCount;
+    private int excusedSessionCount;
     private int totalSessionCount;
 
     // Constructor đầy đủ (giữ tương thích code cũ - attended = true mặc định là ON_TIME)
@@ -41,7 +44,7 @@ public class AttendanceRecord {
         this.studentId = studentId;
         this.fullName = fullName;
         this.status = status;
-        this.attended = !STATUS_ABSENT.equals(status);
+        this.attended = !STATUS_ABSENT.equals(status) && !STATUS_EXCUSED.equals(status);
         this.checkinDate = checkinDate;
         this.checkinTime = checkinTime;
     }
@@ -134,7 +137,7 @@ public class AttendanceRecord {
 
     public void setStatus(String status) {
         this.status = status;
-        this.attended = !STATUS_ABSENT.equals(status);
+        this.attended = !STATUS_ABSENT.equals(status) && !STATUS_EXCUSED.equals(status);
     }
 
     // Helper method để hiển thị thời gian ngắn gọn (HH:mm)
@@ -177,6 +180,14 @@ public class AttendanceRecord {
         return absentSessionCount;
     }
 
+    public int getExcusedSessionCount() {
+        return excusedSessionCount;
+    }
+
+    public void setExcusedSessionCount(int count) {
+        excusedSessionCount = count;
+    }
+
     public int getTotalSessionCount() {
         return totalSessionCount;
     }
@@ -185,14 +196,13 @@ public class AttendanceRecord {
      * Trả về chuỗi "x/N buổi" tương ứng với trạng thái (tab) đang được xem.
      */
     public String getSessionFractionText(String displayStatus) {
-        int count;
-        if (STATUS_LATE.equals(displayStatus)) {
-            count = lateSessionCount;
-        } else if (STATUS_ABSENT.equals(displayStatus)) {
-            count = absentSessionCount;
-        } else {
-            count = onTimeSessionCount;
-        }
-        return count + "/" + totalSessionCount + " buổi";
+        return sessionCount(displayStatus) + "/" + totalSessionCount + " buổi";
+    }
+
+    public int sessionCount(String status) {
+        if (STATUS_LATE.equals(status)) return lateSessionCount;
+        if (STATUS_ABSENT.equals(status)) return absentSessionCount;
+        if (STATUS_EXCUSED.equals(status)) return excusedSessionCount;
+        return onTimeSessionCount;
     }
 }

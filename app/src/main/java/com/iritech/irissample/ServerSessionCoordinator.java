@@ -15,11 +15,6 @@ final class ServerSessionCoordinator {
 
     private static boolean needsUpload(Context context, AndroidSyncPrefs prefs) {
         SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
-        android.util.Log.d("LOGOUT_DEBUG",
-                "pending=" + repo.getPendingCount()
-                        + ", failed=" + repo.getFailedCount()
-                        + ", facePrepared=" + prefs.isFaceSyncPrepared()
-                        + ", photoPrepared=" + prefs.isPhotoSyncPrepared());
         if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) return true;
         if (!prefs.isFaceSyncPrepared() || !prefs.isPhotoSyncPrepared()) {
             try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
@@ -28,6 +23,10 @@ final class ServerSessionCoordinator {
             }
         }
         return false;
+    }
+
+    private static int unsent(SQLiteSyncRepository repo) {
+        return repo.getPendingCount() + repo.getFailedCount();
     }
 
     private static void drain(Context context, AndroidSyncPrefs prefs, String failureMessage) {
@@ -100,38 +99,39 @@ final class ServerSessionCoordinator {
         }
     }
 
+    /** Còn thay đổi chưa lên được máy chủ; người dùng quyết định thử lại hay vẫn đăng xuất. */
+    static final class UnsentChanges extends IllegalStateException {
+        final int count;
+        UnsentChanges(int count) {
+            super("Đồng bộ chưa hoàn tất: còn " + count + " thay đổi chưa gửi lên máy chủ. Dữ liệu được giữ nguyên.");
+            this.count = count;
+        }
+    }
+
     static void logout(Context context) {
+        logout(context, false);
+    }
+
+    /**
+     * Đăng xuất không xóa dữ liệu, nên chỉ hàng đợi gửi mới có quyền chặn. Trước đây cờ "đã chuẩn bị
+     * ảnh/khuôn mặt" cũng chặn: máy chủ không hỗ trợ đồng bộ ảnh thì cờ đó không bao giờ bật
+     * và giảng viên kẹt mãi trong phiên.
+     *
+     * @param keepUnsent người dùng đã đồng ý đăng xuất khi còn thay đổi chưa gửi; chúng vẫn nằm trên máy
+     *                   và sẽ gửi tiếp khi đăng nhập lại đúng tài khoản này
+     */
+    static void logout(Context context, boolean keepUnsent) {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
                 String token = prefs.getAuthToken();
                 boolean hasSession = token != null && !token.trim().isEmpty();
-                if (hasSession) {
-                    SQLiteSyncRepository repo =
-                            new SQLiteSyncRepository(context);
-
-                    if (needsUpload(context, prefs)) {
-                        repo.retryFailedChanges();
-
-                        boolean success =
-                                SyncWorkScheduler.syncNow(context).isSuccess();
-
-                        int pending = repo.getPendingCount();
-                        int failed = repo.getFailedCount();
-
-                        android.util.Log.d("LOGOUT_DEBUG",
-                                "success=" + success
-                                        + ", pending=" + pending
-                                        + ", failed=" + failed);
-
-                        if (!success || pending > 0 || failed > 0) {
-                            throw new IllegalStateException(
-                                    "Đồng bộ chưa hoàn tất. "
-                                            + "Dữ liệu được giữ nguyên. "
-                                            + "Vui lòng thử lại sau."
-                            );
-                        }
-                    }
+                SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
+                if (hasSession && !keepUnsent && unsent(repo) > 0) {
+                    repo.retryFailedChanges();
+                    SyncWorkScheduler.syncNow(context);
+                    int left = unsent(repo);
+                    if (left > 0) throw new UnsentChanges(left);
                 }
                 prefs.setAutoSyncEnabled(false);
                 prefs.clearAuthSession();

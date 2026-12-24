@@ -36,13 +36,13 @@ public final class CsvTemplateActivity extends AppCompatActivity {
         if (!allowed(this, getIntent())) { finish(); return; }
         model = new ViewModelProvider(this).get(ExportModel.class);
         if (saved != null && saved.getBoolean("export_started") && !model.started) {
-            Toast.makeText(this, R.string.csv_template_interrupted, Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, R.string.csv_template_interrupted, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
         pickerOpen = saved != null && saved.getBoolean("picker_open");
         model.result.observe(this, success -> {
-            Toast.makeText(this, success ? R.string.csv_template_saved : R.string.csv_template_failed,
+            AppNotice.makeText(this, success ? R.string.csv_template_saved : R.string.csv_template_failed,
                     Toast.LENGTH_LONG).show();
             finish();
         });

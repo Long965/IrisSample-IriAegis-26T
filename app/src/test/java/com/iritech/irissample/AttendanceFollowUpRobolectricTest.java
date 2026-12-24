@@ -87,8 +87,9 @@ public class AttendanceFollowUpRobolectricTest {
 
         list.findViewHolderForAdapterPosition(0).itemView.performClick(); // Binh vắng nhiều nhất
 
-        String message = dialogMessage();
-        assertTrue(message, message.contains("02/10/2026"));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertEquals("02/10/2026 • Vắng", dialog.getListView().getAdapter().getItem(0).toString());
     }
 
     @Test public void reminderEmailGoesBlindCopyToWarnedStudentsOnly() {
@@ -97,7 +98,7 @@ public class AttendanceFollowUpRobolectricTest {
         checkin("A", "02/10/2026");
         AttendanceWarningActivity activity = open(AttendanceWarningActivity.class);
 
-        activity.findViewById(R.id.btnRemindWarning).performClick();
+        Shadows.shadowOf(activity).clickMenuItem(R.id.action_warning_remind);
 
         Intent mail = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_SENDTO, mail.getAction());
@@ -114,7 +115,7 @@ public class AttendanceFollowUpRobolectricTest {
         checkin("A", "02/10/2026");
         AttendanceWarningActivity activity = open(AttendanceWarningActivity.class);
 
-        activity.findViewById(R.id.btnRemindWarning).performClick();
+        Shadows.shadowOf(activity).clickMenuItem(R.id.action_warning_remind);
 
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         assertTrue(dialogMessage().contains("Chi"));
@@ -125,7 +126,7 @@ public class AttendanceFollowUpRobolectricTest {
         checkin("A", "02/10/2026");
         AttendanceWarningActivity activity = open(AttendanceWarningActivity.class);
 
-        activity.findViewById(R.id.btnRemindWarning).performClick();
+        Shadows.shadowOf(activity).clickMenuItem(R.id.action_warning_remind);
 
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
