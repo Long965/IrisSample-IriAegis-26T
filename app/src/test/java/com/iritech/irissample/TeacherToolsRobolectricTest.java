@@ -256,7 +256,8 @@ public class TeacherToolsRobolectricTest {
     }
 
     @Test public void reportCountsExcusedSeparatelyAndLeavesIgnoredDayOut() {
-        String day = today();
+        // Màn báo cáo mở theo ngày của máy, có thể khác ngày Việt Nam khi chạy trên CI.
+        String day = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date());
         checkin("A", day);
         AttendanceAdjustments.excuse(context, "OWN", "B", day, "Ốm");
 
