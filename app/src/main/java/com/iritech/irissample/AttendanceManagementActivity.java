@@ -686,7 +686,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             @Override
             public void onDeleteClick(EmailRecipient recipient) {
                 if (recipientRemote.isAvailable() && recipient.getEmailId() > 0) {
-                    recipientRemote.delete(currentSubjectId, recipient.getEmailId(), recipientSyncResult("xoá"));
+                    recipientRemote.delete(currentSubjectId, recipient.getEmailId(), recipientSyncResult("xóa"));
                 }
                 emailRecipientList.remove(recipient);
                 emailAdapter.notifyDataSetChanged();
@@ -737,7 +737,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         btnImportEmailCsv.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                AppNotice.makeText(this, "Chỉ Super Admin được nhập email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ quản trị viên được nhập email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -754,7 +754,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         btnSendEmail.setOnClickListener(v -> {
             if (!ensureReportAccess()) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.EMAIL_SEND, currentSubjectId)) {
-                AppNotice.makeText(this, "Chỉ Super Admin được gửi email báo cáo", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Chỉ quản trị viên được gửi email báo cáo", Toast.LENGTH_SHORT).show();
                 return;
             }
             com.iritech.irissample.sync.data.AndroidSyncPrefs syncPrefs =

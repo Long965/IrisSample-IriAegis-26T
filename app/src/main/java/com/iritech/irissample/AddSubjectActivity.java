@@ -140,7 +140,7 @@ public class AddSubjectActivity extends AppCompatActivity {
                     label.append(" (").append(code).append(")");
                 }
                 if ("SUPER_ADMIN".equals(role)) {
-                    label.append(" (Super Admin)");
+                    label.append(" (Quản trị viên)");
                 }
                 adminNameList.add(label.toString());
             } while (cursor.moveToNext());
@@ -427,7 +427,9 @@ public class AddSubjectActivity extends AppCompatActivity {
         if (!"EDIT".equals(mode) || editSubjectId == null) return;
 
         ((TextView) findViewById(R.id.subjectFormTitle)).setText(R.string.subject_form_edit_title);
-        ((TextView) findViewById(R.id.subjectFormSubtitle)).setText(R.string.subject_form_edit_subtitle);
+        TextView subtitle = findViewById(R.id.subjectFormSubtitle);
+        subtitle.setText(R.string.subject_form_edit_subtitle);
+        subtitle.setVisibility(android.view.View.VISIBLE);
 
         edtSubjectId.setText(editSubjectId);
         edtSubjectId.setEnabled(false); // Không cho sửa mã môn

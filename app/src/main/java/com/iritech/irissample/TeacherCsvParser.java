@@ -11,7 +11,7 @@ import java.util.Set;
 
 /** Parse-only teacher preview. Credentials stay in memory and are never part of messages. */
 final class TeacherCsvParser {
-    static final String INVALID_HEADER = "File CSV không đúng mẫu giáo viên";
+    static final String INVALID_HEADER = "File CSV không đúng mẫu giảng viên";
     static final class Row {
         final int line;
         final String email, name, password, phone, code;

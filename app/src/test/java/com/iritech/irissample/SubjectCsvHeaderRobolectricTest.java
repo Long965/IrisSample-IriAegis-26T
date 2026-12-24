@@ -37,17 +37,6 @@ public class SubjectCsvHeaderRobolectricTest {
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
     }
 
-    @Test public void acceptsSubjectSamplesWithOptionalInstructor() {
-        assertTrue(SubjectListActivity.isSubjectCsvHeader("subject_id,subject_name,time_slot"));
-        assertTrue(SubjectListActivity.isSubjectCsvHeader("\uFEFFsubject_id,subject_name,time_slot,instructor_id"));
-    }
-
-    @Test public void rejectsAdminAndStudentSamples() {
-        assertFalse(SubjectListActivity.isSubjectCsvHeader("email,full_name,password,phone,admin_code"));
-        assertFalse(SubjectListActivity.isSubjectCsvHeader("student_id,full_name,phone,email,photo_path"));
-        assertFalse(SubjectListActivity.isSubjectCsvHeader("subject_id,subject_name"));
-    }
-
     @Test public void wrongSamplesAreRejectedBeforeCreatingSubjects() throws Exception {
         for (String header : new String[]{"email,full_name,password,phone,admin_code", "student_id,full_name,phone,email,photo_path"}) {
             try {

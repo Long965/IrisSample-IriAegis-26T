@@ -15,8 +15,8 @@
         android:gravity="center_vertical"
         android:paddingStart="@dimen/ui_gutter"
         android:paddingEnd="8dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/tvStudentListTitle"
@@ -25,8 +25,8 @@
             android:layout_weight="1"
             android:maxLines="2"
             android:ellipsize="end"
-            android:text="Danh sách sinh viên" android:drawableStart="@drawable/ic_modern_people" android:drawablePadding="10dp" android:gravity="center_vertical"
-            android:textSize="22sp"
+            android:text="Danh sách sinh viên"
+            android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary" />
 

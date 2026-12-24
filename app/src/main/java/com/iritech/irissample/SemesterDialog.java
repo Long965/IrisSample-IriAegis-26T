@@ -26,16 +26,7 @@ final class SemesterDialog {
         box.setOrientation(LinearLayout.VERTICAL);
         int side = FeatureUi.dp(activity, 20);
         box.setPadding(side, FeatureUi.dp(activity, 12), side, 0);
-        String[] names = {"Bắt đầu", "Kết thúc"};
-        for (int i = 0; i < names.length; i++) {
-            int index = i;
-            Button button = FeatureUi.button(box, label(names[i], range[i]));
-            button.setId(i == 0 ? R.id.btnSemesterStart : R.id.btnSemesterEnd);
-            button.setOnClickListener(v -> pick(activity, range[index], day -> {
-                range[index] = day;
-                button.setText(label(names[index], day));
-            }));
-        }
+        dateButtons(activity, box, range);
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("Ngày học kì\n" + AttendanceSummary.subjectName(helper, subjectId))
                 .setView(box)
@@ -48,9 +39,7 @@ final class SemesterDialog {
                 if (!helper.updateSubjectSemester(subjectId, range[0], range[1]))
                     throw new IllegalStateException("Chưa lưu được ngày học kì");
             } catch (RuntimeException failure) {
-                String message = failure instanceof ScheduleConflictGuard.Conflict
-                        ? ((ScheduleConflictGuard.Conflict) failure).message(activity) : failure.getMessage();
-                AppNotice.makeText(activity, message, Toast.LENGTH_LONG).show();
+                AppNotice.makeText(activity, reason(activity, failure), Toast.LENGTH_LONG).show();
                 return;
             }
             dialog.dismiss();
@@ -58,6 +47,28 @@ final class SemesterDialog {
             SyncWorkScheduler.triggerSyncIfServerMode(activity);
             saved.run();
         });
+    }
+
+    /** Hai nút chọn ngày bắt đầu và kết thúc; kết quả ghi thẳng vào {@code range}. */
+    static void dateButtons(Activity activity, LinearLayout box, String[] range) {
+        String[] names = {"Bắt đầu", "Kết thúc"};
+        for (int i = 0; i < names.length; i++) {
+            int index = i;
+            Button button = FeatureUi.button(box, label(names[i], range[i]));
+            button.setId(i == 0 ? R.id.btnSemesterStart : R.id.btnSemesterEnd);
+            button.setOnClickListener(v -> pick(activity, range[index], day -> {
+                range[index] = day;
+                button.setText(label(names[index], day));
+            }));
+        }
+    }
+
+    static String reason(Activity activity, RuntimeException failure) {
+        return failure instanceof ScheduleConflictGuard.Conflict
+                ? ((ScheduleConflictGuard.Conflict) failure).message(activity)
+                : failure instanceof IllegalArgumentException || failure instanceof SecurityException
+                || failure instanceof IllegalStateException ? failure.getMessage()
+                : "Chưa lưu được. Vui lòng thử lại.";
     }
 
     private interface Picked { void on(String day); }

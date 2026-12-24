@@ -88,7 +88,7 @@ public final class TeacherCsvImportViewModel extends ViewModel {
                 TeacherCsvImport.Result outcome = TeacherCsvImport.save(parsed, DatabaseHelper.getInstance(app),
                         this::allowed, (done, total) -> state.postValue(new State(null, null, null, done, total)),
                         row -> EmailService.sendAccountNotification(app, "account_created", row.email,
-                                row.name, row.code.isEmpty() ? "" : "Mã Admin: " + row.code));
+                                row.name, row.code.isEmpty() ? "" : "Mã giảng viên: " + row.code));
                 // Sync scheduling is ancillary: never lose the committed row counts if it fails.
                 if (outcome.added > 0 && allowed()) {
                     try { com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(app); }

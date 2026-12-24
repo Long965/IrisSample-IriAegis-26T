@@ -111,8 +111,8 @@ public class RegisterAdminActivity extends AppCompatActivity {
 
         if (isCreatingSuperAdmin) {
             // Lan dau tien - tao Super Admin
-            textViewTitle.setText("Đăng ký ");
-            textViewSubtitle.setText("Tạo tài khoản Admin đầu tiên");
+            textViewTitle.setText("Đăng ký quản trị viên");
+            textViewSubtitle.setText("Tạo tài khoản quản trị viên đầu tiên");
             buttonCancel.setVisibility(View.GONE); // Khong cho huy khi tao Super Admin
             editTextAdminCode.setVisibility(View.GONE); // Super Admin không cần mã số
         } else {
@@ -124,7 +124,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
             // Lấy email Super Admin từ Intent (để xác thực khi tạo Admin mới)
             superAdminEmail = getIntent().getStringExtra("SUPER_ADMIN_EMAIL");
             if (!java.util.Objects.equals(superAdminEmail, AccessPolicy.email())) {
-                AppNotice.makeText(this, "Lỗi: Không tìm thấy thông tin Super Admin", Toast.LENGTH_SHORT).show();
+                AppNotice.makeText(this, "Lỗi: Không tìm thấy thông tin quản trị viên", Toast.LENGTH_SHORT).show();
                 finish();
                 return;
             }
@@ -303,7 +303,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 android.util.Log.w("RegisterAdmin", "Account created; sync scheduling unavailable");
             }
             String message = isCreatingSuperAdmin ?
-                    "Tạo Super Admin thành công!" :
+                    "Tạo quản trị viên thành công!" :
                     "Thêm giảng viên thành công!";
             AppNotice.makeText(this, message, Toast.LENGTH_SHORT).show();
 
@@ -318,7 +318,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
                 // Super Admin tạo Admin thường - gửi email với mã số đã nhập
                 try {
                     EmailService.sendAccountNotification(this, "account_created",
-                            email, fullName, "Mã Admin: " + adminCode);
+                            email, fullName, "Mã giảng viên: " + adminCode);
                 } catch (RuntimeException notificationFailure) {
                     android.util.Log.w("RegisterAdmin", "Account created; notification unavailable");
                 }
@@ -437,7 +437,7 @@ public class RegisterAdminActivity extends AppCompatActivity {
         // Sử dụng superAdminEmail (lấy từ Intent) để xác thực, KHÔNG phải editTextEmail (email admin mới)
         BiometricAuthHelper.showBiometricPrompt(
                 this,
-                "Xác thực để tạo Admin mới",
+                "Xác thực để tạo giảng viên mới",
                 "Sử dụng vân tay hoặc mã PIN thiết bị",
                 superAdminEmail,
                 dbHelper,

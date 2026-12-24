@@ -27,6 +27,15 @@
             android:label="Cấu hình máy chủ"
             android:windowSoftInputMode="adjustResize" />
 
+        <receiver android:name=".NextClassWidget"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_class_widget" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -79,7 +88,6 @@
         <activity android:name=".SyncCenterActivity" android:screenOrientation="portrait" android:exported="false" android:theme="@style/AppTheme.StudentDetail" />
         <activity android:name=".AttendanceExceptionActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".SubjectListActivity" android:screenOrientation="portrait" />
         <activity android:name=".StudentListActivity" android:screenOrientation="portrait" />
         <activity android:name=".SpotCheckActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" />
@@ -109,9 +117,6 @@
         <activity android:name=".MockCheckinActivity"
             android:screenOrientation="portrait"
             android:label="Mock Checkin - DEMO Mode"
-            android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".StudentManagementActivity"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FaceCaptureActivity"
             android:screenOrientation="portrait" />

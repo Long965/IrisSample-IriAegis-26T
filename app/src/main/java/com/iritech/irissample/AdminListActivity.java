@@ -75,7 +75,7 @@ public class AdminListActivity extends AppCompatActivity {
                 : savedInstanceState.getBundle("admin_list_identity");
         if (!hasScreenAccess()) { finish(); return; }
         if (!ImportPermissions.canImportTeachers(dbHelper, currentUserEmail)) {
-            AppNotice.makeText(this, "Chỉ Super Admin được quản lý giáo viên", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Chỉ quản trị viên được quản lý giảng viên", Toast.LENGTH_LONG).show();
             finish();
             return;
         }

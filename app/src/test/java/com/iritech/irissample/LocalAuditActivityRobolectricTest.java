@@ -65,7 +65,7 @@ public class LocalAuditActivityRobolectricTest {
         seed(26); launch(null); until(() -> rows().getCount() == 50);
         assertFalse(button(R.id.localAuditPrevious).isEnabled());
         assertTrue(button(R.id.localAuditNext).isEnabled());
-        assertTrue(rows().getAdapter().getItem(0).toString().contains("SUCCESS"));
+        assertTrue(rows().getAdapter().getItem(0).toString().contains("Thành công"));
         assertTrue((activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
         button(R.id.localAuditNext).performClick(); until(() -> rows().getCount() == 2);
         assertFalse(button(R.id.localAuditNext).isEnabled());
@@ -109,17 +109,17 @@ public class LocalAuditActivityRobolectricTest {
         mutations(52); seed(1); launch(null); until(() -> rows().getCount() == 2);
         showMutations(); until(() -> rows().getCount() == 50);
         String newest = rows().getAdapter().getItem(0).toString();
-        assertTrue(newest.contains("SUBJECT_UPDATE")); assertTrue(newest.contains("QA-51"));
-        assertTrue(newest.contains("SUCCESS"));
+        assertTrue(newest.contains("Sửa môn học")); assertTrue(newest.contains("QA-51"));
+        assertTrue(newest.contains("Thành công"));
         button(R.id.localAuditNext).performClick(); until(() -> rows().getCount() == 2);
         assertTrue(rows().getAdapter().getItem(0).toString().contains("QA-1"));
         Bundle saved = new Bundle(); controller.saveInstanceState(saved).pause().stop();
         assertEquals(0, rows().getCount()); controller.destroy(); controller = null;
         launch(saved); until(() -> rows().getCount() == 2);
-        assertTrue(rows().getAdapter().getItem(0).toString().contains("SUBJECT_UPDATE"));
+        assertTrue(rows().getAdapter().getItem(0).toString().contains("Sửa môn học"));
         Button transfer = activity.getWindow().getDecorView().findViewWithTag("transferAuditMode");
         assertNotNull(transfer); transfer.performClick();
-        until(() -> rows().getCount() == 2 && rows().getAdapter().getItem(0).toString().contains("DATABASE_BACKUP"));
+        until(() -> rows().getCount() == 2 && rows().getAdapter().getItem(0).toString().contains("Sao lưu dữ liệu"));
         assertFalse(button(R.id.localAuditPrevious).isEnabled());
     }
     @Test public void mutationHistoryIsScopedToServerAndAccount() throws Exception {

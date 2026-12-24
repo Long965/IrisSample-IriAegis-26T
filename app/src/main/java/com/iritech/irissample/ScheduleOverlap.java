@@ -18,7 +18,7 @@ public final class ScheduleOverlap {
             Date parsed = format.parse(value, position);
             if (parsed != null && position.getIndex() == value.length()) return parsed.getTime();
         }
-        throw new IllegalArgumentException("Ngày học kỳ không hợp lệ");
+        throw new IllegalArgumentException("Ngày học kì không hợp lệ");
     }
     private static final class Schedule {
         long from, to;
@@ -30,7 +30,7 @@ public final class ScheduleOverlap {
             Long f = date(first), t = date(last);
             from = f == null ? Long.MIN_VALUE / 4 : f;
             to = t == null ? Long.MAX_VALUE / 4 : t;
-            if (from > to) throw new IllegalArgumentException("Ngày học kỳ không hợp lệ");
+            if (from > to) throw new IllegalArgumentException("Ngày học kì không hợp lệ");
             Matcher times = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(slot);
             times.find(); start = Integer.parseInt(times.group(1))*60 + Integer.parseInt(times.group(2));
             times.find(); end = Integer.parseInt(times.group(1))*60 + Integer.parseInt(times.group(2));

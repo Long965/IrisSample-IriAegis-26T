@@ -113,7 +113,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         // Kiểm tra quyền Super Admin
         if (!isSuperAdmin()) {
-            AppNotice.makeText(this, "Chỉ Super Admin mới có quyền truy cập!", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Chỉ quản trị viên mới có quyền truy cập!", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -202,13 +202,13 @@ public class BackupRestoreActivity extends AppCompatActivity {
         if (!ensureSession()) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Sao lưu dữ liệu");
-        builder.setMessage("Nhập mật khẩu Super Admin để mã hóa bản sao lưu.\n\n" +
+        builder.setMessage("Nhập mật khẩu quản trị viên để mã hóa bản sao lưu.\n\n" +
                           "LƯU Ý: Hãy nhớ mật khẩu này! Bạn sẽ cần nó để khôi phục sau này.");
         
         // Tạo input field cho password
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setHint("Mật khẩu Super Admin");
+        input.setHint("Mật khẩu quản trị viên");
         input.setBackgroundResource(R.drawable.edit_text_background);
         builder.setView(PasswordUi.withShowToggle(this, input));
         
@@ -317,7 +317,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                           "Kích thước: " + info.getFormattedSize() + "\n" +
                           "Thời gian: " + info.getFormattedDate() + "\n\n" +
                           "CẢNH BÁO: Khôi phục sẽ XÓA TOÀN BỘ dữ liệu hiện tại!\n\n" +
-                          "Nhập mật khẩu Super Admin đã dùng để mã hóa file này:");
+                          "Nhập mật khẩu quản trị viên đã dùng để mã hóa file này:");
         
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -444,7 +444,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                                   + "Đường dẫn: " + info.filePath + "\n\n"
                                   + "Kích thước: " + info.getFormattedSize() + "\n\n"
                                   + "Thời gian: " + info.getFormattedDate())
-                        .setPositiveButton("Phục hồi từ bản này", (d, w) -> showRestoreDialog(selected))
+                        .setPositiveButton("Khôi phục từ bản này", (d, w) -> showRestoreDialog(selected))
                         .setNegativeButton("Đóng", null)
                         .show();
                 }
@@ -499,19 +499,31 @@ public class BackupRestoreActivity extends AppCompatActivity {
         
         if (latestBackup != null) {
             BackupRestoreHelper.BackupInfo info = backupHelper.getBackupInfo(latestBackup);
-            textViewBackupInfo.setText("Bản sao lưu gần nhất:\n\n" +
-                                      "Tên: " + info.fileName + "\n" +
-                                      "Kích thước: " + info.getFormattedSize() + "\n" +
-                                      "Thời gian: " + info.getFormattedDate());
-            textViewBackupInfo.setVisibility(View.VISIBLE);
-            
-            btnDeleteBackups.setEnabled(true);
+            int count = backupHelper.getAllBackups().size();
+            textViewStatus.setText(age(info.lastModified, System.currentTimeMillis()));
+            textViewBackupInfo.setText(info.getFormattedDate() + " · " + info.getFormattedSize());
+            btnViewBackups.setText("Chọn từ " + count + " bản đã lưu");
+            btnViewBackups.setVisibility(View.VISIBLE);
+            btnDeleteBackups.setVisibility(View.VISIBLE);
         } else {
-            textViewBackupInfo.setText("Chưa có bản sao lưu nào");
-            textViewBackupInfo.setVisibility(View.VISIBLE);
-            
-            btnDeleteBackups.setEnabled(false);
+            textViewStatus.setText("Chưa có bản nào trên máy");
+            textViewBackupInfo.setText("Mất máy hoặc gỡ app là mất dữ liệu trên máy này.");
+            btnViewBackups.setVisibility(View.GONE);
+            btnDeleteBackups.setVisibility(View.GONE);
         }
+    }
+
+    /** Đếm theo ngày trên lịch của máy: 23h hôm qua vẫn là "Hôm qua". */
+    static String age(long then, long now) {
+        java.util.Calendar a = java.util.Calendar.getInstance(), b = java.util.Calendar.getInstance();
+        a.setTimeInMillis(then);
+        b.setTimeInMillis(now);
+        for (java.util.Calendar day : new java.util.Calendar[]{a, b}) {
+            day.set(java.util.Calendar.HOUR_OF_DAY, 12);
+            day.set(java.util.Calendar.MINUTE, 0);
+        }
+        long days = Math.round((b.getTimeInMillis() - a.getTimeInMillis()) / 86_400_000d);
+        return days <= 0 ? "Hôm nay" : days == 1 ? "Hôm qua" : days + " ngày trước";
     }
     
     /**

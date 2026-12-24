@@ -50,6 +50,7 @@ final class FeatureUi {
         toolbar.setTitleTextColor(ContextCompat.getColor(activity, R.color.colorTextPrimary));
         toolbar.setTitleTextAppearance(activity, R.style.UiSectionTitle);
         toolbar.setTitle(title);
+        toolbar.setContentInsetStartWithNavigation(dp(activity, 56));
         toolbar.setTag("feature-toolbar");
         toolbar.setNavigationIcon(R.drawable.ic_modern_back_dark);
         toolbar.setNavigationContentDescription(R.string.feature_back);
@@ -76,25 +77,29 @@ final class FeatureUi {
         return view;
     }
 
-    /** Adds a back arrow beside the large title of screens that have no toolbar. */
+    /** Adds a back arrow beside the title, laid out exactly like the toolbar of the other screens. */
     static void backArrow(AppCompatActivity activity) {
         TextView title = firstTitle(activity.findViewById(android.R.id.content));
         if (title == null || !(title.getParent() instanceof LinearLayout)) return;
         LinearLayout parent = (LinearLayout) title.getParent();
         int index = parent.indexOfChild(title);
+        title.setTextSize(20);
+        android.widget.ImageButton back = backButton(activity);
+        ((LinearLayout.LayoutParams) back.getLayoutParams()).setMargins(-dp(activity, 12), 0, dp(activity, 8), 0);
         if (parent.getOrientation() == LinearLayout.HORIZONTAL) {
-            parent.addView(backButton(activity), index);
+            parent.addView(back, index);
             return;
         }
+        parent.setPadding(parent.getPaddingLeft(), dp(activity, 4), parent.getPaddingRight(), parent.getPaddingBottom());
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        ViewGroup.LayoutParams old = title.getLayoutParams();
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+        place.bottomMargin = ((LinearLayout.LayoutParams) title.getLayoutParams()).bottomMargin;
         parent.removeView(title);
-        android.widget.ImageButton back = backButton(activity);
         back.setColorFilter(title.getCurrentTextColor()); // mũi tên cùng màu tiêu đề, không chìm vào nền
         row.addView(back);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        parent.addView(row, index, old);
+        parent.addView(row, index, place);
     }
 
     /** Adds a back arrow above screens that start with a picture instead of a title. */

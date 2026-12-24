@@ -402,7 +402,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
     
     private void resetPasswordWithIris() {
         if (!requireRecoveryContext()) return;
-        showError("Phương thức này chưa khả dụng. Vui lòng dùng mã qua email ở chế độ Server.");
+        showError("Phương thức này chưa khả dụng. Vui lòng dùng mã qua email ở chế độ máy chủ.");
     }
 
     private void showError(String message) {

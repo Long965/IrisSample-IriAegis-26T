@@ -34,7 +34,7 @@ import java.util.UUID;
 public final class ServerFaceRequest extends AndroidViewModel {
     static final String OFFLINE = "Chưa có kết nối mạng, không thể xác thực online";
     static final String MISMATCH = "Khuôn mặt không khớp";
-    static final String SERVER_BUSY = "Hệ thống nhận diện Server bận, thử lại sau";
+    static final String SERVER_BUSY = "Hệ thống nhận diện trên máy chủ đang bận, thử lại sau";
     static final String INVALID_RESPONSE = "Phản hồi từ máy chủ không hợp lệ. Hãy thử lại.";
     static final String CHECKIN_SUCCESS = "Điểm danh thành công";
     static final String REGISTRATION_SUCCESS = "Thêm sinh viên thành công";
@@ -289,7 +289,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
             case "HTTP_422": return checkin ? MISMATCH : "Dữ liệu đăng ký không hợp lệ.";
             case "HTTP_503": return SERVER_BUSY;
             case "HTTP_400": fallback = checkin ? "Dữ liệu điểm danh không hợp lệ." : "Dữ liệu đăng ký không hợp lệ."; break;
-            case "HTTP_409": fallback = checkin ? "Bản ghi điểm danh đã tồn tại. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên Server."; break;
+            case "HTTP_409": fallback = checkin ? "Bản ghi điểm danh đã tồn tại. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên máy chủ."; break;
             case "HTTP_401": fallback = AUTH_REQUIRED; break;
             case "HTTP_403": fallback = "Tài khoản không có quyền thực hiện thao tác này trên máy chủ."; break;
             case "HTTP_404": fallback = "Không tìm thấy dữ liệu hoặc chức năng trên máy chủ."; break;

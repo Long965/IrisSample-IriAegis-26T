@@ -1,6 +1,5 @@
 <resources>
     <string name="me_account">Tài khoản</string>
-    <string name="me_tools">Tiện ích</string>
     <string name="me_system">Hệ thống</string>
     <style name="MeAction" parent="ButtonBase">
         <item name="android:layout_width">match_parent</item>

@@ -1,12 +1,4 @@
 <resources>
     <string name="feature_back">Quay lại</string>
-    <string name="feature_admin_help">Tìm tài khoản giảng viên hoặc quản trị viên. Chọn một tài khoản để thay đổi trạng thái hoạt động.</string>
-    <string name="feature_empty_accounts">Không tìm thấy tài khoản phù hợp. Thử lại với từ khóa khác.</string>
-    <string name="feature_empty_audit">Chưa có hoạt động phù hợp với bộ lọc.</string>
-    <string name="feature_audit_filters">Bộ lọc nhật ký</string>
-    <string name="feature_audit_filters_hide">Thu gọn bộ lọc</string>
-    <string name="feature_audit_filters_count">Bộ lọc nhật ký · %1$d đang áp dụng</string>
-    <string name="feature_audit_filters_hide_count">Thu gọn bộ lọc · %1$d đang áp dụng</string>
     <string name="feature_student_account_online">Đăng nhập máy chủ để cấp hoặc đặt lại tài khoản Sinh viên.</string>
-    <string name="feature_sessions_online">Buổi học và báo cáo theo buổi cần đăng nhập máy chủ. Bạn vẫn có thể xem lịch sử điểm danh cũ bên dưới.</string>
 </resources>

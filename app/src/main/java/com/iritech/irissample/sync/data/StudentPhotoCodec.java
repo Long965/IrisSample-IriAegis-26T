@@ -128,7 +128,7 @@ public final class StudentPhotoCodec {
             } finally { if (staged.isFile()) staged.delete(); }
             return target.getAbsolutePath();
         } catch (IOException | IllegalArgumentException failure) {
-            throw new IllegalArgumentException("Không thể lưu ảnh sinh viên từ server", failure);
+            throw new IllegalArgumentException("Không thể lưu ảnh sinh viên từ máy chủ", failure);
         }
     }
 }

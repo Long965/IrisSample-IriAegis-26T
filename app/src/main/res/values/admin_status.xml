@@ -4,21 +4,4 @@
     <item name="adminStatusReload" type="id" />
     <item name="adminStatusRows" type="id" />
     <item name="adminStatusMessage" type="id" />
-    <string name="admin_status_title">Khóa / mở tài khoản quản trị</string>
-    <string name="admin_status_search">Tìm theo mã, tên hoặc email</string>
-    <string name="admin_status_reload">Tra cứu / tải lại</string>
-    <string name="admin_status_loading">Đang lấy trạng thái từ máy chủ…</string>
-    <string name="admin_status_unknown">Chưa xác định được trạng thái. Hãy tải lại trước khi thao tác.</string>
-    <string name="admin_status_active">Đang hoạt động</string>
-    <string name="admin_status_inactive">Đã khóa</string>
-    <string name="admin_status_disable">Khóa tài khoản</string>
-    <string name="admin_status_enable">Mở tài khoản</string>
-    <string name="admin_status_reason">Lý do (bắt buộc, tối đa 500 ký tự)</string>
-    <string name="admin_status_invalid_reason">Nhập lý do hợp lệ, không chứa ký tự điều khiển.</string>
-    <string name="admin_status_confirm">Xác nhận</string>
-    <string name="admin_status_cancel">Hủy</string>
-    <string name="admin_status_previous">Trang trước</string>
-    <string name="admin_status_next">Trang sau</string>
-    <string name="admin_status_count">Tài khoản: %1$d–%2$d / %3$d</string>
-    <string name="admin_status_conflict">Máy chủ từ chối thay đổi. Không thể khóa Super Admin hoạt động cuối cùng. Hãy tải lại.</string>
 </resources>

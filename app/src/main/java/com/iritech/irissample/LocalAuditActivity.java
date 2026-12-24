@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,6 +28,7 @@ public class LocalAuditActivity extends AppCompatActivity {
     private int offset, serial;
     private boolean foreground;
     private boolean mutations;
+    private LinearLayout navigation;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -64,6 +64,7 @@ public class LocalAuditActivity extends AppCompatActivity {
         ListView list = new ListView(this); list.setId(R.id.localAuditRows);
         adapter = new ArrayAdapter<>(this, R.layout.item_audit_entry, new ArrayList<>());
         list.setAdapter(adapter);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         list.setDividerHeight(FeatureUi.dp(this, 8));
         list.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorBackground));
         list.setPadding(FeatureUi.dp(this, 16), 0, FeatureUi.dp(this, 16), 0);
@@ -75,7 +76,7 @@ public class LocalAuditActivity extends AppCompatActivity {
         next.setText(R.string.local_audit_next);
         FeatureUi.styleButton(previous, false); FeatureUi.styleButton(next, false);
         root.addView(previous); root.addView(next);
-        LinearLayout navigation = FeatureUi.pair(root, previous, next);
+        navigation = FeatureUi.pair(root, previous, next);
         navigation.setPadding(FeatureUi.dp(this, 16), FeatureUi.dp(this, 8),
                 FeatureUi.dp(this, 16), FeatureUi.dp(this, 8));
         previous.setOnClickListener(v -> { offset = Math.max(0, offset - PAGE_SIZE); load(); });
@@ -114,21 +115,22 @@ public class LocalAuditActivity extends AppCompatActivity {
         status.setText(R.string.local_audit_loading);
         worker.execute(() -> {
             List<String> rows = new ArrayList<>();
-            SimpleDateFormat time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US);
-            time.setTimeZone(TimeZone.getTimeZone("UTC"));
+            SimpleDateFormat time = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.ROOT);
+            time.setTimeZone(SmartSchedulePlanner.ZONE);
             try {
                 synchronized (DatabaseWriteLock.class) {
                     if (!authorized()) throw new SecurityException();
                     if (mutationPage) {
                         for (TransactionalOperationAudit.Row row : TransactionalOperationAudit.read(this, page, PAGE_SIZE + 1))
                             rows.add(getString(R.string.local_mutation_row, time.format(new Date(row.timestamp)),
-                                    row.actorId, row.action, row.result, row.eventId, row.targetId,
+                                    row.actorId, AuditLabels.of(row.action), AuditLabels.of(row.result), row.eventId, row.targetId,
                                     row.subjectId == null ? "—" : row.subjectId));
                     } else {
                         try (LocalOperationAudit audit = new LocalOperationAudit(this)) {
                             for (LocalOperationAudit.Row row : audit.read(page, PAGE_SIZE + 1))
                                 rows.add(getString(R.string.local_audit_row, time.format(new Date(row.timestamp)),
-                                        row.actorId, row.action, row.result, row.operationId, row.targetType, row.targetId));
+                                        row.actorId, AuditLabels.of(row.action), AuditLabels.of(row.result), row.operationId,
+                                        AuditLabels.of(row.targetType), AuditLabels.of(row.targetId)));
                         }
                     }
                 }
@@ -147,9 +149,12 @@ public class LocalAuditActivity extends AppCompatActivity {
                 for (int i = 0; i < Math.min(PAGE_SIZE, result.size()); i++) {
                     adapter.add(result.get(i));
                 }
-                status.setText(getString(R.string.local_audit_page, page / PAGE_SIZE + 1, adapter.getCount()));
+                status.setText(page == 0 && result.isEmpty() ? getString(R.string.local_audit_empty)
+                        : getString(R.string.local_audit_page, page / PAGE_SIZE + 1, adapter.getCount()));
                 previous.setEnabled(page > 0);
                 next.setEnabled(result.size() > PAGE_SIZE && page <= Integer.MAX_VALUE - PAGE_SIZE);
+                navigation.setVisibility(previous.isEnabled() || next.isEnabled()
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
             });
         });
     }

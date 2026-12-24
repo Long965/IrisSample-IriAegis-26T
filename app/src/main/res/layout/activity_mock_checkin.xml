@@ -53,7 +53,7 @@
                 android:id="@+id/chkUseCustomTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sử dụng thời gian tuỳ chỉnh" android:textSize="15sp"
+                android:text="Sử dụng thời gian tùy chỉnh" android:textSize="15sp"
                 android:textColor="@color/colorTextPrimary"
                 android:buttonTint="@color/home_accent"
                 android:layout_marginBottom="8dp"  android:minHeight="48dp"/>
@@ -160,7 +160,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:text="Xoá hôm nay"
+                    android:text="Xóa hôm nay"
                     android:layout_marginEnd="0dp" />
 
                 <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"

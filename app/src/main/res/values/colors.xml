@@ -7,23 +7,16 @@
     <color name="colorAccent">#0B766E</color>
 
     <!-- Secondary Colors -->
-    <color name="colorSecondary">#4DB6AC</color>
-    <color name="colorSecondaryDark">#00897B</color>
-    <color name="colorSecondaryLight">#B2DFDB</color>
 
     <!-- Background Colors -->
     <color name="colorBackground">#F5F7FA</color>
     <color name="colorSurface">#FFFFFF</color>
     <color name="colorCard">#FFFFFF</color>
-    <color name="colorCardElevated">#F0F8F5</color>
 
     <!-- Text Colors -->
     <color name="colorTextPrimary">#172F3D</color>
     <color name="colorTextSecondary">#526675</color>
     <color name="colorTextHint">#667C8A</color>
-    <color name="colorTextOnPrimary">#FFFFFF</color>
-    <color name="colorTextOnAccent">#FFFFFF</color>
-    <color name="colorTextDark">#142B38</color>
 
     <!-- Status Colors -->
     <color name="colorSuccess">#237A50</color>
@@ -34,44 +27,25 @@
     <color name="colorWarning">#9B5B09</color>
     <color name="colorWarningLight">#FFF3E0</color>
     <color name="colorInfo">#039BE5</color>
-    <color name="colorInfoLight">#E1F5FE</color>
 
     <!-- Special Colors -->
     <color name="colorDivider">#E1E8ED</color>
-    <color name="colorShadow">#14000000</color>
     <color name="colorRipple">#260B766E</color>
     <color name="colorRippleOnPrimary">#33FFFFFF</color>
-    <color name="colorOverlay">#66000000</color>
     <color name="colorInputBg">#F6F8FA</color>
     <color name="colorInputStroke">#CFDAE1</color>
-    <color name="colorInputStrokeFocused">#0B766E</color>
 
     <!-- Gradient Colors -->
-    <color name="gradientStart">#0B766E</color>
-    <color name="gradientMiddle">#0B766E</color>
-    <color name="gradientEnd">#095C56</color>
 
     <!-- Header Gradient (darker for text contrast) -->
-    <color name="headerGradientStart">#0B766E</color>
-    <color name="headerGradientEnd">#0B766E</color>
 
     <!-- Card Accent Colors -->
-    <color name="cardAccentBlue">#E0F7FA</color>
     <color name="cardAccentTeal">#E0F2F1</color>
-    <color name="cardAccentOrange">#FFF3E0</color>
-    <color name="cardAccentGreen">#E8F5E9</color>
-    <color name="cardAccentRed">#FFEBEE</color>
-    <color name="cardAccentPurple">#F3E5F5</color>
 
     <!-- Specific Feature Colors -->
     <color name="colorIris">#6A51AC</color>
-    <color name="colorIrisLight">#EDE7F6</color>
-    <color name="colorDemo">#F4511E</color>
-    <color name="colorDemoLight">#FBE9E7</color>
 
     <!-- Tab Colors -->
-    <color name="tabActive">#0B766E</color>
-    <color name="tabInactive">#667C8A</color>
     <color name="notice_bg">#FF1F2A30</color>
     <color name="notice_text">#FFF5F7F8</color>
     <color name="ui_on_primary">#FFFFFFFF</color>

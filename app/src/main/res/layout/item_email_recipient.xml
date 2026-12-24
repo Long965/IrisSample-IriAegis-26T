@@ -51,6 +51,6 @@
         app:tint="@color/colorDanger"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:scaleType="center"
-        android:contentDescription="Xoá người nhận" />
+        android:contentDescription="Xóa người nhận" />
 
 </LinearLayout>

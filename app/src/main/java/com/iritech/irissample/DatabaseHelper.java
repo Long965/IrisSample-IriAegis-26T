@@ -789,7 +789,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 }
                 if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null)
                         && !(bootstrap && empty && !new com.iritech.irissample.sync.data.AndroidSyncPrefs(context).isServerMode()))
-                    throw new SecurityException("Chỉ Super Admin được tạo tài khoản giảng viên");
+                    throw new SecurityException("Chỉ quản trị viên được tạo tài khoản giảng viên");
                 long result = db.insert(TABLE_ADMIN, null, values);
                 // The unsigned first local bootstrap has no authenticated actor to attribute.
                 if (result != -1 && !(bootstrap && empty))
@@ -813,7 +813,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public boolean deleteAdmin(String adminId) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
-                throw new SecurityException("Chỉ Super Admin được quản lý tài khoản giảng viên");
+                throw new SecurityException("Chỉ quản trị viên được quản lý tài khoản giảng viên");
             SQLiteDatabase db = this.getWritableDatabase();
             db.beginTransaction();
             try {
@@ -1084,7 +1084,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             if (!"SUPER_ADMIN".equals(getAdminRole(AccessPolicy.email()))) {
                 String actorId = getAdminIdByEmail(AccessPolicy.email());
                 if (!java.util.Objects.equals(actorId, createdById) || !java.util.Objects.equals(actorId, instructorId))
-                    throw new SecurityException("Admin chỉ được tạo môn học do mình phụ trách");
+                    throw new SecurityException("Giảng viên chỉ được tạo môn học do mình phụ trách");
             }
             SQLiteDatabase db = this.getWritableDatabase();
             ContentValues values = new ContentValues();
@@ -1137,11 +1137,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     /** Ngày kì dạng dd/MM/yyyy; kiểm tra trùng lịch như khi sửa môn học. */
     boolean updateSubjectSemester(String subjectId, String start, String end) {
-        String from = dateKey(start), to = dateKey(end);
-        if (from == null || to == null || !from.matches("\\d{8}") || !to.matches("\\d{8}"))
-            throw new IllegalArgumentException("Chọn đủ ngày bắt đầu và kết thúc");
-        if (from.compareTo(to) > 0)
-            throw new IllegalArgumentException("Ngày kết thúc phải sau ngày bắt đầu");
+        requireSemester(start, end);
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (!AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, subjectId))
                 throw new SecurityException("Bạn không có quyền sửa môn học này");
@@ -1165,10 +1161,110 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
+    private static void requireSemester(String start, String end) {
+        String from = dateKey(start), to = dateKey(end);
+        if (from == null || to == null || !from.matches("\\d{8}") || !to.matches("\\d{8}"))
+            throw new IllegalArgumentException("Chọn đủ ngày bắt đầu và kết thúc");
+        if (from.compareTo(to) > 0)
+            throw new IllegalArgumentException("Ngày kết thúc phải sau ngày bắt đầu");
+    }
+
+    int countActiveEnrollments(String subjectId) {
+        try (Cursor rows = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM enrollments e JOIN students s "
+                + "ON s.student_id=e.student_id WHERE e.subject_id=? AND s.deleted_at IS NULL", new String[]{subjectId})) {
+            return rows.moveToFirst() ? rows.getInt(0) : 0;
+        }
+    }
+
+    /** CNTT-101 → CNTT-101-K2 → CNTT-101-K3; rỗng khi mã gốc quá dài để thêm đuôi. */
+    String suggestTermCode(String subjectId) {
+        java.util.regex.Matcher term = java.util.regex.Pattern.compile("(.+)-K(\\d{1,2})").matcher(subjectId);
+        boolean numbered = term.matches();
+        String base = numbered ? term.group(1) : subjectId;
+        for (int n = numbered ? Integer.parseInt(term.group(2)) + 1 : 2; n < 100; n++) {
+            String code = base + "-K" + n;
+            if (!SubjectValidator.isValidSubjectId(code)) return "";
+            if (!subjectExists(code)) return code;
+        }
+        return "";
+    }
+
+    private boolean subjectExists(String subjectId) {
+        try (Cursor row = getReadableDatabase().rawQuery("SELECT 1 FROM subjects WHERE subject_id=? COLLATE NOCASE",
+                new String[]{subjectId})) {
+            return row.moveToFirst();
+        }
+    }
+
+    /**
+     * Tạo lớp mới cho kì sau từ một môn đã có. Lịch sử điểm danh ở lại lớp cũ.
+     * Làm trọn trong một giao dịch: trùng lịch một sinh viên thì không tạo gì cả.
+     */
+    void openNewTerm(String sourceId, String newId, String start, String end, boolean copyStudents) {
+        if (!SubjectValidator.isValidSubjectId(newId))
+            throw new IllegalArgumentException("Mã lớp dài 2–20 ký tự, chỉ gồm chữ không dấu, số, - và _");
+        requireSemester(start, end);
+        synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
+            if (!AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_CREATE, null)
+                    || !AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, sourceId))
+                throw new SecurityException("Bạn không có quyền mở lớp từ môn học này");
+            if (subjectExists(newId)) throw new IllegalArgumentException("Mã lớp đã tồn tại");
+            String[] old = getSubjectSemesterRange(sourceId);
+            if (old == null) throw new IllegalArgumentException("Môn học không còn tồn tại");
+            String oldEnd = dateKey(old[1]);
+            if (oldEnd == null || !oldEnd.matches("\\d{8}"))
+                throw new IllegalArgumentException("Lớp cũ chưa có ngày kết thúc kì. Hãy nhập trong mục Ngày học kì trước");
+            if (dateKey(start).compareTo(oldEnd) <= 0)
+                throw new IllegalArgumentException("Kì mới phải bắt đầu sau ngày " + old[1].trim() + ", lúc lớp cũ kết thúc");
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                String slot, instructor;
+                ContentValues values = new ContentValues();
+                try (Cursor source = db.rawQuery("SELECT subject_name,time_slot,instructor_id FROM subjects WHERE subject_id=?",
+                        new String[]{sourceId})) {
+                    if (!source.moveToFirst()) throw new IllegalArgumentException("Môn học không còn tồn tại");
+                    slot = source.getString(1);
+                    instructor = source.getString(2);
+                    values.put(COL_SUBJECT_NAME, source.getString(0));
+                }
+                values.put(COL_SUBJECT_ID, newId);
+                values.put(COL_TIME_SLOT, slot);
+                values.put(COL_SUBJECT_CREATED_BY, getAdminIdByEmail(AccessPolicy.email()));
+                values.put(COL_SUBJECT_INSTRUCTOR_ID, instructor);
+                values.put(COL_SUBJECT_STATUS, instructor == null ? STATUS_UNASSIGNED : STATUS_ASSIGNED);
+                values.put(COL_SUBJECT_CREATED_AT, new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",
+                        java.util.Locale.getDefault()).format(new java.util.Date()));
+                values.put(COL_SUBJECT_SEMESTER_START, start);
+                values.put(COL_SUBJECT_SEMESTER_END, end);
+                db.insertOrThrow(TABLE_SUBJECTS, null, values);
+                TransactionalOperationAudit.record(context, db,
+                        TransactionalOperationAudit.Action.SUBJECT_CREATE, newId, newId);
+                if (copyStudents) {
+                    try (Cursor rows = db.rawQuery("SELECT e.student_id,COALESCE(e.enrollment_status,'Enrolled') "
+                            + "FROM enrollments e JOIN students s ON s.student_id=e.student_id "
+                            + "WHERE e.subject_id=? AND s.deleted_at IS NULL", new String[]{sourceId})) {
+                        while (rows.moveToNext()) {
+                            ContentValues enrollment = new ContentValues();
+                            enrollment.put(COL_STUDENT_ID, rows.getString(0));
+                            enrollment.put(COL_SUBJECT_ID, newId);
+                            enrollment.put(COL_ENROLLMENT_STATUS, rows.getString(1));
+                            db.insertOrThrow(TABLE_ENROLLMENTS, null, enrollment);
+                            TransactionalOperationAudit.record(context, db,
+                                    TransactionalOperationAudit.Action.STUDENT_ENROLL, rows.getString(0), newId);
+                        }
+                    }
+                }
+                ScheduleConflictGuard.subject(db, newId, slot, start, end, instructor);
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+        }
+    }
+
     public boolean assignInstructor(String subjectId, String instructorId) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
-                throw new SecurityException("Chỉ Super Admin được phân công giảng viên");
+                throw new SecurityException("Chỉ quản trị viên được phân công giảng viên");
             SQLiteDatabase db = this.getWritableDatabase();
             ContentValues values = new ContentValues();
             if (instructorId != null) {
@@ -1210,7 +1306,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                                              String timeSlot, String instructorId) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (!AccessPolicy.can(this, AccessPolicy.Action.ADMIN_MANAGE, null))
-                throw new SecurityException("Chỉ Super Admin được phân công giảng viên");
+                throw new SecurityException("Chỉ quản trị viên được phân công giảng viên");
             SQLiteDatabase db = this.getWritableDatabase();
             ContentValues values = new ContentValues();
             values.put(COL_SUBJECT_NAME, subjectName);
@@ -1374,7 +1470,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public boolean deleteStudent(String studentId) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (!AccessPolicy.can(this, AccessPolicy.Action.STUDENT_DELETE_GLOBAL, null))
-                throw new SecurityException("Chỉ Super Admin được vô hiệu hóa hồ sơ sinh viên");
+                throw new SecurityException("Chỉ quản trị viên được vô hiệu hóa hồ sơ sinh viên");
             SQLiteDatabase db = this.getWritableDatabase();
             db.beginTransaction();
             try {

@@ -202,6 +202,15 @@
                         android:text="Cấu hình máy chủ" />
 
                     <TextView
+                        android:id="@+id/textDataSource"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:textColor="@color/colorTextSecondary"
+                        android:textSize="13sp" />
+
+                    <TextView
                         android:id="@+id/textViewError"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

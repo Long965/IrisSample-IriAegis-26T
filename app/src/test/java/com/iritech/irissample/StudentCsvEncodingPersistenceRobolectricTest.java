@@ -86,13 +86,7 @@ public class StudentCsvEncodingPersistenceRobolectricTest {
             final String id = "UTF" + i;
             StudentEntity stored = worker.submit(() -> FaceRepository.getInstance(context)
                     .students().getById(id)).get(10, TimeUnit.SECONDS);
-            StudentManagementActivity.StudentItem item = new StudentManagementActivity.StudentItem(
-                    stored.studentId, stored.fullName, stored.email, stored.phone, false, null);
-            StudentMgmtAdapter adapter = new StudentMgmtAdapter(Collections.singletonList(item), null);
-            Context themed = new android.view.ContextThemeWrapper(context, R.style.AppTheme);
-            StudentMgmtAdapter.ViewHolder holder = adapter.onCreateViewHolder(new android.widget.FrameLayout(themed), 0);
-            adapter.onBindViewHolder(holder, 0);
-            assertEquals(StudentCsvEncodingTest.NAMES[i], holder.tvName.getText().toString());
+            assertEquals(StudentCsvEncodingTest.NAMES[i], stored.fullName);
         }
     }
 

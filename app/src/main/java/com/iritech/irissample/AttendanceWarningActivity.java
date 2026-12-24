@@ -155,7 +155,8 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         plannedSessions = AttendanceAdjustments.plannedSessions(dbHelper.getReadableDatabase(), subjectId);
 
         setText(R.id.textWarningSubject, "Môn học: " + subjectName);
-        setText(R.id.textWarningSummary, "Đã điểm danh " + summary.totalSessions
+        setText(R.id.textWarningSummary, summary.totalSessions == 0 ? "Chưa có buổi điểm danh nào"
+                : "Đã điểm danh " + summary.totalSessions
                 + (plannedSessions > 0 ? "/" + plannedSessions : "") + " buổi"
                 + (summary.ignoredDays.isEmpty() ? "" : " • Đã loại " + summary.ignoredDays.size() + " buổi"));
         showRows();
@@ -271,9 +272,9 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             boolean danger = level == AttendanceSummary.Level.DANGER;
             boolean warning = level == AttendanceSummary.Level.WARNING;
             int background = color(danger ? R.color.colorErrorLight
-                    : warning ? R.color.colorWarningLight : R.color.colorSurface);
+                    : warning ? R.color.colorWarningLight : R.color.colorCard);
 
-            holder.itemView.setBackgroundColor(background);
+            ((androidx.cardview.widget.CardView) holder.itemView).setCardBackgroundColor(background);
             holder.itemView.setOnClickListener(v -> AbsenceDialogs.absences(
                     AttendanceWarningActivity.this, subjectId, row, AttendanceWarningActivity.this::load));
             holder.itemView.setOnLongClickListener(v -> {
@@ -282,11 +283,12 @@ public class AttendanceWarningActivity extends AppCompatActivity {
             });
             holder.name.setText(row.fullName);
             int left = row.absencesLeft(plannedSessions);
-            holder.detail.setText(row.studentId + " • Có mặt " + row.attended + "/" + row.total + " buổi"
+            boolean counted = row.total > 0;
+            holder.detail.setText(row.studentId + (counted ? " • Có mặt " + row.attended + "/" + row.total + " buổi" : "")
                     + (row.excused() == 0 ? "" : " • " + row.excused() + " có phép")
                     + (plannedSessions == 0 ? "" : left >= 0 ? "\nCòn được vắng " + left + " buổi"
                     : "\nĐã vượt số buổi được vắng"));
-            holder.rate.setText("Vắng " + row.absentPercent() + "%");
+            holder.rate.setText(counted ? "Vắng " + row.absentPercent() + "%" : "");
             holder.rate.setTextColor(color(danger ? R.color.colorDangerText
                     : warning ? R.color.colorWarningText : R.color.colorTextPrimary));
         }

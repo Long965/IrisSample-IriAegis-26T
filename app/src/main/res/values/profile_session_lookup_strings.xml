@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="student_detail_session_lookup">Tra cứu báo cáo ở môn khác</string>
-    <string name="student_detail_session_lookup_notice">Chọn môn trong phạm vi được phép xem để tra cứu buổi cũ, kể cả sau khi gỡ ghi danh. Danh sách này không xác nhận sinh viên đã học hoặc có kết quả ở môn đó.</string>
 </resources>

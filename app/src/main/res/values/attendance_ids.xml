@@ -8,4 +8,6 @@
     <item name="btnSpotDraw" type="id" />
     <item name="btnSemesterStart" type="id" />
     <item name="btnSemesterEnd" type="id" />
+    <item name="newTermCode" type="id" />
+    <item name="newTermStudents" type="id" />
 </resources>

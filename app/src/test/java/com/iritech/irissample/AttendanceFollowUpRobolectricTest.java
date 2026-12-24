@@ -150,7 +150,10 @@ public class AttendanceFollowUpRobolectricTest {
         student("A", "An", null);
         student("B", "Binh", null);
         checkin("A", "02/10/2026");
-        SubjectListActivity activity = open(SubjectListActivity.class);
+        RuntimeEnvironment.getApplication().getSharedPreferences("demo_data", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("seeded", true).commit(); // không tự tạo môn mẫu
+        MainActivity activity = open(MainActivity.class);
+        activity.findViewById(R.id.btnMonHoc).performClick();
 
         RecyclerView list = activity.findViewById(R.id.recyclerSubjects);
         list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
@@ -174,7 +177,7 @@ public class AttendanceFollowUpRobolectricTest {
 
     private <T extends android.app.Activity> T open(Class<T> type) {
         T activity = Robolectric.buildActivity(type, new Intent().putExtra("subject_id", "OWN")
-                .putExtra("USER_EMAIL", TEACHER)) // màn danh sách môn đòi email đúng phiên đăng nhập
+                .putExtra("USER_EMAIL", TEACHER))
                 .setup().get();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         return activity;

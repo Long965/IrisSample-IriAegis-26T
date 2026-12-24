@@ -393,7 +393,13 @@ public class SubjectListFragment extends Fragment {
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
         MenuItem assign = popup.getMenu().findItem(R.id.action_assign_instructor);
         if (assign != null) assign.setVisible("SUPER_ADMIN".equals(currentRole));
+        popup.getMenu().findItem(R.id.action_new_term).setVisible(!DemoData.SUBJECT_ID.equals(subject.getSubjectId()));
         popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_new_term) {
+                if (canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT))
+                    NewTermDialog.show(requireActivity(), subject.getSubjectId(), this::loadSubjects);
+                return true;
+            }
             if (item.getItemId() == R.id.action_edit_subject) {
                 if (canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT)) {
                     startActivity(new Intent(requireContext(), AddSubjectActivity.class)

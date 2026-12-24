@@ -17,27 +17,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@color/colorBackground"
-            android:gravity="center_horizontal" android:paddingTop="16dp" android:paddingBottom="16dp" android:paddingEnd="16dp" android:paddingStart="16dp">
-
-            <ImageView
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_myplaces" app:tint="@color/colorPrimaryDark"
-                android:contentDescription="@null" />
+            android:paddingTop="16dp" android:paddingBottom="16dp" android:paddingEnd="16dp" android:paddingStart="16dp">
 
             <TextView
                 android:id="@+id/textViewTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Đăng ký Super Admin" android:textSize="24sp"
-                android:textStyle="bold" android:textColor="@color/colorTextPrimary"
-                android:layout_marginTop="12dp" />
+                android:text="Đăng ký quản trị viên" android:textSize="20sp"
+                android:textStyle="bold" android:textColor="@color/colorTextPrimary" />
 
             <TextView
                 android:id="@+id/textViewSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Tạo tài khoản Super Admin đầu tiên" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
+                android:text="Tạo tài khoản quản trị viên đầu tiên" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
                 android:layout_marginTop="4dp" />
 
             <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"

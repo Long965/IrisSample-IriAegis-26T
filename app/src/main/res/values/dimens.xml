@@ -23,5 +23,4 @@
     <dimen name="ui_control_padding_vertical">12dp</dimen>
     <dimen name="ui_spinner_end_padding">40dp</dimen>
 
-    <dimen name="btn_distance">10dp</dimen>
 </resources>

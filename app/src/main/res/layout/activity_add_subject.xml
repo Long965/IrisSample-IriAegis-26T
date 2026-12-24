@@ -31,7 +31,7 @@
                 android:id="@+id/subjectFormSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nhập thông tin môn học mới" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
+                android:visibility="gone" android:textSize="15sp" android:textColor="@color/colorTextSecondary"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
 
@@ -123,20 +123,22 @@
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="6dp" />
 
-                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:scrollbars="horizontal" android:fadeScrollbars="false">
                     <LinearLayout
                     android:id="@+id/layoutDaysOfWeek"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
                     android:layout_marginBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:orientation="horizontal">
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT2"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="3dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T2"
@@ -144,12 +146,12 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT3"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T3"
@@ -157,12 +159,12 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT4"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T4"
@@ -170,25 +172,31 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT5"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T5"
                         android:textColor="@color/colorTextSecondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+                    </LinearLayout>
 
-                    <TextView android:focusable="true"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT6"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T6"
@@ -196,12 +204,12 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayT7"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="T7"
@@ -209,19 +217,26 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipDayCN"
-                        android:layout_width="48dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="3dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="CN"
                         android:textColor="@color/colorTextSecondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
                 </LinearLayout>
-                </HorizontalScrollView>
 
                 <!-- 2. Chọn giờ bắt đầu -->
                 <TextView
@@ -232,20 +247,22 @@
                     android:textColor="@color/colorTextHint"
                     android:layout_marginBottom="6dp" />
 
-                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:scrollbars="horizontal" android:fadeScrollbars="false">
                     <LinearLayout
                     android:id="@+id/layoutStartTimes"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:orientation="horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
                     android:layout_marginBottom="12dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:orientation="horizontal">
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipStart700"
-                        android:layout_width="80dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="7:00"
@@ -253,12 +270,12 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipStart930"
-                        android:layout_width="80dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="9:30"
@@ -266,25 +283,31 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipStart1300"
-                        android:layout_width="80dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="13:00"
                         android:textColor="@color/colorTextSecondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+                    </LinearLayout>
 
-                    <TextView android:focusable="true"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView android:focusable="true"
                         android:id="@+id/chipStart1530"
-                        android:layout_width="80dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="15:30"
@@ -292,20 +315,20 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
-                    <TextView android:focusable="true"
+                        <TextView android:focusable="true"
                         android:id="@+id/chipStartCustom"
-                        android:layout_width="80dp"
+                        android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1.2"
-                        android:layout_marginStart="2dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="2"
                         android:background="@drawable/bg_timeslot_chip_unselected"
                         android:gravity="center"
                         android:text="Giờ khác"
                         android:textColor="@color/colorTextSecondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
-                </HorizontalScrollView>
 
                 <!-- 3. Giờ kết thúc -->
                 <TextView
