@@ -733,12 +733,12 @@ async def verify_liveness(
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
         return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
-    # if deepfake_res.is_fake:
-    #     msg = f"Phát hiện Deepfake AI thời gian thực! (Fake Score: {deepfake_res.fake_score:.2f})"
-    #     save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
-    #     return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+    if deepfake_res.is_fake:
+        msg = f"Phát hiện Deepfake! (Fake Score: {deepfake_res.fake_score:.2f})"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
+        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
 
-    # 3. So khớp MobileFaceNet 1:1 (1.0x Tight Crop + chuẩn hóa ánh sáng CLAHE)
+    # 3. So khớp MobileFaceNet 1:1
     ref_img = cv2.imread(registered_photo_path)
     face_current = get_face_crop_for_matching(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
     emb_current = face_match_helper.get_face_embedding(normalize_face_lighting(face_current))

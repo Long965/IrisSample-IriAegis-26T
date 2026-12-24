@@ -10,7 +10,6 @@ const VIRTUAL_CAM_KEYWORDS = [
 ];
 
 function checkWebStreamSecurity(mediaStream) {
-    // Mở comment dòng dưới khi cần tắt tạm để test OBS / SplitCam / DeepFaceLive:
     // return { isSafe: true, reason: "Tạm tắt để test" };
 
     // Lớp 1: Kiểm tra luồng & tên thiết bị Camera ảo / Capture Card

@@ -35,7 +35,7 @@ public class StreamSecurityHelper {
 
     public static SecurityCheckResult checkEnvironment(Context context) {
         //  máy Lớp 1: Chặnảo
-
+/*
         if (isEmulator()) {
             Log.w(TAG, "Blocked: Emulator detected");
             return new SecurityCheckResult(false, "Phát hiện thiết bị giả lập (Emulator)! Không cho phép xác thực.");
@@ -60,7 +60,7 @@ public class StreamSecurityHelper {
             Log.w(TAG, "Blocked: Hardware anomaly - " + hardwareIssue);
             return new SecurityCheckResult(false, hardwareIssue);
         }
-
+*/
         return new SecurityCheckResult(true, "An toàn");
     }
 

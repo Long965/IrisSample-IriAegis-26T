@@ -924,7 +924,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
 
         // Chạy song song bộ phát hiện thiết bị điện tử ở tần suất thấp (~2.5 FPS)
-        scheduleSpoofObjectDetection(data, camera);
+      //  scheduleSpoofObjectDetection(data, camera);
 
         if (isProcessingFrame) return;
         isProcessingFrame = true;
