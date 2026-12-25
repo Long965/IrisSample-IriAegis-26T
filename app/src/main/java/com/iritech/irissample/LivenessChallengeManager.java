@@ -32,10 +32,6 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-/**
- * Gộp LivenessApiClient (gọi FastAPI backend) và FlashChallengeController (quản lý trạng thái phiên Flash).
- * Không trực tiếp lấy frame từ Camera; FaceCaptureActivity truyền dữ liệu/sự kiện vào.
- */
 public class LivenessChallengeManager {
 
     private static final String TAG = "LivenessChallengeMgr";
@@ -367,6 +363,7 @@ public class LivenessChallengeManager {
                 .post(mp.build())
                 .build();
 
+        Log.d("Api", "Verify request URL: " + request.url());
         executeRequest(request, callback, this::parseVerifyResponse);
     }
 

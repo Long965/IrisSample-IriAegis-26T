@@ -1025,9 +1025,6 @@ public class FaceCaptureActivity extends AppCompatActivity
                 final int h = size.height;
                 final boolean faceOk = isFaceInsideCircle;
 
-        // Chạy song song bộ phát hiện thiết bị điện tử ở tần suất thấp (~2.5 FPS)
-      //  scheduleSpoofObjectDetection(data, camera);
-
                 backgroundExecutor.execute(() -> {
                     File flashFile = saveNv21FrameToTempFile(frameCopy, w, h, "flash_color");
                     mainHandler.post(() -> {
@@ -1039,6 +1036,10 @@ public class FaceCaptureActivity extends AppCompatActivity
                 return;
             }
         }
+
+        // Chạy song song bộ phát hiện thiết bị điện tử ở tần suất thấp (~2.5 FPS)
+        scheduleSpoofObjectDetection(data, camera);
+
         if (isProcessingFrame) return;
         isProcessingFrame = true;
 
