@@ -151,6 +151,6 @@ final class SubjectCsvImport {
                 && Objects.equals(plan.actorId, db.getAdminIdByEmail(AccessPolicy.email()));
     }
     private static boolean exists(DatabaseHelper db, String id) {
-        try (android.database.Cursor cursor = db.getSubjectById(id)) { return cursor.moveToFirst(); }
+        return db.subjectExists(id);
     }
 }

@@ -671,7 +671,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public boolean isEmailExists(String email) {
         SQLiteDatabase db = this.getReadableDatabase();
-        String queryAdmin = "SELECT COUNT(*) FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ?";
+        String queryAdmin = "SELECT COUNT(*) FROM " + TABLE_ADMIN + " WHERE " + COL_ADMIN_EMAIL + " = ? COLLATE NOCASE";
         Cursor cursorAdmin = db.rawQuery(queryAdmin, new String[]{email});
         boolean existsInAdmin = false;
         if (cursorAdmin.moveToFirst()) {
@@ -681,7 +681,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (existsInAdmin) return true;
 
-        String queryStudent = "SELECT COUNT(*) FROM " + TABLE_STUDENTS + " WHERE " + COL_EMAIL + " = ?";
+        String queryStudent = "SELECT COUNT(*) FROM " + TABLE_STUDENTS + " WHERE " + COL_EMAIL + " = ? COLLATE NOCASE";
         Cursor cursorStudent = db.rawQuery(queryStudent, new String[]{email});
         boolean existsInStudent = false;
         if (cursorStudent.moveToFirst()) {
@@ -689,6 +689,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         cursorStudent.close();
         return existsInStudent;
+    }
+
+    /** Email đúng như đã lưu, dù người dùng gõ khác chữ hoa/thường; không có tài khoản thì trả lại nguyên văn. */
+    String storedAdminEmail(String email) {
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT " + COL_ADMIN_EMAIL + " FROM " + TABLE_ADMIN
+                + " WHERE " + COL_ADMIN_EMAIL + " = ? COLLATE NOCASE ORDER BY " + COL_ADMIN_EMAIL + " = ? DESC LIMIT 1",
+                new String[]{email, email})) {
+            return cursor.moveToFirst() ? cursor.getString(0) : email;
+        }
     }
 
     public Cursor authenticateUser(String email, String password) {
@@ -1086,6 +1095,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 if (!java.util.Objects.equals(actorId, createdById) || !java.util.Objects.equals(actorId, instructorId))
                     throw new SecurityException("Giảng viên chỉ được tạo môn học do mình phụ trách");
             }
+            if (subjectExists(subjectId)) return -1;
             SQLiteDatabase db = this.getWritableDatabase();
             ContentValues values = new ContentValues();
             values.put(COL_SUBJECT_ID, subjectId);
@@ -1189,7 +1199,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         return "";
     }
 
-    private boolean subjectExists(String subjectId) {
+    /** Mã chỉ khác chữ hoa/thường vẫn là một môn. */
+    boolean subjectExists(String subjectId) {
         try (Cursor row = getReadableDatabase().rawQuery("SELECT 1 FROM subjects WHERE subject_id=? COLLATE NOCASE",
                 new String[]{subjectId})) {
             return row.moveToFirst();
@@ -1335,6 +1346,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         synchronized (DatabaseWriteLock.class) {
             if (subjectId == null || !AccessPolicy.can(this, AccessPolicy.Action.SUBJECT_EDIT, subjectId))
                 return false;
+            if (DemoData.SUBJECT_ID.equals(subjectId) && DemoData.exists(this)) {
+                DemoData.remove(this); // gồm cả sinh viên mẫu
+                return true;
+            }
             SQLiteDatabase db = getWritableDatabase();
             db.beginTransaction();
             try {
@@ -1342,6 +1357,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     if (subject == null || !subject.moveToFirst()) return false;
                 }
                 String[] args = {subjectId};
+                // Ghi chú chỉ có trên máy: để lại thì môn mới trùng mã sẽ thừa hưởng nhầm.
+                for (String local : new String[]{"local_attendance_excused", "local_attendance_ignored_days",
+                        "local_attendance_plan", "local_spot_checks"})
+                    db.delete(local, COL_SUBJECT_ID + " = ?", args);
                 db.delete(TABLE_ENROLLMENTS, COL_SUBJECT_ID + " = ?", args);
                 db.delete(TABLE_CHECKIN_HISTORY, COL_SUBJECT_ID + " = ?", args);
                 if (db.delete(TABLE_SUBJECTS, COL_SUBJECT_ID + " = ?", args) != 1)
@@ -1349,8 +1368,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_DELETE, subjectId, subjectId);
                 db.setTransactionSuccessful();
-                return true;
             } finally { db.endTransaction(); }
+            AutoReport.disable(context, subjectId);
+            return true;
         }
     }
 
@@ -1536,7 +1556,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT s." + COL_STUDENT_ID + ", s." + COL_FULL_NAME +
                         " FROM " + TABLE_ENROLLMENTS + " e" +
                         " JOIN " + TABLE_STUDENTS + " s ON e." + COL_STUDENT_ID + " = s." + COL_STUDENT_ID +
-                        " WHERE e." + COL_SUBJECT_ID + " = ?" +
+                        " WHERE s.deleted_at IS NULL AND e." + COL_SUBJECT_ID + " = ?" +
                         " AND s." + COL_STUDENT_ID + " NOT IN (" +
                         "   SELECT h." + COL_STUDENT_ID + " FROM " + TABLE_CHECKIN_HISTORY + " h" +
                         "   WHERE h." + COL_SUBJECT_ID + " = ?"

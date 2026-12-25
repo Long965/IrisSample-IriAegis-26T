@@ -87,7 +87,10 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     }
 
     private void setUpSort(Bundle state) {
-        if (state != null) sort = Math.max(0, Math.min(SORTS.length - 1, state.getInt("warning_sort")));
+        if (state != null) {
+            sort = Math.max(0, Math.min(SORTS.length - 1, state.getInt("warning_sort")));
+            filter = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, state.getInt("warning_filter")))];
+        }
         Spinner choices = findViewById(R.id.spinnerWarningSort);
         ArrayAdapter<String> labels = new ArrayAdapter<>(this, R.layout.item_instructor_selected, SORTS);
         labels.setDropDownViewResource(R.layout.item_instructor_dropdown);
@@ -110,6 +113,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("warning_sort", sort);
+        state.putInt("warning_filter", java.util.Arrays.asList(LEVELS).indexOf(filter));
     }
 
     @Override
@@ -247,7 +251,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
     private void write(Uri uri) {
         // Quyền có thể đã đổi trong lúc đang chọn nơi lưu.
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, subjectId)) return;
-        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("Không thể mở tệp để ghi");
             out.write(summary.toCsv(subjectId, subjectName).getBytes(StandardCharsets.UTF_8));
         } catch (IOException | SecurityException e) {
