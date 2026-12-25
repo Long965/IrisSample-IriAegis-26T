@@ -124,12 +124,17 @@ public class AddStudentActivity extends AppCompatActivity {
                     .setItems(new String[]{"Chụp ảnh bằng Camera", "Chọn ảnh từ thiết bị"}, (dialog, which) -> {
                         boolean online = isOnlineRegistration();
                         if (which == 0) {
+                            if (!FormValidator.required(edtStudentId, "Nhập mã sinh viên trước khi chụp ảnh")) {
+                                edtStudentId.requestFocus();
+                                return;
+                            }
                             // Giảng viên chỉ được chụp ảnh khi đã biết môn của mình.
                             if (needsSubjectChoice() && !AccessPolicy.can(DatabaseHelper.getInstance(this),
                                     AccessPolicy.Action.STUDENT_EDIT, targetSubjectId())) {
                                 requireSubjectChoice();
                                 return;
                             }
+                            if (!canUseStudentCode(targetSubjectId())) return;
                             Intent intent = new Intent(this, FaceCaptureActivity.class);
                             intent.putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, edtStudentId.getText().toString().trim());
                             intent.putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_REGISTER);
@@ -186,6 +191,23 @@ public class AddStudentActivity extends AppCompatActivity {
         ((android.widget.TextView) findViewById(R.id.lblStudentSubject))
                 .setText(StudentFormValidation.label(this, R.string.student_subject_label, true));
         findViewById(R.id.groupStudentSubject).setVisibility(View.VISIBLE);
+    }
+
+    /** Mã đã có chủ thì nói rõ lý do; trước đây bấm Lưu hoặc Chụp ảnh không có phản hồi gì. */
+    private boolean canUseStudentCode(String targetSubject) {
+        DatabaseHelper db = DatabaseHelper.getInstance(this);
+        String id = edtStudentId.getText().toString().trim();
+        if (AccessPolicy.canEditStudent(db, targetSubject, id)) return true;
+        String message = "Không có quyền sửa sinh viên này";
+        try (Cursor student = db.getReadableDatabase().rawQuery(
+                "SELECT deleted_at FROM students WHERE student_id=?", new String[]{id})) {
+            if (student.moveToFirst()) message = student.isNull(0)
+                    ? "Sinh viên đã có trong hệ thống. Hãy dùng \"" + getString(R.string.student_choose_existing) + "\""
+                    : "Mã này thuộc hồ sơ đã bị vô hiệu hóa";
+        }
+        edtStudentId.setError(message);
+        edtStudentId.requestFocus();
+        return false;
     }
 
     private void requireSubjectChoice() {
@@ -484,7 +506,7 @@ public class AddStudentActivity extends AppCompatActivity {
             requireSubjectChoice();
             return;
         }
-        if (!AccessPolicy.canEditStudent(DatabaseHelper.getInstance(this), targetSubject, id)) return;
+        if (!canUseStudentCode(targetSubject)) return;
         if (!StudentFormValidation.check(edtStudentId, edtStudentName, edtStudentEmail,
                 edtStudentPhone, edtCheckinPassword, isEditMode)) return;
         String name = edtStudentName.getText().toString();

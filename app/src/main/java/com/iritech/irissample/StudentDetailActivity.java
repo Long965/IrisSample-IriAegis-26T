@@ -223,7 +223,10 @@ public final class StudentDetailActivity extends AppCompatActivity {
 
     private void edit(StudentDetailRepository.Profile profile) {
         if (profile.superAdmin) { openEditor(null); return; }
-        if (profile.courses.isEmpty()) return;
+        if (profile.courses.isEmpty()) {
+            AppNotice.makeText(this, "Chỉ sửa được sinh viên thuộc môn bạn phụ trách.", Toast.LENGTH_LONG).show();
+            return;
+        }
         String[] labels = new String[profile.courses.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = profile.courses.get(i).toString();
         new AlertDialog.Builder(this).setTitle("Chọn môn phụ trách")

@@ -88,7 +88,6 @@ public class BackupRestoreActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         capturedIdentity = savedInstanceState == null ? ExistingStudentEnrollmentRepository.identity(this)
                 : savedInstanceState.getBundle("backup_identity");
         if (capturedIdentity == null) { finish(); return; }
@@ -380,7 +379,8 @@ public class BackupRestoreActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 progressDialog.dismiss();
-                if (!ensureSession()) return;
+                // Dữ liệu vừa khôi phục có thể không có tài khoản này: vẫn phải báo và khởi động lại.
+                if (!success && !ensureSession()) return;
                 
                 if (success) {
                     new AlertDialog.Builder(this)
@@ -582,7 +582,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                 final File transferFile = local;
                 documentTransfer.copy(exporting, transferFile,
                         () -> exporting ? new FileInputStream(transferFile) : getContentResolver().openInputStream(uri),
-                        () -> exporting ? getContentResolver().openOutputStream(uri) : new FileOutputStream(transferFile));
+                        () -> exporting ? getContentResolver().openOutputStream(uri, "wt") : new FileOutputStream(transferFile));
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing() || !ensureSession()) {
                         if (!exporting) transferFile.delete();

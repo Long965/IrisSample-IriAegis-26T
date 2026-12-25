@@ -66,7 +66,7 @@ public class LocalAuditActivityRobolectricTest {
         assertFalse(button(R.id.localAuditPrevious).isEnabled());
         assertTrue(button(R.id.localAuditNext).isEnabled());
         assertTrue(rows().getAdapter().getItem(0).toString().contains("Thành công"));
-        assertTrue((activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
+        assertEquals("phải quay, chụp được màn hình", 0, activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE);
         button(R.id.localAuditNext).performClick(); until(() -> rows().getCount() == 2);
         assertFalse(button(R.id.localAuditNext).isEnabled());
         Bundle saved = new Bundle(); controller.saveInstanceState(saved).pause().stop();

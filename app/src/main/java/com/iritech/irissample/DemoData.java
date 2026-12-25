@@ -40,6 +40,7 @@ public final class DemoData {
                 new String[]{SUBJECT_ID})) {
             if (cursor.moveToFirst()) return false;
         }
+        remove(helper); // sinh viên mẫu có thể còn sót từ bản cũ
         helper.applyRemote(() -> {
             ContentValues subject = row();
             subject.put("subject_id", SUBJECT_ID);

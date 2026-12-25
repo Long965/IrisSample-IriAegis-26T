@@ -31,7 +31,7 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
                 .putExtra("identity",ExistingStudentEnrollmentRepository.identity(context));
     }
     @Override protected void onCreate(Bundle saved) {
-        super.onCreate(saved);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        super.onCreate(saved);
         subject=getIntent().getStringExtra("subject_id"); Bundle identity=getIntent().getBundleExtra("identity");
         if(identity==null){finish();return;}
         repository=new AttendanceExceptionRepository(this,subject,identity);if(!allowed()){finish();return;}

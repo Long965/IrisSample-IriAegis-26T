@@ -24,7 +24,7 @@ public class SyncCenterActivity extends AppCompatActivity {
     private final Runnable tick=new Runnable(){public void run(){refresh();if(active)handler.postDelayed(this,2_000);}};
     static Intent intent(Context c){return new Intent(c,SyncCenterActivity.class).putExtra("identity",ExistingStudentEnrollmentRepository.identity(c));}
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        super.onCreate(state);
         Bundle identity=getIntent().getBundleExtra("identity");if(identity==null){finish();return;}
         repository=new SyncCenterRepository(this,identity);if(!repository.authorized()){finish();return;}
         LinearLayout content = QuickPanel.open(this, R.string.quick_sync);

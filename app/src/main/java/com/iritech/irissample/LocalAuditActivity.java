@@ -1,7 +1,6 @@
 package com.iritech.irissample;
 
 import android.os.Bundle;
-import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -32,7 +31,6 @@ public class LocalAuditActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         captured = saved == null ? ExistingStudentEnrollmentRepository.identity(this)
                 : saved.getBundle("local_audit_identity");
         if (captured == null) { finish(); return; }

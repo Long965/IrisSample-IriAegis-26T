@@ -53,6 +53,7 @@ final class SpotCheckStore {
             List<String> pool = new ArrayList<>();
             try (Cursor rows = db.rawQuery("SELECT DISTINCT h.student_id FROM checkin_history h "
                     + "JOIN enrollments e ON e.student_id=h.student_id AND e.subject_id=h.subject_id "
+                    + "JOIN students s ON s.student_id=h.student_id AND s.deleted_at IS NULL "
                     + "WHERE h.subject_id=? AND " + DatabaseHelper.sqlDateKey("h.checkin_date") + "=? "
                     + "AND h.student_id NOT IN (SELECT student_id FROM local_spot_checks WHERE subject_id=? AND day=?)",
                     new String[]{subjectId, day, subjectId, day})) {

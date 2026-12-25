@@ -15,7 +15,6 @@ import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.Environment;
-import android.os.PowerManager;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -98,7 +97,6 @@ public class MainActivity extends AppCompatActivity {
     private int REQUEST_CODE_VERIFY = 1114;
     private int REQUEST_CODE_UNENROLL = 1115;
     private EditText editUserId;
-    PowerManager.WakeLock wl;
 
     private int mResultCode;
     private String mAction;
@@ -318,11 +316,8 @@ public class MainActivity extends AppCompatActivity {
             openMenuActivity(intent);
         });
 
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        wl = pm.newWakeLock(PowerManager.FULL_WAKE_LOCK |
-                PowerManager.ACQUIRE_CAUSES_WAKEUP |
-                PowerManager.ON_AFTER_RELEASE, "UbioXiris:MainActivity");
-        wl.acquire();
+        // Chỉ giữ sáng khi trang chủ đang hiện; wake lock cũ giữ cả khi đã rời app.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         loadConfigs();
 
@@ -1172,7 +1167,6 @@ public class MainActivity extends AppCompatActivity {
         menuActionState = MenuActionState.IDLE;
         adminDeviceCredentialPending = false;
         adminAuthGeneration++;
-        if (wl != null && wl.isHeld()) wl.release();
         super.onDestroy();
     }
 }

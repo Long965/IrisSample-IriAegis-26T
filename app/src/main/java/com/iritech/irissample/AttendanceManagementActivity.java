@@ -157,11 +157,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
 
         syncPrefs = new AndroidSyncPrefs(this);
-        Calendar cal = Calendar.getInstance();
-        if (isOnlineReport()) cal.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-        sdf.setTimeZone(cal.getTimeZone());
-        String todayStr = sdf.format(cal.getTime());
+        String todayStr = today();
         singleDaySelectedDate = todayStr;
         filterStartDate = todayStr;
         filterEndDate = todayStr;
@@ -505,6 +501,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 public void onTabReselected(TabLayout.Tab tab) {}
             });
         }
+    }
+
+    /** Lượt điểm danh ghi theo ngày Việt Nam nên báo cáo cũng phải theo, dù máy đặt múi giờ khác. */
+    private static String today() {
+        SimpleDateFormat day = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
+        day.setTimeZone(SmartSchedulePlanner.ZONE);
+        return day.format(new java.util.Date());
     }
 
     private void switchToDayMode() {
@@ -1100,7 +1103,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 "SELECT e." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
                         " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
                         " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?",
                 new String[]{currentSubjectId}
         )) {
             if (enrollCursor.moveToFirst()) {
@@ -1184,9 +1187,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
         List<String> enrolledStudentIds = new ArrayList<>();
         try (Cursor enrollCursor = db.rawQuery(
-                "SELECT " + DatabaseHelper.COL_STUDENT_ID +
-                        " FROM " + DatabaseHelper.TABLE_ENROLLMENTS +
-                        " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
+                "SELECT e." + DatabaseHelper.COL_STUDENT_ID +
+                        " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
+                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
+                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?",
                 new String[]{currentSubjectId}
         )) {
             if (enrollCursor != null && enrollCursor.moveToFirst()) {
@@ -1282,17 +1286,14 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 }
             }
 
-            int sessionAbsent = totalClassStudents - attendedStudentsInSession.size();
-            if (sessionAbsent < 0 || totalClassStudents == 0) {
-                sessionAbsent = 0;
-            }
-
+            // Đếm từng người trong lớp: lượt của người đã rời lớp không được bù cho người vắng.
+            int sessionAbsent = 0;
             int sessionExcused = 0;
             for (String id : enrolledStudentIds) {
-                if (!attendedStudentsInSession.contains(id) && isExcused(excused, id, dateStr)) sessionExcused++;
+                if (attendedStudentsInSession.contains(id)) continue;
+                if (isExcused(excused, id, dateStr)) sessionExcused++;
+                else sessionAbsent++;
             }
-            sessionExcused = Math.min(sessionExcused, sessionAbsent);
-            sessionAbsent -= sessionExcused;
             globalExcusedCount += sessionExcused;
 
             globalOnTimeCount += sessionOnTime;
@@ -1585,7 +1586,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     /** Ai trong lớp chưa có lượt điểm danh nào hôm nay, kể cả khi chưa ai điểm danh. */
     private void showMissingToday() {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
-        String today = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Calendar.getInstance().getTime());
+        String today = today();
         StringBuilder names = new StringBuilder();
         int count = 0;
         try (Cursor cursor = dbHelper.getAbsentStudents(currentSubjectId, today, today)) {
@@ -1806,7 +1807,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 "SELECT e." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_EMAIL +
                         " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
                         " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE e." + DatabaseHelper.COL_SUBJECT_ID + " = ?" +
+                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?" +
                         " ORDER BY s." + DatabaseHelper.COL_FULL_NAME + " ASC",
                 new String[]{currentSubjectId}
         )) {
@@ -1961,7 +1962,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                         String email = tokens[0].trim();
                         if ("email".equalsIgnoreCase(email) || "email_address".equalsIgnoreCase(email))
                             continue;
-                        String name = tokens.length >= 2 ? tokens[1].trim() : "Người nhận";
+                        String name = tokens.length >= 2 && !tokens[1].trim().isEmpty() ? tokens[1].trim() : "Người nhận";
                         if (Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
                             if (hasEmailRecipient(email) || !addresses.add(email)) {
                                 duplicates++;

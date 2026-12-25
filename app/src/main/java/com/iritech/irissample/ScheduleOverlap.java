@@ -39,6 +39,12 @@ public final class ScheduleOverlap {
             while (day.find()) days.add(day.group(1) == null ? 1 : Integer.parseInt(day.group(1)));
         }
     }
+    /** Môn chưa có lịch thì không có gì để kiểm tra. */
+    static boolean valid(String slot, String from, String to) {
+        if (slot == null || slot.trim().isEmpty()) return true;
+        try { new Schedule(slot, from, to); return true; }
+        catch (IllegalArgumentException invalid) { return false; }
+    }
     static boolean sameSlot(String a, String b) {
         if (Objects.equals(a,b)) return true;
         if (a == null || a.trim().isEmpty()) return b == null || b.trim().isEmpty();

@@ -181,6 +181,7 @@ protected void onCreate(Bundle savedInstanceState) {
             return;
         }
 
+        email = dbHelper.storedAdminEmail(email);
         Cursor cursor = dbHelper.authenticateUser(email, password);
 
         if (cursor != null && cursor.moveToFirst()) {
@@ -388,6 +389,12 @@ protected void onCreate(Bundle savedInstanceState) {
 
         // ── Xác thực khuôn mặt sau đăng nhập email/password ─────────────────
         if (requestCode == REQUEST_CODE_FACE_VERIFY) {
+            if (pendingEmail == null) {
+                // Hệ thống đã tạo lại màn hình trong lúc quét nên không còn biết tài khoản nào.
+                AppNotice.makeText(this, "Phiên đăng nhập bị gián đoạn. Vui lòng đăng nhập lại.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             if (resultCode == RESULT_OK && data != null) {
                 boolean matched = data.getBooleanExtra(
                         FaceCaptureActivity.RESULT_FACE_MATCHED, false);
@@ -671,7 +678,9 @@ protected void onCreate(Bundle savedInstanceState) {
                     }
                     performRestoreOnStartup(backupFile, pwd, backupHelper);
                 })
-                .setNegativeButton("Hủy", null)
+                // Phía sau hộp thoại chưa có màn hình nào, đóng hẳn là kẹt ở trang trắng.
+                .setCancelable(false)
+                .setNegativeButton("Hủy", (d, w) -> showRestoreBackupDialog(backupFile, backupHelper))
                 .show();
     }
 
@@ -702,7 +711,8 @@ protected void onCreate(Bundle savedInstanceState) {
                             .setMessage("Sai mật khẩu hoặc file sao lưu bị hỏng.")
                             .setPositiveButton("Thử lại",
                                     (d, w) -> showRestorePasswordDialog(backupFile, backupHelper))
-                            .setNegativeButton("Bỏ qua", null)
+                            .setCancelable(false)
+                            .setNegativeButton("Bỏ qua", (d, w) -> showRestoreBackupDialog(backupFile, backupHelper))
                             .show();
                 }
             });
