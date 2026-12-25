@@ -343,9 +343,9 @@ def check_face_lighting(face_bgr: np.ndarray, min_brightness: float = 65.0, max_
     ycrcb = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2YCrCb)
     mean_luma = float(np.mean(ycrcb[:, :, 0]))
     if mean_luma < min_brightness:
-        return False, f"❌ Ánh sáng quá yếu ({mean_luma:.0f}/255)! Vui lòng bật đèn hoặc đến nơi đủ sáng rồi thử lại."
+        return False, f" Ánh sáng quá yếu ({mean_luma:.0f}/255)! Vui lòng bật đèn hoặc đến nơi đủ sáng rồi thử lại."
     if mean_luma > max_brightness:
-        return False, f"❌ Ánh sáng quá chói ({mean_luma:.0f}/255)! Vui lòng tránh ngược sáng hoặc giảm độ chói."
+        return False, f"Ánh sáng quá chói ({mean_luma:.0f}/255)! Vui lòng tránh ngược sáng hoặc giảm độ chói."
     return True, "OK"
 
 
@@ -551,7 +551,7 @@ def validate_and_save_photo(
         new_emb = face_match_helper.get_face_embedding(normalize_face_lighting(full_img_bgr))
 
     if new_emb is None:
-        return False, "❌ Lỗi: Không trích xuất được đặc trưng khuôn mặt.", {}
+        return False, "Lỗi: Không trích xuất được đặc trưng khuôn mặt.", {}
 
     target_dir = os.path.join(UPLOAD_DIR, save_folder)
     existing_file = resolve_local_photo_path(entity_id, save_folder, target_user["local_photo"] if target_user else None)
@@ -564,7 +564,7 @@ def validate_and_save_photo(
             if old_emb is not None:
                 is_owner, owner_sim = face_match_helper.compare_faces(old_emb, new_emb)
                 if not is_owner:
-                    return False, f"❌ Khuôn mặt không khớp với avatar hiện tại của sinh viên này! (Độ khớp: {float(owner_sim or 0.0) * 100:.1f}%)", {
+                    return False, f"Khuôn mặt không khớp với avatar hiện tại của sinh viên này! (Độ khớp: {float(owner_sim or 0.0) * 100:.1f}%)", {
                         "owner_mismatch": True,
                         "similarity": round(float(owner_sim or 0.0), 4)
                     }
@@ -601,7 +601,7 @@ def validate_and_save_photo(
     conn.commit()
     conn.close()
 
-    return True, f"✅ Đăng ký khuôn mặt thành công cho sinh viên {full_name} ({entity_id})!", {"photo_path": file_path}
+    return True, f"Đăng ký khuôn mặt thành công cho sinh viên {full_name} ({entity_id})!", {"photo_path": file_path}
 
 
 # ==================== API CHO TRANG WEB PHỤ (TEST) & WEB CHÍNH ====================
@@ -699,7 +699,7 @@ async def register_face(
     try:
         img_bgr = decode_image(await face_image.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     try:
         face_region = crop_tight_face_1_0x(img_bgr, bbox_x, bbox_y, bbox_w, bbox_h)
@@ -710,13 +710,13 @@ async def register_face(
         if detect_and_crop_face_static(img_bgr) is None:
             return JSONResponse(status_code=200, content={
                 "success": False,
-                "message": "❌ Không tìm thấy khuôn mặt trong ảnh! Vui lòng thử lại."
+                "message": "Không tìm thấy khuôn mặt trong ảnh! Vui lòng thử lại."
             })
         success, message, extra = validate_and_save_photo(img_bgr, entity_id, folder, bbox_x, bbox_y, bbox_w, bbox_h)
         return JSONResponse(status_code=200, content={"success": success, "message": message, **extra})
     except Exception as e:
         logger.error(f"Lỗi register_face: {e}", exc_info=True)
-        return JSONResponse(status_code=500, content={"success": False, "message": f"❌ Lỗi Server: {str(e)}"})
+        return JSONResponse(status_code=500, content={"success": False, "message": f" Lỗi Server: {str(e)}"})
 
 
 @app.post("/api/v1/upload-student-photo")
@@ -728,7 +728,7 @@ async def upload_student_photo(
     try:
         img_bgr = decode_image(await photo_file.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     try:
         if detect_and_crop_face_static(img_bgr) is None:
@@ -737,13 +737,13 @@ async def upload_student_photo(
                 return JSONResponse(status_code=200, content={"success": False, "message": light_msg})
             return JSONResponse(status_code=200, content={
                 "success": False,
-                "message": "❌ Không tìm thấy khuôn mặt trong ảnh này! Vui lòng chọn ảnh rõ mặt."
+                "message": "Không tìm thấy khuôn mặt trong ảnh này! Vui lòng chọn ảnh rõ mặt."
             })
         success, message, extra = validate_and_save_photo(img_bgr, entity_id, folder)
         return JSONResponse(status_code=200, content={"success": success, "message": message, **extra})
     except Exception as e:
         logger.error(f"Lỗi upload_student_photo: {e}", exc_info=True)
-        return JSONResponse(status_code=500, content={"success": False, "message": f"❌ Lỗi Server: {str(e)}"})
+        return JSONResponse(status_code=500, content={"success": False, "message": f"Lỗi Server: {str(e)}"})
 
 
 @app.post("/api/v1/verify-liveness")
@@ -768,7 +768,7 @@ async def verify_liveness(
     if target_user is None:
         msg = f"Không tìm thấy tài khoản {entity_id} trong hệ thống!"
         save_liveness_log(entity_id, folder, entity_id, "FAILED", msg)
-        return JSONResponse(status_code=404, content={"success": False, "is_matched": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=404, content={"success": False, "is_matched": False, "message": f" {msg}"})
 
     full_name = target_user["full_name"]
     registered_photo_path = target_user["local_photo"]
@@ -784,15 +784,15 @@ async def verify_liveness(
     if not challenge or challenge["used"] or (now_ts - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
         msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
     if challenge.get("entity_id") and challenge["entity_id"] != entity_id:
         msg = "Challenge Token không khớp tài khoản đang xác thực!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
     if now_ts - challenge["created_at"] < 1.2:
         msg = "Thời gian hoàn thành quá nhanh (nghi ngờ gọi API tự động)!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-        return JSONResponse(status_code=403, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
     challenge["used"] = True
 
     expected_colors: List[Dict[str, Any]] = challenge.get("colors") or []
@@ -802,28 +802,31 @@ async def verify_liveness(
         img_base = decode_image(await baseline_file.read())
         flash_imgs = [decode_image(await f.read()) for f in uploaded_flash]
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     if not expected_colors or len(flash_imgs) != len(expected_colors):
         msg = f"Số lượng khung hình Flash không khớp phiên Challenge ({len(flash_imgs)}/{len(expected_colors)})!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{msg}"})
 
     # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng giữa các khung hình
     prev_img = img_base
     for img_f in flash_imgs:
+
         if img_base.shape != img_f.shape or prev_img.shape != img_f.shape:
             msg = "Kích thước khung hình không đồng nhất trong phiên Flash!"
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-            return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {msg}"})
+            return JSONResponse(status_code=400, content={"success": False, "message": f"{msg}"})
+        
         if float(np.mean(cv2.absdiff(img_base, img_f))) < 0.5:
             msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-            return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+            return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
+        
         if float(np.mean(cv2.absdiff(prev_img, img_f))) < 0.35:
             msg = "Phát hiện khung hình bị đóng băng giữa các nhịp Flash!"
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-            return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+            return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
         prev_img = img_f
 
     # 0c. Kiểm tra thiết bị điện tử / vật thể gian lận (Screen & Bezel Detection)
@@ -831,7 +834,7 @@ async def verify_liveness(
     if obj_res.detected:
         msg = f"Phát hiện thiết bị điện tử / vật thể lạ trước Camera! ({obj_res.label})"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
-        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
     # 1. Kiểm tra Flash 12 màu (đối chiếu biến thiên màu mặt vs phông nền)
     rgb_base_face = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
@@ -848,7 +851,7 @@ async def verify_liveness(
     flash_passed, shift_score, flash_msg = evaluate_multicolor_flash_cycle(rgb_base_face, rgb_base_bg, flash_samples)
     if not flash_passed:
         save_liveness_log(entity_id, folder, full_name, "FAILED", flash_msg, shift_score=shift_score)
-        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {flash_msg}"})
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{flash_msg}"})
 
     #     # 2. Chạy SONG SONG MiniVision Anti-Spoofing (TFLite) & Deepfake 6ch (ONNX)
     expanded_crop = crop_expanded_face_2_7x(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
@@ -877,12 +880,12 @@ async def verify_liveness(
     if not anti_spoof_res.is_real:
         msg = f"Phát hiện video/ảnh giả mạo! (MiniVision Score: {anti_spoof_res.spoof_score:.2f})"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
-        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
     if deepfake_res.is_fake:
         msg = f"Phát hiện Deepfake! (Fake Score: {deepfake_res.fake_score:.2f})"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
-        return JSONResponse(status_code=200, content={"success": False, "message": f"❌ {msg}"})
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
     # 3. So khớp MobileFaceNet 1:1
     ref_img = cv2.imread(registered_photo_path)
@@ -958,7 +961,7 @@ async def api_anti_spoof(
     try:
         img_bgr = decode_image(await image.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     if detect_and_crop_face_static(img_bgr) is None:
         return JSONResponse(status_code=200, content={
@@ -980,7 +983,7 @@ async def api_face_match(image1: UploadFile = File(...), image2: UploadFile = Fi
         img1 = decode_image(await image1.read())
         img2 = decode_image(await image2.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     c1 = get_face_crop_for_matching(img1)
     c2 = get_face_crop_for_matching(img2)
@@ -1005,7 +1008,7 @@ async def api_check_duplicate(
     try:
         img_bgr = decode_image(await image.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"❌ {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f" {str(ve)}"})
 
     cropped = get_face_crop_for_matching(img_bgr)
     dup = check_if_face_already_exists(cropped, current_entity_id, folder)
