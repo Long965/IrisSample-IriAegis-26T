@@ -1,4 +1,4 @@
-# IrisSample — IriAegis 26T
+# IriAegis 26T
 
 Ứng dụng Android duy nhất nằm trong `app/`. App này có chế độ Standalone và Server Mode để kết nối backend Nhóm 1; xem [hướng dẫn tích hợp](docs/integration-backend-android.md).
 
@@ -17,7 +17,7 @@ Báo cáo dễ hiểu để gửi hai nhóm: [Báo cáo chi tiết tích hợp N
 
 ## Giới thiệu
 
-**IrisSample** là ứng dụng Android phục vụ việc quản lý sinh viên, môn học và hoạt động điểm danh. Ứng dụng kết hợp camera, mô hình nhận diện khuôn mặt và cơ sở dữ liệu trên thiết bị để hỗ trợ ghi nhận điểm danh, kiểm tra khuôn mặt trùng khi đăng ký và quản lý thông tin lớp học.
+**IriAegis** là ứng dụng Android phục vụ việc quản lý sinh viên, môn học và hoạt động điểm danh. Ứng dụng kết hợp camera, mô hình nhận diện khuôn mặt và cơ sở dữ liệu trên thiết bị để hỗ trợ ghi nhận điểm danh, kiểm tra khuôn mặt trùng khi đăng ký và quản lý thông tin lớp học.
 
 ## Chức năng chính
 

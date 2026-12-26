@@ -148,7 +148,7 @@ tài khoản cũ đã gửi hết. Nếu còn thay đổi lỗi hoặc không th
 liệu và yêu cầu đồng bộ bằng tài khoản cũ. Phản hồi refresh của phiên cũ không
 được ghi vào phiên mới.
 
-Bản `qa` có application ID riêng `.qa`, tên **IrisSample QA Face Sync**, để chạy
+Bản `qa` có application ID riêng `.qa`, tên **IriAegis QA Face Sync**, để chạy
 hai thiết bị với database QA riêng mà không thay dữ liệu app chính. Build bằng:
 
 ```powershell
