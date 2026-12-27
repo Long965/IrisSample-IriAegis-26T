@@ -83,7 +83,7 @@ public class AdminDetailSaveRobolectricTest {
         staged = File.createTempFile("temp_avatar_", ".jpg", FacePhotoFiles.directory(context, "admins"));
         Files.write(staged.toPath(), new byte[]{1, 2, 3, 4});
         set("photoPath", staged.getAbsolutePath());
-        float[] synthetic = new float[FaceSimilarityCalculator.VECTOR_DIMENSION]; synthetic[0] = 1;
+        float[] synthetic = new float[com.iritech.irissample.database.face.Mbf512SimilarityCalculator.VECTOR_DIMENSION]; synthetic[0] = 1;
         set("pendingFaceEmbedding", synthetic);
         worker = (ExecutorService) get("faceWorker");
     }

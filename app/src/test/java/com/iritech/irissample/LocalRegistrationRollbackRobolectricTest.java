@@ -90,7 +90,10 @@ public class LocalRegistrationRollbackRobolectricTest {
             StudentEntity afterRetry = stored(); committed = afterRetry.photoPath;
             assertEquals("Retry Saved", afterRetry.fullName); assertTrue(new File(committed).isFile());
             assertFalse(oldPhoto.exists()); assertFalse(new File(staged).exists());
-            assertArrayEquals(legacy, afterRetry.embedding, 0); assertArrayEquals(mbf, afterRetry.embedding512, 0);
+            assertArrayEquals(legacy, afterRetry.embedding, 0);
+            float[] stored512 = databaseWorker.submit(() -> FaceRepository.getInstance(context)
+                    .getActive512Embedding("S1", "students")).get(20, TimeUnit.SECONDS);
+            assertArrayEquals(mbf, stored512, 0);
             assertEquals(android.app.Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
         } finally {
             FacePhotoFiles.deleteTemp(staged); if (committed != null) new File(committed).delete();

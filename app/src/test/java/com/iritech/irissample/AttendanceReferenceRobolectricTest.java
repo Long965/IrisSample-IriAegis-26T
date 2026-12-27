@@ -135,6 +135,17 @@ public class AttendanceReferenceRobolectricTest {
                     com.iritech.irissample.database.face.Mbf512EmbeddingConverter.fromMbf512(embedding));
         }
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
+        if (embedding != null) {
+            com.iritech.irissample.database.face.R50Schema.ensure(db.getWritableDatabase()::execSQL);
+            ContentValues r50 = new ContentValues();
+            r50.put("entity_id", studentId);
+            r50.put("user_type", "students");
+            r50.put("full_name", "QA " + studentId);
+            r50.put("embedding_blob", com.iritech.irissample.database.face.Mbf512EmbeddingConverter.fromMbf512(embedding));
+            r50.put("updated_at", System.currentTimeMillis());
+            db.getWritableDatabase().insertWithOnConflict("face_embeddings_r50", null, r50,
+                    android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE);
+        }
 
         ContentValues enrollment = new ContentValues();
         enrollment.put(DatabaseHelper.COL_STUDENT_ID, studentId);
