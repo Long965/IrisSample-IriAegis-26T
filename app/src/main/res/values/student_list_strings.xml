@@ -18,7 +18,7 @@
     <string name="student_list_retry_hint">Mở lại màn hình để thử lại.</string>
     <string name="student_batch_select">Chọn nhiều</string>
     <string name="student_batch_cancel">Hủy chọn (%1$d)</string>
-    <string name="student_batch_assign">Gán vào môn học</string>
+    <string name="student_batch_assign">Gán môn</string>
     <string name="student_batch_select_person">Chọn %1$s, mã %2$s</string>
     <string name="student_batch_choose_course">Chọn môn học cho các sinh viên đã chọn. Ghi danh đã có được giữ nguyên.</string>
     <string name="student_batch_no_courses">Không có môn học bạn được phép gán sinh viên.</string>

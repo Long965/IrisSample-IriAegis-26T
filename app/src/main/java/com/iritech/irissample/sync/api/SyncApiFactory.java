@@ -153,11 +153,7 @@ public class SyncApiFactory {
                                             "application/json"
                                     );
 
-                                    builder.header(
-                                            "Content-Type",
-                                            "application/json"
-                                    );
-
+                                    // OkHttp sets the body media type, including the multipart boundary.
                                     return chain.proceed(
                                             builder.build()
                                     );

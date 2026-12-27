@@ -1,6 +1,7 @@
 package com.iritech.irissample.adapter;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -14,6 +15,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.iritech.irissample.CourseTone;
 import com.iritech.irissample.R;
 import com.iritech.irissample.model.SubjectWithSchedules;
 
@@ -83,17 +85,22 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         // Hiển thị giảng viên hoặc trạng thái chưa phân công
         if (subject.isAssigned() && subject.getInstructorName() != null) {
             holder.txtCreatedBy.setText(subject.getInstructorName());
-            holder.txtCreatedBy.setTextColor(ContextCompat.getColor(context, R.color.colorSuccess));
             holder.imgInstructorIcon.setImageResource(R.drawable.ic_person);
         } else {
             holder.txtCreatedBy.setText("Chưa phân công giảng viên");
-            holder.txtCreatedBy.setTextColor(ContextCompat.getColor(context, R.color.colorWarning));
             holder.imgInstructorIcon.setImageResource(R.drawable.ic_warning);
         }
 
-        String warning = warningText(subject.getSubjectId());
+        com.iritech.irissample.AttendanceSummaryText.Info info =
+                com.iritech.irissample.AttendanceSummaryText.info(context, subject.getSubjectId());
+        String warning = info.warning;
         holder.txtAttendanceWarning.setText(warning);
         holder.txtAttendanceWarning.setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
+
+        holder.ring.show(info.present < 0 ? 0 : 100, info.present, info.present < 0 ? "–" : info.present + "%", "");
+        if (info.present >= 0) holder.ring.setContentDescription(info.present + "% " + context.getString(R.string.ring_present));
+        holder.ringLabel.setVisibility(info.present < 0 ? View.INVISIBLE : View.VISIBLE);
+        paintHead(holder, subject.getSubjectId(), subject.isInTerm() && com.iritech.irissample.ClassTime.isNow(timeSlot));
 
         // Click vào item
         holder.itemView.setOnClickListener(v -> {
@@ -137,9 +144,23 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         });
     }
 
-    private String warningText(String subjectId) {
-        return com.iritech.irissample.AttendanceSummaryText.of(context, subjectId);
+    private void paintHead(ViewHolder holder, String subjectId, boolean now) {
+        int ink = CourseTone.forSubject(subjectId).paint(holder.head, holder.ring);
+        holder.divider.setVisibility(View.GONE);
+        holder.txtSubjectId.setTextColor(ink);
+        holder.txtSubjectName.setTextColor(ink);
+        holder.txtTimeSlot.setTextColor(ink);
+        holder.txtTimeSlot.setTypeface(null, now ? Typeface.BOLD : Typeface.NORMAL);
+        holder.txtStudentCount.setTextColor(ink);
+        holder.ringLabel.setTextColor(ink);
+        holder.btnMoreOptions.setTextColor(ink);
+        holder.imgTimeIcon.setColorFilter(ink);
+        holder.txtCreatedBy.setTextColor(ink);
+        holder.imgInstructorIcon.setColorFilter(ink);
+        holder.txtAttendanceWarning.setTextColor(color(R.color.colorDangerText));
     }
+
+    private int color(int id) { return ContextCompat.getColor(context, id); }
 
     @Override
     public int getItemCount() {
@@ -147,13 +168,20 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot, txtStudentCount, txtAttendanceWarning;
-        ImageView imgInstructorIcon;
+        TextView txtSubjectId, txtSubjectName, txtCreatedBy, txtTimeSlot, txtStudentCount, txtAttendanceWarning, ringLabel;
+        ImageView imgInstructorIcon, imgTimeIcon;
+        com.iritech.irissample.IrisRing ring;
+        View head, divider;
         LinearLayout layoutTimeSlot;
         Button btnViewStudents, btnImportStudents, btnMoreOptions, btnCheckinNow;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
+            ring = itemView.findViewById(R.id.subjectRing);
+            ringLabel = itemView.findViewById(R.id.subjectRingLabel);
+            head = itemView.findViewById(R.id.subjectHead);
+            divider = itemView.findViewById(R.id.subjectDivider);
+            imgTimeIcon = itemView.findViewById(R.id.imgTimeIcon);
             txtSubjectId = itemView.findViewById(R.id.txtSubjectId);
             txtSubjectName = itemView.findViewById(R.id.txtSubjectName);
             txtStudentCount = itemView.findViewById(R.id.txtStudentCount);

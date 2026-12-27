@@ -40,8 +40,12 @@ final class ServerSessionCoordinator {
         }
     }
 
-    static void login(Context context, MeResponse.AdminInfo admin, String password,
-                      String access, String refresh, CurrentAttempt current) {
+    /** Lượt đăng nhập hết hiệu lực giữa chừng: chỉ dùng để hủy giao dịch, không ra khỏi login(). */
+    private static final class StaleAttempt extends RuntimeException { }
+
+    /** @return false nếu lượt đăng nhập đã hết hiệu lực (ví dụ vừa đổi máy chủ) nên không mở phiên nào */
+    static boolean login(Context context, MeResponse.AdminInfo admin, String password,
+                         String access, String refresh, CurrentAttempt current) {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
@@ -51,7 +55,7 @@ final class ServerSessionCoordinator {
             if (reset && !prefs.isAccountTransitionPending()) {
                 drain(context, prefs, "Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
             }
-            if (!current.isCurrent()) return;
+            if (!current.isCurrent()) return false;
             String oldScope = prefs.getScopeSignature();
             boolean oldInvalid = prefs.isScopeInvalid();
             String oldAccess = prefs.getAuthToken(), oldRefresh = prefs.getRefreshToken();
@@ -68,6 +72,8 @@ final class ServerSessionCoordinator {
                         prefs.setScopeInvalid(false);
                     }
                     ServerLoginCache.save(helper, prefs, admin, password);
+                    // Băm mật khẩu ở trên khá lâu, đủ để người dùng đổi máy chủ: kiểm tra lại ngay trước khi ghi token.
+                    if (!current.isCurrent()) throw new StaleAttempt();
                     if (!prefs.saveServerLogin(access, refresh, admin.adminId))
                         throw new IllegalStateException("Không thể lưu phiên đăng nhập. Vui lòng thử lại.");
                     android.content.ContentValues identity = new android.content.ContentValues();
@@ -86,7 +92,9 @@ final class ServerSessionCoordinator {
                     prefs.setAccountTransitionPending(false);
                 }
             } catch (RuntimeException failure) {
-                prefs.restoreServerSession(oldAccess, oldRefresh, previous, oldAuto);
+                boolean stale = failure instanceof StaleAttempt;
+                // Lượt cũ chưa ghi token nào; khôi phục ở đây sẽ gắn token máy chủ cũ vào địa chỉ vừa đổi.
+                if (!stale) prefs.restoreServerSession(oldAccess, oldRefresh, previous, oldAuto);
                 SyncApiFactory.clearCache();
                 if (reset) {
                     prefs.setServerAccountId(previous);
@@ -94,8 +102,10 @@ final class ServerSessionCoordinator {
                     prefs.setScopeInvalid(oldInvalid);
                     prefs.setAccountTransitionPending(false);
                 }
+                if (stale) return false;
                 throw failure;
             }
+            return true;
         }
     }
 
@@ -140,6 +150,8 @@ final class ServerSessionCoordinator {
             }
             AccessPolicy.clearSession(context);
             NextClassWidget.signedOut(context);
+            // Nhắc lịch ghi tên môn của giảng viên; không để lại cho sinh viên dùng chung máy nhìn thấy.
+            androidx.core.app.NotificationManagerCompat.from(context).cancelAll();
         }
     }
 }

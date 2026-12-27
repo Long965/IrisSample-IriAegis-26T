@@ -1,5 +1,7 @@
 package com.iritech.irissample;
 
+import com.iritech.irissample.face.FaceModelConfig;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -25,12 +27,18 @@ public class LocalRegistrationRollbackRobolectricTest {
         @Override void initializeLocalPhotoTools() { }
     }
     private Context context;
+    private android.content.SharedPreferences modelPrefs;
+    private String previousModel;
     private DatabaseHelper helper;
     private final ExecutorService databaseWorker = Executors.newSingleThreadExecutor();
     private File oldPhoto;
     private float[] legacy, mbf;
     @Before public void setup() throws Exception {
         context = RuntimeEnvironment.getApplication();
+        // This suite seeds and asserts the legacy MBF column, not the separate R50 gallery.
+        modelPrefs = context.getSharedPreferences("face_model_config", Context.MODE_PRIVATE);
+        previousModel = modelPrefs.getString("active_512_model", null);
+        FaceModelConfig.setActiveModel(context, FaceModelConfig.MODEL_MBF);
         FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context); prefs.setServerMode(false); prefs.clearAuthSession();
         helper = DatabaseHelper.getInstance(context);
@@ -46,9 +54,13 @@ public class LocalRegistrationRollbackRobolectricTest {
                 new StudentEntity("S1", "Original", "", "", oldPhoto.getPath(), "", legacy, mbf), null, false, true)).get(20, TimeUnit.SECONDS);
     }
     @After public void cleanup() throws Exception {
-        databaseWorker.shutdown(); assertTrue(databaseWorker.awaitTermination(20, TimeUnit.SECONDS));
-        AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
-        if (oldPhoto != null) oldPhoto.delete();
+        try {
+            databaseWorker.shutdown(); assertTrue(databaseWorker.awaitTermination(20, TimeUnit.SECONDS));
+            AccessPolicy.signOut(); FaceDatabase.closeInstance(); DatabaseHelper.resetInstance(); context.deleteDatabase("attendance.db");
+            if (oldPhoto != null) oldPhoto.delete();
+        } finally {
+            if (modelPrefs != null) modelPrefs.edit().putString("active_512_model", previousModel).apply();
+        }
     }
     private void field(Object activity, String name, Object value) throws Exception {
         Field f = AddStudentActivity.class.getDeclaredField(name); f.setAccessible(true); f.set(activity, value);

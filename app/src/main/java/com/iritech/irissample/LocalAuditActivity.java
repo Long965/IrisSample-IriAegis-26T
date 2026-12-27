@@ -43,21 +43,22 @@ public class LocalAuditActivity extends AppCompatActivity {
         root.setFitsSystemWindows(true);
         FeatureUi.toolbar(this, root, getString(R.string.local_audit_title));
         root.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorBackground));
+        int gutter = getResources().getDimensionPixelSize(R.dimen.ui_gutter);
         description = FeatureUi.text(root, getString(mutations
                 ? R.string.local_mutation_description : R.string.local_audit_description));
         ((LinearLayout.LayoutParams) description.getLayoutParams()).setMargins(
-                FeatureUi.dp(this, 16), FeatureUi.dp(this, 16), FeatureUi.dp(this, 16), FeatureUi.dp(this, 12));
+                gutter, gutter, gutter, FeatureUi.dp(this, 12));
         transfers = new Button(this); transfers.setTag("transferAuditMode");
         transfers.setText(R.string.local_audit_transfers);
         changes = new Button(this); changes.setTag("mutationAuditMode");
         changes.setText(R.string.local_audit_mutations);
         root.addView(transfers); root.addView(changes);
         LinearLayout modes = FeatureUi.pair(root, transfers, changes);
-        modes.setPadding(FeatureUi.dp(this, 16), 0, FeatureUi.dp(this, 16), 0);
+        modes.setPadding(gutter, 0, gutter, 0);
         updateModes();
         status = FeatureUi.text(root, ""); status.setId(R.id.localAuditStatus); FeatureUi.status(status);
         ((LinearLayout.LayoutParams) status.getLayoutParams()).setMargins(
-                FeatureUi.dp(this, 16), 0, FeatureUi.dp(this, 16), FeatureUi.dp(this, 12));
+                gutter, 0, gutter, FeatureUi.dp(this, 12));
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         ListView list = new ListView(this); list.setId(R.id.localAuditRows);
         adapter = new ArrayAdapter<>(this, R.layout.item_audit_entry, new ArrayList<>());
@@ -65,7 +66,7 @@ public class LocalAuditActivity extends AppCompatActivity {
         list.setDivider(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         list.setDividerHeight(FeatureUi.dp(this, 8));
         list.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.colorBackground));
-        list.setPadding(FeatureUi.dp(this, 16), 0, FeatureUi.dp(this, 16), 0);
+        list.setPadding(gutter, 0, gutter, 0);
         list.setClipToPadding(false);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         previous = new Button(this); previous.setId(R.id.localAuditPrevious);
@@ -75,8 +76,8 @@ public class LocalAuditActivity extends AppCompatActivity {
         FeatureUi.styleButton(previous, false); FeatureUi.styleButton(next, false);
         root.addView(previous); root.addView(next);
         navigation = FeatureUi.pair(root, previous, next);
-        navigation.setPadding(FeatureUi.dp(this, 16), FeatureUi.dp(this, 8),
-                FeatureUi.dp(this, 16), FeatureUi.dp(this, 8));
+        navigation.setPadding(gutter, FeatureUi.dp(this, 8),
+                gutter, FeatureUi.dp(this, 8));
         previous.setOnClickListener(v -> { offset = Math.max(0, offset - PAGE_SIZE); load(); });
         next.setOnClickListener(v -> {
             if (offset <= Integer.MAX_VALUE - PAGE_SIZE) { offset += PAGE_SIZE; load(); }
@@ -97,6 +98,9 @@ public class LocalAuditActivity extends AppCompatActivity {
     private void updateModes() {
         FeatureUi.styleButton(transfers, !mutations);
         FeatureUi.styleButton(changes, mutations);
+        int padding = getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm);
+        transfers.setPaddingRelative(padding, transfers.getPaddingTop(), padding, transfers.getPaddingBottom());
+        changes.setPaddingRelative(padding, changes.getPaddingTop(), padding, changes.getPaddingBottom());
         transfers.setSelected(!mutations); changes.setSelected(mutations);
     }
 

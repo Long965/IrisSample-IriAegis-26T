@@ -127,6 +127,11 @@ final class StudentDetailRepository {
     }
 
     void changeMembership(String studentId, String subjectId, boolean enroll) {
+        if (!enroll && serverMode) {
+            requireRead(DatabaseHelper.getInstance(context), studentId);
+            new SubjectRemote(context, subjectId, AccessPolicy.Action.STUDENT_UNENROLL).unenroll(studentId);
+            return;
+        }
         synchronized (DatabaseWriteLock.class) {
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             requireRead(helper, studentId);

@@ -1,23 +1,18 @@
-<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:padding="18dp" android:layout_marginBottom="6dp"
+    android:orientation="vertical" android:gravity="center_horizontal" android:paddingBottom="4dp"
     android:background="@drawable/home_banner" android:focusable="true" android:clickable="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/homePhase" style="@style/HomeLabel"
-                android:textColor="#D9FFF7" android:textStyle="bold" />
-            <TextView android:id="@+id/homeClass" style="@style/HomeLabel" android:layout_marginTop="4dp"
-                android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" />
-            <TextView android:id="@+id/homeTime" style="@style/HomeLabel"
-                android:textColor="#FFFFFF" android:layout_marginTop="4dp" />
-        </LinearLayout>
-        <ImageView android:layout_width="72dp" android:layout_height="72dp"
-            android:src="@drawable/home_stamp" android:contentDescription="@null" />
-    </LinearLayout>
-    <TextView android:id="@+id/homeAction" style="@style/HomeLabel"
-        android:layout_width="match_parent" android:background="@drawable/bg_home_action"
-        android:layout_marginTop="14dp" android:gravity="center" android:minHeight="48dp"
-        android:textColor="@color/home_accent" android:textSize="16sp" android:textStyle="bold" />
+    <com.iritech.irissample.IrisRing android:id="@+id/homeRing" android:layout_width="164dp"
+        android:layout_height="164dp" app:onInk="true" />
+    <TextView android:id="@+id/homePhase" style="@style/HomeLabel" android:layout_marginTop="8dp"
+        android:gravity="center" android:textSize="14sp" android:textColor="@color/iris_glow" android:textStyle="bold" />
+    <TextView android:id="@+id/homeClass" style="@style/HomeLabel" android:layout_marginTop="2dp"
+        android:gravity="center" android:textColor="@color/iris_on_ink" android:textSize="22sp" android:textStyle="bold" />
+    <TextView android:id="@+id/homeTime" style="@style/HomeLabel" android:gravity="center"
+        android:textSize="14sp" android:textColor="@color/iris_ink_soft" android:layout_marginTop="4dp" />
+    <androidx.appcompat.widget.AppCompatTextView android:id="@+id/homeAction" android:maxLines="1"
+        app:autoSizeTextType="uniform" app:autoSizeMinTextSize="12dp" app:autoSizeMaxTextSize="16sp" app:autoSizeStepGranularity="1dp" style="@style/HomeLabel" android:background="@drawable/bg_home_action"
+        android:layout_marginTop="16dp" android:gravity="center" android:minHeight="52dp"
+        android:textColor="@color/iris_on_glow" android:textSize="16sp" android:textStyle="bold" />
 </LinearLayout>

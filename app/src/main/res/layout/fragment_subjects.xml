@@ -100,23 +100,22 @@
             android:orientation="vertical"
             android:gravity="center"
             android:visibility="gone"
-            android:padding="32dp">
+            android:padding="24dp">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:drawableTop="@drawable/ic_modern_course"
                 android:drawablePadding="12dp"
-                android:text="Chưa có môn học nào"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:textColor="@color/colorPrimaryDark"
-                android:accessibilityHeading="true" />
+                android:id="@id/tvEmptyMessage"
+                style="@style/UiEmptyTitle"
+                android:text="@string/subject_empty_title" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="Nhấn nút bên dưới để thêm môn học mới"
+                android:id="@id/tvEmptySubMessage"
+                android:text="@string/subject_empty_add_hint"
                 android:textColor="@color/colorTextHint"
                 android:textSize="15sp" />
         </LinearLayout>

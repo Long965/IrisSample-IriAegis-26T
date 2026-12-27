@@ -68,8 +68,8 @@
                 android:id="@+id/loginCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginEnd="20dp" android:layout_marginTop="0dp"
+                android:layout_marginStart="@dimen/ui_gutter"
+                android:layout_marginEnd="@dimen/ui_gutter" android:layout_marginTop="0dp"
                 android:layout_marginBottom="@dimen/ui_spacing_xl" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
                 app:cardBackgroundColor="@color/colorCard">
 
@@ -77,15 +77,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="24dp">
+                    android:padding="@dimen/ui_gutter">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Đăng nhập"
-                        android:textSize="24sp"
-                        android:textColor="@color/colorTextPrimary"
-                        android:textStyle="bold" />
+                        style="@style/UiScreenTitle" android:accessibilityHeading="true" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -182,7 +180,7 @@
                         android:id="@+id/buttonLoginWithIris"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Đăng nhập bằng mống mắt"
+                        android:text="Dùng mống mắt"
                         android:drawableStart="@android:drawable/ic_menu_view"
                         android:drawablePadding="12dp" />
 

@@ -13,8 +13,8 @@ import java.nio.charset.StandardCharsets;
 final class StudentCsvReader {
     private StudentCsvReader() { }
 
-    static final String ENCODING_ERROR = "File CSV không đúng mã hóa UTF-8 hoặc chứa ký tự lỗi (�). "
-            + "Vui lòng lưu lại file dưới dạng CSV UTF-8 rồi thử lại.";
+    static final String ENCODING_ERROR = "Tệp CSV không đúng mã hóa UTF-8 hoặc chứa ký tự lỗi (�). "
+            + "Vui lòng lưu lại tệp dưới dạng CSV UTF-8 rồi thử lại.";
 
     static final class EncodingException extends IllegalArgumentException {
         EncodingException() { super(ENCODING_ERROR); }

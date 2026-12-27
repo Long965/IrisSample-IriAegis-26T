@@ -86,7 +86,7 @@
             style="@style/ButtonSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Chọn file trong điện thoại" />
+            android:text="Chọn tệp trên máy" />
 
         <TextView style="@style/HomeTitle" android:text="Khác" />
 

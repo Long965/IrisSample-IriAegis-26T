@@ -244,6 +244,95 @@ public class SubjectListFiltersRobolectricTest {
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
 
+    @Test public void termMenusForServerSuperAdmin() {
+        termMenus(true, true);
+    }
+
+    @Test public void termMenusForAssignedLecturer() {
+        termMenus(true, false);
+    }
+
+    @Test public void termMenusHiddenForLocalSuperAdmin() {
+        termMenus(false, true);
+    }
+
+    private void termMenus(boolean server, boolean admin) {
+        prefs().setServerUrl("http://127.0.0.1:1/");
+        prefs().setServerMode(server);
+        prefs().setAuthToken("fixture");
+        String email = admin ? "super@example.invalid" : "one@example.invalid";
+        launch(email, null);
+        rowA().findViewById(R.id.btnMoreOptions).performClick();
+        android.widget.PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        assertEquals(server && admin, popup.getMenu().findItem(R.id.action_class_accounts).isVisible());
+        popup.dismiss();
+        Intent intent = new Intent(activity, StudentListActivity.class)
+                .putExtra("USER_EMAIL", email).putExtra("subject_id", "A");
+        ActivityController<StudentListActivity> list = Robolectric.buildActivity(StudentListActivity.class, intent).setup();
+        StudentListTestAwait.loaded(list.get());
+        list.get().findViewById(R.id.btnCourseMore).performClick();
+        AlertDialog dialog = (AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        android.widget.ListAdapter labels = dialog.getListView().getAdapter();
+        boolean accounts = false, review = false;
+        for (int i = 0; i < labels.getCount(); i++) {
+            String label = labels.getItem(i).toString();
+            accounts |= label.equals("Tạo tài khoản cho lớp");
+            review |= label.startsWith("Duyệt khuôn mặt");
+        }
+        assertEquals(server && admin, accounts);
+        assertEquals(server, review);
+        dialog.dismiss();
+        list.pause().stop().destroy();
+        if (server && !admin) {
+            assertFalse(TermApi.allowed(activity, "B", false));
+            assertFalse(TermApi.allowed(activity, "A", true));
+            assertTrue(Robolectric.buildActivity(ClassAccountsActivity.class,
+                    TermApi.intent(activity, "A", true)).create().get().isFinishing());
+            assertTrue(Robolectric.buildActivity(FaceReviewActivity.class,
+                    TermApi.intent(activity, "B", false)).create().get().isFinishing());
+        }
+        Intent stale = TermApi.intent(activity, "A", false);
+        AccessPolicy.signOut();
+        assertFalse(TermApi.allowed(activity, "A", false));
+        assertFalse(TermApi.allowed(activity, "A", true));
+        assertTrue(Robolectric.buildActivity(FaceReviewActivity.class, stale).create().get().isFinishing());
+    }
+
+    @Test public void qrEntriesAreHiddenInLocalMode() {
+        assertQrEntries(false);
+    }
+
+    @Test public void qrEntriesAreAvailableForAssignedServerLecturerOnly() {
+        prefs().setServerUrl("http://127.0.0.1:1/");
+        prefs().setServerMode(true);
+        prefs().setAuthToken("fixture");
+        assertQrEntries(true);
+        assertFalse(QrAttendanceActivity.available(activity, "B"));
+        assertTrue(Robolectric.buildActivity(QrAttendanceActivity.class,
+                QrAttendanceActivity.intent(activity, "B")).create().get().isFinishing());
+        Intent stale = QrAttendanceActivity.intent(activity, "A");
+        AccessPolicy.signIn("super@example.invalid");
+        assertTrue(QrAttendanceActivity.available(activity, "B"));
+        assertTrue(Robolectric.buildActivity(QrAttendanceActivity.class, stale).create().get().isFinishing());
+    }
+
+    private void assertQrEntries(boolean server) {
+        launch("one@example.invalid", null);
+        rowA().findViewById(R.id.btnMoreOptions).performClick();
+        android.widget.PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        assertEquals(server, popup.getMenu().findItem(R.id.action_qr_attendance).isVisible());
+        assertEquals(!server, popup.getMenu().findItem(R.id.qr_local_hint).isVisible());
+        popup.dismiss();
+
+        Intent intent = new Intent(activity, StudentListActivity.class)
+                .putExtra("USER_EMAIL", "one@example.invalid").putExtra("subject_id", "A");
+        ActivityController<StudentListActivity> list = Robolectric.buildActivity(StudentListActivity.class, intent).setup();
+        StudentListTestAwait.loaded(list.get());
+        assertEquals(server ? android.view.View.VISIBLE : android.view.View.GONE,
+                list.get().findViewById(R.id.btnQrAttendance).getVisibility());
+        list.pause().stop().destroy();
+    }
+
     private static final int[] ROUTES={R.id.btnViewStudents,R.id.subjectDetailLegacyReports,R.id.btnImportStudents};
     @Test public void rowButtonsOpenTheScreensOfThatSubject() {
         launch("one@example.invalid",null);

@@ -63,7 +63,7 @@
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:textColor="@color/colorTextPrimary"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:ellipsize="end" />
 
             <TextView

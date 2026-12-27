@@ -289,8 +289,12 @@ public class SyncWorkScheduler {
         String token = prefs.getAuthToken();
         if (prefs.isServerMode() && token != null && !token.trim().isEmpty()
                 && !prefs.isAccountTransitionPending() && !prefs.isScopeInvalid()) {
-            sLastForegroundSyncMs = now;
-            triggerImmediateSync(context.getApplicationContext());
+            try {
+                triggerImmediateSync(context.getApplicationContext());
+                sLastForegroundSyncMs = now;
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "WorkManager chưa sẵn sàng để đồng bộ nền: " + e.getMessage());
+            }
         }
         }
     }

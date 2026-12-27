@@ -104,10 +104,10 @@ public class NextClassWidget extends AppWidgetProvider {
         return views;
     }
 
-    /** "Hôm nay, 07:00 – 09:30" hoặc "Th 5 24/12, 07:00 – 09:30". */
+    /** Ngày và giờ nằm trên hai dòng riêng để luôn thấy giờ kết thúc. */
     static String time(SmartSchedulePlanner.Occurrence row, long now) {
         String day = format("EEE dd/MM", row.start);
-        return (day.equals(format("EEE dd/MM", now)) ? "Hôm nay" : day) + ", "
+        return (day.equals(format("EEE dd/MM", now)) ? "Hôm nay" : day) + "\n"
                 + format("HH:mm", row.start) + " – " + format("HH:mm", row.end);
     }
 

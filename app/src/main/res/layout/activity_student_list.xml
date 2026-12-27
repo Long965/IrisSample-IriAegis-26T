@@ -61,7 +61,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
-            android:hint="Tên hoặc mã sinh viên"
+            android:hint="Tên hoặc mã SV"
             android:inputType="text"
             android:singleLine="true"  style="@style/UiInput"/>
 
@@ -177,10 +177,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Chưa có sinh viên nào"
-                android:textColor="@color/colorTextSecondary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                style="@style/UiEmptyTitle"
+                android:text="Chưa có sinh viên nào" />
 
             <TextView
                 android:id="@+id/tvEmptySubMessage" android:gravity="center"
@@ -198,8 +196,8 @@
         android:id="@+id/layoutStudentPager"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginStart="@dimen/ui_gutter"
+        android:layout_marginEnd="@dimen/ui_gutter"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp"
         android:background="@drawable/bg_student_pager"
@@ -279,7 +277,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingStart="@dimen/ui_gutter"
+            android:paddingEnd="@dimen/ui_gutter"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
 
             <com.iritech.irissample.EqualHeightButtonRow
                 android:id="@+id/layoutRosterActions"
@@ -329,6 +330,20 @@
                     app:drawableEndCompat="@drawable/ic_ui_expand_more" />
             </com.iritech.irissample.EqualHeightButtonRow>
 
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnQrAttendance"
+                style="@style/ButtonSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:maxLines="1"
+                app:autoSizeTextType="uniform"
+                app:autoSizeMinTextSize="12dp"
+                app:autoSizeMaxTextSize="15sp"
+                app:autoSizeStepGranularity="1dp"
+                android:text="Mở mã QR điểm danh"
+                android:visibility="gone" />
+
             <com.iritech.irissample.EqualHeightButtonRow
                 android:id="@+id/layoutRosterFiles"
                 android:visibility="gone"
@@ -360,6 +375,8 @@
                 android:visibility="gone">
                 <Button
                     android:id="@+id/btnStudentBatchSelect"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"

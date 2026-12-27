@@ -100,9 +100,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Môn học này chưa có sinh viên nào"
-                android:textColor="@color/colorTextSecondary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                style="@style/UiEmptyTitle" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -125,29 +123,23 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingStart="@dimen/ui_gutter"
+            android:paddingEnd="@dimen/ui_gutter"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
 
-            <com.iritech.irissample.EqualHeightButtonRow
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
+                android:id="@+id/btnCheckinAll"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:text="Điểm danh tất cả" />
 
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
-                    android:id="@+id/btnCheckinAll"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:text="Điểm danh tất cả"
-                    android:layout_marginEnd="4dp" />
-
-                <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
-                    android:id="@+id/btnRandomCheckin"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:text="Ngẫu nhiên"
-                    android:layout_marginStart="4dp" />
-            </com.iritech.irissample.EqualHeightButtonRow>
+            <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
+                android:id="@+id/btnRandomCheckin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Ngẫu nhiên" />
 
             <com.iritech.irissample.EqualHeightButtonRow
                 android:layout_width="match_parent"

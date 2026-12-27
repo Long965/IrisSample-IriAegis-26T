@@ -1,5 +1,7 @@
 package com.iritech.irissample;
 
+import com.iritech.irissample.face.FaceModelConfig;
+
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
@@ -27,10 +29,16 @@ public class AttendanceReferenceRobolectricTest {
     private static final String SUBJECT_ID = "QA_REF_SUBJECT";
 
     private Context context;
+    private android.content.SharedPreferences modelPrefs;
+    private String previousModel;
     private DatabaseHelper db;
 
     @Before public void setUp() {
         context = RuntimeEnvironment.getApplication();
+        // This suite seeds and asserts the legacy MBF column, not the separate R50 gallery.
+        modelPrefs = context.getSharedPreferences("face_model_config", Context.MODE_PRIVATE);
+        previousModel = modelPrefs.getString("active_512_model", null);
+        FaceModelConfig.setActiveModel(context, FaceModelConfig.MODEL_MBF);
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         db = DatabaseHelper.getInstance(context);
@@ -40,9 +48,13 @@ public class AttendanceReferenceRobolectricTest {
     }
 
     @After public void tearDown() {
-        AccessPolicy.signOut();
-        DatabaseHelper.resetInstance();
-        context.deleteDatabase("attendance.db");
+        try {
+            AccessPolicy.signOut();
+            DatabaseHelper.resetInstance();
+            context.deleteDatabase("attendance.db");
+        } finally {
+            if (modelPrefs != null) modelPrefs.edit().putString("active_512_model", previousModel).apply();
+        }
     }
 
     @Test public void studentWithoutReferenceCannotOpenAttendanceCamera() {

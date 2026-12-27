@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" style="@style/IrisRow">
+    <ImageView android:id="@+id/studentRowIcon" android:layout_width="38dp" android:layout_height="38dp"
+        android:padding="8dp" android:background="@drawable/home_round_icon" android:contentDescription="@null"
+        app:tint="@color/home_accent" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:orientation="vertical">
+        <TextView android:id="@+id/studentRowTitle" style="@style/HomeLabel" android:textSize="16sp"
+            android:textColor="@color/home_ink" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/studentRowHint" style="@style/HomeLabel"
+            android:layout_marginTop="3dp" android:textSize="13sp" />
+    </LinearLayout>
+    <ImageView android:id="@+id/studentRowChevron" android:layout_width="18dp" android:layout_height="18dp"
+        android:contentDescription="@null" app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
+</LinearLayout>

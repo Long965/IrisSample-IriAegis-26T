@@ -118,6 +118,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private DatabaseHelper dbHelper;
     private Bundle reportIdentity;
+    private okhttp3.Call summaryCall;
+    private SubjectRemote.Summary serverSummary;
+    private String localRecordCount;
     private AndroidSyncPrefs syncPrefs;
     private boolean observingOnlineRecords;
     private String currentSubjectId;
@@ -222,6 +225,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (summaryCall != null) summaryCall.cancel();
         if (observingOnlineRecords) {
             SyncWorkScheduler.stopForegroundAutoSync();
             observingOnlineRecords = false;
@@ -342,10 +346,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
             if (output == null) throw new IOException();
             pdf().write(output);
-            AppNotice.makeText(this, "Đã lưu file PDF", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Đã lưu tệp PDF", Toast.LENGTH_SHORT).show();
         } catch (IOException | RuntimeException failed) {
             android.util.Log.w("AttendanceReport", "PDF export failed", failed);
-            AppNotice.makeText(this, "Không lưu được file PDF", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Không lưu được tệp PDF", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -927,7 +931,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 new String[]{currentSubjectId}
         )) {
             if (countCursor.moveToFirst() && textRecordCount != null) {
-                textRecordCount.setText("Số bản ghi điểm danh: " + countCursor.getInt(0));
+                localRecordCount = "Số bản ghi điểm danh: " + countCursor.getInt(0);
+                textRecordCount.setText(localRecordCount);
             }
         }
     }
@@ -937,9 +942,33 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         isFileExported = false;
 
         loadAttendanceRecords();
+        refreshServerSummary();
         if (subTabLayout.getSelectedTabPosition() == 0) {
             calculateAndShowChart();
         }
+    }
+
+    private void refreshServerSummary() {
+        if (summaryCall != null) summaryCall.cancel();
+        serverSummary = null;
+        if (textRecordCount == null || !isOnlineReport()) return;
+        textRecordCount.setText("Trên máy · " + localRecordCount);
+        if (!TermApi.allowed(this, currentSubjectId, false) || !ensureReportAccess()) return;
+        final String path;
+        try {
+            path = SubjectRemote.summaryPath(filterStartDate, filterEndDate);
+        } catch (IllegalArgumentException invalidRange) {
+            return;
+        }
+        summaryCall = TermApi.request(this, currentSubjectId, path, null, (data, error) -> {
+            if (isFinishing() || isDestroyed() || data == null || !ensureReportAccess()) return;
+            try {
+                serverSummary = new SubjectRemote.Summary(currentSubjectId, data);
+                textRecordCount.setText(serverSummary.label());
+            } catch (org.json.JSONException invalid) {
+                // Keep the labelled, locally synchronized count when the response is incomplete.
+            }
+        });
     }
 
     private AttendanceTimeUtils.TimeWindow reportTimeWindow;
@@ -1234,6 +1263,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         if (sessionDates.isEmpty()) {
             if (txtNoChartDataMessage != null) txtNoChartDataMessage.setText(ignoredHere > 0
                     ? "Buổi này đã được loại khỏi thống kê.\nMở ⋮ > Các buổi đã điểm danh để khôi phục."
+                    : isOnlineReport() ? "Chưa có dữ liệu trên máy để phân tích đúng giờ và đi muộn."
                     : "Không có dữ liệu điểm danh cho thời gian này.");
             pieChartAttendance.setVisibility(View.GONE);
             if (txtNoChartDataMessage != null) txtNoChartDataMessage.setVisibility(View.VISIBLE);
@@ -1327,6 +1357,8 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 + (globalExcusedCount > 0 && ignoredHere > 0 ? "\n" : "")
                 + (ignoredHere > 0 ? "Đã loại " + ignoredHere + " buổi quét nhầm khỏi thống kê" : "");
         if (adjustments != null) {
+            if (isOnlineReport()) notes = "Biểu đồ theo dữ liệu trên máy."
+                    + (notes.isEmpty() ? "" : "\n" + notes);
             adjustments.setText(notes);
             adjustments.setVisibility(notes.isEmpty() ? View.GONE : View.VISIBLE);
         }
@@ -1487,6 +1519,16 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void showStudentStatsDialog(AttendanceRecord record) {
+        if (isOnlineReport() && !ensureReportAccess()) return;
+        if (serverSummary != null && isOnlineReport()) {
+            String stats = serverSummary.students.get(record.getStudentId());
+            new AlertDialog.Builder(this).setTitle(record.getFullName())
+                    .setMessage("MSSV: " + record.getStudentId() + "\n" + btnSelectDateRange.getText()
+                            + "\n\n" + (stats == null ? "Không có trong báo cáo chuyên cần hiện tại."
+                            : stats + "\nSố buổi đã kết thúc: " + serverSummary.sessions))
+                    .setPositiveButton("Đóng", null).show();
+            return;
+        }
         int onTimeCount;
         int lateCount;
         int absentCount;
@@ -1988,7 +2030,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             e.printStackTrace();
-            AppNotice.makeText(this, "Lỗi khi đọc file CSV!", Toast.LENGTH_SHORT).show();
+            AppNotice.makeText(this, "Lỗi khi đọc tệp CSV!", Toast.LENGTH_SHORT).show();
         }
     }
 

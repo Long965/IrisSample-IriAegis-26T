@@ -9,14 +9,14 @@
     <!-- Secondary Colors -->
 
     <!-- Background Colors -->
-    <color name="colorBackground">#F5F7FA</color>
+    <color name="colorBackground">#F4FAF7</color>
     <color name="colorSurface">#FFFFFF</color>
     <color name="colorCard">#FFFFFF</color>
 
     <!-- Text Colors -->
     <color name="colorTextPrimary">#172F3D</color>
     <color name="colorTextSecondary">#526675</color>
-    <color name="colorTextHint">#667C8A</color>
+    <color name="colorTextHint">#5E7381</color>
 
     <!-- Status Colors -->
     <color name="colorSuccess">#237A50</color>

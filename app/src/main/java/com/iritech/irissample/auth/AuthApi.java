@@ -14,6 +14,11 @@ public interface AuthApi {
             @Body LoginRequest request
     );
 
+    @retrofit2.http.Multipart
+    @POST("api/v1/auth/face-verify")
+    Call<LoginResponse> verifyFace(@Header("Authorization") String challenge,
+                                   @retrofit2.http.Part okhttp3.MultipartBody.Part image);
+
     @GET("api/v1/auth/me")
     Call<MeResponse> getCurrentUser(
             @Header("Authorization") String token

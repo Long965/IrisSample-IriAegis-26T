@@ -172,18 +172,23 @@ public class StudentDetailLifecycleRobolectricTest {
 
     @Test public void localProfileShowsNoAccountProvisioning() throws Exception {
         launch("S1", EMAIL); loaded();
-        assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        assertTrue(content().contains(controller.get().getString(R.string.feature_student_account_online)));
         assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
     }
 
     @Test @Config(application = android.app.Application.class)
-    public void onlineProfileShowsNoAccountProvisioning() throws Exception {
+    public void onlineProfileShowsAccountProvisioningForSuperAdmin() throws Exception {
         com.iritech.irissample.sync.data.AndroidSyncPrefs online =
                 new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
         online.setServerMode(true); online.setAuthToken("synthetic-profile-access");
         assertFalse(launch("S1", EMAIL).isFinishing()); loaded();
-        assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
+        assertTrue(content().contains(controller.get().getString(R.string.student_account_title)));
         assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        click(controller.get().getString(R.string.student_account_title));
+        Intent next = Shadows.shadowOf(controller.get()).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(StudentAccountActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("S1", next.getStringExtra("student_id"));
     }
 
     @Test public void historyFiltersBeforePagingAndRetainsWithdrawnCourseById() throws Exception {

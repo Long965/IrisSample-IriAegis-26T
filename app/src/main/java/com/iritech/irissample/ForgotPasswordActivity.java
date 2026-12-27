@@ -262,7 +262,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         editTextResetCode.setError(null);
         editTextResetCode.setVisibility(email == null ? View.GONE : View.VISIBLE);
         buttonVerifyResetCode.setVisibility(email == null ? View.GONE : View.VISIBLE);
-        buttonSendResetLink.setText(email == null ? "Gửi mã đặt lại mật khẩu" : "Gửi lại yêu cầu");
+        buttonSendResetLink.setText(email == null ? "Gửi mã" : "Gửi lại yêu cầu");
     }
 
     private void sendResetLink() {

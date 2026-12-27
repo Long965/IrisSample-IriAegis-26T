@@ -7,7 +7,7 @@ import android.os.Looper;
 import android.os.Bundle;
 import android.widget.*;
 import com.iritech.irissample.database.face.FaceDatabase;
-import com.iritech.irissample.database.face.FaceSimilarityCalculator;
+import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.worker.SyncWorkScheduler;
 import java.io.File;
@@ -76,7 +76,7 @@ public class ProfileSaveRobolectricTest {
         staged = File.createTempFile("temp_avatar_", ".jpg", FacePhotoFiles.directory(context, "admins"));
         Files.write(staged.toPath(), new byte[]{1, 2, 3, 4});
         set("photoPath", staged.getAbsolutePath());
-        float[] synthetic = new float[FaceSimilarityCalculator.VECTOR_DIMENSION]; synthetic[0] = 1;
+        float[] synthetic = new float[Mbf512SimilarityCalculator.VECTOR_DIMENSION]; synthetic[0] = 1;
         set("pendingFaceEmbedding", synthetic);
         worker = (ExecutorService) get("faceWorker");
     }

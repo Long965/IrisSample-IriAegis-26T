@@ -146,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        for (int heading : new int[]{R.id.homeToday, R.id.homeScope, R.id.homeQuick}) {
+        for (int heading : new int[]{R.id.homeScope, R.id.homeQuick}) {
             androidx.core.view.ViewCompat.setAccessibilityHeading(findViewById(heading), true);
         }
 
@@ -467,6 +467,13 @@ public class MainActivity extends AppCompatActivity {
         greeting.setText(android.text.TextUtils.isEmpty(currentUserName)
                 ? getString("SUPER_ADMIN".equals(currentUserRole) ? R.string.hello_admin : R.string.hello_teacher)
                 : getString(R.string.hello_user, currentUserName));
+        String role = getString("SUPER_ADMIN".equals(currentUserRole) ? R.string.me_role_admin : R.string.me_role_teacher);
+        boolean named = !android.text.TextUtils.isEmpty(currentUserName);
+        this.<IrisRing>findViewById(R.id.personRing).show(40, 40, IrisRing.initials(named ? currentUserName : role), "");
+        this.<TextView>findViewById(R.id.personName).setText(named ? currentUserName : role);
+        TextView roleLine = findViewById(R.id.personRole);
+        roleLine.setText(role);
+        roleLine.setVisibility(named ? View.VISIBLE : View.GONE);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
@@ -592,6 +599,7 @@ public class MainActivity extends AppCompatActivity {
         int selectedNav = selectedTab == 1 ? R.id.navCourses
                 : selectedTab == 2 ? R.id.navMe : R.id.navHome;
         FeatureUi.markActiveNav(this, selectedNav);
+        FeatureUi.inkHeader(this, findViewById(R.id.toolbar), selectedTab != 1);
         findViewById(R.id.openBackup).setVisibility(
                 "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
         meBack.setEnabled(selectedTab != 0);

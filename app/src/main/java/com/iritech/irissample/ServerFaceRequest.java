@@ -96,6 +96,36 @@ public final class ServerFaceRequest extends AndroidViewModel {
         if (!isUploading()) state.setValue(new State(Phase.IDLE, null));
     }
 
+    void identify(String subjectId, File photo) {
+        this.<JsonObject>submit(photo, true, (repository, callback) -> repository.identifyFace(subjectId, photo, callback),
+                response -> null, null, response -> identified(response, subjectId));
+    }
+
+    static State identified(JsonObject data, String subjectId) {
+        try {
+            if (data == null || data.has("error") && !data.get("error").isJsonNull()
+                    || !subjectId.equals(data.get("subject_id").getAsString())) return null;
+            String status = data.get("status").getAsString();
+            boolean duplicate = "already_exists".equals(status);
+            if (!duplicate && !"created".equals(status)
+                    || !data.get("created").getAsJsonPrimitive().isBoolean()
+                    || !data.get("already_checked_in").getAsJsonPrimitive().isBoolean()
+                    || data.get("created").getAsBoolean() == duplicate
+                    || data.get("already_checked_in").getAsBoolean() != duplicate) return null;
+            String id = data.get("student_id").getAsString().trim();
+            String date = data.get("checkin_date").getAsString();
+            String time = data.get("checkin_time").getAsString();
+            if (id.isEmpty() || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+                    || !time.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}")) return null;
+            return new State(Phase.SUCCESS, duplicate ? ALREADY : CHECKIN_SUCCESS, id, time,
+                    date.substring(8) + "/" + date.substring(5,7) + "/" + date.substring(0,4));
+        } catch (RuntimeException malformed) {
+            return null;
+        }
+    }
+
+    static final String ALREADY = "Đã điểm danh trước đó";
+
     void checkIn(String studentId, String subjectId, File photo) {
         Date now = new Date();
         TimeZone vietnam = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
@@ -114,7 +144,21 @@ public final class ServerFaceRequest extends AndroidViewModel {
                 (repository, callback) -> repository.checkinFaceOnline(
                         studentId, subjectId, time, date, uuid, photo, callback),
                 response -> checkinError(response, studentId),
-                new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, displayDateFormat.format(now)));
+                null, response -> {
+                    if (response == null || !response.consistentWith(studentId, subjectId)) return null;
+                    String originalDate = response.getCheckinDate();
+                    String originalTime = response.getCheckinTime();
+                    if (!response.isDuplicate() && originalDate == null && originalTime == null) {
+                        // Legacy matched-only replies have no server receipt.
+                        return new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, displayDateFormat.format(now));
+                    }
+                    if (originalDate == null || originalTime == null
+                            || !originalDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+                            || !originalTime.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2})?")) return null;
+                    return new State(Phase.SUCCESS, response.isDuplicate() ? ALREADY : CHECKIN_SUCCESS,
+                            studentId, originalTime, originalDate.substring(8) + "/"
+                            + originalDate.substring(5, 7) + "/" + originalDate.substring(0, 4));
+                });
     }
 
     void register(String id, String name, String email, String phone, String subjectId, String password, File photo) {
@@ -147,6 +191,13 @@ public final class ServerFaceRequest extends AndroidViewModel {
 
     private <T> void submit(File photo, boolean checkin, Upload<T> upload, ResponseError<T> responseError,
                             State success) {
+        submit(photo, checkin, upload, responseError, success, null);
+    }
+
+    private interface SuccessMapper<T> { State get(T data); }
+
+    private <T> void submit(File photo, boolean checkin, Upload<T> upload, ResponseError<T> responseError,
+                            State success, SuccessMapper<T> mapper) {
         if (isUploading() || cleared) {
             if (checkin && photo != null && !ownsPhoto(photo.getPath())) FacePhotoFiles.deleteTemp(photo.getPath());
             return;
@@ -174,7 +225,11 @@ public final class ServerFaceRequest extends AndroidViewModel {
                     ? repositoryOverride : new ServerModeRepository(getApplication());
             upload.send(repository, new ServerModeRepository.ApiCallback<T>() {
                 @Override public void onSuccess(T response) {
-                    main.post(() -> complete(photo, checkin, session, serverUrl, responseError.get(response), success));
+                    main.post(() -> {
+                        State result = mapper == null ? success : mapper.get(response);
+                        complete(photo, checkin, session, serverUrl,
+                                result == null ? INVALID_RESPONSE : responseError.get(response), result);
+                    });
                 }
 
                 @Override public void onError(String message, String code) {
@@ -234,7 +289,14 @@ public final class ServerFaceRequest extends AndroidViewModel {
     /** Thong bao theo ma loi that cua server; null neu khong biet de dung cach cu. */
     private static String serverReason(String serverCode, boolean checkin) {
         if (serverCode == null) return null;
+        String hint = com.iritech.irissample.network.ApiError.faceHint(serverCode);
+        if (hint != null) return hint;
         switch (serverCode) {
+            case "FACE_NOT_REGISTERED":
+                return "Chưa có mẫu khuôn mặt R50 hợp lệ. Hãy đăng ký hoặc cập nhật khuôn mặt.";
+            case "NOT_CLASS_TIME":
+                return "Ngoài giờ điểm danh. Hãy kiểm tra lịch học của môn.";
+            case "FACE_NOT_MATCHED":
             case "FACE_MISMATCH":
             case "FACE_VERIFICATION_FAILED":
             case "AMBIGUOUS_MATCH":
@@ -289,7 +351,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
             case "HTTP_422": return checkin ? MISMATCH : "Dữ liệu đăng ký không hợp lệ.";
             case "HTTP_503": return SERVER_BUSY;
             case "HTTP_400": fallback = checkin ? "Dữ liệu điểm danh không hợp lệ." : "Dữ liệu đăng ký không hợp lệ."; break;
-            case "HTTP_409": fallback = checkin ? "Bản ghi điểm danh đã tồn tại. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên máy chủ."; break;
+            case "HTTP_409": fallback = checkin ? "Chưa xác nhận được điểm danh. Hãy tải lại danh sách." : "Mã sinh viên đã tồn tại trên máy chủ."; break;
             case "HTTP_401": fallback = AUTH_REQUIRED; break;
             case "HTTP_403": fallback = "Tài khoản không có quyền thực hiện thao tác này trên máy chủ."; break;
             case "HTTP_404": fallback = "Không tìm thấy dữ liệu hoặc chức năng trên máy chủ."; break;

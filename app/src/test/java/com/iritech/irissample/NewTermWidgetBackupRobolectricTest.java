@@ -137,7 +137,7 @@ public class NewTermWidgetBackupRobolectricTest {
         NextClassWidget.signedIn(context, OWNER);
         SmartSchedulePlanner.Occurrence next = NextClassWidget.next(context, monday);
         assertEquals("CNTT-101", next.course.id);
-        assertEquals("Hôm nay, 07:00 – 09:00", NextClassWidget.time(next, monday));
+        assertEquals("Hôm nay\n07:00 – 09:00", NextClassWidget.time(next, monday));
         assertFalse(NextClassWidget.time(next, monday - 24 * 3600_000L).startsWith("Hôm nay"));
 
         AccessPolicy.signOut(); // phiên hết hạn: lịch vẫn còn

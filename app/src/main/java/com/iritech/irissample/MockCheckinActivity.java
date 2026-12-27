@@ -298,7 +298,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             checkinStudentWithTime(student, position, time);
         });
         
-        builder.setNeutralButton("Random", (dialog, which) -> {
+        builder.setNeutralButton("Ngẫu nhiên", (dialog, which) -> {
             String randomTime = generateRandomTime();
             checkinStudentWithTime(student, position, randomTime);
         });
@@ -387,8 +387,7 @@ public class MockCheckinActivity extends AppCompatActivity {
             successCount++;
         }
         
-        AppNotice.makeText(this, "Đã random điểm danh " + successCount + " sinh viên!\n" +
-                      "(Có người sớm, đúng giờ, muộn - data thực tế)", 
+        AppNotice.makeText(this, "Đã điểm danh thử cho " + successCount + " sinh viên với giờ ngẫu nhiên.",
                       Toast.LENGTH_LONG).show();
     }
     

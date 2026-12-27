@@ -32,7 +32,7 @@ final class StudentCsvParser {
     static Result parse(BufferedReader reader) throws IOException {
         BoundedLines lines = new BoundedLines(reader);
         String header = lines.readLine(1);
-        if (header == null) throw new IllegalArgumentException("File CSV rỗng");
+        if (header == null) throw new IllegalArgumentException("Tệp CSV rỗng");
         StudentCsvReader.requireUncorrupted(header);
         if (header.startsWith("\uFEFF")) header = header.substring(1);
         List<String> columns = fields(header);
@@ -40,7 +40,7 @@ final class StudentCsvParser {
         for (int i = 0; i < columns.size(); i++) {
             String column = columns.get(i).trim().toLowerCase(java.util.Locale.ROOT);
             if (index.put(column, i) != null) {
-                throw new IllegalArgumentException("File CSV có cột trùng tên: " + column);
+                throw new IllegalArgumentException("Tệp CSV có cột trùng tên: " + column);
             }
         }
         if (!index.containsKey("student_id") || !index.containsKey("full_name")) {

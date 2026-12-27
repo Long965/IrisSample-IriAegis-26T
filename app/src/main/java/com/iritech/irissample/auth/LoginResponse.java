@@ -5,6 +5,19 @@ import com.google.gson.annotations.SerializedName;
 
 public class LoginResponse {
 
+    @SerializedName("requires_face_verification")
+    boolean requiresFaceVerification;
+
+    @SerializedName("face_verify_token")
+    String faceVerifyToken;
+
+    @SerializedName("admin_id")
+    String verifiedAdminId;
+
+    boolean verified;
+    boolean matched;
+    String status;
+
     @SerializedName("access_token")
     public String accessToken;
 

@@ -31,6 +31,31 @@ public final class ApiError {
         }
     }
 
+    public static String faceReason(Parsed error) {
+        if ("FACE_QUALITY_FAILED".equals(error.code) && error.details != null) {
+            JsonElement reason = error.details.get("reason");
+            if (reason != null && reason.isJsonPrimitive()) {
+                String value = reason.getAsString();
+                if (faceHint(value) != null) return value;
+            }
+        }
+        return error.code;
+    }
+
+    public static String faceHint(String code) {
+        switch (code == null ? "" : code) {
+            case "MASK_DETECTED": return "Hãy tháo khẩu trang và chụp lại.";
+            case "FACE_OCCLUDED": return "Hãy để toàn bộ khuôn mặt trong khung hình và bỏ vật che mặt.";
+            case "BLURRY": return "Ảnh bị mờ. Hãy giữ yên máy và chụp lại.";
+            case "SPOOF_DETECTED": return "Không xác nhận được người thật. Hãy nhìn trực tiếp vào camera.";
+            case "MULTIPLE_FACES": return "Chỉ để một người trong khung hình.";
+            case "FACE_NOT_DETECTED": return "Không thấy khuôn mặt. Hãy nhìn thẳng vào camera.";
+            case "FACE_QUALITY_FAILED": return "Ảnh chưa đạt chất lượng. Hãy chụp lại ở nơi đủ sáng.";
+            case "FACE_SERVICE_ERROR": return "Dịch vụ xác thực khuôn mặt tạm thời không khả dụng. Hãy thử lại sau.";
+            default: return null;
+        }
+    }
+
     private static final Parsed EMPTY = new Parsed("", "", null);
 
     public static Parsed parse(String body) {

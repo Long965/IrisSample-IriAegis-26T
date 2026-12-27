@@ -5,6 +5,7 @@ import android.content.Context;
 
 import com.google.gson.JsonParseException;
 import com.google.gson.stream.MalformedJsonException;
+import com.iritech.irissample.network.ApiError;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import com.iritech.irissample.sync.api.SyncApiFactory;
 
@@ -12,6 +13,8 @@ import java.net.SocketTimeoutException;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -23,6 +26,8 @@ public class AuthRepository {
     private final AuthApi authApi;
     private final AuthTokenStore tokens = new AuthTokenStore.Memory();
     private LoginResponse pendingIdentity;
+    private LoginResponse faceChallenge;
+    private Call<LoginResponse> verification;
 
     public AuthRepository(Context context) {
 
@@ -40,6 +45,7 @@ public class AuthRepository {
         serverUrl = SyncApiFactory.normalizeAndValidateBaseUrl(serverUrl);
 
         OkHttpClient client = new OkHttpClient.Builder()
+                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
                 .writeTimeout(20, TimeUnit.SECONDS)
@@ -69,6 +75,7 @@ public class AuthRepository {
             LoginCallback callback
     ) {
 
+        discard();
         LoginRequest request = new LoginRequest(email, password);
 
         authApi.login(request).enqueue(new Callback<LoginResponse>() {
@@ -81,6 +88,18 @@ public class AuthRepository {
 
                 LoginResponse body = response.body();
 
+                if (body != null && (body.requiresFaceVerification || present(body.faceVerifyToken))) {
+                    if (response.code() == 200 && body.requiresFaceVerification && body.admin != null
+                            && validIdentity(body) && present(body.faceVerifyToken)
+                            && !present(body.accessToken) && !present(body.refreshToken)) {
+                        faceChallenge = body;
+                        callback.onFaceRequired(body.admin.adminId);
+                    } else {
+                        discard();
+                        callback.onError("Phiên xác thực khuôn mặt không hợp lệ. Hãy đăng nhập lại.");
+                    }
+                    return;
+                }
                 if (response.isSuccessful()
                         && body != null
                         && body.accessToken != null
@@ -109,10 +128,65 @@ public class AuthRepository {
     }
 
     public interface LoginCallback {
+        default void onFaceRequired(String adminId) {
+            onError("Cần xác thực khuôn mặt trước khi đăng nhập.");
+        }
         void onSuccess(LoginResponse response);
         void onError(String message);
     }
 
+
+    private static boolean present(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    /** Consume a challenge once. Only a confirmed identity can proceed to /auth/me. */
+    public void verifyFace(byte[] jpeg, LoginCallback callback) {
+        LoginResponse challenge = faceChallenge;
+        faceChallenge = null;
+        if (challenge == null || jpeg == null || jpeg.length == 0 || jpeg.length > 5 * 1024 * 1024) {
+            callback.onError("Phiên xác thực hoặc ảnh không hợp lệ. Hãy đăng nhập lại.");
+            return;
+        }
+        RequestBody image = RequestBody.create(okhttp3.MediaType.parse("image/jpeg"),
+                okio.ByteString.of(jpeg));
+        verification = authApi.verifyFace("Bearer " + challenge.faceVerifyToken,
+                MultipartBody.Part.createFormData("image", "face.jpg", image));
+        verification.enqueue(new Callback<LoginResponse>() {
+            @Override public void onResponse(Call<LoginResponse> call, Response<LoginResponse> response) {
+                if (call != verification) return;
+                verification = null;
+                LoginResponse result = response.body();
+                LoginResponse.AdminInfo expected = challenge.admin;
+                if (response.code() != 200 || result == null || result.requiresFaceVerification
+                        || !result.verified || !result.matched || !"MATCHED".equals(result.status)
+                        || result.admin == null || !validIdentity(result)
+                        || !expected.adminId.equals(result.verifiedAdminId)
+                        || !expected.adminId.equals(result.admin.adminId)
+                        || !expected.email.equals(result.admin.email) || !expected.role.equals(result.admin.role)
+                        || !present(result.accessToken) || !present(result.refreshToken)
+                        || challenge.faceVerifyToken.equals(result.accessToken)
+                        || challenge.faceVerifyToken.equals(result.refreshToken)) {
+                    discard();
+                    String hint = ApiError.faceHint(ApiError.faceReason(ApiError.parse(response)));
+                    callback.onError(hint != null ? hint : response.code() == 429 ? loginError(429)
+                            : "Không xác thực được khuôn mặt. Vui lòng đăng nhập lại.");
+                    return;
+                }
+                pendingIdentity = result;
+                tokens.setAuthToken(result.accessToken);
+                tokens.setRefreshToken(result.refreshToken);
+                callback.onSuccess(result);
+            }
+
+            @Override public void onFailure(Call<LoginResponse> call, Throwable failure) {
+                if (call != verification) return;
+                verification = null;
+                discard();
+                callback.onError(loginFailure(failure));
+            }
+        });
+    }
 
     public void getCurrentUser(MeCallback callback) {
 
@@ -157,7 +231,13 @@ public class AuthRepository {
 
     public String getAccessToken() { return tokens.getAuthToken(); }
     public String getRefreshToken() { return tokens.getRefreshToken(); }
-    public void discard() { pendingIdentity = null; tokens.clearAuthSession(); }
+    public void discard() {
+        if (verification != null) verification.cancel();
+        verification = null;
+        faceChallenge = null;
+        pendingIdentity = null;
+        tokens.clearAuthSession();
+    }
 
     private static boolean validIdentity(LoginResponse body) {
         if (body.student != null) return body.admin == null && body.student.isValid();

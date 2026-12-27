@@ -138,13 +138,11 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
         boolean isFlagged = AttendanceRecord.STATUS_ABSENT.equals(currentDisplayStatus)
                 && record.getAbsentSessionCount() >= ABSENT_HIGHLIGHT_THRESHOLD;
 
-        if (isFlagged) {
-            holder.textFullName.setText(record.getFullName() + "  ⚠");
-            holder.textFullName.setTextColor(COLOR_ABSENT);
-        } else {
-            holder.textFullName.setText(record.getFullName());
-            holder.textFullName.setTextColor(ContextCompat.getColor(context, R.color.colorTextPrimary));
-        }
+        holder.textFullName.setText(record.getFullName());
+        holder.textFullName.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                isFlagged ? R.drawable.ic_warning : 0, 0, 0, 0);
+        holder.textFullName.setTextColor(isFlagged ? COLOR_ABSENT
+                : ContextCompat.getColor(context, R.color.colorTextPrimary));
     }
 
     /**
@@ -152,6 +150,7 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
      */
     private void bindDailyRow(ViewHolder holder, AttendanceRecord record) {
         holder.textFullName.setText(record.getFullName());
+        holder.textFullName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
         holder.textFullName.setTextColor(ContextCompat.getColor(context, R.color.colorTextPrimary));
 
         if (holder.textSessionFraction != null) {

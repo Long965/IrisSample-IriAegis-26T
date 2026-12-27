@@ -31,10 +31,10 @@
     <string name="roster_csv_open">Mở tùy chọn nhập, xuất CSV</string>
     <string name="roster_csv_close">Thu gọn tùy chọn CSV</string>
     <string name="roster_csv_import">Nhập CSV</string>
-    <string name="roster_csv_template">Tải file mẫu</string>
+    <string name="roster_csv_template">Tải mẫu</string>
     <string name="student_roster_export_title">Xuất CSV</string>
     <string name="student_roster_export">Xuất toàn bộ kết quả đã lọc (%1$d SV)</string>
-    <string name="student_roster_busy">Đang xuất danh sách…</string>
+    <string name="student_roster_busy">Đang xuất</string>
     <string name="student_roster_saved">Đã lưu danh sách sinh viên CSV</string>
     <string name="student_roster_failed">Không thể xuất danh sách. Kiểm tra phiên, quyền truy cập và nơi lưu rồi thử lại.</string>
     <string name="student_roster_interrupted">Lần xuất trước bị gián đoạn. Hãy chọn xuất lại danh sách.</string>

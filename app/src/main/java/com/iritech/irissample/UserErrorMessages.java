@@ -134,7 +134,7 @@ final class UserErrorMessages {
     static String from(Throwable error, String fallback) {
         if (error instanceof ScheduleConflictGuard.Conflict) return error.getMessage();
         if (error instanceof StudentCsvReader.EncodingException)
-            return "Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR;
+            return "Lỗi nhập CSV: " + StudentCsvReader.ENCODING_ERROR;
         return fromValidation(error == null ? null : error.getMessage(), fallback);
     }
 
@@ -143,7 +143,7 @@ final class UserErrorMessages {
         if (message.startsWith("Khuôn mặt đã tồn tại:")) return "Khuôn mặt đã được đăng ký cho tài khoản khác.";
         if (message.startsWith("Khuôn mặt trùng với giảng viên ")
                 || message.startsWith("Khuôn mặt trùng với sinh viên ")) return message;
-        if (message.startsWith("File CSV có cột trùng tên: ")) return message;
+        if (message.startsWith("Tệp CSV có cột trùng tên: ")) return message;
         switch (message) {
             case StudentValidation.NAME_LETTER_REQUIRED:
             case "Thiếu mã hoặc tên sinh viên":
@@ -158,7 +158,7 @@ final class UserErrorMessages {
             case "Khuôn mặt không khớp với tài khoản hiện tại":
             case "Không thể đọc ảnh":
             case "Không thể tạo thư mục ảnh":
-            case "File CSV rỗng":
+            case "Tệp CSV rỗng":
             case "Thiếu cột student_id hoặc full_name":
             case "CSV sai định dạng":
             case "CSV thiếu dấu ngoặc kép":

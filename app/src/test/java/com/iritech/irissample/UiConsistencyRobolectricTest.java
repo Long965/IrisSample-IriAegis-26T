@@ -40,7 +40,9 @@ public class UiConsistencyRobolectricTest {
                 "dialog_student_attendance_stats", "item_admin",
                 "item_email_recipient", "item_attendance_record", "item_instructor_dropdown",
                 "item_instructor_selected", "item_audit_entry", "activity_test", "fragment_subjects",
-                "home_loading", "home_schedule_action", "home_schedule_link", "view_bottom_nav"};
+                "home_loading", "home_schedule_action", "home_schedule_link", "view_bottom_nav",
+                "activity_student_self", "view_student_home", "view_student_courses", "view_student_me",
+                "item_student_course", "item_student_row", "view_iris_person", "item_home_attention"};
         int width = Math.round(320 * context.getResources().getDisplayMetrics().density);
         int height = Math.round(800 * context.getResources().getDisplayMetrics().density);
         for (String name : names) {

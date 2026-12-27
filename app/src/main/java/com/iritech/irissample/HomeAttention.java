@@ -84,7 +84,10 @@ final class HomeAttention {
     private static void row(Activity activity, LinearLayout rows, int icon, String title, String hint,
                             View.OnClickListener onClick) {
         View view = LayoutInflater.from(activity).inflate(R.layout.item_home_attention, rows, false);
-        view.<ImageView>findViewById(R.id.attentionIcon).setImageResource(icon);
+        ImageView image = view.findViewById(R.id.attentionIcon);
+        image.setImageResource(icon);
+        if (icon == R.drawable.ic_warning_note) CourseTone.PEACH.paintIcon(image);
+        else if (icon == R.drawable.ic_modern_people) CourseTone.LAVENDER.paintIcon(image);
         view.<TextView>findViewById(R.id.attentionTitle).setText(title);
         view.<TextView>findViewById(R.id.attentionHint).setText(hint);
         view.setOnClickListener(onClick);
