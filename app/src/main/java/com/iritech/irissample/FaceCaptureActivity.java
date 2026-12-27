@@ -1,7 +1,8 @@
 package com.iritech.irissample;
 
 import com.iritech.irissample.face.FaceAlignmentHelper;
-import com.iritech.irissample.face.Mbf512EmbeddingHelper;
+import com.iritech.irissample.face.FaceModelConfig;
+import com.iritech.irissample.face.Face512EmbeddingExtractor;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -84,7 +85,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     public static final String RESULT_PHOTO_PATH     = "photo_path";
     public static final String RESULT_FACE_MATCHED   = "face_matched";
     public static final String RESULT_FACE_EMBEDDING = "face_embedding";
-    // MBF 512D - chỉ sử dụng khi bật tích hợp MBF
+    // MBF/R50 512D - chỉ sử dụng khi bật tích hợp MBF/R50
     public static final String EXTRA_ENABLE_MBF =
             "enable_mbf";
 
@@ -109,7 +110,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private Camera          camera;
     private FaceDetector    faceDetector;
     private FaceMatchHelper faceMatchHelper;
-    private Mbf512EmbeddingHelper mbf512Helper;
+    private Face512EmbeddingExtractor mbf512Helper;
     private ExecutorService backgroundExecutor;
     private volatile boolean stopped;
     private volatile boolean ready;
@@ -262,12 +263,12 @@ public class FaceCaptureActivity extends AppCompatActivity
         String caller = callingActivity == null ? null : callingActivity.getClassName();
         photoOnly = getIntent().getBooleanExtra(EXTRA_PHOTO_ONLY, false);
         DatabaseHelper accessDb = DatabaseHelper.getInstance(this);
-        // Student Local Mode check-in bắt buộc dùng MBF 512D.
+        // Student Local Mode check-in bắt buộc dùng MBF/R50 512D.
         // Các luồng PhotoOnly/Server Mode không chạy inference cục bộ.
         mbfEnabled = !photoOnly && (
                 getIntent().getBooleanExtra(EXTRA_ENABLE_MBF, false)
                 || (MODE_CHECKIN.equals(mode) && FOLDER_STUDENTS.equals(targetFolder))
-                || FOLDER_ADMINS.equals(targetFolder)   // Admin cung dung MBF 512D
+                || FOLDER_ADMINS.equals(targetFolder)   // Admin cung dung MBF/R50 512D
         );
         boolean allowed = false;
         if (FOLDER_ADMINS.equals(targetFolder)) {
@@ -355,7 +356,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
         }
         if (mbfEnabled) {
-            // MBF cần 5 landmark để căn chỉnh khuôn mặt 112x112.
+            // MBF/R50 cần 5 landmark để căn chỉnh khuôn mặt 112x112.
             optionsBuilder.setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
         }
         faceDetector = FaceDetection.getClient(optionsBuilder.build());
@@ -393,22 +394,31 @@ public class FaceCaptureActivity extends AppCompatActivity
             try {
                 faceMatchHelper = FaceMatchHelper.getInstance(getApplicationContext());
                 if (livenessEnabled) antiSpoofHelper = new AntiSpoofHelper(getApplicationContext());
-                if (mbfEnabled) mbf512Helper = new Mbf512EmbeddingHelper(getApplicationContext());
+                if (mbfEnabled) mbf512Helper = FaceModelConfig.createActiveExtractor(getApplicationContext());
                 FaceRepository repo = FaceRepository.getInstance(this);
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
+                if (MODE_REGISTER.equals(mode)) repo.prepareActiveGallery(mbf512Helper);
+                else repo.prepareActiveReference(entityId, targetFolder, mbf512Helper);
+                boolean r50Active = FaceModelConfig.isR50Active(this);
                 referenceEmbedding = repo.getEmbedding(entityId, targetFolder);
-                if (FOLDER_ADMINS.equals(targetFolder) && referenceEmbedding != null) {
-                    if (Mbf512SimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
-                        // Admin da ghi danh 512D -> doi chieu bang MBF.
+                if (FOLDER_ADMINS.equals(targetFolder)) {
+                    if (r50Active) {
+                        float[] adminR50 = repo.getEmbeddingR50(entityId, targetFolder);
+                        if (Mbf512SimilarityCalculator.isValidEmbedding(adminR50)) {
+                            referenceMbf512Embedding = adminR50;
+                            referenceEmbedding = null;
+                        }
+                    } else if (referenceEmbedding != null && Mbf512SimilarityCalculator.isValidEmbedding(referenceEmbedding)) {
+                        // Admin da ghi danh 512D -> doi chieu bang MBF/R50.
                         referenceMbf512Embedding = referenceEmbedding;
                         referenceEmbedding = null;
                     } // else: admin cu chi co 192D -> van dang nhap bang 192D cho den khi ghi danh lai
                 }
                 if (mbfEnabled && MODE_CHECKIN.equals(mode) && FOLDER_STUDENTS.equals(targetFolder)) {
-                    referenceMbf512Embedding = repo.getEmbedding512(entityId);
+                    referenceMbf512Embedding = repo.getActive512Embedding(entityId, targetFolder);
                     if (!Mbf512SimilarityCalculator.isValidEmbedding(referenceMbf512Embedding)) {
                         throw new IllegalStateException(
-                                "Sinh viên chưa có embedding MBF 512D. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.");
+                                "Sinh viên chưa có embedding 512D phù hợp. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.");
                     }
                 }
                 if (mode == null && FaceSimilarityCalculator.isValidEmbedding(referenceEmbedding)
@@ -440,7 +450,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 });
             } catch (Exception | LinkageError e) {
                 Log.e(TAG, "Face initialization failed", e);
-                String missingMbf = "Sinh viên chưa có embedding MBF 512D. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.";
+                String missingMbf = "Sinh viên chưa có embedding MBF/R50 512D. Cần cập nhật/ghi danh lại khuôn mặt trước khi điểm danh.";
                 String message = missingMbf.equals(e.getMessage()) ? missingMbf
                         : "Không thể xử lý khuôn mặt. Vui lòng thử lại.";
                 runOnUiThread(() -> {
@@ -474,7 +484,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     try {
                         mbf512Helper.close();
                     } catch (Exception e) {
-                        Log.e(TAG, "MBF helper close failed", e);
+                        Log.e(TAG, "MBF/R50 helper close failed", e);
                     } finally {
                         mbf512Helper = null;
                     }
@@ -872,19 +882,19 @@ public class FaceCaptureActivity extends AppCompatActivity
         try {
             if (mbfEnabled && Mbf512SimilarityCalculator.isValidEmbedding(referenceMbf512Embedding)) {
                 // Crop hiện tại đã chứa riêng khuôn mặt; phát hiện lại 5 landmark
-                // trên crop để căn chỉnh đúng hệ tọa độ trước khi chạy MBF.
+                // trên crop để căn chỉnh đúng hệ tọa độ trước khi chạy MBF/R50.
                 List<Face> matchFaces = Tasks.await(
                         faceDetector.process(InputImage.fromBitmap(currentFaceCrop, 0)));
                 if (matchFaces == null || matchFaces.size() != 1) {
-                    throw new IllegalArgumentException("Không xác định được khuôn mặt để đối chiếu MBF");
+                    throw new IllegalArgumentException("Không xác định được khuôn mặt để đối chiếu MBF/R50");
                 }
                 List<PointF> points = extractMbfLandmarks(matchFaces.get(0));
                 if (points == null) {
-                    throw new IllegalArgumentException("Không đủ 5 landmark để đối chiếu MBF");
+                    throw new IllegalArgumentException("Không đủ 5 landmark để đối chiếu MBF/R50");
                 }
                 alignedForMatch = FaceAlignmentHelper.align(currentFaceCrop, points);
-                matched = FaceVerification.matchesMbf512(
-                        mbf512Helper, referenceMbf512Embedding, alignedForMatch);
+                matched = FaceVerification.matches512(
+                        mbf512Helper, referenceMbf512Embedding, alignedForMatch, FaceModelConfig.getMatchThreshold(this));
             } else {
                 matched = FaceVerification.matches(faceMatchHelper, referenceEmbedding, currentFaceCrop);
             }
@@ -1553,7 +1563,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     Bitmap alignedFace = null;
 
                     try {
-                        // MBF cần ảnh đã căn chỉnh theo 5 landmarks.
+                        // MBF/R50 cần ảnh đã căn chỉnh theo 5 landmarks.
                         if (mbfEnabled) {
                             List<PointF> landmarks =
                                     extractMbfLandmarks(detectedFace);
@@ -1765,13 +1775,13 @@ public class FaceCaptureActivity extends AppCompatActivity
                 );
             }
 
-            // Model mới: MBF 512D.
+            // Model mới: MBF/R50 512D.
             float[] mbfEmbedding = null;
 
             if (mbfEnabled) {
                 if (mbf512Helper == null || alignedFace == null) {
                     throw new IllegalStateException(
-                            "MBF chưa được khởi tạo hoặc ảnh căn chỉnh bị thiếu"
+                            "MBF/R50 chưa được khởi tạo hoặc ảnh căn chỉnh bị thiếu"
                     );
                 }
 
@@ -1781,7 +1791,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 if (mbfEmbedding == null
                         || mbfEmbedding.length != 512) {
                     throw new IllegalStateException(
-                            "Embedding MBF không hợp lệ"
+                            "Embedding MBF/R50 không hợp lệ"
                     );
                 }
             }
@@ -1789,39 +1799,39 @@ public class FaceCaptureActivity extends AppCompatActivity
             FaceRepository repo = FaceRepository.getInstance(this);
             if (mbfEnabled && FOLDER_STUDENTS.equals(targetFolder)) {
                 if (!Mbf512SimilarityCalculator.isValidEmbedding(mbfEmbedding)) {
-                    throw new IllegalArgumentException("Embedding MBF 512D không hợp lệ");
+                    throw new IllegalArgumentException("Embedding MBF/R50 512D không hợp lệ");
                 }
 
-                float[] previousMbf = repo.getEmbedding512(entityId);
+                float[] previousMbf = repo.getActive512Embedding(entityId,targetFolder);
                 if (Mbf512SimilarityCalculator.isValidEmbedding(previousMbf)) {
-                    if (!Mbf512SimilarityCalculator.isMatch(previousMbf, mbfEmbedding)) {
-                        throw new IllegalArgumentException("Khuôn mặt MBF không khớp với sinh viên hiện tại");
+                    if (!Mbf512SimilarityCalculator.isMatch(previousMbf, mbfEmbedding, FaceModelConfig.getMatchThreshold(this))) {
+                        throw new IllegalArgumentException("Khuôn mặt MBF/R50 không khớp với sinh viên hiện tại");
                     }
                 } else {
-                    // Tương thích hồ sơ legacy chưa có MBF: chỉ xác minh 192D
+                    // Tương thích hồ sơ legacy chưa có MBF/R50: chỉ xác minh 192D
                     // với 192D cũ, không bao giờ so sánh chéo hai model.
                     float[] previousLegacy = repo.getEmbedding(entityId, targetFolder);
                     if (FaceSimilarityCalculator.isValidEmbedding(previousLegacy)
                             && !FaceSimilarityCalculator.isMatch(previousLegacy, currentEmbedding)) {
                         throw new IllegalArgumentException(
-                                "Hồ sơ cũ chưa có MBF và khuôn mặt mới không khớp dữ liệu cũ");
+                                "Hồ sơ cũ chưa có MBF/R50 và khuôn mặt mới không khớp dữ liệu cũ");
                     }
                 }
 
                 DuplicateCheckResult duplicateMbf =
-                        repo.checkDuplicateFaceMbf512(mbfEmbedding, entityId);
+                        repo.checkDuplicateActive512(mbfEmbedding,"students",entityId);
                 if (duplicateMbf.isDuplicate()) {
                     showDuplicateFace(duplicateMbf);
                     return;
                 }
             } else if (mbfEnabled && FOLDER_ADMINS.equals(targetFolder)) {
-                // Admin: luu 512D MBF. Khong bao gio so sanh cheo 192D voi 512D.
+                // Admin: luu 512D MBF/R50. Khong bao gio so sanh cheo 192D voi 512D.
                 if (!Mbf512SimilarityCalculator.isValidEmbedding(mbfEmbedding)) {
-                    throw new IllegalArgumentException("Embedding MBF 512D không hợp lệ");
+                    throw new IllegalArgumentException("Embedding MBF/R50 512D không hợp lệ");
                 }
-                float[] previousAdmin = repo.getEmbedding(entityId, targetFolder);
+                float[] previousAdmin = repo.getActive512Embedding(entityId, targetFolder);
                 if (Mbf512SimilarityCalculator.isValidEmbedding(previousAdmin)) {
-                    if (!Mbf512SimilarityCalculator.isMatch(previousAdmin, mbfEmbedding)) {
+                    if (!Mbf512SimilarityCalculator.isMatch(previousAdmin, mbfEmbedding, FaceModelConfig.getMatchThreshold(this))) {
                         throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                     }
                 } else if (FaceSimilarityCalculator.isValidEmbedding(previousAdmin)
@@ -1829,7 +1839,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                     // Admin cu (192D) nang cap len 512D: xac minh cung model 192D truoc.
                     throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 }
-                DuplicateCheckResult duplicateAdmin = repo.checkDuplicateFace(mbfEmbedding, "admins", entityId);
+                DuplicateCheckResult duplicateAdmin = repo.checkDuplicateActive512(mbfEmbedding, "admins", entityId);
                 if (duplicateAdmin.isDuplicate()) {
                     showDuplicateFace(duplicateAdmin);
                     return;
@@ -1938,7 +1948,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         savePhotoAndReturn(bitmap, embedding, null, session);
     }
 
-    // Luồng đăng ký trả về cả vector 192D và MBF 512D.
+    // Luồng đăng ký trả về cả vector 192D và MBF/R50 512D.
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, float[] mbfEmbedding)
             throws IOException {
         savePhotoAndReturn(bitmap, embedding, mbfEmbedding, recognitionGate.session());
@@ -1947,6 +1957,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, float[] mbfEmbedding,
                                     long session) throws IOException {
         if (isAutoCheckinMode && !recognitionGate.allows(session)) return;
+        String capturedModel = mbf512Helper == null ? null : mbf512Helper.getModelKey();
         String path = isStudentRegistration() && mbfEmbedding != null
                 ? FacePhotoFiles.stageStudentAvatar(this, bitmap)
                 : FacePhotoFiles.stage(this, targetFolder, bitmap);
@@ -1965,6 +1976,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 result.putExtra(RESULT_FACE_EMBEDDING, embedding);
                 if (mbfEmbedding != null) {
                     result.putExtra(RESULT_MBF_EMBEDDING, mbfEmbedding);
+                    result.putExtra("face_model_512", capturedModel);
                 }
             }
             setResult(RESULT_OK, result);

@@ -20,6 +20,7 @@ android {
     buildFeatures { buildConfig = true }
     androidResources {
         noCompress += 'tflite'
+        noCompress += 'onnx'
         // Ảnh thô thử nghiệm của SDK mống mắt, không code nào đọc tới (3 MB).
         ignoreAssetsPatterns.add('!test_2592_1200.raw')
     }

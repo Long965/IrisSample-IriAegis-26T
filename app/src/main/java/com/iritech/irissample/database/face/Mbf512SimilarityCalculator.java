@@ -36,7 +36,11 @@ public final class Mbf512SimilarityCalculator {
     }
 
     public static boolean isMatch(float[] a, float[] b) {
+        return isMatch(a, b, SIMILARITY_THRESHOLD);
+    }
+
+    public static boolean isMatch(float[] a, float[] b, double threshold) {
         return isValidEmbedding(a) && isValidEmbedding(b)
-                && calculateCosineSimilarity(a, b) >= SIMILARITY_THRESHOLD;
+                && calculateCosineSimilarity(a, b) >= threshold;
     }
 }

@@ -55,7 +55,8 @@ import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.face.FaceAlignmentHelper;
-import com.iritech.irissample.face.Mbf512EmbeddingHelper;
+import com.iritech.irissample.face.FaceModelConfig;
+import com.iritech.irissample.face.Face512EmbeddingExtractor;
 import android.graphics.PointF;
 
 public class ProfileActivity extends AppCompatActivity {
@@ -71,7 +72,7 @@ public class ProfileActivity extends AppCompatActivity {
     private PasswordValidationHelper validationHelper;
     private FaceDetector            faceDetector;
     private FaceMatchHelper         faceMatchHelper;
-    private Mbf512EmbeddingHelper  mbfHelper;
+    private Face512EmbeddingExtractor  mbfHelper;
 
     private volatile String currentUserEmail;
     private String  currentUserRole;
@@ -146,9 +147,9 @@ public class ProfileActivity extends AppCompatActivity {
         setViewMode();
         setupListeners();
         if (isFirstLogin) setEditMode();
-        if (savedInstanceState != null && savedInstanceState.getFloatArray("pending_face") != null) {
+        if (savedInstanceState != null && savedInstanceState.getFloatArray("pending_face_" + FaceModelConfig.getActiveModel(this)) != null) {
             photoPath = savedInstanceState.getString("pending_photo");
-            pendingFaceEmbedding = savedInstanceState.getFloatArray("pending_face");
+            pendingFaceEmbedding = savedInstanceState.getFloatArray("pending_face_" + FaceModelConfig.getActiveModel(this));
             if (photoPath != null) imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
         }
     }
@@ -402,11 +403,12 @@ public class ProfileActivity extends AppCompatActivity {
         if (requestCode == REQUEST_CODE_FACE_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 String capturedPath = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
-                float[] capturedMbf = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_MBF_EMBEDDING);
+                float[] capturedMbf = FaceModelConfig.getActiveModel(this).equals(data.getStringExtra("face_model_512"))
+                    ? data.getFloatArrayExtra(FaceCaptureActivity.RESULT_MBF_EMBEDDING) : null;
                 if (capturedPath != null && Mbf512SimilarityCalculator.isValidEmbedding(capturedMbf)) {
                     FacePhotoFiles.deleteTemp(photoPath);
                     photoPath = capturedPath;
-                    pendingFaceEmbedding = capturedMbf; // Admin luu MBF 512D
+                    pendingFaceEmbedding = capturedMbf; // Admin luu MBF/R50 512D
                     imageViewAvatar.setImageURI(Uri.fromFile(new File(photoPath)));
                 } else {
                     AppNotice.makeText(this, "Không nhận được ảnh hợp lệ.", Toast.LENGTH_SHORT).show();
@@ -469,18 +471,19 @@ public class ProfileActivity extends AppCompatActivity {
                     if (!hasScreenAccess()) throw new SecurityException();
                     repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 }
-                // MBF 512D: can 5 landmark -> align 112x112 -> embedding
+                // MBF/R50 512D: can 5 landmark -> align 112x112 -> embedding
                 List<PointF> points = FaceAlignmentHelper.extractLandmarks(faces.get(0));
                 if (points == null) throw new IllegalArgumentException("Không phát hiện đủ 5 điểm đặc trưng trên khuôn mặt");
-                if (mbfHelper == null) mbfHelper = new Mbf512EmbeddingHelper(getApplicationContext());
+                if (mbfHelper == null) mbfHelper = FaceModelConfig.createActiveExtractor(getApplicationContext());
                 Bitmap aligned = FaceAlignmentHelper.align(raw, points);
                 float[] vector;
                 try { vector = mbfHelper.getFaceEmbedding(aligned); }
                 finally { aligned.recycle(); }
-                if (!Mbf512SimilarityCalculator.isValidEmbedding(vector)) throw new IllegalStateException("Embedding MBF không hợp lệ");
-                float[] previous = repo.getEmbedding(adminId, "admins");
+                if (!Mbf512SimilarityCalculator.isValidEmbedding(vector)) throw new IllegalStateException("Embedding MBF/R50 không hợp lệ");
+                repo.prepareActiveGallery(mbfHelper);
+                float[] previous = repo.getActive512Embedding(adminId, "admins");
                 if (Mbf512SimilarityCalculator.isValidEmbedding(previous)) {
-                    if (!Mbf512SimilarityCalculator.isMatch(previous, vector))
+                    if (!Mbf512SimilarityCalculator.isMatch(previous, vector, FaceModelConfig.getMatchThreshold(this)))
                         throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 } else if (FaceSimilarityCalculator.isValidEmbedding(previous)) {
                     // Admin cu (192D) nang cap len 512D: xac minh cung model 192D truoc.
@@ -488,7 +491,7 @@ public class ProfileActivity extends AppCompatActivity {
                     if (!FaceSimilarityCalculator.isMatch(previous, legacy))
                         throw new IllegalArgumentException("Khuôn mặt không khớp với tài khoản hiện tại");
                 }
-                DuplicateCheckResult duplicate = repo.checkDuplicateFace(vector, "admins", adminId);
+                DuplicateCheckResult duplicate = repo.checkDuplicateActive512(vector, "admins", adminId);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 String staged = FacePhotoFiles.stage(this, "admins", crop);
                 if (!hasScreenAccess()) { FacePhotoFiles.deleteTemp(staged); postFaceUi(() -> {}); }
@@ -667,7 +670,7 @@ public class ProfileActivity extends AppCompatActivity {
                 repo.syncLegacyDataIfRequired(this, faceMatchHelper);
                 if (vector != null) preparedPhoto = FacePhotoFiles.prepareCommit(this, "admins", stagedPhoto);
                 finalPhoto = preparedPhoto == null ? stagedPhoto : preparedPhoto;
-                DuplicateCheckResult duplicate = repo.updateAdmin(oldEmail, newEmail,
+                DuplicateCheckResult duplicate = repo.updateAdminActive(oldEmail, newEmail,
                         TextUtils.isEmpty(password) ? null : password,
                         fullName, dob, phone, gender, finalPhoto, description, vector);
                 if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
@@ -803,7 +806,7 @@ public class ProfileActivity extends AppCompatActivity {
             state.putBoolean("profile_first_login", isFirstLogin);
         }
         state.putString("pending_photo", photoPath);
-        state.putFloatArray("pending_face", pendingFaceEmbedding);
+        state.putFloatArray("pending_face_" + FaceModelConfig.getActiveModel(this), pendingFaceEmbedding);
         super.onSaveInstanceState(state);
     }
 

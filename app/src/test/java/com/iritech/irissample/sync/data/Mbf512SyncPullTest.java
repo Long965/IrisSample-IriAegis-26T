@@ -56,6 +56,8 @@ public class Mbf512SyncPullTest {
     }
 
     private void pull(JsonObject payload) {
+        if (payload.has("face_embedding_512") && !payload.has("face_embedding_512_model"))
+            payload.addProperty("face_embedding_512_model", "mbf");
         payload.addProperty("student_id", "MBF1");
         payload.addProperty("full_name", "Test Student");
         seq++;
@@ -91,6 +93,34 @@ public class Mbf512SyncPullTest {
             assertTrue(c.moveToFirst());
             return c.isNull(0) ? null : c.getString(0);
         }
+    }
+
+    @Test public void r50PullIsIsolatedAndClearedOnDeletion() {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("face_embedding_512_model", "r50");
+        payload.add("face_embedding_512", vector(512, 0.1f));
+        pull(payload);
+        assertNull(stored512());
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT embedding_blob FROM face_embeddings_r50 WHERE entity_id='MBF1' AND user_type='students'", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals(0.1f, Mbf512EmbeddingConverter.toMbf512(c.getBlob(0))[0], 0f);
+        }
+        JsonObject deleted = new JsonObject();
+        deleted.addProperty("photo_deleted", true);
+        pull(deleted);
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT embedding_blob FROM face_embeddings_r50 WHERE entity_id='MBF1' AND user_type='students'", null)) {
+            assertFalse(c.moveToFirst());
+        }
+    }
+
+    @Test public void unknownModelNeverGoesIntoMbf() {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("face_embedding_512_model", "unknown");
+        payload.add("face_embedding_512", vector(512, 0.1f));
+        pull(payload);
+        assertNull(stored512());
     }
 
     @Test public void validVectorIsStoredAndReadsBackExactly() {

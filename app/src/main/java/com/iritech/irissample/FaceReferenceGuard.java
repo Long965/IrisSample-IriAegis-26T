@@ -20,10 +20,25 @@ import java.io.File;
 public final class FaceReferenceGuard {
     private FaceReferenceGuard() { }
 
-    /** Strict guard for student Local Mode attendance: requires valid MBF 512D. */
+    /** Strict guard for student Local Mode attendance: checks the selected 512D model before launching capture. */
     public static boolean hasMbf512ReferenceFace(Context context, DatabaseHelper db, String studentId) {
         if (context == null || db == null || studentId == null || studentId.trim().isEmpty()) {
             return false;
+        }
+        if (com.iritech.irissample.face.FaceModelConfig.isR50Active(context)) {
+            android.database.sqlite.SQLiteDatabase sql = db.getReadableDatabase();
+            try (Cursor exists = sql.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_embeddings_r50'", null)) {
+                if (exists.moveToFirst()) {
+                    try (Cursor c = sql.rawQuery("SELECT r.embedding_blob FROM face_embeddings_r50 r JOIN students s ON s.student_id=r.entity_id WHERE r.user_type='students' AND s.student_id=? AND s.deleted_at IS NULL",new String[]{studentId})) {
+                        if (c.moveToFirst()) return Mbf512SimilarityCalculator.isValidEmbedding(
+                                Mbf512EmbeddingConverter.toMbf512(c.getBlob(0)));
+                    }
+                }
+                // Only opens capture. Matching still requires an actual R50 vector.
+                try (Cursor c = sql.rawQuery("SELECT photo_path FROM students WHERE student_id=? AND deleted_at IS NULL",new String[]{studentId})) {
+                    return c.moveToFirst() && !c.isNull(0) && isDecodableImage(c.getString(0));
+                }
+            } catch (RuntimeException unavailable) { return false; }
         }
         try (Cursor cursor = db.getReadableDatabase().rawQuery(
                 "SELECT embedding_512 FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",

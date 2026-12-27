@@ -125,6 +125,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
      * student and never roll back the synced SQLite row.
      */
     public int rebuildMissingMbf512Embeddings(Mbf512PhotoExtractor extractor) {
+        if (extractor == null && com.iritech.irissample.face.FaceModelConfig.isR50Active(context)) return 0;
         Mbf512PhotoExtractor selected = extractor != null
                 ? extractor
                 : new AndroidMbf512PhotoExtractor(context);
@@ -955,6 +956,8 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
         }
 
+        byte[] remoteR50 = null;
+        boolean clearR50 = false;
         // A student synthesized from an enrollment has no sequence of its own.
         if (DatabaseHelper.TABLE_STUDENTS.equals(table)) {
             boolean photoTouched = payload.has("photo_base64")
@@ -973,6 +976,16 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 remotePhotoSha = payload.get("photo_sha256").getAsString();
             }
 
+            JsonElement model = payload.get("face_embedding_512_model");
+            boolean isR50 = model != null && model.isJsonPrimitive()
+                    && "r50".equalsIgnoreCase(model.getAsString());
+            boolean isMbf = model != null && model.isJsonPrimitive()
+                    && "mbf".equalsIgnoreCase(model.getAsString());
+            clearR50 = photoDeleted || bothPhotoFieldsNull || payload.has("face_embedding_512")
+                    || (photoTouched && !isR50);
+            if (isR50 && !photoDeleted && !bothPhotoFieldsNull) {
+                remoteR50 = decodeRemoteFaceEmbedding512(payload.get("face_embedding_512"));
+            }
             if (photoDeleted || bothPhotoFieldsNull) {
                 values.putNull("photo_path");
                 values.putNull(DatabaseHelper.COL_FACE_EMBEDDING_512);
@@ -987,7 +1000,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 }
 
                 JsonElement faceEmbedding512 = payload.get("face_embedding_512");
-                byte[] embedding512 = decodeRemoteFaceEmbedding512(faceEmbedding512);
+                byte[] embedding512 = isMbf ? decodeRemoteFaceEmbedding512(faceEmbedding512) : null;
                 if (embedding512 != null && remotePhotoSha != null) {
                     values.put(DatabaseHelper.COL_FACE_EMBEDDING_512, embedding512);
                     values.put(DatabaseHelper.COL_FACE_EMBEDDING_512_SOURCE_SHA, remotePhotoSha);
@@ -1030,7 +1043,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             // A vector returned without an image SHA is not retained as a local
             // photo-paired template. This preserves the existing test-only
             // metadata contract while production photo payloads remain paired.
-            if (!photoTouched
+            if (isMbf && !photoTouched
                     && payload.has("face_embedding_512")
                     && !payload.get("face_embedding_512").isJsonNull()) {
                 byte[] embedding512 = decodeRemoteFaceEmbedding512(payload.get("face_embedding_512"));
@@ -1099,10 +1112,19 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                 );
             }
         }
+        if (clearR50 || remoteR50 != null) {
+            com.iritech.irissample.database.face.R50Schema.ensure(db::execSQL);
+            db.execSQL("DELETE FROM face_embeddings_r50 WHERE user_type='students' AND entity_id IN (SELECT student_id FROM students WHERE uuid=?)",
+                    new Object[]{uuid});
+            if (remoteR50 != null) {
+                db.execSQL("INSERT OR REPLACE INTO face_embeddings_r50(entity_id,user_type,full_name,embedding_blob,updated_at) SELECT student_id,'students',full_name,?,? FROM students WHERE uuid=? AND deleted_at IS NULL",
+                        new Object[]{remoteR50, System.currentTimeMillis(), uuid});
+            }
+        }
     }
 
     /**
-     * Returns the stored form of a server MBF 512D vector, or null when it is not a valid one.
+     * Returns the stored form of a server 512D vector, or null when it is not a valid one.
      */
     static byte[] decodeRemoteFaceEmbedding512(JsonElement element) {
         if (element == null || !element.isJsonArray()) return null;

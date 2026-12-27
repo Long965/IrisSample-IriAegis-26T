@@ -34,7 +34,8 @@ import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.face.FaceAlignmentHelper;
-import com.iritech.irissample.face.Mbf512EmbeddingHelper;
+import com.iritech.irissample.face.FaceModelConfig;
+import com.iritech.irissample.face.Face512EmbeddingExtractor;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import java.io.File;
 import java.util.ArrayList;
@@ -58,7 +59,7 @@ public class AddStudentActivity extends AppCompatActivity {
     private final List<String> subjectChoices = new ArrayList<>();
     private FaceDetector faceDetector;
     private FaceMatchHelper faceMatchHelper;
-    private Mbf512EmbeddingHelper mbf512Helper;
+    private Face512EmbeddingExtractor mbf512Helper;
     private AndroidSyncPrefs syncPrefs;
     private ServerFaceRequest onlineRequest;
     private String subjectId, editStudentId, selectedPhotoPath;
@@ -114,7 +115,7 @@ public class AddStudentActivity extends AppCompatActivity {
         if (state != null) {
             selectedPhotoPath = state.getString("selected_photo");
             pendingFaceEmbedding = state.getFloatArray("pending_embedding");
-            pendingMbf512Embedding = state.getFloatArray("pending_mbf512_embedding");
+            pendingMbf512Embedding = state.getFloatArray("pending_512_" + FaceModelConfig.getActiveModel(this));
             newPhoto = state.getBoolean("new_photo");
             showPhoto();
         }
@@ -227,12 +228,12 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         if (mbf512Helper == null) {
             try {
-                mbf512Helper = new Mbf512EmbeddingHelper(getApplicationContext());
+                mbf512Helper = FaceModelConfig.createActiveExtractor(getApplicationContext());
                 if (mbf512Helper.getEmbeddingDimension() != 512) {
-                    throw new IllegalStateException("Model MBF phải trả về embedding 512D");
+                    throw new IllegalStateException("Model MBF/R50 phải trả về embedding 512D");
                 }
             } catch (Exception e) {
-                throw new IllegalStateException("Không thể khởi tạo MBF 512D", e);
+                throw new IllegalStateException("Không thể khởi tạo MBF/R50 512D", e);
             }
         }
     }
@@ -334,7 +335,7 @@ public class AddStudentActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected_photo", selectedPhotoPath);
         state.putFloatArray("pending_embedding", pendingFaceEmbedding);
-        state.putFloatArray("pending_mbf512_embedding", pendingMbf512Embedding);
+        state.putFloatArray("pending_512_" + FaceModelConfig.getActiveModel(this), pendingMbf512Embedding);
         state.putBoolean("new_photo", newPhoto);
         super.onSaveInstanceState(state);
     }
@@ -353,7 +354,8 @@ public class AddStudentActivity extends AppCompatActivity {
         } else if (request == REQUEST_CODE_FACE_CAPTURE) {
             String path = data.getStringExtra(FaceCaptureActivity.RESULT_PHOTO_PATH);
             float[] vector = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_FACE_EMBEDDING);
-            float[] mbfVector = data.getFloatArrayExtra(FaceCaptureActivity.RESULT_MBF_EMBEDDING);
+            float[] mbfVector = FaceModelConfig.getActiveModel(this).equals(data.getStringExtra("face_model_512"))
+                    ? data.getFloatArrayExtra(FaceCaptureActivity.RESULT_MBF_EMBEDDING) : null;
             if (path == null || !new File(path).isFile() || !FaceEmbeddingValidator.isValid(vector)) {
                 FacePhotoFiles.deleteTemp(path);
                 toast("Không nhận được ảnh và vector hợp lệ. Hãy chụp lại.");
@@ -361,7 +363,7 @@ public class AddStudentActivity extends AppCompatActivity {
             }
             if (!Mbf512SimilarityCalculator.isValidEmbedding(mbfVector)) {
                 FacePhotoFiles.deleteTemp(path);
-                toast("Không nhận được vector MBF 512D. Hãy chụp lại.");
+                toast("Không nhận được vector MBF/R50 512D. Hãy chụp lại.");
                 return;
             }
             selectPhoto(path, vector, mbfVector);
@@ -401,9 +403,9 @@ public class AddStudentActivity extends AppCompatActivity {
                     }
 
                     // Keep extracting 192D only for backward-compatible storage.
-                    // Student identity matching and duplicate detection below use MBF 512D only.
+                    // Student identity matching and duplicate detection below use MBF/R50 512D only.
 
-                    // MBF 512D phải căn chỉnh từ ảnh gốc theo 5 landmark, không dùng crop 192D.
+                    // MBF/R50 512D phải căn chỉnh từ ảnh gốc theo 5 landmark, không dùng crop 192D.
                     List<PointF> landmarks = extractMbfLandmarks(detectedFace);
                     if (landmarks == null) {
                         throw new IllegalArgumentException(
@@ -412,16 +414,17 @@ public class AddStudentActivity extends AppCompatActivity {
                     aligned = FaceAlignmentHelper.align(raw, landmarks);
                     float[] mbfVector = mbf512Helper.getFaceEmbedding(aligned);
                     if (!Mbf512SimilarityCalculator.isValidEmbedding(mbfVector)) {
-                        throw new IllegalArgumentException("Không trích xuất được vector MBF 512D");
+                        throw new IllegalArgumentException("Không trích xuất được vector MBF/R50 512D");
                     }
 
-                    // Chỉ so sánh MBF với MBF; không so sánh chéo 192D và 512D.
-                    float[] previousMbf = repo.getEmbedding512(id);
+                    // Chỉ so sánh MBF/R50 với MBF/R50; không so sánh chéo 192D và 512D.
+                    repo.prepareActiveGallery(mbf512Helper);
+                    float[] previousMbf = repo.getActive512Embedding(id,"students");
                     if (Mbf512SimilarityCalculator.isValidEmbedding(previousMbf)
-                            && !Mbf512SimilarityCalculator.isMatch(previousMbf, mbfVector)) {
-                        throw new IllegalArgumentException("Khuôn mặt MBF không khớp với sinh viên hiện tại");
+                            && !Mbf512SimilarityCalculator.isMatch(previousMbf, mbfVector, FaceModelConfig.getMatchThreshold(this))) {
+                        throw new IllegalArgumentException("Khuôn mặt MBF/R50 không khớp với sinh viên hiện tại");
                     }
-                    DuplicateCheckResult duplicateMbf = repo.checkDuplicateFaceMbf512(mbfVector, id);
+                    DuplicateCheckResult duplicateMbf = repo.checkDuplicateActive512(mbfVector,"students",id);
                     if (duplicateMbf.isDuplicate()) {
                         throw new IllegalArgumentException(duplicateMbf.getMessage());
                     }
@@ -456,8 +459,8 @@ public class AddStudentActivity extends AppCompatActivity {
     }
 
     private void selectPhoto(String path, float[] vector) {
-        // Ảnh chọn từ thư viện hoặc luồng Server Mode không có MBF 512D.
-        // Gọi overload này để xóa MBF cũ, tránh ghép embedding của ảnh trước với ảnh mới.
+        // Ảnh chọn từ thư viện hoặc luồng Server Mode không có MBF/R50 512D.
+        // Gọi overload này để xóa MBF/R50 cũ, tránh ghép embedding của ảnh trước với ảnh mới.
         selectPhoto(path, vector, null);
     }
 
@@ -551,14 +554,15 @@ public class AddStudentActivity extends AppCompatActivity {
                     if (photoChanged) {
                         if (!FaceEmbeddingValidator.isValid(vector)) throw new IllegalArgumentException("Vector ảnh không hợp lệ");
                         if (!Mbf512SimilarityCalculator.isValidEmbedding(pendingMbf512Embedding)) {
-                            throw new IllegalArgumentException("Vector MBF 512D không hợp lệ. Hãy chụp hoặc chọn lại ảnh.");
+                            throw new IllegalArgumentException("Vector MBF/R50 512D không hợp lệ. Hãy chụp hoặc chọn lại ảnh.");
                         }
                         committedPhoto = FacePhotoFiles.prepareCommit(this, "students", staged);
                     }
                     float[] mbfVector = pendingMbf512Embedding == null ? null : pendingMbf512Embedding.clone();
+                    boolean useR50 = FaceModelConfig.isR50Active(this);
                     StudentEntity student = new StudentEntity(id, name, email, phone,
-                            photoChanged ? committedPhoto : staged, password, vector, mbfVector);
-                    DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged);
+                            photoChanged ? committedPhoto : staged, password, vector, useR50 ? null : mbfVector);
+                    DuplicateCheckResult duplicate = repo.saveStudentWithPassword(student, subjectId, isEditMode, photoChanged, useR50 ? mbfVector : null);
                     if (duplicate.isDuplicate()) throw new IllegalArgumentException(duplicate.getMessage());
                 }
                 com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
@@ -597,7 +601,7 @@ public class AddStudentActivity extends AppCompatActivity {
                 try {
                     mbf512Helper.close();
                 } catch (Exception e) {
-                    Log.w("AddStudentActivity", "Không thể đóng MBF helper", e);
+                    Log.w("AddStudentActivity", "Không thể đóng MBF/R50 helper", e);
                 }
             }
             if (faceMatchHelper != null) faceMatchHelper.close();

@@ -1475,6 +1475,17 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public boolean hasFaceEmbedding(String id, String type) {
+        if (com.iritech.irissample.face.FaceModelConfig.isR50Active(context)
+                && ("students".equals(type) || "admins".equals(type))) {
+            SQLiteDatabase faceDb = getReadableDatabase();
+            try (Cursor table = faceDb.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_embeddings_r50'", null)) {
+                if (table.moveToFirst()) {
+                    try (Cursor r = faceDb.rawQuery("SELECT 1 FROM face_embeddings_r50 WHERE entity_id=? AND user_type=? AND length(embedding_blob)=2048", new String[]{id,type})) {
+                        if (r.moveToFirst()) return true;
+                    }
+                }
+            }
+        }
         String sql;
         if ("students".equals(type)) {
             sql = "SELECT 1 FROM students WHERE student_id = ? AND embedding IS NOT NULL AND deleted_at IS NULL";
