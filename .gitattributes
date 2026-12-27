@@ -2,3 +2,4 @@
 * text=auto
 gradlew text eol=lf
 *.sh text eol=lf
+app/src/main/assets/w600k_r50.onnx filter=lfs diff=lfs merge=lfs -text

@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Lấy mã nguồn
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Cài JDK 17
         uses: actions/setup-java@v5

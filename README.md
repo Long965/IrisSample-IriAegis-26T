@@ -1,5 +1,7 @@
 # IriAegis 26T
 
+**Trước khi build Android**, cài Git LFS và chạy `git lfs install`, sau đó chạy `git lfs pull` trong thư mục dự án. Kiểm tra `app/src/main/assets/w600k_r50.onnx` có dung lượng 174.383.860 byte. Nếu chỉ có 134 byte, file vẫn là con trỏ Git LFS.
+
 Ứng dụng Android duy nhất nằm trong `app/`. App này có chế độ Standalone và Server Mode để kết nối backend Nhóm 1; xem [hướng dẫn tích hợp](docs/integration-backend-android.md).
 
 Báo cáo dễ hiểu để gửi hai nhóm: [Báo cáo chi tiết tích hợp Nhóm 1 và Nhóm 2](docs/Bao-cao-chi-tiet-tich-hop-Nhom-1-Nhom-2.docx).
