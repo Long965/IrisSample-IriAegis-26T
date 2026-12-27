@@ -14,7 +14,130 @@ import android.widget.TextView;
 
 /** A read-only walkthrough. The illustrations never use student records or camera frames. */
 public final class RoleGuide {
+    private static final String[][] OVERVIEW_TIPS = {
+            {"Chào mừng đến với IriAegis",
+                    "Ứng dụng hỗ trợ điểm danh bằng khuôn mặt và mã QR cho 3 vai trò: Quản trị viên (Super Admin), Giảng viên và Sinh viên."},
+            {"Chế độ Máy chủ & Ngoại tuyến",
+                    "Nhấn “Cấu hình máy chủ” để kết nối đồng bộ lớp học, điểm danh QR và duyệt khuôn mặt. Khi chưa kết nối, app dùng dữ liệu cục bộ trên máy."},
+            {"Hướng dẫn chi tiết sau đăng nhập",
+                    "Sau khi đăng nhập, mở Tôi → Hệ thống → Hướng dẫn sử dụng để xem từng bước chi tiết theo đúng vai trò của bạn."}
+    };
+
     private RoleGuide() {}
+
+    /** Compact teal overview tips dialog shown from the Login screen (inspired by onboarding tips). */
+    public static void showOverview(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        int pad = FeatureUi.dp(activity, 20);
+        int bgColor = activity.getColor(R.color.home_accent);
+        int fgColor = activity.getColor(R.color.iris_on_ink);
+
+        android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
+        cardBg.setColor(bgColor);
+        cardBg.setCornerRadius(FeatureUi.dp(activity, 18));
+
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(cardBg);
+        card.setPadding(pad, FeatureUi.dp(activity, 16), pad, FeatureUi.dp(activity, 16));
+
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(activity);
+        title.setTextSize(20f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(fgColor);
+        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView close = new TextView(activity);
+        close.setText("×");
+        close.setTextSize(24f);
+        close.setTextColor(fgColor);
+        close.setGravity(Gravity.CENTER);
+        close.setMinimumWidth(FeatureUi.dp(activity, 48));
+        close.setMinimumHeight(FeatureUi.dp(activity, 48));
+        close.setContentDescription("Đóng hướng dẫn");
+        header.addView(close);
+        card.addView(header);
+
+        TextView body = new TextView(activity);
+        body.setTextSize(15f);
+        body.setTextColor(fgColor);
+        body.setLineSpacing(0f, 1.25f);
+        body.setPadding(0, FeatureUi.dp(activity, 8), 0, FeatureUi.dp(activity, 18));
+        card.addView(body);
+
+        LinearLayout footer = new LinearLayout(activity);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView prev = new TextView(activity);
+        prev.setText("Trước");
+        prev.setTextSize(14f);
+        prev.setTypeface(Typeface.DEFAULT_BOLD);
+        prev.setTextColor(fgColor);
+        prev.setGravity(Gravity.CENTER);
+        prev.setMinimumWidth(FeatureUi.dp(activity, 48));
+        prev.setMinimumHeight(FeatureUi.dp(activity, 48));
+        footer.addView(prev);
+
+        TextView dots = new TextView(activity);
+        dots.setTextSize(16f);
+        dots.setTextColor(fgColor);
+        dots.setGravity(Gravity.CENTER);
+        footer.addView(dots, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView next = new TextView(activity);
+        next.setText("Tiếp");
+        next.setTextSize(14f);
+        next.setTypeface(Typeface.DEFAULT_BOLD);
+        next.setTextColor(fgColor);
+        next.setGravity(Gravity.CENTER);
+        next.setMinimumWidth(FeatureUi.dp(activity, 48));
+        next.setMinimumHeight(FeatureUi.dp(activity, 48));
+        footer.addView(next);
+        card.addView(footer);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity).setView(card).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        final int[] page = {0};
+        Runnable render = () -> {
+            int p = page[0];
+            title.setText(OVERVIEW_TIPS[p][0]);
+            body.setText(OVERVIEW_TIPS[p][1]);
+            StringBuilder dotStr = new StringBuilder();
+            for (int i = 0; i < OVERVIEW_TIPS.length; i++) {
+                if (i > 0) dotStr.append("  ");
+                dotStr.append(i == p ? "●" : "○");
+            }
+            dots.setText(dotStr.toString());
+            prev.setVisibility(p == 0 ? View.INVISIBLE : View.VISIBLE);
+            next.setText(p == OVERVIEW_TIPS.length - 1 ? "Xong" : "Tiếp");
+        };
+        render.run();
+
+        close.setOnClickListener(v -> dialog.dismiss());
+        prev.setOnClickListener(v -> {
+            if (page[0] > 0) {
+                page[0]--;
+                render.run();
+            }
+        });
+        next.setOnClickListener(v -> {
+            if (page[0] < OVERVIEW_TIPS.length - 1) {
+                page[0]++;
+                render.run();
+            } else {
+                dialog.dismiss();
+            }
+        });
+        dialog.show();
+    }
 
     public static void show(Activity activity, String role) {
         if (activity.isFinishing() || activity.isDestroyed()) return;

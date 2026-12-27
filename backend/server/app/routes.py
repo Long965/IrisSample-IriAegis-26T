@@ -176,6 +176,7 @@ def send_account_notification():
     details = data.get("details", "")
     subjects = {
         "account_created": "Tài khoản Admin đã được tạo",
+        "student_account_created": "Tài khoản sinh viên IriAegis đã được tạo",
         "account_updated": "Thông tin tài khoản đã được cập nhật",
         "account_deleted": "Tài khoản Admin đã bị xóa",
         "profile_updated": "Thông tin tài khoản đã được cập nhật",

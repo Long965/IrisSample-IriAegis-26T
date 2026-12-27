@@ -293,7 +293,14 @@ public final class ServerFaceRequest extends AndroidViewModel {
         if (hint != null) return hint;
         switch (serverCode) {
             case "FACE_NOT_REGISTERED":
-                return "Chưa có mẫu khuôn mặt R50 hợp lệ. Hãy đăng ký hoặc cập nhật khuôn mặt.";
+            case "FACE_NOT_ENROLLED":
+                return "Chưa có mẫu khuôn mặt hợp lệ. Hãy đăng ký hoặc duyệt khuôn mặt trước khi điểm danh.";
+            case "FACE_REFERENCE_STALE":
+                return "Mẫu khuôn mặt đã lưu không còn hiệu lực. Hãy cập nhật lại khuôn mặt.";
+            case "FACE_PENDING_APPROVAL":
+                return "Khuôn mặt sinh viên đang chờ giảng viên duyệt nên chưa thể điểm danh.";
+            case "FACE_REJECTED":
+                return "Yêu cầu khuôn mặt trước đó đã bị từ chối. Sinh viên cần gửi lại ảnh khuôn mặt.";
             case "NOT_CLASS_TIME":
                 return "Ngoài giờ điểm danh. Hãy kiểm tra lịch học của môn.";
             case "FACE_NOT_MATCHED":

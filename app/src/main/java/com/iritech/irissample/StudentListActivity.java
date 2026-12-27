@@ -608,14 +608,19 @@ public class StudentListActivity extends AppCompatActivity {
                 startOnlineFaceCapture(null);
                 return;
             }
-            // Local Mode student attendance requires a valid MBF 512D reference.
-            // Server Mode remains photo/API based and keeps its existing flow.
-            if (!online && !FaceReferenceGuard.hasMbf512ReferenceFace(this, dbHelper, selectedStudentId)) {
-                FaceReferenceGuard.showMissingReferenceDialog(this);
+            if (!online) {
+                if (!FaceReferenceGuard.hasMbf512ReferenceFace(this, dbHelper, selectedStudentId)) {
+                    FaceReferenceGuard.showMissingReferenceDialog(this);
+                    return;
+                }
+                showPasswordDialog(false);
                 return;
             }
-
-            showPasswordDialog(online);
+            if (FaceReferenceGuard.hasApprovedFaceTemplate(this, dbHelper, selectedStudentId)) {
+                showPasswordDialog(true);
+                return;
+            }
+            verifyServerFaceBeforeCheckin(selectedStudentId, currentSubjectId);
         });
 
         Button btnExport = findViewById(R.id.btnExport);
@@ -1345,6 +1350,47 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private boolean checkinBusy;
+    private okhttp3.Call faceCheckCall;
+
+    private void verifyServerFaceBeforeCheckin(String studentId, String subjectId) {
+        if (faceCheckCall != null) {
+            faceCheckCall.cancel();
+            faceCheckCall = null;
+        }
+        if (studentId == null || subjectId == null || !TermApi.allowed(this, subjectId, false)) {
+            showPasswordDialog(true);
+            return;
+        }
+        faceCheckCall = TermApi.request(this, subjectId, "face-requests", null, (data, error) -> {
+            faceCheckCall = null;
+            if (isFinishing() || isDestroyed()
+                    || !Objects.equals(studentId, selectedStudentId)
+                    || !Objects.equals(subjectId, currentSubjectId)
+                    || !syncPrefs.isServerMode()) {
+                return;
+            }
+            if (error == null && data != null) {
+                org.json.JSONArray items = data.optJSONArray("items");
+                if (items != null) {
+                    for (int i = 0; i < items.length(); i++) {
+                        org.json.JSONObject row = items.optJSONObject(i);
+                        if (row != null && studentId.equals(row.optString("student_id"))) {
+                            FaceReferenceGuard.showPendingFaceDialog(this, () -> {
+                                if (TermApi.allowed(this, subjectId, false)) {
+                                    startActivity(TermApi.intent(this, subjectId, false));
+                                }
+                            });
+                            return;
+                        }
+                    }
+                }
+            }
+            // Server remains the authority for server-only 512D templates (and rejects
+            // FACE_NOT_ENROLLED / FACE_REFERENCE_STALE without writing attendance).
+            showPasswordDialog(true);
+        });
+    }
+
     private void showPasswordDialog(boolean online) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Nhập mật khẩu");
@@ -1503,6 +1549,10 @@ public class StudentListActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (faceCheckCall != null) {
+            faceCheckCall.cancel();
+            faceCheckCall = null;
+        }
         if (courseMenu != null) {
             courseMenu.dismiss();
             courseMenu = null;

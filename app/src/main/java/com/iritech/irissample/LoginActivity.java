@@ -158,6 +158,10 @@ protected void onCreate(Bundle savedInstanceState) {
 
         textViewForgotPassword.setOnClickListener(v ->
                 startActivity(new Intent(this, ForgotPasswordActivity.class)));
+        View loginGuide = findViewById(R.id.buttonLoginGuide);
+        if (loginGuide != null) {
+            loginGuide.setOnClickListener(v -> RoleGuide.showOverview(this));
+        }
     }
 
     // ==================== ĐĂNG NHẬP BẰNG EMAIL + PASSWORD ====================

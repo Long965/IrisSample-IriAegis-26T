@@ -7,7 +7,22 @@
         android:layout_width="match_parent" android:layout_height="@dimen/ui_toolbar_height"
         android:background="@color/colorBackground" app:title="@string/modern_brand"
         app:titleTextColor="@color/colorTextPrimary" app:navigationContentDescription="@string/feature_back"
-        style="@style/UiToolbar" />
+        style="@style/UiToolbar">
+        <FrameLayout android:id="@+id/btnStudentNotifications" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_gravity="end|center_vertical" android:layout_marginEnd="6dp"
+            android:clickable="true" android:focusable="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Thông báo">
+            <ImageView android:id="@+id/imgStudentNotificationBell" android:layout_width="24dp" android:layout_height="24dp"
+                android:layout_gravity="center" android:contentDescription="@null"
+                app:tint="@color/colorTextPrimary" app:srcCompat="@drawable/ic_schedule_bell" />
+            <TextView android:id="@+id/tvStudentNotificationBadge" android:layout_width="wrap_content" android:layout_height="18dp"
+                android:minWidth="18dp" android:layout_gravity="top|end" android:layout_marginTop="6dp" android:layout_marginEnd="4dp"
+                android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp"
+                android:background="@drawable/home_round_icon" android:textColor="@color/home_accent"
+                android:textSize="10sp" android:textStyle="bold" android:visibility="gone" />
+        </FrameLayout>
+    </androidx.appcompat.widget.Toolbar>
     <ProgressBar android:id="@+id/studentSelfLoading" android:layout_width="48dp"
         android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_margin="16dp" />
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/studentSelfRefresh"

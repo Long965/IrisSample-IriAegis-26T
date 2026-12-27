@@ -50,6 +50,45 @@ public final class StudentFaceModel extends ViewModel {
         enqueue(context.getApplicationContext(), null);
     }
 
+    /** Silent foreground poll for real-time in-app face review notifications. */
+    void refreshSilent(Context context) {
+        StudentSession current = StudentSession.current(context);
+        State cur = state.getValue();
+        if (current == null || current != owner || active != null
+                || cur == State.CAMERA || cur == State.SENDING) return;
+        Context app = context.getApplicationContext();
+        Request request = new Request.Builder()
+                .url(owner.server + "api/v1/student/me/face")
+                .header("Cache-Control", "no-store")
+                .header("Accept", "application/json")
+                .build();
+        Call call = owner.client.newBuilder().retryOnConnectionFailure(false).followRedirects(false)
+                .build().newCall(request);
+        call.enqueue(new Callback() {
+            @Override public void onFailure(Call c, IOException ignored) { /* Silent poll ignores network blips. */ }
+            @Override public void onResponse(Call c, Response response) {
+                try (Response res = response) {
+                    if (res.code() != 200 || res.body() == null) return;
+                    String body = res.body().string();
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (owner != StudentSession.current(app) || active != null) return;
+                        try {
+                            JSONObject json = new JSONObject(body);
+                            if (json.opt("registered") instanceof Boolean && json.opt("pending") instanceof Boolean) {
+                                needsUpdate = json.optBoolean("needs_update");
+                                State next = json.getBoolean("pending") ? State.PENDING
+                                        : json.getBoolean("registered") && !needsUpdate ? State.REGISTERED : State.MISSING;
+                                if (state.getValue() != next) {
+                                    state.setValue(next);
+                                }
+                            }
+                        } catch (JSONException ignored) { }
+                    });
+                } catch (IOException ignored) { }
+            }
+        });
+    }
+
     Intent capture(Context context) {
         State status = state.getValue();
         if (owner == null || owner != StudentSession.current(context) || active != null

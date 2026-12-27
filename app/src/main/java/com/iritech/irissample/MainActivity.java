@@ -112,6 +112,13 @@ public class MainActivity extends AppCompatActivity {
     private DatabaseHelper dbHelper;
     private DashboardViewModel dashboard;
     private SchedulePanel schedulePanel;
+    private final HomeFaceReviewTracker faceReviewTracker = new HomeFaceReviewTracker();
+    private View cardDuyetKhuonMat;
+    private TextView homeFaceReviewHint;
+    private View openFaceReview;
+    private TextView meFaceReviewHint;
+    private TextView tvNotificationBadge;
+    private android.widget.ImageView imgNotificationBell;
 
     private String currentUserEmail;
     private String currentUserRole;
@@ -236,6 +243,20 @@ public class MainActivity extends AppCompatActivity {
         cardQuanLyAdmin = findViewById(R.id.cardQuanLyAdmin);
         cardMockCheckin = findViewById(R.id.cardMockCheckin);
         cardSinhVien    = findViewById(R.id.cardSinhVien);
+        cardDuyetKhuonMat = findViewById(R.id.cardDuyetKhuonMat);
+        homeFaceReviewHint = findViewById(R.id.homeFaceReviewHint);
+        openFaceReview = findViewById(R.id.openFaceReview);
+        meFaceReviewHint = findViewById(R.id.meFaceReviewHint);
+        tvNotificationBadge = findViewById(R.id.tvNotificationBadge);
+        imgNotificationBell = findViewById(R.id.imgNotificationBell);
+        View.OnClickListener reviewClick = v -> HomeFaceReviewTracker.open(
+                this, faceReviewTracker.latest(), this::openMenuActivity, this::refreshFaceReview);
+        if (cardDuyetKhuonMat != null) cardDuyetKhuonMat.setOnClickListener(reviewClick);
+        if (openFaceReview != null) openFaceReview.setOnClickListener(reviewClick);
+        View btnNotifications = findViewById(R.id.btnNotifications);
+        if (btnNotifications != null) {
+            btnNotifications.setOnClickListener(v -> openNotifications());
+        }
 
         btnMonHoc      = findViewById(R.id.btnMonHoc);
         btnQuanLyAdmin = findViewById(R.id.btnQuanLyAdmin);
@@ -440,7 +461,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (dbHelper == null || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+        if (isFinishing() || cardQuanLyAdmin == null || dbHelper == null
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
             finish();
             return;
         }
@@ -467,6 +489,9 @@ public class MainActivity extends AppCompatActivity {
         NextClassWidget.signedIn(this, currentUserEmail);
         if (cardMockCheckin != null) showDemoCard();
         bindManagement();
+        refreshFaceReview(false);
+        updateNotificationBadge();
+        startRealtimeNotificationPolling();
         // A credential result can launch Admin before this onResume runs. Only
         // unlock after actually leaving for a destination and coming back.
         if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
@@ -480,6 +505,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        stopRealtimeNotificationPolling();
         if (schedulePanel != null) schedulePanel.stop();
         if (menuActionState == MenuActionState.NAVIGATING) {
             navigationDepartureObserved = true;
@@ -525,6 +551,11 @@ public class MainActivity extends AppCompatActivity {
                 : selectedTab == 2 ? R.id.navMe : R.id.navHome;
         FeatureUi.markActiveNav(this, selectedNav);
         FeatureUi.inkHeader(this, findViewById(R.id.toolbar), selectedTab != 1);
+        if (imgNotificationBell != null) {
+            androidx.core.widget.ImageViewCompat.setImageTintList(imgNotificationBell,
+                    android.content.res.ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(
+                            this, selectedTab != 1 ? R.color.iris_on_ink : R.color.home_ink)));
+        }
         findViewById(R.id.openBackup).setVisibility(
                 "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
         meBack.setEnabled(selectedTab != 0);
@@ -903,6 +934,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void logout(boolean keepUnsent) {
+        faceReviewTracker.cancel();
+        AppNotificationStore.cancelSystemNotifications(this);
         AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
@@ -1084,8 +1117,84 @@ public class MainActivity extends AppCompatActivity {
         startMenuActivity(intent);
     }
 
+    private static final long REALTIME_NOTIFICATION_POLL_MS = 15_000L;
+    private final android.os.Handler realtimeNotifHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable realtimeNotifPoller = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            refreshFaceReview(true);
+            realtimeNotifHandler.postDelayed(this, REALTIME_NOTIFICATION_POLL_MS);
+        }
+    };
+
+    private void startRealtimeNotificationPolling() {
+        realtimeNotifHandler.removeCallbacks(realtimeNotifPoller);
+        realtimeNotifHandler.postDelayed(realtimeNotifPoller, REALTIME_NOTIFICATION_POLL_MS);
+    }
+
+    private void stopRealtimeNotificationPolling() {
+        realtimeNotifHandler.removeCallbacks(realtimeNotifPoller);
+    }
+
+    private String staffNotificationRecipient() {
+        String server = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).getServerUrl();
+        return AppNotificationStore.recipientKey(currentUserRole, currentUserEmail, server);
+    }
+
+    private void refreshFaceReview() {
+        refreshFaceReview(false);
+    }
+
+    private void refreshFaceReview(boolean silent) {
+        faceReviewTracker.refresh(this, currentUserRole, currentUserEmail, silent, state -> {
+            if (isFinishing() || isDestroyed()) return;
+            int vis = state.visible ? View.VISIBLE : View.GONE;
+            if (cardDuyetKhuonMat != null) cardDuyetKhuonMat.setVisibility(vis);
+            if (openFaceReview != null) openFaceReview.setVisibility(vis);
+            String summary = state.summaryText();
+            if (homeFaceReviewHint != null) homeFaceReviewHint.setText(summary);
+            if (meFaceReviewHint != null) meFaceReviewHint.setText(summary);
+        }, newCount -> {
+            if (isFinishing() || isDestroyed()) return;
+            updateNotificationBadge();
+            if (newCount > 0) {
+                String msg = newCount == 1
+                        ? "Có 1 yêu cầu duyệt khuôn mặt mới — chạm biểu tượng chuông để xem"
+                        : "Có " + newCount + " yêu cầu duyệt khuôn mặt mới — chạm biểu tượng chuông để xem";
+                AppNotice.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void updateNotificationBadge() {
+        if (tvNotificationBadge == null || isFinishing() || isDestroyed()) return;
+        int unread = AppNotificationStore.unreadCount(this, staffNotificationRecipient());
+        if (unread > 0) {
+            tvNotificationBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            tvNotificationBadge.setVisibility(View.VISIBLE);
+        } else {
+            tvNotificationBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private void openNotifications() {
+        String recipient = staffNotificationRecipient();
+        NotificationBellDialog.show(this, recipient, this::updateNotificationBadge, item -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
+            if (AppNotificationStore.TYPE_FACE_REQUEST.equals(item.type)
+                    && item.subjectId != null
+                    && TermApi.allowed(this, item.subjectId, false)) {
+                openMenuActivity(TermApi.intent(this, item.subjectId, false));
+            }
+        });
+    }
+
     @Override
     protected void onDestroy() {
+        stopRealtimeNotificationPolling();
+        faceReviewTracker.cancel();
         if (schedulePanel != null) schedulePanel.close();
         menuActionState = MenuActionState.IDLE;
         adminDeviceCredentialPending = false;

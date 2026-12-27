@@ -131,6 +131,29 @@
                     android:layout_marginBottom="16dp"  style="@style/UiInput"/>
 
                 <TextView
+                    android:id="@+id/lblStudentDob"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ngày sinh (dd/MM/yyyy)" android:layout_marginBottom="6dp"  style="@style/UiFormLabel" android:labelFor="@id/edtStudentDob"/>
+
+                <EditText
+                    android:id="@+id/edtStudentDob"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Ví dụ: 15/08/2004 (tự sinh MK đăng nhập)"
+                    android:inputType="date"
+                    android:layout_marginBottom="4dp"  style="@style/UiInput"/>
+
+                <TextView
+                    android:id="@+id/tvStudentDobGuide"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Khi tạo mới có email và ngày sinh ở chế độ máy chủ, hệ thống tự tạo tài khoản SV với mật khẩu là ngày sinh (ddMMyyyy) và gửi email yêu cầu đổi mật khẩu."
+                    android:textColor="@color/colorTextSecondary"
+                    android:textSize="13sp"
+                    android:layout_marginBottom="16dp"/>
+
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:id="@+id/lblStudentPassword" android:labelFor="@id/edtCheckinPassword" android:text="@string/student_password_label" android:layout_marginBottom="6dp"  style="@style/UiFormLabel"/>

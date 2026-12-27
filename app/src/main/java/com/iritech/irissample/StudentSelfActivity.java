@@ -65,6 +65,8 @@ public class StudentSelfActivity extends AppCompatActivity {
     private View loading;
     private SwipeRefreshLayout refresh;
     private Toolbar toolbar;
+    private TextView tvStudentNotificationBadge;
+    private StudentFaceModel.State lastFaceState;
     private Call<?> pending;
     /** Các lượt đọc thêm, lỗi thì bỏ qua: trang vẫn dùng được khi thiếu chúng. */
     private final List<Call<?>> extras = new ArrayList<>();
@@ -95,6 +97,12 @@ public class StudentSelfActivity extends AppCompatActivity {
         content = findViewById(R.id.studentSelfContent);
         loading = findViewById(R.id.studentSelfLoading);
         toolbar = findViewById(R.id.studentSelfToolbar);
+        tvStudentNotificationBadge = findViewById(R.id.tvStudentNotificationBadge);
+        View btnStudentNotif = findViewById(R.id.btnStudentNotifications);
+        if (btnStudentNotif != null) {
+            btnStudentNotif.setOnClickListener(v -> openStudentNotifications());
+        }
+        updateStudentNotificationBadge();
         refresh = findViewById(R.id.studentSelfRefresh);
         refresh.setColorSchemeResources(R.color.colorPrimaryDark);
         refresh.setProgressBackgroundColorSchemeResource(R.color.colorCard);
@@ -113,6 +121,7 @@ public class StudentSelfActivity extends AppCompatActivity {
                 return;
             }
             if (faceRow != null) showFace(status);
+            recordStudentFaceNotification(status);
             if (faces.error != null) {
                 AppNotice.makeText(this, faces.error, Toast.LENGTH_LONG).show();
                 faces.error = null;
@@ -144,10 +153,18 @@ public class StudentSelfActivity extends AppCompatActivity {
         openingScanner = false;
         if (session != null && !isFinishing() && StudentSession.current(this) != session) {
             requireLogin(R.string.student_self_expired);
-        } else if (session != null && !isFinishing() && stopped && page == HOME && form == NO_FORM) {
-            load(); // "Đang học", "Hôm nay" có thể đã cũ sau khi app nằm nền.
+        } else if (session != null && !isFinishing()) {
+            if (stopped && page == HOME && form == NO_FORM) {
+                load(); // "Đang học", "Hôm nay" có thể đã cũ sau khi app nằm nền.
+            }
+            startStudentRealtimeNotificationPolling();
         }
         stopped = false;
+    }
+
+    @Override protected void onPause() {
+        stopStudentRealtimeNotificationPolling();
+        super.onPause();
     }
 
     @Override protected void onStop() { stopped = true; super.onStop(); }
@@ -1040,8 +1057,84 @@ public class StudentSelfActivity extends AppCompatActivity {
         extras.clear();
     }
 
+    private static final long STUDENT_REALTIME_POLL_MS = 15_000L;
+    private final android.os.Handler studentNotifHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable studentNotifPoller = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed() || session == null
+                    || StudentSession.current(StudentSelfActivity.this) != session) return;
+            if (faces != null) faces.refreshSilent(StudentSelfActivity.this);
+            studentNotifHandler.postDelayed(this, STUDENT_REALTIME_POLL_MS);
+        }
+    };
+
+    private void startStudentRealtimeNotificationPolling() {
+        studentNotifHandler.removeCallbacks(studentNotifPoller);
+        studentNotifHandler.postDelayed(studentNotifPoller, STUDENT_REALTIME_POLL_MS);
+    }
+
+    private void stopStudentRealtimeNotificationPolling() {
+        studentNotifHandler.removeCallbacks(studentNotifPoller);
+    }
+
+    private String studentNotificationRecipient() {
+        if (session == null) return "";
+        return AppNotificationStore.recipientKey("STUDENT", session.studentId, session.server);
+    }
+
+    private void recordStudentFaceNotification(StudentFaceModel.State status) {
+        if (session == null || status == null) return;
+        StudentFaceModel.State prev = lastFaceState;
+        lastFaceState = status;
+        if (prev == null || prev == status) return;
+        String title = null, body = null, key = null;
+        if (prev == StudentFaceModel.State.PENDING && status == StudentFaceModel.State.REGISTERED) {
+            title = "Khuôn mặt đã được duyệt";
+            body = "Bạn đã có thể tham gia điểm danh bằng khuôn mặt.";
+            key = "face_status:" + session.studentId + ":APPROVED:" + System.currentTimeMillis() / 60000L;
+        } else if (prev == StudentFaceModel.State.PENDING && status == StudentFaceModel.State.MISSING) {
+            title = "Yêu cầu khuôn mặt bị từ chối";
+            body = "Hãy vào mục Khuôn mặt điểm danh để chụp và gửi lại.";
+            key = "face_status:" + session.studentId + ":REJECTED:" + System.currentTimeMillis() / 60000L;
+        } else if (status == StudentFaceModel.State.PENDING && prev == StudentFaceModel.State.SENDING) {
+            title = "Đã gửi ảnh khuôn mặt";
+            body = "Yêu cầu đang chờ giảng viên duyệt.";
+            key = "face_status:" + session.studentId + ":PENDING:" + System.currentTimeMillis() / 60000L;
+        }
+        if (title != null && AppNotificationStore.recordIfNew(this, studentNotificationRecipient(),
+                new AppNotificationStore.NotificationItem(key, AppNotificationStore.TYPE_FACE_STATUS,
+                        title, body, null, System.currentTimeMillis(), false))) {
+            updateStudentNotificationBadge();
+            AppNotice.makeText(this, title + " — " + body, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateStudentNotificationBadge() {
+        if (tvStudentNotificationBadge == null || isFinishing() || isDestroyed()) return;
+        int unread = AppNotificationStore.unreadCount(this, studentNotificationRecipient());
+        if (unread > 0) {
+            tvStudentNotificationBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            tvStudentNotificationBadge.setVisibility(View.VISIBLE);
+        } else {
+            tvStudentNotificationBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private void openStudentNotifications() {
+        if (session == null || StudentSession.current(this) != session) {
+            requireLogin(R.string.student_self_expired);
+            return;
+        }
+        NotificationBellDialog.show(this, studentNotificationRecipient(), this::updateStudentNotificationBadge, item -> {
+            if (isFinishing() || isDestroyed() || StudentSession.current(this) != session) return;
+            open(ME);
+        });
+    }
+
     private void requireLogin(int reason) {
         if (isFinishing()) return;
+        AppNotificationStore.cancelSystemNotifications(this);
         if (reason != 0) AppNotice.makeText(this, getString(reason), Toast.LENGTH_LONG).show();
         startActivity(new Intent(this, LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
@@ -1063,6 +1156,7 @@ public class StudentSelfActivity extends AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
+        stopStudentRealtimeNotificationPolling();
         requestGeneration++;
         cancelCalls();
         super.onDestroy();

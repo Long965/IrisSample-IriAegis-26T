@@ -209,6 +209,23 @@
                         android:textSize="13sp" />
 
                     <TextView
+                        android:id="@+id/buttonLoginGuide"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="6dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="Hướng dẫn nhanh"
+                        android:textColor="@color/colorPrimaryDark"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
                         android:id="@+id/textViewError"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
