@@ -1,8 +1,3 @@
- /**
- * Web Liveness State Machine - Port 1:1 từ LivenessLogic.java & FaceCaptureActivity_3.java
- * Đã tích hợp Stream Security (Chặn Camera ảo, Bot/JS Hook & Challenge Token)
- */
-
 const State = {
     IDLE: 'IDLE',
     WAITING_FOR_FACE: 'WAITING_FOR_FACE',
@@ -14,16 +9,11 @@ const State = {
 };
 
 // Ngưỡng chuẩn từ LivenessLogic.java
-const EYE_CLOSED_THRESHOLD = 0.16;
-const EYE_OPEN_THRESHOLD = 0.22;
+const EYE_CLOSED_THRESHOLD = 0.16;  //.16
+const EYE_OPEN_THRESHOLD = 0.22;    //0.22
 const HEAD_SHAKE_LEFT_ANGLE = -11.5;
 const HEAD_SHAKE_RIGHT_ANGLE = 11.5;
 const HEAD_CENTER_ANGLE = 10.0;
-
-// Cấu hình ước lượng khoảng cách camera (cm)
-const MAX_DISTANCE_CM = 40.0;
-const REAL_IPD_CM = 6.3;        // Khoảng cách trung bình giữa 2 đồng tử (cm)
-const FOCAL_LENGTH_NORM = 0.86; // Tiêu cự chuẩn hóa cho webcam phổ thông (~60° FOV)
 
 const STATIC_EULER_THRESHOLD = 0.01;
 const STATIC_NOSE_THRESHOLD = 0.0003; // Tọa độ chuẩn hóa [0..1] tương đương ~0.15px trên khung 640px
@@ -34,11 +24,7 @@ const MAX_FRAME_PITCH_ROLL_DELTA = 25.0;
 const MAX_FRAME_YAW_DELTA_NORMAL = 35.0;
 const MIN_3D_PERSPECTIVE_VARIANCE = 0.015;
 const MIN_NOSE_PARALLAX_VARIANCE = 0.05;
-const DEFAULT_TIMEOUT_MS = 25000;
-
-// Cấu hình Frames (deploy_config.json: k=4, window=6 => 10 frame)
-const VIDEO_AI_FRAME_COUNT = 10;
-const VIDEO_AI_FRAME_INTERVAL_MS = 50; // ~20 FPS (~0.45 giây, k=4 tương đương ~200ms)
+const DEFAULT_TIMEOUT_MS = 45000;           // điều chỉnh 25 -> 45 test
 
 let currentState = State.IDLE;
 let timeoutTimer = null;
@@ -64,9 +50,22 @@ let prevNoseX = null, prevNoseY = null;
 let prevEAR = null;
 let latestFaceBBox = null;
 
+// Biến phát hiện thiết bị điện tử / vật thể gian lận (~2 FPS)
+let isDetectingObject = false;
+let lastObjectDetectTimeMs = 0;
+const OBJECT_DETECT_INTERVAL_MS = 500; // 500ms/lần (~2 FPS)
+
+// Buffer thu thập chuỗi frame cho Deepfake 6ch ONNX (~150ms/frame, tối đa 12 frame)
+let deepfakeFrames = [];
+let isCapturingDeepfakeFrame = false;
+let lastDeepfakeCaptureMs = 0;
+const DEEPFAKE_CAPTURE_INTERVAL_MS = 150;
+const MAX_DEEPFAKE_FRAMES = 12;
+
 // Biến bảo mật luồng & phiên xác thực (Challenge Token)
 let activeMediaStream = null;
 let currentChallengeToken = null;
+let currentFlashColors = [];
 
 const videoElement = document.getElementById('webcam');
 const canvasElement = document.getElementById('canvas-hidden');
@@ -86,7 +85,7 @@ async function fetchUsers() {
         if (data.success && data.users && data.users.length > 0) {
             usersList = data.users;
             userSelect.innerHTML = usersList.map(u => {
-                const statusTag = u.has_photo ? 'Đã có ảnh' : 'Chưa có ảnh';
+                const statusTag = u.has_photo ? '✅ Đã có ảnh' : '⚠️ Chưa có ảnh';
                 return `<option value="${u.entity_id}" data-folder="${u.folder}">[${u.folder.toUpperCase()}] ${u.entity_id} - ${u.full_name} (${statusTag})</option>`;
             }).join('');
         } else {
@@ -116,7 +115,7 @@ async function fetchLogs() {
                     </span>
                 </td>
                 <td class="p-2 text-right text-indigo-400">
-                    ${(l.real_score || 0).toFixed(2)} / ${l.video_fake_prob != null ? Number(l.video_fake_prob).toFixed(2) : '-'} / ${(l.shift_score || 0).toFixed(3)}
+                    ${(l.real_score || 0).toFixed(2)} / ${(l.deepfake_score || 0).toFixed(2)} / ${(l.shift_score || 0).toFixed(3)}
                 </td>
             </tr>
         `).join('') || `<tr><td colspan="3" class="p-4 text-center text-slate-500">Chưa có dữ liệu</td></tr>`;
@@ -173,19 +172,7 @@ function getFaceMetrics(landmarks) {
 
     const roll = Math.atan2(rightEyeOuter.y - leftEyeOuter.y, rightEyeOuter.x - leftEyeOuter.x) * (180 / Math.PI);
 
-    // 4. Ước lượng khoảng cách từ khuôn mặt đến camera (cm)
-    let distanceCm = 0;
-    const leftIris = landmarks[468];
-    const rightIris = landmarks[473];
-    if (leftIris && rightIris) {
-        const ipdNorm = dist2D(leftIris, rightIris);
-        // Bù góc quay đầu (yaw) để khi lắc đầu không bị báo sai khoảng cách
-        const cosYaw = Math.max(0.5, Math.cos((yaw * Math.PI) / 180.0));
-        const adjustedIpd = ipdNorm / cosYaw;
-        distanceCm = (REAL_IPD_CM * FOCAL_LENGTH_NORM) / (adjustedIpd + 1e-6);
-    }
-
-    return { bbox, ear, yaw, pitch, roll, nose, leftEyeOuter, rightEyeOuter, distanceCm };
+    return { bbox, ear, yaw, pitch, roll, nose, leftEyeOuter, rightEyeOuter };
 }
 
 // Kiểm tra khuôn mặt nằm vừa vặn trong khung Oval (tương đương checkFaceInCircle trên Android)
@@ -200,12 +187,103 @@ function checkFaceInOval(bbox) {
     return centerOk && sizeOk;
 }
 
+// ==================== PHÁT HIỆN THIẾT BỊ ĐIỆN TỬ & THU THẬP FRAME DEEPFAKE ====================
+
+async function scheduleWebObjectDetection() {
+    if (isDetectingObject) return;
+    if (
+        currentState === State.IDLE ||
+        currentState === State.COMPLETED ||
+        currentState === State.FAILED ||
+        currentState === State.FLASH_CHALLENGE
+    ) {
+        return;
+    }
+
+    const now = Date.now();
+    if (now - lastObjectDetectTimeMs < OBJECT_DETECT_INTERVAL_MS) return;
+
+    // Kiểm tra lại bảo mật luồng giữa phiên (chặn JS Hook chạy sau khi bấm Check-in)
+    if (typeof checkWebStreamSecurity === 'function') {
+        const sec = checkWebStreamSecurity(activeMediaStream);
+        if (!sec.isSafe) {
+            await failLiveness(sec.reason);
+            return;
+        }
+    }
+
+    lastObjectDetectTimeMs = now;
+    isDetectingObject = true;
+
+    try {
+        const blob = await captureWebcamBlob();
+        if (!blob) return;
+
+        const formData = new FormData();
+        formData.append("image", blob, "frame.jpg");
+
+        const res = await fetch("/api/v1/ai/detect-spoof-object", {
+            method: "POST",
+            body: formData
+        });
+        const data = await res.json();
+
+        if (data && data.result) {
+            console.log("[WebObjectDetect]", data.result);
+        }
+
+        if (data.success && data.result && data.result.detected) {
+            if (
+                currentState !== State.IDLE &&
+                currentState !== State.COMPLETED &&
+                currentState !== State.FAILED
+            ) {
+                const msg = `Phát hiện thiết bị điện tử / vật thể lạ trước Camera! (${data.result.label})`;
+                changeState(State.FAILED, `❌ ${msg}`);
+                faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
+                await failLiveness(msg);
+            }
+        }
+    } catch (e) {
+        console.warn("Lỗi quét vật thể:", e);
+    } finally {
+        isDetectingObject = false;
+    }
+}
+
+async function scheduleDeepfakeFrameCapture() {
+    if (isCapturingDeepfakeFrame) return;
+    if (currentState !== State.BLINK_REQUESTED && currentState !== State.HEAD_SHAKE_REQUESTED) return;
+
+    const now = Date.now();
+    if (now - lastDeepfakeCaptureMs < DEEPFAKE_CAPTURE_INTERVAL_MS) return;
+
+    lastDeepfakeCaptureMs = now;
+    isCapturingDeepfakeFrame = true;
+    try {
+        const blob = await captureWebcamBlob();
+        if (blob) {
+            deepfakeFrames.push(blob);
+            if (deepfakeFrames.length > MAX_DEEPFAKE_FRAMES) {
+                deepfakeFrames.shift();
+            }
+        }
+    } finally {
+        isCapturingDeepfakeFrame = false;
+    }
+}
+
 // ==================== STATE MACHINE (1:1 LivenessLogic.java) ====================
 
 function onFaceMeshResults(results) {
+    // Chạy song song quét thiết bị điện tử (~2 FPS)
+    scheduleWebObjectDetection();
+
     if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
         latestFaceBBox = null;
-        if (currentState !== State.IDLE && currentState !== State.COMPLETED && currentState !== State.FAILED) {
+        if (currentState !== State.IDLE && currentState !== State.COMPLETED && currentState !== State.FAILED && currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
             instructionText.innerText = "Không tìm thấy khuôn mặt, vui lòng nhìn thẳng camera";
         }
@@ -220,21 +298,19 @@ function onFaceMeshResults(results) {
         return;
     }
 
-    // 0a. Kiểm tra khoảng cách khuôn mặt đến camera (> 40cm)
-    if (m.distanceCm > MAX_DISTANCE_CM) {
-        faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
-        instructionText.innerText = `Vui lòng đưa khuôn mặt lại gần camera hơn (~${Math.round(m.distanceCm)}cm > 40cm)`;
-        return;
-    }
-
-    // 0b. Kiểm tra khuôn mặt nằm trong khung
+    // 0. Kiểm tra khuôn mặt nằm trong khung
     if (!checkFaceInOval(m.bbox)) {
+        faceOvalRing.style.borderColor = "";
+        faceOvalRing.style.boxShadow = "";
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
         instructionText.innerText = "Vui lòng đặt khuôn mặt vừa vặn vào trong khung";
         return;
     } else {
         faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
     }
+
+    // Chỉ thu thập frame cho Deepfake 6ch (~150ms/frame) khi đã xác nhận có khuôn mặt nằm gọn trong khung oval
+    scheduleDeepfakeFrameCapture();
 
     // A. Kiểm tra đứng hình video (Freeze Frame Detection)
     if (prevYaw !== null && prevNoseX !== null) {
@@ -364,7 +440,7 @@ function checkHeadShake(m) {
 
     if (hasTurnedLeft && hasTurnedRight) {
         if (!has3DPerspectiveShift) {
-            instructionText.innerText = "Hãy lắc đầu thật 3D sang trái và phải";
+            instructionText.innerText = "⚠️ Hãy lắc đầu thật 3D sang trái và phải";
             return;
         }
         if (Math.abs(m.yaw) > HEAD_CENTER_ANGLE) {
@@ -381,54 +457,57 @@ function checkHeadShake(m) {
     }
 }
 
-// ==================== EDGE FLASH CHALLENGE + VIDEO AI FRAMES + GỌI FASTAPI ====================
-
-async function captureVideoFrameSequence(count = VIDEO_AI_FRAME_COUNT, intervalMs = VIDEO_AI_FRAME_INTERVAL_MS) {
-    const frames = [];
-    for (let i = 0; i < count; i++) {
-        const t0 = performance.now();
-        const blob = await captureWebcamBlob(0.90);
-        if (blob) frames.push(blob);
-        if (i < count - 1) {
-            const elapsed = performance.now() - t0;
-            const waitMs = Math.max(0, intervalMs - elapsed);
-            if (waitMs > 0) {
-                await new Promise(r => setTimeout(r, waitMs));
-            }
-        }
-    }
-    return frames;
-}
+// ==================== EDGE FLASH CHALLENGE (KHÔNG CHE MẶT) + GỌI FASTAPI ====================
 
 async function triggerEdgeFlashChallenge() {
-    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Đang thu chuỗi khung hình AI, giữ thẳng mặt...");
-    updateStepUI('step-4', 'active', `Thu ${VIDEO_AI_FRAME_COUNT} frame AI...`);
+    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt...");
     const bboxSnapshot = latestFaceBBox || { x: 0.3, y: 0.2, w: 0.4, h: 0.5 };
 
-    // 0. Trích xuất chuỗi N khung hình liên tiếp trong ánh sáng bình thường (trước khi nháy Flash)
-    const videoFrames = await captureVideoFrameSequence();
+    const flashSequence = (Array.isArray(currentFlashColors) && currentFlashColors.length > 0)
+        ? currentFlashColors
+        : [
+            { id: "red", name: "Đỏ", hex: "#FF0000", rgb: [255, 0, 0] },
+            { id: "green", name: "Xanh lá", hex: "#00E640", rgb: [0, 230, 64] },
+            { id: "blue", name: "Xanh dương", hex: "#0000FF", rgb: [0, 0, 255] },
+        ];
 
     // 1. Thu mẫu Baseline (150ms)
-    changeState(State.FLASH_CHALLENGE, "Bước 3/3: Giữ thẳng mặt (Flash Challenge)...");
-    updateStepUI('step-4', 'active', 'Đang nháy Flash...');
     await new Promise(r => setTimeout(r, 150));
+    if (currentState !== State.FLASH_CHALLENGE) return;
     const baselineBlob = await captureWebcamBlob();
 
-    // 2. Nháy viền ĐỎ (#FF0000), giữa mặt trong suốt
-    faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-red";
-    await new Promise(r => setTimeout(r, 350));
-    const redBlob = await captureWebcamBlob();
-
-    // 3. Nháy viền XANH DƯƠNG (#0000FF), giữa mặt trong suốt
-    faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-blue";
-    await new Promise(r => setTimeout(r, 350));
-    const blueBlob = await captureWebcamBlob();
+    // 2. Nháy lần lượt 3-4 màu ngẫu nhiên từ bộ 12 màu, giữa mặt trong suốt
+    const flashBlobs = [];
+    for (let i = 0; i < flashSequence.length; i++) {
+        if (currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
+            return;
+        }
+        const color = flashSequence[i];
+        const [r, g, b] = color.rgb || [255, 255, 255];
+        instructionText.innerText = `Bước 3/3: Giữ thẳng mặt (${i + 1}/${flashSequence.length} - ${color.name || color.id})...`;
+        faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4";
+        faceOvalRing.style.borderColor = color.hex;
+        faceOvalRing.style.boxShadow = `0 0 0 9999px rgba(${r}, ${g}, ${b}, 0.95)`;
+        
+        // Thời gian nháy mỗi màu flash 
+        await new Promise(r => setTimeout(r, 450));
+        if (currentState !== State.FLASH_CHALLENGE) {
+            faceOvalRing.style.borderColor = "";
+            faceOvalRing.style.boxShadow = "";
+            return;
+        }
+        flashBlobs.push({ color, blob: await captureWebcamBlob() });
+    }
 
     // Trả về màu mặc định
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
-    updateStepUI('step-4', 'active', 'Đang chấm MiniVision + Video AI...');
+    if (currentState !== State.FLASH_CHALLENGE) return;
 
-    // 4. Gửi lên FastAPI kèm challenge_token + chuỗi video_frames để chấm Flash + MiniVision + Video AI
+    // 3. Gửi lên FastAPI kèm challenge_token, chuỗi ảnh Flash 12 màu và deepfake_frames để chạy song song MiniVision & Deepfake 6ch
     const { entityId, folder } = getSelectedEntity();
     const formData = new FormData();
     formData.append("entity_id", entityId);
@@ -439,10 +518,12 @@ async function triggerEdgeFlashChallenge() {
     formData.append("bbox_w", bboxSnapshot.w);
     formData.append("bbox_h", bboxSnapshot.h);
     formData.append("baseline_file", baselineBlob, "base.jpg");
-    formData.append("red_flash_file", redBlob, "red.jpg");
-    formData.append("blue_flash_file", blueBlob, "blue.jpg");
-    videoFrames.forEach((blob, idx) => {
-        formData.append("video_frames", blob, `frame_${idx}.jpg`);
+    flashBlobs.forEach((item, idx) => {
+        formData.append("flash_files", item.blob, `flash_${idx}_${item.color.id}.jpg`);
+    });
+
+    deepfakeFrames.forEach((blob, idx) => {
+        formData.append("deepfake_frames", blob, `df_${idx}.jpg`);
     });
 
     try {
@@ -450,24 +531,21 @@ async function triggerEdgeFlashChallenge() {
         const data = await res.json();
         clearTimeout(timeoutTimer);
         currentChallengeToken = null;
+        currentFlashColors = [];
 
-        const m = data.metrics || {};
         if (data.success) {
             changeState(State.COMPLETED, data.message);
-            const aiTag = m.video_checked ? ` | Fake: ${Number(m.video_fake_prob).toFixed(2)}` : '';
-            updateStepUI('step-4', 'completed', `MV: ${m.real_score}${aiTag}`);
+            updateStepUI('step-4', 'completed', `Real: ${data.metrics.real_score} | DF: ${data.metrics.deepfake_score}`);
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 valid";
         } else {
             changeState(State.FAILED, data.message);
-            const failTag = (m.video_checked && !m.video_is_real)
-                ? `Video AI Fake: ${Number(m.video_fake_prob).toFixed(2)}`
-                : 'Từ chối';
-            updateStepUI('step-4', 'failed', failTag);
+            updateStepUI('step-4', 'failed', 'Từ chối');
             faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
         }
         fetchLogs();
     } catch (e) {
         currentChallengeToken = null;
+        currentFlashColors = [];
         failLiveness("Lỗi kết nối server FastAPI");
     }
 }
@@ -477,7 +555,7 @@ async function captureRegisterMode() {
     if (typeof checkWebStreamSecurity === 'function') {
         const sec = checkWebStreamSecurity(activeMediaStream);
         if (!sec.isSafe) {
-            const msg = ` ${sec.reason}`;
+            const msg = `${sec.reason}`;
             instructionText.innerText = msg;
             alert(msg);
             return;
@@ -485,7 +563,7 @@ async function captureRegisterMode() {
     }
 
     if (!latestFaceBBox) {
-        const msg = " Không tìm thấy khuôn mặt! Vui lòng đưa mặt vào khung hình trước khi chụp.";
+        const msg = "Không tìm thấy khuôn mặt! Vui lòng đưa mặt vào khung hình trước khi chụp.";
         instructionText.innerText = msg;
         alert(msg);
         return;
@@ -494,7 +572,7 @@ async function captureRegisterMode() {
     const { entityId, folder } = getSelectedEntity();
     const bboxSnapshot = latestFaceBBox;
 
-    instructionText.innerText = "Đang chụp ảnh đăng ký và đối soát khuôn mặt...";
+    instructionText.innerText = "⏳ Đang chụp ảnh đăng ký và đối soát khuôn mặt...";
 
     try {
         const blob = await captureWebcamBlob();
@@ -566,7 +644,7 @@ async function uploadStudentPhotoFile(inputEl) {
     }
 }
 
-function captureWebcamBlob(quality = 0.92) {
+function captureWebcamBlob() {
     return new Promise((resolve) => {
         const w = videoElement.videoWidth || 640;
         const h = videoElement.videoHeight || 480;
@@ -581,7 +659,7 @@ function captureWebcamBlob(quality = 0.92) {
         ctx.drawImage(videoElement, 0, 0, w, h);
         ctx.restore();
 
-        canvasElement.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+        canvasElement.toBlob((blob) => resolve(blob), 'image/jpeg', 0.92);
     });
 }
 
@@ -593,7 +671,7 @@ async function startCheckinMode() {
 
     // Chặn nếu chưa chọn đối tượng hoặc đối tượng chưa có ảnh mẫu
     if (!selectedUser) {
-        const msg =  "Vui lòng chọn đối tượng trước khi xác thực!";
+        const msg = " Vui lòng chọn đối tượng trước khi xác thực!";
         resetLivenessState();
         instructionText.innerText = msg;
         alert(msg);
@@ -619,30 +697,35 @@ async function startCheckinMode() {
 
     // Xin Challenge Token dùng 1 lần từ FastAPI (Lớp 3: Chống Replay / Postman)
     try {
-        const cRes = await fetch("/api/v1/liveness/challenge");
+        const cRes = await fetch(`/api/v1/liveness/challenge?entity_id=${encodeURIComponent(entityId)}`);
         const cData = await cRes.json();
         if (!cData.success || !cData.challenge_token) {
             throw new Error("Token không hợp lệ");
         }
         currentChallengeToken = cData.challenge_token;
+        currentFlashColors = Array.isArray(cData.colors) ? cData.colors : [];
     } catch (e) {
         alert("Không lấy được phiên bảo mật từ Server!");
         return;
     }
 
-    resetLivenessState();
+    resetLivenessState(true);
     changeState(State.WAITING_FOR_FACE, "Vui lòng đưa khuôn mặt vào khung hình");
     updateStepUI('step-1', 'active', 'Đang định vị...');
 
     timeoutTimer = setTimeout(() => {
         if (currentState !== State.COMPLETED && currentState !== State.FAILED) {
-            failLiveness("Hết thời gian xác thực (25s)");
+            failLiveness(`Hết thời gian xác thực (${DEFAULT_TIMEOUT_MS / 1000}s)`);
         }
     }, DEFAULT_TIMEOUT_MS);
 }
 
 async function failLiveness(reason) {
     clearTimeout(timeoutTimer);
+    currentChallengeToken = null;
+    currentFlashColors = [];
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     changeState(State.FAILED, `${reason}`);
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 invalid";
 
@@ -655,7 +738,7 @@ async function failLiveness(reason) {
     fetchLogs();
 }
 
-function resetLivenessState() {
+function resetLivenessState(keepSession = false) {
     clearTimeout(timeoutTimer);
     currentState = State.IDLE;
     initialOpenFrames = 0;
@@ -670,8 +753,19 @@ function resetLivenessState() {
     consecutiveStaticFrames = 0;
     prevYaw = null; prevPitch = null; prevRoll = null;
     prevNoseX = null; prevNoseY = null; prevEAR = null;
+    isDetectingObject = false;
+    lastObjectDetectTimeMs = 0;
+    deepfakeFrames = [];
+    isCapturingDeepfakeFrame = false;
+    lastDeepfakeCaptureMs = 0;
 
+    faceOvalRing.style.borderColor = "";
+    faceOvalRing.style.boxShadow = "";
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 border-white";
+    if (!keepSession) {
+        currentChallengeToken = null;
+        currentFlashColors = [];
+    }
     ['step-1', 'step-2', 'step-3', 'step-4'].forEach(id => updateStepUI(id, '', 'Chờ...'));
     instructionText.innerText = "Chọn đối tượng và nhấn Xác thực Liveness (Check-in)";
 }

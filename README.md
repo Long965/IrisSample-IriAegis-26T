@@ -8,6 +8,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-0284c7?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115.6-059669?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![TensorFlow Lite](https://img.shields.io/badge/TFLite-MiniVision%20%2B%20MobileFaceNet-ea580c?style=for-the-badge&logo=tensorflow&logoColor=white)](https://www.tensorflow.org/lite)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX-Deepfake%206ch%20(MobileNetV3)-db2777?style=for-the-badge&logo=onnx&logoColor=white)](https://onnxruntime.ai/)
 [![Status](https://img.shields.io/badge/Status-Active-16a34a?style=for-the-badge)]()
 
 *Phát triển bởi **Nhóm 4** — Đồ án Hệ thống Điểm danh Thông minh IriAegis*
@@ -38,8 +39,8 @@ Dự án bao gồm **2 thành phần đồng bộ 1:1**:
 │     ▼                                                                   │
 │  Bước 3: Quay đầu Trái/Phải + Kiểm tra Thị sai 3D Mũi-Mắt (3D Parallax) │
 │     ▼                                                                   │
-│  Bước 4: Phản xạ ánh sáng viền Đỏ/Xanh (Edge Flash)                     │
-│          + MiniVision Anti-Spoofing (2.7x Crop)                         │
+│  Bước 4: Phản xạ ánh sáng viền 12 màu ngẫu nhiên (Edge Flash)           │
+│          + Chạy SONG SONG MiniVision (TFLite) & Deepfake 6ch (ONNX)     │
 │          + MobileFaceNet 1:1 Face Matching (CLAHE Lighting Norm)        │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  🔒 Chạy song song: Chống đứng hình (Freeze Frame) | Chống cắt ghép     │
@@ -71,12 +72,15 @@ IrisSample-IriAegis-26T/
 │
 ├── liveness_backend/                         # FastAPI Backend & Web Demo
 │   ├── core/
-│   │   └── tflite_models.py                  # Port 1:1 AntiSpoofHelper & FaceMatchHelper
-│   ├── models/                               # Chứa 2 file model .tflite
-│   ├── static/js/liveness.js                 # MediaPipe FaceMesh State Machine (Web)
-│   ├── templates/index.html                  # Giao diện Web Demo kiểm thử
-│   ├── main.py                               # FastAPI Server & REST APIs
-│   └── requirements.txt                      # Phiên bản thư viện cố định
+│   │   ├── tflite_models.py                  # Port 1:1 AntiSpoofHelper, FaceMatchHelper, EfficientDet
+│   │   └── deepfake_onnx.py                  # Deepfake 6ch ONNX (RGB + |ΔRGB|, hybrid_topk_mean)
+│   ├── models/                               # Chứa model .tflite, deepfake_6ch.onnx & deploy_config.json
+│   ├── Doc/DeepFake/DeepFake_v1.md           # Tài liệu luồng Deepfake, benchmark & hướng dẫn chạy
+│   ├── static/js/liveness.js                 # MediaPipe FaceMesh + thu 12 frame Deepfake (150ms/frame)
+│   ├── templates/index.html                  # Giao diện Web Demo kiểm thử (hiển thị Real / DF / Shift)
+│   ├── benchmark_deepfake.py                 # Script đo so sánh thời gian Trước vs Sau tích hợp
+│   ├── main.py                               # FastAPI Server & REST APIs (chạy song song asyncio.gather)
+│   └── requirements.txt                      # Phiên bản thư viện cố định (bao gồm onnxruntime)
 │
 ├── .gitignore
 └── README.md
@@ -134,6 +138,7 @@ Sau khi chạy thành công:
 | Nhóm | Method | Endpoint | Mô tả |
 | :--- | :---: | :--- | :--- |
 | **Hệ thống** | `GET` | `/health` | Kiểm tra trạng thái server, DB và 2 model AI |
+| **AI Độc lập** | `POST` | `/api/v1/ai/detect-deepfake` | Kiểm tra Deepfake 6ch ONNX (hỗ trợ chuỗi $\ge 2$ ảnh hoặc upload trực tiếp 1 file video `.mp4`) |
 | **AI Độc lập** | `POST` | `/api/v1/ai/anti-spoof` | **(API chính tích hợp Web)** Chấm người thật / giả mạo bằng MiniVision (hỗ trợ tự crop 2.7x theo `bbox`) |
 | **AI Độc lập** | `POST` | `/api/v1/ai/face-match` | So khớp 2 ảnh khuôn mặt bằng MobileFaceNet + CLAHE |
 | **AI Độc lập** | `POST` | `/api/v1/ai/check-duplicate` | Kiểm tra ảnh khuôn mặt có bị trùng với tài khoản khác không |
@@ -154,7 +159,23 @@ Sau khi chạy thành công:
 | **Lắc đầu & 3D** | Yaw `±11.5°`, Eye Var `>= 0.015`, Nose Parallax `>= 0.05` | Yaw `±11.5°`, Eye Var `>= 0.015`, Nose Parallax `>= 0.05` |
 | **Flash Challenge** | `redBlueShift >= 0.008`, AE/AWB Lock, Max Brightness | `redBlueShift >= 0.008`, Edge Flash (không che mặt) |
 | **Anti-Spoofing** | MiniVision TFLite (`REAL_THRESHOLD = 0.50`, Crop 2.7x) | MiniVision TFLite (`REAL_THRESHOLD = 0.35`, Crop 2.7x) |
-| **Face Matching** | MobileFaceNet (`Cosine Similarity > 0.75`) | MobileFaceNet + CLAHE (`Cosine Similarity > 0.75`) |
+| **Face Matching** | MobileFaceNet (`Cosine Similarity > 0.75`) | MobileFaceNet + CLAHE (`Cosine Similarity > 0.72`) |
+| **Deepfake Realtime** | — | Deepfake 6ch ONNX (`threshold = 0.6353`, 12 frame / 150ms, `hybrid_topk_mean`) |
+
+---
+
+## ⚡ Benchmark Thời gian Xử lý (Trước vs Sau tích hợp Deepfake 6ch)
+
+Đo thực tế trên CPU bằng `python benchmark_deepfake.py --runs 20 --frames 12` (12 frame = 11 cặp):
+
+| Kịch bản | Mean (ms) | Median (ms) | P95 (ms) |
+| :--- | ---: | ---: | ---: |
+| **Trước tích hợp** (chỉ MiniVision TFLite) | 8.73 | 8.81 | 10.45 |
+| Chỉ Deepfake 6ch ONNX (12 frame = 11 cặp) | 221.51 | 204.51 | 291.27 |
+| Sau tích hợp — Tuần tự (MiniVision + Deepfake) | 223.15 | 218.34 | 263.81 |
+| **Sau tích hợp — Song song (`asyncio.gather`)** | **230.19** | **205.75** | **353.03** |
+
+> Chi tiết luồng xử lý, danh sách cập nhật và hướng dẫn test Swagger xem tại [`liveness_backend/Doc/DeepFake/DeepFake_v1.md`](liveness_backend/Doc/DeepFake/DeepFake_v1.md).
 
 
 <div align="center">

@@ -1,8 +1,16 @@
+# =====================================================================================
+# CỤM 1: IMPORT, CẤU HÌNH ĐƯỜNG DẪN & KHỞI TẠO FASTAPI + CÁC MODEL AI
+# =====================================================================================
+
 import os
 import time
 import uuid
+import math
+import random
 import sqlite3
 import logging
+import asyncio
+import tempfile
 from datetime import datetime
 from typing import Tuple, Optional, List, Dict, Any
 import cv2
@@ -13,10 +21,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
-
-from core.tflite_models import AntiSpoofHelper, FaceMatchHelper
-#Import helper & khai báo đường dẫn 3 file model Video Deepfake
-from core.deepfake_model import VideoDeepfakeHelper
+from core.tflite_models import AntiSpoofHelper, FaceMatchHelper, SpoofObjectDetectorHelper
+from core.deepfake_onnx import DeepfakeOnnxHelper
 
 # Cấu hình Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -25,13 +31,15 @@ logger = logging.getLogger("LivenessBackend")
 # Đường dẫn tuyệt đối chuẩn (Đồng bộ với DatabaseHelper.java -> attendance.db)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_FILE = os.path.join(BASE_DIR, "attendance.db")
-MODEL_PATH = os.path.join(BASE_DIR, "models", "minivision_anti_spoof.tflite")
-FACE_MATCH_MODEL_PATH = os.path.join(BASE_DIR, "models", "mobile_face_net.tflite")
 
-# [VIDEO AI - 1/6] Đường dẫn 3 file model Video Deepfake (ONNX, BlazeFace, config)
-VIDEO_DEEPFAKE_MODEL_PATH = os.path.join(BASE_DIR, "models", "deepfake_6ch.onnx")
-VIDEO_BLAZEFACE_MODEL_PATH = os.path.join(BASE_DIR, "models", "blaze_face_short_range.tflite")
-VIDEO_DEPLOY_CONFIG_PATH = os.path.join(BASE_DIR, "models", "deploy_config.json")
+MODEL_PATH = os.path.join(BASE_DIR, "models", "minivision_anti_spoof.tflite")
+
+FACE_MATCH_MODEL_PATH = os.path.join(BASE_DIR, "models", "mobile_face_net.tflite")
+OBJECT_DETECTOR_MODEL_PATH = os.path.join(BASE_DIR, "models", "efficientdet_lite0.tflite")
+
+DEEPFAKE_MODEL_PATH = os.path.join(BASE_DIR, "models", "deepfake_6ch.onnx")
+DEEPFAKE_CONFIG_PATH = os.path.join(BASE_DIR, "models", "deploy_config.json")
+
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
 os.makedirs(os.path.join(UPLOAD_DIR, "students"), exist_ok=True)
@@ -41,7 +49,7 @@ os.makedirs(os.path.join(BASE_DIR, "models"), exist_ok=True)
 app = FastAPI(
     title="Web Liveness Detection & Face Recognition API (1:1 Android Port)",
     description="Backend FastAPI đồng bộ 1:1 với AntiSpoofHelper, FaceMatchHelper, LivenessLogic, FaceCaptureActivity, AddStudentActivity, AdminDetailActivity và DatabaseHelper.",
-    version="5.2.0"
+    version="5.3.0"
 )
 
 app.add_middleware(
@@ -52,7 +60,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
@@ -60,21 +67,71 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 # Nạp các mô hình AI & bộ phát hiện khuôn mặt cho ảnh upload tĩnh
 anti_spoof_helper = AntiSpoofHelper(MODEL_PATH)
 face_match_helper = FaceMatchHelper(FACE_MATCH_MODEL_PATH)
-
-# [VIDEO AI - 2/6] Khởi tạo model Video Deepfake 
-video_deepfake_helper = VideoDeepfakeHelper(
-    onnx_path = VIDEO_DEEPFAKE_MODEL_PATH,
-    blazeface_path = VIDEO_BLAZEFACE_MODEL_PATH,
-    config_path = VIDEO_DEPLOY_CONFIG_PATH,
-)
+spoof_object_detector = SpoofObjectDetectorHelper(OBJECT_DETECTOR_MODEL_PATH)
+deepfake_detector = DeepfakeOnnxHelper(DEEPFAKE_MODEL_PATH, DEEPFAKE_CONFIG_PATH)
 haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+
+# =====================================================================================
+# CỤM 2: CẤU HÌNH CHALLENGE TOKEN & BỘ 12 MÀU FLASH NGẪU NHIÊN
+# =====================================================================================
 
 # Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
 ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
-CHALLENGE_TTL_SECONDS = 35  # Khớp timeout 25s của client + thời gian upload
+CHALLENGE_TTL_SECONDS = 65  # Khớp timeout 45s + thời gian nháy Flash khi test
+
+# Bộ 12 màu Flash và bảng xung đột màu gần giống nhau (tránh chọn cùng lượt)
+FLASH_COLORS_12: List[Dict[str, Any]] = [
+    {"id": "red",     "name": "Đỏ",          "hex": "#FF0000", "rgb": [255, 0, 0]},
+    {"id": "orange",  "name": "Cam",         "hex": "#FF6A00", "rgb": [255, 106, 0]},
+    {"id": "yellow",  "name": "Vàng",        "hex": "#FFD500", "rgb": [255, 213, 0]},
+    {"id": "lime",    "name": "Xanh chanh",  "hex": "#66FF00", "rgb": [102, 255, 0]},
+    {"id": "green",   "name": "Xanh lá",     "hex": "#00E640", "rgb": [0, 230, 64]},
+    {"id": "teal",    "name": "Xanh ngọc",   "hex": "#00C896", "rgb": [0, 200, 150]},
+    {"id": "cyan",    "name": "Lục lam",     "hex": "#00E5FF", "rgb": [0, 229, 255]},
+    {"id": "sky",     "name": "Xanh da trời","hex": "#0088FF", "rgb": [0, 136, 255]},
+    {"id": "blue",    "name": "Xanh dương",  "hex": "#0000FF", "rgb": [0, 0, 255]},
+    {"id": "indigo",  "name": "Chàm",        "hex": "#6A00FF", "rgb": [106, 0, 255]},
+    {"id": "purple",  "name": "Tím",         "hex": "#B400FF", "rgb": [180, 0, 255]},
+    {"id": "magenta", "name": "Hồng cánh sen","hex": "#FF00AA", "rgb": [255, 0, 170]},
+]
+
+FLASH_COLOR_CONFLICTS: Dict[str, set] = {
+    "red":     {"red", "orange", "magenta"},
+    "orange":  {"orange", "red", "yellow"},
+    "yellow":  {"yellow", "orange", "lime"},
+    "lime":    {"lime", "yellow", "green"},
+    "green":   {"green", "lime", "teal"},
+    "teal":    {"teal", "green", "cyan"},
+    "cyan":    {"cyan", "teal", "sky"},
+    "sky":     {"sky", "cyan", "blue"},
+    "blue":    {"blue", "sky", "indigo"},
+    "indigo":  {"indigo", "blue", "purple"},
+    "purple":  {"purple", "indigo", "magenta"},
+    "magenta": {"magenta", "purple", "red"},
+}
 
 
-# ==================== CƠ SỞ DỮ LIỆU SQLITE (attendance.db) ====================
+def select_random_flash_colors(count: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Chọn ngẫu nhiên 3-4 màu từ bộ 12 màu, đảm bảo không chọn 2 màu gần giống nhau."""
+    target_count = count if count in (3, 4) else random.choice([3, 4])
+    pool = list(FLASH_COLORS_12)
+    random.shuffle(pool)
+    chosen: List[Dict[str, Any]] = []
+    blocked: set = set()
+    for color in pool:
+        if color["id"] in blocked:
+            continue
+        chosen.append(color)
+        blocked |= FLASH_COLOR_CONFLICTS.get(color["id"], {color["id"]})
+        if len(chosen) == target_count:
+            return chosen
+    # Fallback an toàn nếu shuffle rơi vào nhánh hẹp
+    return [FLASH_COLORS_12[0], FLASH_COLORS_12[4], FLASH_COLORS_12[8]][:target_count]
+
+
+# =====================================================================================
+# CỤM 3: CƠ SỞ DỮ LIỆU SQLITE (attendance.db) & QUẢN LÝ NGƯỜI DÙNG / LOG
+# =====================================================================================
 
 def get_db_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_FILE)
@@ -134,20 +191,19 @@ def init_db():
             folder TEXT,
             full_name TEXT,
             liveness_status TEXT,
-
             real_score REAL DEFAULT 0.0,
+            deepfake_score REAL DEFAULT 0.0,
             shift_score REAL DEFAULT 0.0,
             match_similarity REAL DEFAULT 0.0,
-            video_fake_prob REAL DEFAULT NULL,
             reason TEXT,
             timestamp TEXT
         )
     """)
 
-    # [VIDEO AI - 3/6] Migration an toàn cho DB cũ chưa có cột video_fake_prob
-    existing_cols = {r["name"] for r in cursor.execute("PRAGMA table_info(liveness_logs)").fetchall()}
-    if "video_fake_prob" not in existing_cols:
-        cursor.execute("ALTER TABLE liveness_logs ADD COLUMN video_fake_prob REAL DEFAULT NULL")
+    # Tự động bổ sung cột deepfake_score cho database cũ nếu chưa có
+    existing_cols = {row[1] for row in cursor.execute("PRAGMA table_info(liveness_logs)").fetchall()}
+    if "deepfake_score" not in existing_cols:
+        cursor.execute("ALTER TABLE liveness_logs ADD COLUMN deepfake_score REAL DEFAULT 0.0")
 
     conn.commit()
     conn.close()
@@ -166,17 +222,17 @@ def save_liveness_log(
         shift_score: float = 0.0,
         match_similarity: float = 0.0,
         subject_id: Optional[str] = None,
-        video_fake_prob: Optional[float] = None  # [VIDEO AI - 3/6] Tham số ghi điểm Video AI vào log
+        deepfake_score: float = 0.0
 ):
     now = datetime.now()
     ts = now.strftime("%Y-%m-%d %H:%M:%S")
     conn = get_db_connection()
     conn.execute(
         """
-        INSERT INTO liveness_logs (entity_id, folder, full_name, liveness_status, real_score, shift_score, match_similarity, video_fake_prob, reason, timestamp)
+        INSERT INTO liveness_logs (entity_id, folder, full_name, liveness_status, real_score, deepfake_score, shift_score, match_similarity, reason, timestamp)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (entity_id, folder, full_name, status, real_score, shift_score, match_similarity, video_fake_prob, reason, ts)
+        (entity_id, folder, full_name, status, real_score, deepfake_score, shift_score, match_similarity, reason, ts)
     )
     # Nếu là sinh viên điểm danh PASSED -> ghi thêm vào checkin_history (chuẩn ngày YYYY-MM-DD đồng bộ Nhóm 1)
     if status == "PASSED" and folder == "students":
@@ -260,7 +316,9 @@ def fetch_all_users() -> List[Dict[str, Any]]:
     return users
 
 
-# ==================== XỬ LÝ ẢNH & CROP ====================
+# =====================================================================================
+# CỤM 4: TIỀN XỬ LÝ ẢNH, CẮT KHUÔN MẶT & CHUẨN HÓA ÁNH SÁNG
+# =====================================================================================
 
 def decode_image(file_bytes: bytes) -> np.ndarray:
     img = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR)
@@ -270,31 +328,21 @@ def decode_image(file_bytes: bytes) -> np.ndarray:
 
 
 def detect_and_crop_face_static(img_bgr: np.ndarray, margin: float = 0.35) -> Optional[np.ndarray]:
-    """Tương đương ML Kit FaceDetector ở AddStudentActivity & AdminDetailActivity."""
+    # Tương đương ML Kit FaceDetector ở AddStudentActivity & AdminDetailActivity
     if img_bgr is None or img_bgr.size == 0:
         return None
-    #  chuyển ảnh sang màu xám : haar cascade sử dựng đặc trưng độ sáng và độ tương phản để phát hiện khuôn mặt - giúp xử lý đơn giản hơn
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-
-    # thuật toán haar cascade của open cv dùng tìm khuôn mặt
     faces = haar_face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60))
     if len(faces) == 0:
         return None
-
-    # chọn khuôn mặt lớn nhất : diện tích mặt : S = w * h => ưu tiên khuôn mặt chiếm diện tích lớn nhất trong ảnh
     x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
     img_h, img_w, _ = img_bgr.shape
 
-    # tính toán vùng crop mở rộng theo margin :
-    # ex : w = 200 ; h = 250 ; margin = 0.35 -> padw = 200 * 0.35 = 70 => mở rộng trái phải 70px
     pad_w = int(w * margin)
     pad_h = int(h * (margin + 0.05))
 
-    # xác định tọa độ vùng cắt
-    # left 
     x1 = max(0, x - pad_w)
     y1 = max(0, y - pad_h)
-    # right
     x2 = min(img_w, x + w + pad_w)
     y2 = min(img_h, y + h + pad_h)
 
@@ -302,158 +350,167 @@ def detect_and_crop_face_static(img_bgr: np.ndarray, margin: float = 0.35) -> Op
     return cropped if cropped.size > 0 else img_bgr
 
 
-# ==============
 def get_face_crop_for_matching(img_bgr: np.ndarray, bx: Optional[float] = None, by: Optional[float] = None, bw: Optional[float] = None, bh: Optional[float] = None) -> np.ndarray:
-    """Thống nhất 1 hàm cắt ảnh chuẩn (margin=0.20) cho cả Đăng ký, Upload, Check-duplicate và Xác thực."""
-    
+    # Thống nhất 1 hàm cắt ảnh chuẩn (margin=0.20) cho cả Đăng ký, Upload, Check-duplicate và Xác thực
     if img_bgr is None or img_bgr.size == 0:
         return img_bgr
-    # margin hiện tại ở đây 0.20 => lấy khuôn mặt gọn hơn  
     cropped_haar = detect_and_crop_face_static(img_bgr, margin=0.20)
-
-    # khi haar cascade tìm được mặt, hàm k sử dụng bx, by, bw, bh nữa 
     if cropped_haar is not None and cropped_haar.size > 0:
         return cropped_haar
-    
-    # nếu haar cascade k tìm được khuôn mặt thì kiểm tra xem đủ bounding box k
     if all(v is not None for v in (bx, by, bw, bh)):
         return crop_tight_face_1_0x(img_bgr, bx, by, bw, bh)
-    return img_bgr 
+    return img_bgr
 
-# -------------
-# <65 : quá tối - 65->255 : đạt - > 255 ngưỡng sáng tối đa 
+
 def check_face_lighting(face_bgr: np.ndarray, min_brightness: float = 65.0, max_brightness: float = 225.0) -> Tuple[bool, str]:
-   
-    # chuyển đổi ko gian màu : Y độ sáng - Cr thông tin màu đỏ - Cb thông tin xanh dương
+    # Kiểm tra độ sáng trung bình trên vùng khuôn mặt (kênh Y trong không gian YCrCb)
     ycrcb = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2YCrCb)
-    # độ sáng trung bình
     mean_luma = float(np.mean(ycrcb[:, :, 0]))
-
-    # kiểm tra ánh sáng của ảnh :
     if mean_luma < min_brightness:
-        return False, f"Ánh sáng quá yếu ({mean_luma:.0f}/255)! Vui lòng bật đèn hoặc đến nơi đủ sáng rồi thử lại."
-    
+        return False, f" Ánh sáng quá yếu ({mean_luma:.0f}/255)! Vui lòng bật đèn hoặc đến nơi đủ sáng rồi thử lại."
     if mean_luma > max_brightness:
         return False, f"Ánh sáng quá chói ({mean_luma:.0f}/255)! Vui lòng tránh ngược sáng hoặc giảm độ chói."
     return True, "OK"
 
-# ---------------
 
-# cân bằng ánh sáng
 def normalize_face_lighting(face_bgr: np.ndarray) -> np.ndarray:
+    # Cân bằng ánh sáng cục bộ bằng CLAHE trên kênh L (LAB) để MobileFaceNet ổn định hơn khi đổi ánh sáng.
     if face_bgr is None or face_bgr.size == 0:
         return face_bgr
-    
-    # chuyển đổi không gian màu
-    lab = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2LAB) # BGR --> LAB: L : độ sáng - A : trục green - red - B: trục blue - yellow
-    # tách 3 kênh màu
+    lab = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
-
-    # khởi tạo CLAHE :2.0 giới hạn mức tăng tương phản tránh khuếch đại quá mức 
-    # 8,8 : chia ảnh thành các vùng nhỏ 8x8 để xử lý cục bộ 
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-
-    # cân bằng kênh sáng - áp dụng CLAHE kênh L
     l_norm = clahe.apply(l_ch)
-
-    # ghép ảnh
     merged = cv2.merge((l_norm, a_ch, b_ch))
-    return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR) #chuyển về BGR
+    return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
 
-# cắt khuôn mặt sát bouding box : hàm này không mở rộng xung quanh khuôn mặt
+
 def crop_tight_face_1_0x(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> np.ndarray:
-    # lấy kích thước ảnh
     h, w, _ = img_bgr.shape
-
-    # giới hạn tọa độ kích thước ảnh - chuyển tọa độ ảnh thành pixel
     x1, y1 = int(max(0, bx * w)), int(max(0, by * h))
     x2, y2 = int(min(w, (bx + bw) * w)), int(min(h, (by + bh) * h))
-
-    # kiểm tra kích thước vùng cắt : nếu <10pixel k cắt - trả ảnh gốc
     if x2 - x1 < 10 or y2 - y1 < 10:
         return img_bgr
-    
     cropped = img_bgr[y1:y2, x1:x2]
     return cropped if cropped.size > 0 else img_bgr
 
-# mở rộng khuôn mặt - boundingbox - mở rộng vùng cắt lên 2.7 lần
+
 def crop_expanded_face_2_7x(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> np.ndarray:
     h, w, _ = img_bgr.shape
-
-    # tính tâm bouding box 
     cx, cy = (bx + bw / 2.0) * w, (by + bh / 2.0) * h
-
-    # bán kính vùng cắt
     max_dim = max(bw * w, bh * h) * 2.7 / 2.0
-
-    # tính tọa độ 
     x1, y1 = int(max(0, cx - max_dim)), int(max(0, cy - max_dim))
     x2, y2 = int(min(w, cx + max_dim)), int(min(h, cy + max_dim))
-
-    # cắt ảnh
     cropped = img_bgr[y1:y2, x1:x2]
     return cropped if cropped.size > 0 else img_bgr
 
+
+# =====================================================================================
+# CỤM 5: ĐÁNH GIÁ PHẢN XẠ ÁNH SÁNG FLASH 12 MÀU (MẶT VS PHÔNG NỀN)
+# =====================================================================================
 
 def extract_face_core_rgb(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> Tuple[float, float, float]:
     h, w, _ = img_bgr.shape
-
-    # xác định vùng trung tâm khuôn mặt
     x1 = int(max(0, (bx + 0.22 * bw) * w))
     y1 = int(max(0, (by + 0.22 * bh) * h))
-
     x2 = int(min(w, (bx + 0.78 * bw) * w))
     y2 = int(min(h, (by + 0.78 * bh) * h))
-
-    # kiểm tra kích thước vùng trung tâm
     if x2 - x1 < 8 or y2 - y1 < 8:
         x1, y1, x2, y2 = int(w * 0.35), int(h * 0.35), int(w * 0.65), int(h * 0.65)
-    # cắt vùng trung tâm
     core = img_bgr[y1:y2, x1:x2]
-
-    # màu trung bình BGR
     mean_bgr = np.mean(core, axis=(0, 1))
-    return float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0]) # BGR
+    return float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0])
 
-# kiếm tra phản xạ ánh sáng
-def evaluate_red_blue_ratio_cycle(
-        rgb_base: Tuple[float, float, float],
-        rgb_red: Tuple[float, float, float],
-        rgb_blue: Tuple[float, float, float]
+
+def extract_background_rgb(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> Tuple[float, float, float]:
+    """Lấy giá trị RGB trung bình của vùng phông nền xung quanh khuôn mặt."""
+    h, w, _ = img_bgr.shape
+    mask = np.ones((h, w), dtype=bool)
+    pad_x, pad_y = bw * 0.12, bh * 0.12
+    x1 = int(max(0, (bx - pad_x) * w))
+    y1 = int(max(0, (by - pad_y) * h))
+    x2 = int(min(w, (bx + bw + pad_x) * w))
+    y2 = int(min(h, (by + bh + pad_y) * h))
+    mask[y1:y2, x1:x2] = False
+    bg_pixels = img_bgr[mask]
+    if bg_pixels.size == 0:
+        # Fallback về 4 góc ảnh nếu mặt chiếm toàn khung
+        corners = np.concatenate([
+            img_bgr[:max(4, h // 10), :max(4, w // 10)].reshape(-1, 3),
+            img_bgr[:max(4, h // 10), -max(4, w // 10):].reshape(-1, 3),
+        ], axis=0)
+        mean_bgr = np.mean(corners, axis=0)
+    else:
+        mean_bgr = np.mean(bg_pixels, axis=0)
+    return float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0])
+
+
+def _centered_unit_rgb(rgb: Tuple[float, float, float]) -> np.ndarray:
+    vec = np.array(rgb, dtype=np.float32)
+    centered = vec - float(np.mean(vec))
+    norm = float(np.linalg.norm(centered))
+    return centered / norm if norm > 1e-6 else np.zeros(3, dtype=np.float32)
+
+
+def evaluate_multicolor_flash_cycle(
+        rgb_base_face: Tuple[float, float, float],
+        rgb_base_bg: Tuple[float, float, float],
+        flash_samples: List[Tuple[Dict[str, Any], Tuple[float, float, float], Tuple[float, float, float]]]
 ) -> Tuple[bool, float, str]:
-    r_red, g_red, b_red = rgb_red
-    r_blue, g_blue, b_blue = rgb_blue
-    r_base, _, b_base = rgb_base
+    """
+    Đối chiếu biến thiên màu vùng mặt vs phông nền theo chuỗi 3-4 màu ngẫu nhiên từ bộ 12 màu.
+    flash_samples: danh sách [(color_cfg, rgb_face, rgb_bg), ...]
+    """
+    if not flash_samples:
+        return False, 0.0, "Thiếu dữ liệu khung hình Flash!"
 
-    # kiểm tra độ chói : Y = 0.299R + 0.587G + 0.114B
-    if (0.299 * r_red + 0.587 * g_red + 0.114 * b_red) > 240.0 and (0.299 * r_blue + 0.587 * g_blue + 0.114 * b_blue) > 240.0:
+    # Kiểm tra độ chói quá cao trên toàn bộ các frame Flash
+    lumas = [0.299 * f[0] + 0.587 * f[1] + 0.114 * f[2] for _, f, _ in flash_samples]
+    if all(l > 240.0 for l in lumas):
         return False, 0.0, "Phát hiện độ chói đèn nền màn hình quá cao"
 
-    # tỉ lệ màu đỏ / xanh 
-    ratio_red = r_red / (b_red + 1.0)
-    ratio_blue = r_blue / (b_blue + 1.0)
-    shift = ratio_red - ratio_blue
+    base_face = np.array(rgb_base_face, dtype=np.float32)
+    base_bg = np.array(rgb_base_bg, dtype=np.float32)
 
-    # chuẩn hóa tỷ lệ màu
-    sum_red = r_red + g_red + b_red + 1e-3
-    sum_blue = r_blue + g_blue + b_blue + 1e-3
-    norm_r = (r_red / sum_red) - (r_blue / sum_blue)
-    norm_b = (b_blue / sum_blue) - (b_red / sum_red)
+    aligned_count = 0
+    global_spoof_count = 0
+    face_projections: List[float] = []
 
-    passed = (
-            (shift >= 0.008)
-            and (norm_r >= 0.0010)
-            and (norm_b >= 0.0010)
-            and (ratio_red > ratio_blue) # tỉ lệ đỏ / xanh trong ảnh đỏ phải lớn hơn ảnh xanh
-            and ((r_red - r_base) >= -2.0) # kênh đỏ của ảnh đỏ k dc giảm quá 2 so với ảnh ban đầu
-            and ((b_blue - b_base) >= -2.0) # kênh xanh của ảnh xanh k được giảm quá 2 so với ảnh ban đầu
-    )
+    for color_cfg, rgb_face, rgb_bg in flash_samples:
+        target_dir = _centered_unit_rgb(tuple(color_cfg["rgb"]))
+        face_delta = np.array(rgb_face, dtype=np.float32) - base_face
+        bg_delta = np.array(rgb_bg, dtype=np.float32) - base_bg
+
+        # Độ dịch chuyển màu mặt theo đúng hướng màu Flash kỳ vọng
+        face_proj = float(np.dot(face_delta, target_dir))
+        bg_proj = float(np.dot(bg_delta, target_dir))
+        face_projections.append(face_proj)
+
+        # Phông nền đổi màu mạnh hơn mặt theo cùng hướng -> nghi ngờ filter/ánh sáng môi trường đồng loạt
+        if bg_proj > 3.0 and bg_proj > max(face_proj, 0.0) * 1.6:
+            global_spoof_count += 1
+
+        # Mặt phản xạ đúng hướng màu Flash và không bị nền lấn át
+        if face_proj >= 0.30 and (face_proj - bg_proj) >= -1.5:
+            aligned_count += 1
+
+    avg_shift = float(np.mean(face_projections)) if face_projections else 0.0
+    required_pass = max(2, len(flash_samples) - 1)
+
+    if global_spoof_count >= required_pass:
+        return False, round(avg_shift, 4), "Phát hiện biến thiên phông nền bất thường! (Nghi ngờ giả lập ánh sáng)"
+
+    passed = (aligned_count >= required_pass) and (avg_shift >= 0.35)
     if not passed:
-        return False, round(shift, 4), "Phát hiện video giả mạo! (Không đạt phản xạ ánh sáng Flash)"
-    return True, round(shift, 4), "Hợp lệ"
+        return False, round(avg_shift, 4), (
+            f"Phát hiện video giả mạo! (Phản xạ Flash {aligned_count}/{len(flash_samples)} màu không đạt)"
+        )
+    return True, round(avg_shift, 4), "Hợp lệ"
 
 
-# ==================== CHECK TRÙNG & CHÍNH CHỦ ====================
+# =====================================================================================
+# CỤM 6: KIỂM TRA TRÙNG KHUÔN MẶT, XÁC MINH CHÍNH CHỦ & LƯU ẢNH ĐẠI DIỆN
+# =====================================================================================
 
 def check_if_face_already_exists(
         new_face_bgr: np.ndarray,
@@ -560,7 +617,7 @@ def validate_and_save_photo(
         if os.path.exists(old_p):
             try:
                 os.remove(old_p)
-            except Exception as e:
+            except Exception as e: 
                 logger.error(f"Lỗi xóa file cũ {old_p}: {e}")
 
     file_path = os.path.join(target_dir, f"avatar_{entity_id}.jpg")
@@ -577,19 +634,20 @@ def validate_and_save_photo(
     return True, f"Đăng ký khuôn mặt thành công cho sinh viên {full_name} ({entity_id})!", {"photo_path": file_path}
 
 
-# ==================== API CHO TRANG WEB PHỤ (TEST) & WEB CHÍNH ====================
+# =====================================================================================
+# CỤM 7: API GIAO DIỆN WEB, HEALTH CHECK, NGƯỜI DÙNG, LOG & CHALLENGE TOKEN
+# =====================================================================================
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_home(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
 
-# kiểm tra nhanh trên trình duyệt / swagger check cả 2 model mới 
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return Response(status_code=204)
 
 
-# [VIDEO AI - 4/6] Bổ sung trạng thái nạp model Video Deepfake & BlazeFace vào /health
 @app.get("/health")
 async def health_check():
     return {
@@ -597,10 +655,8 @@ async def health_check():
         "database": os.path.exists(DB_FILE),
         "anti_spoof_model_loaded": anti_spoof_helper.is_model_loaded,
         "face_match_model_loaded": face_match_helper.is_model_loaded,
-        "video_deepfake_model_loaded": video_deepfake_helper.is_model_loaded,
-        "blazeface_model_loaded": video_deepfake_helper.is_blazeface_loaded,
-        "video_recommended_frames": video_deepfake_helper.recommended_frames,
-        "video_threshold": video_deepfake_helper.threshold
+        "object_detector_loaded": spoof_object_detector.is_model_loaded,
+        "deepfake_detector_loaded": deepfake_detector.is_model_loaded
     }
 
 
@@ -626,16 +682,27 @@ async def get_attendance_logs(limit: int = 30):
 
 
 @app.get("/api/v1/liveness/challenge")
-async def create_liveness_challenge():
-    """Cấp Challenge Token dùng 1 lần (Lớp 3: Chống gọi thẳng API bằng Postman / Replay Attack)."""
+async def create_liveness_challenge(entity_id: Optional[str] = None):
+    """Cấp Challenge Token dùng 1 lần kèm 3-4 màu ngẫu nhiên từ bộ 12 màu."""
     now = time.time()
     expired = [k for k, v in ACTIVE_CHALLENGES.items() if now - v["created_at"] > CHALLENGE_TTL_SECONDS]
     for k in expired:
         ACTIVE_CHALLENGES.pop(k, None)
 
     token = str(uuid.uuid4())
-    ACTIVE_CHALLENGES[token] = {"created_at": now, "used": False}
-    return {"success": True, "challenge_token": token, "ttl": CHALLENGE_TTL_SECONDS}
+    colors = select_random_flash_colors()
+    ACTIVE_CHALLENGES[token] = {
+        "created_at": now,
+        "used": False,
+        "entity_id": entity_id,
+        "colors": colors,
+    }
+    return {
+        "success": True,
+        "challenge_token": token,
+        "ttl": CHALLENGE_TTL_SECONDS,
+        "colors": colors,
+    }
 
 
 @app.post("/api/v1/log-client-fail")
@@ -651,6 +718,10 @@ async def log_client_fail(
     return {"success": True}
 
 
+# =====================================================================================
+# CỤM 8: API ĐĂNG KÝ & TẢI ẢNH KHUÔN MẶT (REGISTER / UPLOAD)
+# =====================================================================================
+
 @app.post("/api/v1/register-face")
 async def register_face(
         entity_id: str = Form(...),
@@ -664,7 +735,7 @@ async def register_face(
     try:
         img_bgr = decode_image(await face_image.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f" {str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
     try:
         face_region = crop_tight_face_1_0x(img_bgr, bbox_x, bbox_y, bbox_w, bbox_h)
@@ -681,7 +752,7 @@ async def register_face(
         return JSONResponse(status_code=200, content={"success": success, "message": message, **extra})
     except Exception as e:
         logger.error(f"Lỗi register_face: {e}", exc_info=True)
-        return JSONResponse(status_code=500, content={"success": False, "message": f"Lỗi Server: {str(e)}"})
+        return JSONResponse(status_code=500, content={"success": False, "message": f" Lỗi Server: {str(e)}"})
 
 
 @app.post("/api/v1/upload-student-photo")
@@ -711,6 +782,10 @@ async def upload_student_photo(
         return JSONResponse(status_code=500, content={"success": False, "message": f"Lỗi Server: {str(e)}"})
 
 
+# =====================================================================================
+# CỤM 9: API XÁC THỰC LIVENESS TỔNG HỢP (FLASH + MINIVISION + DEEPFAKE + FACEMATCH)
+# =====================================================================================
+
 @app.post("/api/v1/verify-liveness")
 async def verify_liveness(
         entity_id: str = Form(...),
@@ -722,19 +797,19 @@ async def verify_liveness(
         bbox_w: float = Form(0.50),
         bbox_h: float = Form(0.60),
         baseline_file: UploadFile = File(...),
-        red_flash_file: UploadFile = File(...),
-        blue_flash_file: UploadFile = File(...),
-
-        # [VIDEO AI - 5/6] Nhận chuỗi khung hình từ webcam Web
-        video_frames: Optional[List[UploadFile]] = File(default=None)  
+        flash_files: List[UploadFile] = File(default=[]),
+        red_flash_file: Optional[UploadFile] = File(None),
+        blue_flash_file: Optional[UploadFile] = File(None),
+        deepfake_frames: Optional[List[UploadFile]] = File(None)
 ):
+    t_total_start = time.perf_counter()
     users = fetch_all_users()
     target_user = next((u for u in users if u["entity_id"] == entity_id and u["folder"] == folder), None)
 
     if target_user is None:
         msg = f"Không tìm thấy tài khoản {entity_id} trong hệ thống!"
         save_liveness_log(entity_id, folder, entity_id, "FAILED", msg)
-        return JSONResponse(status_code=404, content={"success": False, "is_matched": False, "message": f"{msg}"})
+        return JSONResponse(status_code=404, content={"success": False, "is_matched": False, "message": f" {msg}"})
 
     full_name = target_user["full_name"]
     registered_photo_path = target_user["local_photo"]
@@ -744,110 +819,128 @@ async def verify_liveness(
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
         return JSONResponse(status_code=200, content={"success": False, "is_matched": False, "requires_registration": True, "message": f"❌ {msg}"})
 
-    try:
-        img_base = decode_image(await baseline_file.read())
-        img_red = decode_image(await red_flash_file.read())
-        img_blue = decode_image(await blue_flash_file.read())
-        decoded_video_frames: List[np.ndarray] = []
-        if video_frames:
-            for vf in video_frames:
-                raw_bytes = await vf.read()
-                if raw_bytes:
-                    decoded_video_frames.append(decode_image(raw_bytes))
-    except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
-
     # 0a. Lớp 3: Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
     challenge = ACTIVE_CHALLENGES.get(challenge_token or "")
-    if not challenge or challenge["used"] or (time.time() - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
+    now_ts = time.time()
+    if not challenge or challenge["used"] or (now_ts - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
         msg = "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!"
         save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
         return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
+    if challenge.get("entity_id") and challenge["entity_id"] != entity_id:
+        msg = "Challenge Token không khớp tài khoản đang xác thực!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
+    if now_ts - challenge["created_at"] < 1.2:
+        msg = "Thời gian hoàn thành quá nhanh (nghi ngờ gọi API tự động)!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=403, content={"success": False, "message": f"{msg}"})
     challenge["used"] = True
-    
-    # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng (3 frame gần như giống hệt nhau từng pixel)
-    if img_base.shape == img_red.shape and img_base.shape == img_blue.shape:
-        diff_rb = float(np.mean(cv2.absdiff(img_base, img_red)))
-        diff_bb = float(np.mean(cv2.absdiff(img_base, img_blue)))
-        if diff_rb < 0.5 or diff_bb < 0.5:
+
+    expected_colors: List[Dict[str, Any]] = challenge.get("colors") or []
+    uploaded_flash = flash_files if flash_files else [f for f in (red_flash_file, blue_flash_file) if f is not None]
+
+    try:
+        img_base = decode_image(await baseline_file.read())
+        flash_imgs = [decode_image(await f.read()) for f in uploaded_flash]
+    except ValueError as ve:
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
+
+    if not expected_colors or len(flash_imgs) != len(expected_colors):
+        msg = f"Số lượng khung hình Flash không khớp phiên Challenge ({len(flash_imgs)}/{len(expected_colors)})!"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=400, content={"success": False, "message": f"{msg}"})
+
+    # 0b. Lớp 4: Chặn luồng ảnh tĩnh / đóng băng giữa các khung hình
+    prev_img = img_base
+    for img_f in flash_imgs:
+
+        if img_base.shape != img_f.shape or prev_img.shape != img_f.shape:
+            msg = "Kích thước khung hình không đồng nhất trong phiên Flash!"
+            save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+            return JSONResponse(status_code=400, content={"success": False, "message": f"{msg}"})
+        
+        if float(np.mean(cv2.absdiff(img_base, img_f))) < 0.5:
             msg = "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"
             save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
             return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
+        
+        if float(np.mean(cv2.absdiff(prev_img, img_f))) < 0.35:
+            msg = "Phát hiện khung hình bị đóng băng giữa các nhịp Flash!"
+            save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+            return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
+        prev_img = img_f
 
-    # 1. Kiểm tra Flash Red/Blue
-    rgb_base = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
-    rgb_red = extract_face_core_rgb(img_red, bbox_x, bbox_y, bbox_w, bbox_h)
-    rgb_blue = extract_face_core_rgb(img_blue, bbox_x, bbox_y, bbox_w, bbox_h)
+    # 0c. Kiểm tra thiết bị điện tử / vật thể gian lận (Screen & Bezel Detection)
+    obj_res = spoof_object_detector.detect_spoof_object(img_base)
+    if obj_res.detected:
+        msg = f"Phát hiện thiết bị điện tử / vật thể lạ trước Camera! ({obj_res.label})"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg)
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
-    flash_passed, shift_score, flash_msg = evaluate_red_blue_ratio_cycle(rgb_base, rgb_red, rgb_blue)
+    # 1. Kiểm tra Flash 12 màu (đối chiếu biến thiên màu mặt vs phông nền)
+    rgb_base_face = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    rgb_base_bg = extract_background_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    flash_samples = [
+        (
+            color_cfg,
+            extract_face_core_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+            extract_background_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+        )
+        for color_cfg, img_f in zip(expected_colors, flash_imgs)
+    ]
 
+    flash_passed, shift_score, flash_msg = evaluate_multicolor_flash_cycle(rgb_base_face, rgb_base_bg, flash_samples)
     if not flash_passed:
         save_liveness_log(entity_id, folder, full_name, "FAILED", flash_msg, shift_score=shift_score)
         return JSONResponse(status_code=200, content={"success": False, "message": f"{flash_msg}"})
 
-    # 2a. Kiểm tra MiniVision Anti-Spoofing (chấm chặt trên khung 2.7x chuẩn MiniVision)
+    # 2. Chạy SONG SONG MiniVision Anti-Spoofing (TFLite) & Deepfake 6ch (ONNX) kèm đo độ trễ
     expanded_crop = crop_expanded_face_2_7x(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
-    anti_spoof_res = anti_spoof_helper.classify_face(expanded_crop)
 
-    # [VIDEO AI - 5/6] 2b. Kiểm tra Video Deepfake AI (6 kênh RGB + |I(t)-I(t-k)| trên chuỗi khung hình webcam)
-    video_res = None
-    video_fake_prob: Optional[float] = None
-    video_metrics: Dict[str, Any] = {"video_checked": False}
+    seq_frames: List[np.ndarray] = []
+    if deepfake_frames:
+        for df_file in deepfake_frames:
+            try:
+                seq_frames.append(decode_image(await df_file.read()))
+            except Exception:
+                pass
+    # Fallback nếu gọi từ Swagger không gửi deepfake_frames
+    if len(seq_frames) < 2:
+        logger.warning("[Deepfake6ch] Thiếu deepfake_frames (%d ảnh), dùng fallback [base + flash_imgs]", len(seq_frames))
+        seq_frames = [img_base] + flash_imgs
 
-    if len(decoded_video_frames) == 1:
-        msg = "Chuỗi khung hình Video AI không đủ (cần tối thiểu 2 frame)!"
-        save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score)
-        return JSONResponse(status_code=200, content={"success": False, "message": msg})
+    def _run_minivision():
+        t0 = time.perf_counter()
+        res = anti_spoof_helper.classify_face(expanded_crop)
+        return res, (time.perf_counter() - t0) * 1000.0
 
-    if len(decoded_video_frames) >= 2:
-        video_res = video_deepfake_helper.analyze_frames(
-            decoded_video_frames,
-            fallback_bbox=(bbox_x, bbox_y, bbox_w, bbox_h)
+    def _run_deepfake():
+        t0 = time.perf_counter()
+        res = deepfake_detector.evaluate_sequence(
+            seq_frames,
+            (bbox_x, bbox_y, bbox_w, bbox_h),
+            1
         )
-        video_fake_prob = round(video_res.fake_prob, 4)
-        video_metrics = {
-            "video_checked": True,
-            "video_is_real": video_res.is_real,
-            "video_fake_prob": video_fake_prob,
-            "video_real_score": round(video_res.real_prob, 4),
-            "video_threshold": round(video_res.threshold, 4),
-            "video_frames_used": video_res.num_frames,
-            "video_pairs_used": video_res.num_pairs,
-            "video_inference_ms": round(video_res.inference_ms, 2),
-        }
+        return res, (time.perf_counter() - t0) * 1000.0
 
-    # [VIDEO AI - 5/6] 2c. Kết hợp MiniVision + Video AI (AND: cả 2 mô hình đều phải xác nhận người thật)
-    base_metrics = {
-        "real_score": round(anti_spoof_res.real_score, 3),
-        "spoof_score": round(anti_spoof_res.spoof_score, 3),
-        "shift_score": shift_score,
-        **video_metrics,
-        "combined_passed": bool(anti_spoof_res.is_real and (video_res is None or video_res.is_real)),
-    }
+    t_ai_start = time.perf_counter()
+    (anti_spoof_res, minivision_ms), (deepfake_res, deepfake_ms) = await asyncio.gather(
+        asyncio.to_thread(_run_minivision),
+        asyncio.to_thread(_run_deepfake)
+    )
+    ai_parallel_ms = (time.perf_counter() - t_ai_start) * 1000.0
 
     if not anti_spoof_res.is_real:
-        msg = f"Phát hiện video/ảnh giả mạo (MiniVision Score: {anti_spoof_res.spoof_score:.2f})"
-        save_liveness_log(
-            entity_id, folder, full_name, "FAILED", msg,
-            real_score=anti_spoof_res.real_score, shift_score=shift_score, video_fake_prob=video_fake_prob
-        )
-        return JSONResponse(status_code=200, content={"success": False, "message": msg, "metrics": base_metrics})
+        msg = f"Phát hiện video/ảnh giả mạo! (MiniVision Score: {anti_spoof_res.spoof_score:.2f})"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score, deepfake_score=deepfake_res.fake_score)
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
-    if video_res is not None and not video_res.is_real:
-        if not video_res.has_face:
-            msg = video_res.error or "Không phát hiện đủ khuôn mặt trong chuỗi khung hình Video AI!"
-        else:
-            msg = (
-                f"Phát hiện video AI / Deepfake giả mạo! "
-                f"(FakeProb: {video_res.fake_prob:.2f} >= {video_res.threshold:.2f})"
-            )
-        save_liveness_log(
-            entity_id, folder, full_name, "FAILED", msg,
-            real_score=anti_spoof_res.real_score, shift_score=shift_score, video_fake_prob=video_fake_prob
-        )
-        return JSONResponse(status_code=200, content={"success": False, "message": msg, "metrics": base_metrics})
+    if deepfake_res.is_fake:
+        msg = f"Phát hiện Deepfake! (Fake Score: {deepfake_res.fake_score:.2f})"
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score, deepfake_score=deepfake_res.fake_score)
+        return JSONResponse(status_code=200, content={"success": False, "message": f"{msg}"})
 
-    # 3. So khớp MobileFaceNet 1:1 (1.0x Tight Crop + chuẩn hóa ánh sáng CLAHE)
+    # 3. So khớp MobileFaceNet 1:1
     ref_img = cv2.imread(registered_photo_path)
     face_current = get_face_crop_for_matching(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
     emb_current = face_match_helper.get_face_embedding(normalize_face_lighting(face_current))
@@ -855,66 +948,101 @@ async def verify_liveness(
 
     matched, similarity = face_match_helper.compare_faces(emb_ref, emb_current)
     sim_val = float(similarity or 0.0)
-    base_metrics["match_similarity"] = round(sim_val, 4)
 
     if not matched:
         msg = f"SAI KHUÔN MẶT! Không khớp với {full_name} (Độ giống: {sim_val * 100:.1f}%)"
-        save_liveness_log(
-            entity_id, folder, full_name, "FAILED", msg,
-            real_score=anti_spoof_res.real_score, shift_score=shift_score,
-            match_similarity=sim_val, video_fake_prob=video_fake_prob
-        )
-        return JSONResponse(status_code=200, content={"success": False, "is_matched": False, "message": f"{msg}", "metrics": base_metrics})
+        save_liveness_log(entity_id, folder, full_name, "FAILED", msg, real_score=anti_spoof_res.real_score, shift_score=shift_score, match_similarity=sim_val, deepfake_score=deepfake_res.fake_score)
+        return JSONResponse(status_code=200, content={"success": False, "is_matched": False, "message": f"❌ {msg}"})
+
+    total_ms = (time.perf_counter() - t_total_start) * 1000.0
+    logger.info(
+        "[Timing] minivision=%.2fms | deepfake=%.2fms (%d frames) | ai_parallel=%.2fms | total=%.2fms",
+        minivision_ms, deepfake_ms, len(seq_frames), ai_parallel_ms, total_ms
+    )
 
     success_msg = f"Xác thực thành công cho {full_name} (Độ giống: {sim_val * 100:.1f}%)"
-    save_liveness_log(
-        entity_id, folder, full_name, "PASSED", "Hợp lệ",
-        real_score=anti_spoof_res.real_score, shift_score=shift_score,
-        match_similarity=sim_val, subject_id=subject_id, video_fake_prob=video_fake_prob
-    )
+    save_liveness_log(entity_id, folder, full_name, "PASSED", "Hợp lệ", real_score=anti_spoof_res.real_score, shift_score=shift_score, match_similarity=sim_val, subject_id=subject_id, deepfake_score=deepfake_res.fake_score)
     return JSONResponse(status_code=200, content={
         "success": True,
         "is_matched": True,
         "message": success_msg,
-        "metrics": base_metrics
+        "metrics": {
+            "real_score": round(anti_spoof_res.real_score, 3),
+            "spoof_score": round(anti_spoof_res.spoof_score, 3),
+            "deepfake_score": round(deepfake_res.fake_score, 4),
+            "deepfake_loaded": deepfake_detector.is_model_loaded,
+            "shift_score": shift_score,
+            "match_similarity": round(sim_val, 4),
+            "timing_ms": {
+                "minivision_ms": round(minivision_ms, 2),
+                "deepfake_ms": round(deepfake_ms, 2),
+                "ai_parallel_ms": round(ai_parallel_ms, 2),
+                "total_ms": round(total_ms, 2),
+            }
+        }
     })
 
 
-# ==================== API ĐỘC LẬP CHO CÁC MODEL ====================
+# =====================================================================================
+# CỤM 10: API TEST ĐỘC LẬP CHO TỪNG MODEL AI & KHỞI CHẠY SERVER
+# =====================================================================================
 
-# [VIDEO AI - 6/6] API độc lập để test riêng model Video Deepfake trên Swagger / benchmark
-@app.post("/api/v1/ai/video-deepfake")
-async def api_video_deepfake(
-        frames: List[UploadFile] = File(...),
-        bbox_x: Optional[float] = Form(None),
-        bbox_y: Optional[float] = Form(None),
-        bbox_w: Optional[float] = Form(None),
-        bbox_h: Optional[float] = Form(None)
-):
-    # Chạy độc lập model Video Deepfake ONNX (deepfake_6ch.onnx + BlazeFace) trên chuỗi khung hình [10 Frames]
-    if len(frames) < 2:
-        return JSONResponse(status_code=400, content={
-            "success": False,
-            "message": f"Cần tối thiểu 2 khung hình (khuyến nghị {video_deepfake_helper.recommended_frames} frame)."
-        })
-
-    decoded: List[np.ndarray] = []
+@app.post("/api/v1/ai/detect-spoof-object")
+async def api_detect_spoof_object(image: UploadFile = File(...)):
+    """Quét thiết bị điện tử / vật thể lạ ở tần suất thấp (~2 FPS) từ Web Frontend."""
     try:
-        for f in frames:
-            decoded.append(decode_image(await f.read()))
+        img_bgr = decode_image(await image.read())
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
-    fallback_bbox = None
-    if all(v is not None for v in (bbox_x, bbox_y, bbox_w, bbox_h)):
-        fallback_bbox = (float(bbox_x), float(bbox_y), float(bbox_w), float(bbox_h))
+    res = spoof_object_detector.detect_spoof_object(img_bgr)
+    return {"success": True, "result": res.to_dict()}
 
-    res = video_deepfake_helper.analyze_frames(decoded, fallback_bbox=fallback_bbox)
-    return {
-        "success": bool(res.has_face and res.error is None),
-        "has_face": res.has_face,
-        "result": res.to_dict()
-    }
+
+@app.post("/api/v1/ai/detect-deepfake")
+async def api_detect_deepfake(
+        frames: List[UploadFile] = File(...),
+        pair_gap: int = Form(1)
+):
+    # Test độc lập deepfake_6ch.onnx
+    decoded: List[np.ndarray] = []
+    for f in frames:
+        ext = os.path.splitext(f.filename or "")[1].lower()
+        raw = await f.read()
+        if not raw:
+            continue
+        if ext in (".mp4", ".avi", ".mov", ".webm", ".mkv"):
+            with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+                tmp.write(raw)
+                tmp_path = tmp.name
+            try:
+                cap = cv2.VideoCapture(tmp_path)
+                fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+                step = max(1, int(round((fps if 0 < fps <= 240 else 30.0) * 0.15)))
+                idx = 0
+                while cap.isOpened() and len(decoded) < 12:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    if idx % step == 0:
+                        decoded.append(frame)
+                    idx += 1
+                cap.release()
+            finally:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+        else:
+            try:
+                decoded.append(decode_image(raw))
+            except ValueError:
+                pass
+
+    if len(decoded) <= pair_gap:
+        return JSONResponse(status_code=400, content={"success": False, "message": "Cần ít nhất 2 ảnh hoặc 1 video hợp lệ!"})
+
+    res = deepfake_detector.evaluate_sequence(decoded, bbox=None, pair_gap=pair_gap)
+    return {"success": True, "frames_used": len(decoded), "result": res.to_dict()}
+
 
 @app.post("/api/v1/ai/anti-spoof")
 async def api_anti_spoof(
@@ -924,18 +1052,17 @@ async def api_anti_spoof(
         bbox_w: float = Form(0.50),
         bbox_h: float = Form(0.60)
 ):
-    """Chạy độc lập model minivision_anti_spoof.tflite (tự kiểm tra khuôn mặt và crop 2.7x nếu có bbox)."""
+    # Chạy độc lập model minivision_anti_spoof.tflite (tự kiểm tra khuôn mặt và crop 2.7x nếu có bbox)
     try:
         img_bgr = decode_image(await image.read())
     except ValueError as ve:
         return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
 
-    # Kiểm tra có khuôn mặt trong ảnh hay không
     if detect_and_crop_face_static(img_bgr) is None:
         return JSONResponse(status_code=200, content={
             "success": False,
             "has_face": False,
-            "message": " Không tìm thấy khuôn mặt trong ảnh!"
+            "message": "Không tìm thấy khuôn mặt trong ảnh!"
         })
 
     has_bbox = all(v is not None for v in (bbox_x, bbox_y, bbox_w, bbox_h))
@@ -946,7 +1073,7 @@ async def api_anti_spoof(
 
 @app.post("/api/v1/ai/face-match")
 async def api_face_match(image1: UploadFile = File(...), image2: UploadFile = File(...)):
-    """Chạy độc lập model mobile_face_net.tflite để so sánh 2 ảnh khuôn mặt."""
+    # Chạy độc lập model mobile_face_net.tflite để so sánh 2 ảnh khuôn mặt
     try:
         img1 = decode_image(await image1.read())
         img2 = decode_image(await image2.read())
@@ -972,13 +1099,12 @@ async def api_check_duplicate(
         current_entity_id: str = Form(""),
         folder: str = Form("students")
 ):
-    """Kiểm tra ảnh khuôn mặt có bị trùng với tài khoản khác trong hệ thống không."""
+    # Kiểm tra ảnh khuôn mặt có bị trùng với tài khoản khác trong hệ thống không
     try:
         img_bgr = decode_image(await image.read())
     except ValueError as ve:
-        return JSONResponse(status_code=400, content={"success": False, "message": f"{str(ve)}"})
+        return JSONResponse(status_code=400, content={"success": False, "message": f" {str(ve)}"})
 
-    # Đồng bộ margin 20% với lúc upload/đăng ký để tránh lệch embedding
     cropped = get_face_crop_for_matching(img_bgr)
     dup = check_if_face_already_exists(cropped, current_entity_id, folder)
     if dup:
