@@ -36,6 +36,7 @@ public final class SpotCheckActivity extends AppCompatActivity {
         subjectId = getIntent().getStringExtra("subject_id");
         if (!AccessPolicy.matchesIntentEmail(getIntent()) || !AccessPolicy.require(this,
                 DatabaseHelper.getInstance(this), AccessPolicy.Action.ATTENDANCE, subjectId)) return;
+        if (!AttendanceRoster.requireStudents(this, subjectId)) { finish(); return; }
         if (state != null) scanning = state.getString("scanning");
         content = FeatureUi.screen(this, "Kiểm tra đột xuất");
         show();
@@ -122,6 +123,7 @@ public final class SpotCheckActivity extends AppCompatActivity {
     }
 
     private void scan(String studentId) {
+        if (!AttendanceRoster.requireStudents(this, subjectId)) return;
         if (!FaceReferenceGuard.hasMbf512ReferenceFace(this, DatabaseHelper.getInstance(this), studentId)) {
             FaceReferenceGuard.showMissingReferenceDialog(this);
             return;

@@ -1,5 +1,14 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="student_profile_new">Tạo hồ sơ sinh viên</string>
+    <string name="student_profile_edit">Chỉnh sửa hồ sơ sinh viên</string>
+    <string name="student_profile_guide">Mỗi sinh viên chỉ cần một hồ sơ. Nếu đã có hồ sơ, hãy mở môn cần thêm và chọn “%1$s”.</string>
+    <string name="student_profile_edit_guide">Các môn đã ghi danh dùng chung hồ sơ này.</string>
+    <string name="student_checkin_guide">Dùng khi chọn sinh viên để điểm danh. Mật khẩu đăng nhập ứng dụng được cấp riêng.</string>
+    <string name="student_class_access_admin">Sau khi lưu, mở môn học và chọn “%1$s” để cấp tài khoản đăng nhập cho sinh viên chưa có tài khoản.</string>
+    <string name="student_class_access_teacher">Nếu sinh viên chưa có tài khoản đăng nhập, hãy nhờ quản trị viên cấp một lần cho tất cả các môn.</string>
+    <string name="student_save_and_enroll">Lưu hồ sơ và ghi danh</string>
+    <string name="student_save_profile">Lưu hồ sơ</string>
     <string name="student_id_label">Mã sinh viên</string>
     <string name="student_name_label">Họ và tên</string>
     <string name="student_password_label">Mật khẩu điểm danh</string>

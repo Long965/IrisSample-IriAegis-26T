@@ -111,6 +111,24 @@ public class AddStudentActivity extends AppCompatActivity {
             btnSaveStudent.setText("Cập nhật thông tin");
             if (state == null) loadStudent();
         }
+        android.widget.TextView guide = findViewById(R.id.studentProfileGuide);
+        if (isEditMode) {
+            ((android.widget.TextView) findViewById(R.id.studentProfileTitle)).setText(R.string.student_profile_edit);
+            guide.setText(R.string.student_profile_edit_guide);
+        } else {
+            guide.setText(getString(R.string.student_profile_guide, getString(R.string.student_choose_existing)));
+            if (needsSubjectChoice() || !android.text.TextUtils.isEmpty(subjectId)) {
+                btnSaveStudent.setText(R.string.student_save_and_enroll);
+            }
+            if (isOnlineRegistration()) {
+                android.widget.TextView access = findViewById(R.id.studentAccessGuide);
+                boolean canProvision = AccessPolicy.can(DatabaseHelper.getInstance(this),
+                        AccessPolicy.Action.ADMIN_MANAGE, null);
+                access.setText(canProvision ? getString(R.string.student_class_access_admin, ClassAccountsActivity.TITLE)
+                        : getString(R.string.student_class_access_teacher));
+                access.setVisibility(android.view.View.VISIBLE);
+            }
+        }
         saveLabel = btnSaveStudent.getText();
         if (state != null) {
             selectedPhotoPath = state.getString("selected_photo");

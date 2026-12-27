@@ -229,10 +229,20 @@ public class ClassAccountsActivity extends AppCompatActivity {
             JSONArray missing = data.optJSONArray("missing");
             JSONArray ids = eligible(missing);
             status("Có tài khoản  " + data.optInt("with_account") + "\nChưa có tài khoản  " + missing.length());
-            FeatureUi.text(body, "Email trong hồ sơ sẽ là tên đăng nhập. " + WARNING);
+            if (missing.length() == 0) {
+                FeatureUi.text(body, getString(data.optInt("total") == 0
+                        ? R.string.student_class_no_missing : R.string.student_class_complete));
+                return;
+            }
+            FeatureUi.text(body, getString(R.string.student_class_account_scope));
+            if (ids.length() > 0) {
+                FeatureUi.text(body, getString(R.string.student_class_account_email) + " " + WARNING);
+            } else {
+                FeatureUi.text(body, getString(R.string.student_class_fix_missing));
+            }
             if (hasMoreEligible(missing))
                 FeatureUi.text(body, "Mỗi lần tạo tối đa 200 tài khoản. Hãy mở lại màn hình để tạo tiếp.");
-            action("Tạo " + ids.length() + " tài khoản", () -> ask(ids)).setEnabled(ids.length() > 0);
+            if (ids.length() > 0) action("Tạo " + ids.length() + " tài khoản", () -> ask(ids));
             rows(missing, false);
         }
     }
@@ -274,7 +284,7 @@ public class ClassAccountsActivity extends AppCompatActivity {
             title.setSaveEnabled(false);
             title.setText((name.isEmpty() ? "" : name + " · ") + text(item, "student_id"));
             hint.setSaveEnabled(false);
-            hint.setText(credentials ? text(item, "email") + "\nMật khẩu: " + text(item, "temporary_password")
+            hint.setText(credentials ? text(item, "email") + "\nMật khẩu tạm thời: " + text(item, "temporary_password")
                     : reason(text(item, flow.result ? "reason" : "problem")));
             body.addView(row);
         }
@@ -282,11 +292,11 @@ public class ClassAccountsActivity extends AppCompatActivity {
 
     static String reason(String code) {
         switch (code == null ? "" : code) {
-            case "NO_EMAIL": return "Hồ sơ chưa có email.";
-            case "EMAIL_TAKEN": return "Email đã được sử dụng hoặc trùng với sinh viên khác.";
+            case "NO_EMAIL": return "Hồ sơ chưa có email. Hãy bổ sung email liên hệ rồi tải lại danh sách.";
+            case "EMAIL_TAKEN": return "Email trùng với tài khoản khác. Hãy kiểm tra email trong hồ sơ.";
             case "ACCOUNT_EXISTS":
             case "ALREADY_EXISTS":
-            case "ALREADY_HAS_ACCOUNT": return "Sinh viên đã có tài khoản, kể cả tài khoản bị khóa.";
+            case "ALREADY_HAS_ACCOUNT": return "Sinh viên đã có tài khoản. Nếu bị khóa, hãy mở khóa trong hồ sơ sinh viên.";
             case "NOT_ENROLLED": return "Sinh viên không còn trong lớp.";
             case "STUDENT_NOT_FOUND": return "Không tìm thấy hồ sơ sinh viên.";
             case "INVALID_EMAIL": return "Email trong hồ sơ không hợp lệ.";

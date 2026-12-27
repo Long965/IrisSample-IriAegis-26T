@@ -658,6 +658,7 @@ public class StudentSelfActivity extends AppCompatActivity {
         StudentFaceModel.State status = faces.state.getValue();
         showFace(status == null ? StudentFaceModel.State.LOADING : status);
         refreshFace(faces);
+        me.findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, "STUDENT"));
         SwitchCompat dark = me.findViewById(R.id.studentMeDark);
         dark.setSaveEnabled(false);
         dark.setChecked(IrisApplication.isDarkModeEnabled(this));

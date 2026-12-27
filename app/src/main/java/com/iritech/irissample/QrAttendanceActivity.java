@@ -87,6 +87,7 @@ public final class QrAttendanceActivity extends AppCompatActivity {
         if (actor != null) identity = new ExistingStudentEnrollmentRepository(this, subjectId, actor);
         if (!allowed()) return;
         if (state != null) sessionId = state.getString("session");
+        if (sessionId == null && !AttendanceRoster.requireStudents(this, subjectId)) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout page = FeatureUi.screen(this, "Điểm danh bằng QR");
         status = new TextView(this);
@@ -214,6 +215,7 @@ public final class QrAttendanceActivity extends AppCompatActivity {
                     callback.onResult(null, error == null ? "QR_UNSUPPORTED" : error, attempts);
                     return;
                 }
+                if (!AttendanceRoster.requireStudents(this, subjectId)) { finish(); return; }
                 request = QrApi.open(this, subjectId, callback);
             });
         }

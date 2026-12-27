@@ -12,6 +12,7 @@ public class AndroidSyncPrefs implements ISyncPrefs {
     private static final String KEY_LAST_SEQ = "key_last_seq";
     private static final String KEY_LAST_SYNC_TIME = "key_last_sync_time";
     private static final String KEY_SERVER_URL = "key_server_url";
+    private static final String DEFAULT_SERVER_URL = "https://hkdn-team.thuyytien4325.workers.dev/";
     private static final String KEY_AUTH_TOKEN = "key_auth_token";
     private static final String KEY_SERVER_MODE = "key_server_mode";
     private static final String KEY_INITIAL_IMPORT_DONE = "key_initial_import_done";
@@ -58,7 +59,13 @@ public class AndroidSyncPrefs implements ISyncPrefs {
 
     @Override
     public String getServerUrl() {
-        return prefs.getString(KEY_SERVER_URL, "");
+        return prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL);
+    }
+
+    /** A suggested URL alone does not mean that local data belongs to that server. */
+    public boolean hasConfiguredServer() {
+        return prefs.contains(KEY_SERVER_URL) || getServerAccountId() != null
+                || !getAuthToken().isEmpty() || getLastSeq() > 0;
     }
 
     @Override

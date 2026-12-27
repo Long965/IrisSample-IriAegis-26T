@@ -46,6 +46,11 @@ final class SchedulePanel {
             List<SmartSchedulePlanner.Occurrence> rows=null;
             try{rows=repository.panel(System.currentTimeMillis(),full);}catch(RuntimeException ignored){}
             List<SmartSchedulePlanner.Occurrence> ready=rows;
+            Set<String> eligible = new HashSet<>(), checked = new HashSet<>();
+            if (rows != null) for (SmartSchedulePlanner.Occurrence row : rows) {
+                if (checked.add(row.course.id) && AttendanceRoster.hasStudents(parent.getContext(), row.course.id))
+                    eligible.add(row.course.id);
+            }
             int[] found=null;
             if(!full&&rows!=null&&!rows.isEmpty())try{found=repository.attendance(rows.get(0));}catch(RuntimeException ignored){}
             int[] attendance=found;
@@ -80,6 +85,16 @@ final class SchedulePanel {
                         parent.addView(link);
                         button = link;
                     }
+                    if (!eligible.contains(row.course.id)) {
+                        button.setEnabled(false);
+                        TextView action = button.findViewById(R.id.homeAction);
+                        if (action != null) action.setText("Thêm sinh viên trong Môn học");
+                        else if (button instanceof TextView) ((TextView) button).append("\nChưa có sinh viên");
+                        openNext = false;
+                        shown++;
+                        if (!full && shown == 3) break;
+                        continue;
+                    }
                     button.setOnClickListener(v->{if(navigating||!repository.authorized())return;navigating=true;int navigationEpoch=epoch;
                         // Re-read at tap time: assignment/semester/timetable may have changed since rendering.
                         executor.execute(()->{boolean valid=false;
@@ -87,6 +102,11 @@ final class SchedulePanel {
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
                                 try {
                                     Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
+                                    if (!AttendanceRoster.requireStudents(parent.getContext(), row.course.id)) {
+                                        navigating = false;
+                                        refresh();
+                                        return;
+                                    }
                                     if (!full && nearlyTime(row)) target.putExtra(
                                             StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NOT_ATTENDED);
                                     navigate.open(target);

@@ -134,7 +134,7 @@ public class ServerSettingsActivity extends AppCompatActivity {
         btnSaveServer.setOnClickListener(v -> {
             try {
                 String url = validateUrl();
-                String oldRawUrl = prefs.getServerUrl();
+                String oldRawUrl = prefs.hasConfiguredServer() ? prefs.getServerUrl() : "";
                 String oldUrl = oldRawUrl == null || oldRawUrl.trim().isEmpty()
                         ? "" : SyncApiFactory.normalizeAndValidateBaseUrl(oldRawUrl);
 

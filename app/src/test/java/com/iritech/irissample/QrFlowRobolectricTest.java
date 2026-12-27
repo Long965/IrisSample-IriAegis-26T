@@ -393,6 +393,10 @@ public class QrFlowRobolectricTest {
         assertTrue(db.createSubject("C1", "Cơ sở dữ liệu", null, db.getAdminIdByEmail(AccessPolicy.email()), null) > 0);
         prefs.setServerMode(true);
         prefs.setAuthToken("fixture");
+        assertTrue(Robolectric.buildActivity(QrAttendanceActivity.class,
+                QrAttendanceActivity.intent(context, "C1")).create().get().isFinishing());
+        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name,checkin_password) VALUES ('TEST_QR','QA','1234')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES ('TEST_QR','C1','Enrolled')");
         ActivityController<QrAttendanceActivity> display = Robolectric.buildActivity(QrAttendanceActivity.class,
                 QrAttendanceActivity.intent(context, "C1")).create(); // avoid starting the poller
         QrAttendanceActivity lecturer = display.get();

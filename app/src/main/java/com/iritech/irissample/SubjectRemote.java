@@ -26,7 +26,7 @@ import okhttp3.Response;
 
 /** Online projections only. The existing sync pull remains the owner of local enrollments. */
 final class SubjectRemote {
-    static final String CONFIRM = "Hủy ghi danh sinh viên khỏi môn học? Các lượt điểm danh trước đây vẫn được lưu, "
+    static final String CONFIRM = "Chỉ hủy ghi danh sinh viên khỏi môn học hiện tại? Các lượt điểm danh trước đây vẫn được lưu, "
             + "nhưng sinh viên không còn nằm trong báo cáo chuyên cần hiện tại của môn.";
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();

@@ -57,6 +57,34 @@ public class AttendanceReferenceRobolectricTest {
         }
     }
 
+    @Test public void emptyCourseCanBeManagedButCannotStartAttendance() {
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        StudentListActivity activity = launchStudentList();
+        assertFalse(activity.findViewById(R.id.btnIdentify).isEnabled());
+        assertFalse(activity.findViewById(R.id.btnQrAttendance).isEnabled());
+        assertTrue(Robolectric.buildActivity(StudentListActivity.class,
+                StudentListActivity.checkinIntent(context, SUBJECT_ID)).create().get().isFinishing());
+    }
+
+    @Test public void rosterRejectsUnenrolledAndDisabledStudents() {
+        insertStudent("QA_MEMBER", null);
+        assertTrue(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        assertFalse(AttendanceRoster.hasStudents(context, "OTHER"));
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled'");
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Enrolled'");
+        db.getWritableDatabase().execSQL("UPDATE students SET deleted_at=1");
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+    }
+
+    @Test public void searchWithoutResultsDoesNotDisableAttendanceForAnEnrolledCourse() {
+        insertStudent("QA_MEMBER", null);
+        StudentListActivity activity = launchStudentList();
+        activity.edtSearch.setText("no-matching-student");
+        assertEquals(0, activity.adapter.getCount());
+        assertTrue(activity.findViewById(R.id.btnIdentify).isEnabled());
+    }
+
     @Test public void studentWithoutReferenceCannotOpenAttendanceCamera() {
         insertStudent("QA_ATT_NO_REF", null);
 

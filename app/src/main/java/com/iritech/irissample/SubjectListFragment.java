@@ -205,7 +205,8 @@ public class SubjectListFragment extends Fragment {
                     AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                startActivity(StudentListActivity.checkinIntent(requireContext(), subject.getSubjectId()));
+                if (AttendanceRoster.requireStudents(requireContext(), subject.getSubjectId()))
+                    startActivity(StudentListActivity.checkinIntent(requireContext(), subject.getSubjectId()));
             }
             @Override public void onHistoryClick(SubjectWithSchedules subject) {
                 openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class);
@@ -436,7 +437,8 @@ public class SubjectListFragment extends Fragment {
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
         if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE)) {
             popup.getMenu().findItem(R.id.action_qr_attendance).setVisible(
-                    QrAttendanceActivity.available(requireContext(), subject.getSubjectId()));
+                    QrAttendanceActivity.available(requireContext(), subject.getSubjectId()))
+                    .setEnabled(AttendanceRoster.hasStudents(requireContext(), subject.getSubjectId()));
             popup.getMenu().findItem(R.id.qr_local_hint).setVisible(
                     !new com.iritech.irissample.sync.data.AndroidSyncPrefs(requireContext()).isServerMode());
         }
@@ -455,7 +457,8 @@ public class SubjectListFragment extends Fragment {
             }
             if (item.getItemId() == R.id.action_qr_attendance) {
                 if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE)
-                        && QrAttendanceActivity.available(requireContext(), subject.getSubjectId()))
+                        && QrAttendanceActivity.available(requireContext(), subject.getSubjectId())
+                        && AttendanceRoster.requireStudents(requireContext(), subject.getSubjectId()))
                     startActivity(QrAttendanceActivity.intent(requireContext(), subject.getSubjectId()));
                 return true;
             }

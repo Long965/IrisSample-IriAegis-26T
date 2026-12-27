@@ -143,7 +143,7 @@ public class IrisDesignRobolectricTest {
         activity.findViewById(R.id.navMe).performClick();
         View me = activity.findViewById(R.id.tabMe);
         assertEquals(View.VISIBLE, me.getVisibility());
-        for (int id : new int[]{R.id.openProfile, R.id.openSchedule, R.id.switchSchedule, R.id.scheduleLeadRow,
+        for (int id : new int[]{R.id.openProfile, R.id.openSchedule,
                 R.id.switchSpeakName, R.id.openSyncCenter, R.id.openBackup, R.id.openServer, R.id.switchDarkMode,
                 R.id.openLogout, R.id.cardMockCheckin, R.id.btnDemoData, R.id.tv_version})
             assertNotNull("Missing " + name(id), me.findViewById(id));

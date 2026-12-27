@@ -70,6 +70,28 @@ public class ClassAccountsRobolectricTest {
         return Robolectric.buildActivity(Screen.class, intent);
     }
 
+    @Test public void noAccountCreationWhenClassEmptyOrAlreadyProvisioned() throws Exception {
+        ActivityController<Screen> controller = screen().setup();
+        Screen activity = controller.get();
+        try {
+            for (int count : new int[]{0, 2}) {
+                activity.render(new JSONObject().put("total", count).put("with_account", count)
+                        .put("missing", new JSONArray()), false);
+                java.util.ArrayList<android.view.View> found = new java.util.ArrayList<>();
+                android.view.View root = activity.findViewById(android.R.id.content);
+                root.findViewsWithText(found, activity.getString(count == 0
+                        ? R.string.student_class_no_missing : R.string.student_class_complete),
+                        android.view.View.FIND_VIEWS_WITH_TEXT);
+                assertFalse(found.isEmpty());
+                found.clear();
+                root.findViewsWithText(found, "Tạo 0 tài khoản", android.view.View.FIND_VIEWS_WITH_TEXT);
+                assertTrue(found.isEmpty());
+            }
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
     @Test public void offlineModeIsDenied() {
         prefs.setServerMode(false);
         ActivityController<Screen> controller = screen().create();

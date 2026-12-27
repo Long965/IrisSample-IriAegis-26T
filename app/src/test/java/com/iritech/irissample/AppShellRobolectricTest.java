@@ -50,7 +50,8 @@ public class AppShellRobolectricTest {
         assertNotNull(me.findViewById(R.id.openSyncCenter));
         assertNull(today.findViewById(R.id.openSchedule));
         assertNotNull(me.findViewById(R.id.openSchedule));
-        assertNotNull(me.findViewById(R.id.switchSchedule));
+        assertNull(me.findViewById(R.id.switchSchedule));
+        assertNull(me.findViewById(R.id.scheduleLeadRow));
         assertNotNull(me.findViewById(R.id.cardMockCheckin));
         assertNull(today.findViewById(R.id.cardMockCheckin));
         home.findViewById(R.id.navMe).performClick();
@@ -66,13 +67,46 @@ public class AppShellRobolectricTest {
             androidx.work.WorkManager.initialize(org.robolectric.RuntimeEnvironment.getApplication(),
                     new androidx.work.Configuration.Builder().build());
         } catch (IllegalStateException alreadyInitialized) { /* another test in this JVM did it */ }
-        MainActivity home = home(TEACHER).get();
-        androidx.appcompat.widget.SwitchCompat toggle = home.findViewById(R.id.switchSchedule);
-        assertFalse(toggle.isChecked());
-        toggle.performClick();
-        assertTrue(SmartScheduleReminders.enabled(home, SmartScheduleReminders.scope(home)));
-        toggle.performClick();
-        assertFalse(SmartScheduleReminders.enabled(home, SmartScheduleReminders.scope(home)));
+        AccessPolicy.signIn(TEACHER);
+        try (ActivityController<SmartScheduleActivity> controller = Robolectric.buildActivity(
+                SmartScheduleActivity.class, SmartScheduleActivity.intent(context)).setup()) {
+            SmartScheduleActivity schedule = controller.get();
+            androidx.appcompat.widget.SwitchCompat toggle = schedule.findViewById(R.id.switchSchedule);
+            View lead = schedule.findViewById(R.id.scheduleLeadRow);
+            assertFalse(toggle.isChecked());
+            assertTrue(lead.isEnabled());
+            lead.performClick();
+            android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(dialog.isShowing());
+            org.robolectric.Shadows.shadowOf(dialog).clickOnItem(3);
+            assertEquals(30, SmartScheduleReminders.lead(schedule));
+            assertEquals(schedule.getString(R.string.schedule_lead_value, 30),
+                    schedule.<android.widget.TextView>findViewById(R.id.scheduleLeadValue).getText().toString());
+            assertFalse(toggle.isChecked());
+            toggle.performClick();
+            assertTrue(SmartScheduleReminders.enabled(schedule, SmartScheduleReminders.scope(schedule)));
+            toggle.performClick();
+            assertFalse(SmartScheduleReminders.enabled(schedule, SmartScheduleReminders.scope(schedule)));
+            assertTrue(lead.isEnabled());
+            assertEquals(30, SmartScheduleReminders.lead(schedule));
+        }
+    }
+
+    @Test public void deniedNotificationsKeepScheduleOff() {
+        AccessPolicy.signIn(TEACHER);
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication())
+                .denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        try (ActivityController<SmartScheduleActivity> controller = Robolectric.buildActivity(
+                SmartScheduleActivity.class, SmartScheduleActivity.intent(context)).setup()) {
+            SmartScheduleActivity schedule = controller.get();
+            androidx.appcompat.widget.SwitchCompat toggle = schedule.findViewById(R.id.switchSchedule);
+            toggle.performClick();
+            assertFalse(toggle.isChecked());
+            schedule.onRequestPermissionsResult(71, new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                    new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+            assertFalse(toggle.isChecked());
+            assertTrue(schedule.findViewById(R.id.scheduleLeadRow).isEnabled());
+        }
     }
 
     @Test public void teacherDoesNotSeeManagementOrBackup() {

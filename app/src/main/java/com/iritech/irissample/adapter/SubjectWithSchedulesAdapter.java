@@ -115,6 +115,8 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         holder.btnCheckinNow.setVisibility(checkinShortcut && today && subject.isInTerm()
                 && com.iritech.irissample.AttendanceSummaryText.canCheckin(context, subject.getSubjectId())
                 ? View.VISIBLE : View.GONE);
+        holder.btnCheckinNow.setEnabled(holder.btnCheckinNow.getVisibility() == View.VISIBLE
+                && com.iritech.irissample.AttendanceRoster.hasStudents(context, subject.getSubjectId()));
         holder.btnCheckinNow.setOnClickListener(v -> {
             if (listener != null) listener.onCheckinClick(subject);
         });

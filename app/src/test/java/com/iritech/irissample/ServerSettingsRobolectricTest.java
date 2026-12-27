@@ -37,6 +37,21 @@ public class ServerSettingsRobolectricTest {
         prefs.clearAuthSession();
     }
 
+    @Test public void defaultServerIsSuggestedWithoutChangingModeOrReplacingManualChoice() {
+        Context context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("attendance_sync_preferences", Context.MODE_PRIVATE).edit().clear().commit();
+        String origin = "https://hkdn-team.thuyytien4325.workers.dev/";
+        org.junit.Assert.assertFalse(prefs.isServerMode());
+        org.junit.Assert.assertFalse(prefs.hasConfiguredServer());
+        assertEquals(origin, prefs.getServerUrl());
+        prefs.setServerMode(true);
+        assertEquals(origin, ((TextView) settings().findViewById(R.id.editServerUrl)).getText().toString());
+        assertEquals("Đang dùng máy chủ hkdn-team.thuyytien4325.workers.dev", source());
+        prefs.setServerUrl("https://custom.example.invalid/");
+        org.junit.Assert.assertTrue(prefs.hasConfiguredServer());
+        assertEquals("https://custom.example.invalid/", new AndroidSyncPrefs(context).getServerUrl());
+    }
+
     @Test public void showsOnlyWhatTheChosenModeCanUse() {
         Activity local = settings();
         assertEquals(View.GONE, visibility(local, R.id.sectionServer));

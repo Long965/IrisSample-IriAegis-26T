@@ -46,7 +46,7 @@ final class SmartScheduleRepository {
             try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(DISTINCT s.student_id),COUNT(DISTINCT h.student_id) FROM enrollments e "
                     +"JOIN students s ON s.student_id=e.student_id AND s.deleted_at IS NULL "
                     +"LEFT JOIN checkin_history h ON h.student_id=e.student_id AND h.subject_id=e.subject_id AND "
-                    +DatabaseHelper.sqlDateKey("h.checkin_date")+"=? WHERE e.subject_id=?",new String[]{key.format(new Date(row.start)),row.course.id})) {
+                    +DatabaseHelper.sqlDateKey("h.checkin_date")+"=? WHERE e.subject_id=? AND e.enrollment_status='Enrolled'",new String[]{key.format(new Date(row.start)),row.course.id})) {
                 return c.moveToFirst()?new int[]{c.getInt(1),c.getInt(0)}:null;
             }
         }

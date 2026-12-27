@@ -179,7 +179,8 @@ public class StudentListActivity extends AppCompatActivity {
         updateQrButton();
         findViewById(R.id.btnQrAttendance).setOnClickListener(v -> {
             if (AccessPolicy.matchesIntentEmail(getIntent())
-                    && QrAttendanceActivity.available(this, currentSubjectId))
+                    && QrAttendanceActivity.available(this, currentSubjectId)
+                    && AttendanceRoster.requireStudents(this, currentSubjectId))
                 startActivity(QrAttendanceActivity.intent(this, currentSubjectId));
         });
         View more = findViewById(R.id.btnCourseMore);
@@ -215,7 +216,10 @@ public class StudentListActivity extends AppCompatActivity {
             actions.add(() -> openTermScreen(false));
         }
         labels.add("Kiểm tra đột xuất");
-        actions.add(() -> startActivity(SpotCheckActivity.intent(this, currentSubjectId)));
+        actions.add(() -> {
+            if (AttendanceRoster.requireStudents(this, currentSubjectId))
+                startActivity(SpotCheckActivity.intent(this, currentSubjectId));
+        });
         // The hidden buttons keep their own permission checks and enabled state.
         addButtonAction(labels, actions, R.id.btnAddStudent);
         addButtonAction(labels, actions, R.id.btnExport);
@@ -345,6 +349,11 @@ public class StudentListActivity extends AppCompatActivity {
                 setCsvExpanded(findViewById(R.id.layoutRosterFiles).getVisibility() != View.VISIBLE));
 
         if (isAllStudentsMode) currentSubjectId = null;
+        if (getIntent().getIntExtra(EXTRA_QUICK_FILTER, QUICK_ALL) == QUICK_NOT_ATTENDED
+                && !isAllStudentsMode && !AttendanceRoster.requireStudents(this, currentSubjectId)) {
+            finish();
+            return;
+        }
         if (!isAllStudentsMode) setUpCourseScreen();
         if (!isAllStudentsMode) { batchMode = false; batchSelected.clear(); }
         findViewById(R.id.layoutStudentBatch).setVisibility(isAllStudentsMode ? View.VISIBLE : View.GONE);
@@ -434,6 +443,7 @@ public class StudentListActivity extends AppCompatActivity {
                 countsInOwnScope = state.data.countsInOwnScope;
             }
             batchSelected.retainAll(studentIds);
+            updateCheckinButton();
             updateCourseFilter(listFailed ? new StudentListRepository.Snapshot() : state.data);
             applyFilters();
             if (!allowed) finish();
@@ -509,6 +519,7 @@ public class StudentListActivity extends AppCompatActivity {
         onlineRequest = new ViewModelProvider(this).get(ServerFaceRequest.class);
         onlineRequest.state().observe(this, this::showOnlineCheckinState);
         btnIdentify.setOnClickListener(v -> {
+            if (!AttendanceRoster.requireStudents(this, currentSubjectId)) return;
             boolean online = syncPrefs.isServerMode();
             if (online && (pendingOnlineStudentId != null || onlineRequest.isUploading() || checkinBusy)) return;
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
@@ -627,8 +638,11 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private void updateCheckinButton() {
+        if (btnIdentify == null || onlineRequest == null || isAllStudentsMode) return;
         boolean uploading = onlineRequest.isUploading();
-        btnIdentify.setEnabled(pendingOnlineStudentId == null && !uploading);
+        boolean ready = AttendanceRoster.hasStudents(this, currentSubjectId);
+        btnIdentify.setEnabled(ready && pendingOnlineStudentId == null && !uploading);
+        findViewById(R.id.btnQrAttendance).setEnabled(ready);
         btnIdentify.setText(uploading ? "Đang xác thực online..." : identifyLabel);
     }
 
@@ -766,7 +780,7 @@ public class StudentListActivity extends AppCompatActivity {
     private void showQuickChips() {
         int[] filters = isAllStudentsMode ? new int[]{QUICK_ALL, QUICK_ACTIVE, QUICK_NO_FACE}
                 : new int[]{QUICK_ALL, QUICK_NOT_ATTENDED, QUICK_ABSENT, QUICK_NO_FACE};
-        String[] names = {"Tất cả", "Chưa điểm danh", "Vắng nhiều", "Chưa có khuôn mặt", "Đang hoạt động"};
+        String[] names = {"Tất cả", "Chưa điểm danh", "Vắng nhiều", "Chưa có khuôn mặt", "Trong học kỳ"};
         String[] labels = new String[filters.length];
         int selected = 0;
         for (int i = 0; i < filters.length; i++) {
@@ -875,6 +889,9 @@ public class StudentListActivity extends AppCompatActivity {
             if (listFailed) {
                 tvEmptyMessage.setText(R.string.student_list_load_error);
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText(R.string.student_list_retry_hint);
+            } else if (!isAllStudentsMode && listLoaded && studentIds.isEmpty()) {
+                tvEmptyMessage.setText("Môn học chưa có sinh viên");
+                if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Mở menu ⋮ để thêm sinh viên hoặc nhập CSV trước khi điểm danh.");
             } else if (!searchText.trim().isEmpty() || quickFilter != QUICK_ALL || !courseId.isEmpty()) {
                 tvEmptyMessage.setText("Không tìm thấy sinh viên nào phù hợp");
                 if (tvEmptySubMessage != null) tvEmptySubMessage.setText("Thử tìm kiếm với từ khóa khác");
@@ -1178,6 +1195,7 @@ public class StudentListActivity extends AppCompatActivity {
     // ==================== FACE DETECTION FLOW ====================
 
     private void startOnlineFaceCapture(String studentId) {
+        if (!AttendanceRoster.requireStudents(this, currentSubjectId)) return;
         if (studentId == null) {
             if (!syncPrefs.isServerMode() || !AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
             identifySubject = currentSubjectId;
@@ -1227,6 +1245,7 @@ public class StudentListActivity extends AppCompatActivity {
     }
 
     private void startFaceCaptureFlow(String studentId) {
+        if (!AttendanceRoster.requireStudents(this, currentSubjectId)) return;
         if (!FaceReferenceGuard.hasReferenceFace(this, dbHelper, studentId)) {
             FaceReferenceGuard.showMissingReferenceDialog(this);
             return;
@@ -1470,6 +1489,7 @@ public class StudentListActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (currentSubjectId != null) updateQrButton();
+        updateCheckinButton();
         reloadStudents(currentSubjectId);
         com.iritech.irissample.sync.worker.SyncWorkScheduler.startForegroundAutoSync(
                 this, () -> reloadStudents(currentSubjectId));

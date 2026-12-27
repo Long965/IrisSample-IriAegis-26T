@@ -10,7 +10,7 @@
     <string name="student_home_action">Xem môn học</string>
     <string name="student_course_search">Tên hoặc mã môn</string>
     <string name="student_course_all">Tất cả (%1$d)</string>
-    <string name="student_course_term">Đang diễn ra (%1$d)</string>
+    <string name="student_course_term">Trong học kỳ (%1$d)</string>
     <string name="student_course_today">Học hôm nay (%1$d)</string>
     <string name="student_course_now">%1$s • Đang đến giờ học</string>
     <string name="student_course_none">Không có môn học phù hợp.</string>
