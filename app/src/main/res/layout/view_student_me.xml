@@ -22,7 +22,7 @@
     <androidx.appcompat.widget.SwitchCompat android:id="@+id/studentMeDark" style="@style/MeSetting"
         android:drawableStart="@drawable/ic_settings_moon" android:text="@string/student_me_dark" />
     <androidx.appcompat.widget.AppCompatButton android:id="@+id/studentSelfLogout" style="@style/MeAction"
-        android:background="@drawable/iris_row" android:paddingStart="7dp" android:paddingEnd="4dp"
+        android:background="?attr/selectableItemBackground" android:paddingStart="7dp" android:paddingEnd="4dp"
         android:text="@string/me_logout"
         android:textColor="@color/me_logout_color" app:drawableStartCompat="@drawable/ic_modern_logout"
         app:drawableTint="@color/me_logout_color" />

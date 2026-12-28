@@ -94,7 +94,7 @@ public class SyncHttpContractTest {
             Response<JsonObject> registration = service.registerStudentOnline(
                     MultipartHelper.createTextBody("TEST-SV"), MultipartHelper.createTextBody("Test Student"),
                     MultipartHelper.createTextBody(""), MultipartHelper.createTextBody(""), null,
-                    MultipartHelper.createTextBody("test-credential"),
+                    MultipartHelper.createTextBody("test-credential"), MultipartHelper.createTextBody("05/09/2004"),
                     MultipartHelper.prepareImagePart("photo", image)).execute();
 
             assertEquals(201, checkin.code());
@@ -109,6 +109,8 @@ public class SyncHttpContractTest {
             assertTrue(requests.get(0).contains("name=\"uuid\""));
             assertTrue(requests.get(1).startsWith("POST /api/v1/students HTTP/1.1\nmultipart/form-data; boundary="));
             assertTrue(requests.get(1).contains("name=\"photo\"; filename="));
+            assertTrue(requests.get(1).contains("name=\"date_of_birth\""));
+            assertTrue(requests.get(1).contains("05/09/2004"));
             assertTrue(requests.get(1).contains("name=\"full_name\""));
             assertTrue(requests.get(1).contains("name=\"checkin_password\""));
             for (String request : requests) {

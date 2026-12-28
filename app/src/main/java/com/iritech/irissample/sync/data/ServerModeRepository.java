@@ -153,6 +153,11 @@ public class ServerModeRepository {
      */
     public void registerStudentOnline(String studentId, String fullName, String email, String phone, String subjectId,
                                       String checkinPassword, File photoFile, final ApiCallback<JsonObject> callback) {
+        registerStudentOnline(studentId, fullName, email, phone, subjectId, checkinPassword, null, photoFile, callback);
+    }
+
+    public void registerStudentOnline(String studentId, String fullName, String email, String phone, String subjectId,
+                                      String checkinPassword, String dob, File photoFile, final ApiCallback<JsonObject> callback) {
         if (apiService == null) {
             if (callback != null) callback.onError("Dịch vụ API chưa được khởi tạo", "SERVICE_UNAVAILABLE");
             return;
@@ -168,7 +173,7 @@ public class ServerModeRepository {
         HASH_WORKER.execute(() -> {
             try {
                 sendRegistration(studentId, fullName, email, phone, subjectId,
-                        CheckinCredential.hash(checkinPassword), photoPart, callback);
+                        CheckinCredential.hash(checkinPassword), dob, photoPart, callback);
             } catch (RuntimeException e) {
                 Log.w(TAG, "Could not start student registration: " + e.getClass().getSimpleName());
                 if (callback != null) callback.onError("Không thể gửi yêu cầu đăng ký", "SERVICE_UNAVAILABLE");
@@ -177,7 +182,7 @@ public class ServerModeRepository {
     }
 
     private void sendRegistration(String studentId, String fullName, String email, String phone, String subjectId,
-                                  String passwordHash, MultipartBody.Part photoPart,
+                                  String passwordHash, String dob, MultipartBody.Part photoPart,
                                   final ApiCallback<JsonObject> callback) {
         RequestBody idPart = MultipartHelper.createTextBody(studentId);
         RequestBody namePart = MultipartHelper.createTextBody(fullName);
@@ -187,7 +192,8 @@ public class ServerModeRepository {
                 ? null : MultipartHelper.createTextBody(subjectId);
         RequestBody passwordPart = MultipartHelper.createTextBody(passwordHash);
 
-        apiService.registerStudentOnline(idPart, namePart, emailPart, phonePart, subjectPart, passwordPart, photoPart)
+        apiService.registerStudentOnline(idPart, namePart, emailPart, phonePart, subjectPart, passwordPart,
+                dob == null || dob.trim().isEmpty() ? null : MultipartHelper.createTextBody(dob.trim()), photoPart)
                 .enqueue(new Callback<JsonObject>() {
                     @Override
                     public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {

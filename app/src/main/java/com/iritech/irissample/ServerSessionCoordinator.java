@@ -204,6 +204,10 @@ final class ServerSessionCoordinator {
      *                   và sẽ gửi tiếp khi đăng nhập lại đúng tài khoản này
      */
     static void logout(Context context, boolean keepUnsent) {
+        logout(context, keepUnsent, () -> {});
+    }
+
+    static void logout(Context context, boolean keepUnsent, Runnable onSync) {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             if (prefs.isServerMode()) {
@@ -211,6 +215,7 @@ final class ServerSessionCoordinator {
                 boolean hasSession = token != null && !token.trim().isEmpty();
                 SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
                 if (hasSession && !keepUnsent && unsent(repo) > 0) {
+                    onSync.run();
                     repo.retryFailedChanges();
                     SyncWorkScheduler.syncNow(context);
                     int left = unsent(repo);

@@ -98,12 +98,15 @@ public final class StudentDobPassword {
         if (!AccessPolicy.can(DatabaseHelper.getInstance(app), AccessPolicy.Action.ADMIN_MANAGE, null)) {
             return;
         }
+        ExistingStudentEnrollmentRepository owner = new ExistingStudentEnrollmentRepository(
+                app, null, ExistingStudentEnrollmentRepository.identity(app));
         final String trimmedId = studentId.trim();
         final String trimmedEmail = email.trim();
         final String displayName = fullName == null || fullName.trim().isEmpty() ? trimmedId : fullName.trim();
 
         new Thread(() -> {
             try {
+                if (!owner.sameIdentity()) return;
                 String base = SyncApiFactory.normalizeAndValidateBaseUrl(prefs.getServerUrl());
                 OkHttpClient client = new OkHttpClient.Builder()
                         .connectTimeout(15, TimeUnit.SECONDS)
@@ -124,13 +127,13 @@ public final class StudentDobPassword {
                         .create(StudentAccountApi.class);
                 Response<StudentAccountApi.Result> resp = api.provision(
                         trimmedId, new StudentAccountApi.Credentials(trimmedEmail, tempPassword)).execute();
+                if (!owner.sameIdentity()) return;
                 if (resp.isSuccessful()) {
                     EmailService.sendAccountNotification(app, "student_account_created",
                             trimmedEmail, displayName,
                             activationEmailDetails(trimmedId, trimmedEmail, tempPassword));
-                    notifyUi(app, "Đã tạo tài khoản sinh viên (mật khẩu theo ngày sinh) và đang yêu cầu gửi email kích hoạt.");
                 } else if (resp.code() == 409) {
-                    notifyUi(app, "Sinh viên đã có tài khoản đăng nhập (giữ nguyên tài khoản hiện tại).");
+                    notifyUi(app, "Tài khoản hoặc email đã tồn tại. Không gửi lại mật khẩu.");
                 } else {
                     Log.w(TAG, "Provision student account returned HTTP " + resp.code());
                     notifyUi(app, "Đã lưu sinh viên, nhưng chưa tự tạo được tài khoản (HTTP " + resp.code() + ").");

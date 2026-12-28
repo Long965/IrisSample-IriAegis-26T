@@ -741,6 +741,13 @@ public class StudentSelfActivity extends AppCompatActivity {
 
     private void me() {
         View me = LayoutInflater.from(this).inflate(R.layout.view_student_me, this.content, false);
+        // The shared student row keeps its divider outside the account tab.
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        if (me.getContext().getTheme().resolveAttribute(androidx.appcompat.R.attr.selectableItemBackground, ripple, true)) {
+            for (int id : new int[]{R.id.studentMeProfile, R.id.studentMePassword, R.id.studentMeHistory}) {
+                me.findViewById(id).setBackgroundResource(ripple.resourceId);
+            }
+        }
         String name = blank(this.session.fullName) ? getString(R.string.student_role) : this.session.fullName.trim();
         ((IrisRing)me.findViewById(R.id.personRing)).show(40, 40, IrisRing.initials(name), "");
         set(me, R.id.personName, name);
@@ -751,6 +758,7 @@ public class StudentSelfActivity extends AppCompatActivity {
         View history = me.findViewById(R.id.studentMeHistory);
         LinearLayout study = (LinearLayout) history.getParent();
         faceRow = LayoutInflater.from(this).inflate(R.layout.item_student_row, study, false);
+        if (ripple.resourceId != 0) faceRow.setBackgroundResource(ripple.resourceId);
         faceRow.setTag("student-face");
         study.addView(faceRow, study.indexOfChild(history));
         StudentFaceModel.State status = faces.state.getValue();

@@ -207,6 +207,12 @@ public class ServerFaceRequestRobolectricTest {
             identify.performClick();
             idle();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            // The pending-face lookup posts its result back to the main looper.
+            for (int i = 0; dialog == null && i < 500; i++) {
+                Thread.sleep(10);
+                idle();
+                dialog = ShadowAlertDialog.getLatestAlertDialog();
+            }
             assertNotNull(dialog);
             assertEquals("Nhập mật khẩu", shadowOf(dialog).getTitle().toString());
             ViewGroup frame = dialog.findViewById(android.R.id.custom);
@@ -621,7 +627,7 @@ public class ServerFaceRequestRobolectricTest {
         }
 
         @Override public void registerStudentOnline(String id, String name, String email, String phone,
-                                                    String subject, String password, File photo, ApiCallback<JsonObject> callback) {
+                                                    String subject, String password, String dob, File photo, ApiCallback<JsonObject> callback) {
             calls++;
             this.subject = subject;
             this.photo = photo;

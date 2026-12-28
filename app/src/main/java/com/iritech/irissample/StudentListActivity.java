@@ -1132,7 +1132,11 @@ public class StudentListActivity extends AppCompatActivity {
         if (requestCode == 1001 && resultCode == RESULT_OK) {
             reloadStudents(currentSubjectId);
             if (!isFinishing() && data != null && data.getBooleanExtra(AddStudentActivity.EXTRA_ONLINE_REGISTRATION, false)) {
-                ServerFaceRequest.showFeedback(btnIdentify, ServerFaceRequest.REGISTRATION_SUCCESS, true);
+                String feedback = data.getStringExtra("student_invitation_result");
+                if (feedback == null) feedback = ServerFaceRequest.REGISTRATION_SUCCESS;
+                ServerFaceRequest.showFeedback(btnIdentify, feedback,
+                        ServerFaceRequest.REGISTRATION_SUCCESS.equals(feedback) || StudentInvitation.PENDING.equals(feedback)
+                                || StudentInvitation.SENT.equals(feedback));
             }
             return;
         }

@@ -61,10 +61,17 @@ public class EmailService {
                     if (!owner.sameIdentity()) return;
                     response = SyncApiFactory.createService(prefs).sendAccountNotification(body).execute();
                 }
+                if (!owner.sameIdentity()) return;
                 if (!response.isSuccessful() || response.body() == null
                         || !response.body().has("sent") || !response.body().get("sent").getAsBoolean()) {
                     Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ")");
-                    showAccountEmailFailure(appContext, UserErrorMessages.emailError(response));
+                    showAccountEmailFailure(appContext, response.code() == 404 || response.code() == 405
+                            ? "Máy chủ chưa hỗ trợ API gửi thư tài khoản." : UserErrorMessages.emailError(response));
+                } else if ("student_account_created".equals(event)) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (owner.sameIdentity()) AppNotice.makeText(appContext,
+                                StudentInvitation.SENT, android.widget.Toast.LENGTH_LONG).show();
+                    });
                 }
             } catch (Exception error) {
                 Log.w(TAG, "Account email was not sent", error);

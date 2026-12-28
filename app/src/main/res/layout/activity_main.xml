@@ -141,7 +141,7 @@
  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
      android:background="@drawable/iris_sheet" android:paddingTop="6dp" android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter" android:paddingBottom="@dimen/ui_gutter">
   <TextView style="@style/MeSection" android:text="@string/me_account" />
-    <LinearLayout android:id="@+id/openProfile" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openProfile" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_account" />
@@ -160,7 +160,7 @@
         android:focusable="true" android:clickable="true" />
   <TextView android:id="@+id/homeQuick" style="@style/MeSection" android:text="@string/home_quick" />
   <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <LinearLayout android:id="@+id/openSchedule" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openSchedule" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_calendar" />
@@ -176,7 +176,7 @@
     </LinearLayout>
   </FrameLayout>
   <TextView android:id="@+id/meAttendanceTitle" android:visibility="gone" style="@style/MeSection" android:text="@string/me_attendance_section" />
-    <LinearLayout android:id="@+id/openFaceReview" android:visibility="gone" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openFaceReview" android:visibility="gone" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_modern_check" />
@@ -192,7 +192,7 @@
     </LinearLayout>
   <TextView style="@style/MeSection" android:text="@string/me_system" />
   <FrameLayout android:id="@+id/homeSync" android:layout_width="match_parent" android:layout_height="wrap_content">
-    <LinearLayout android:id="@+id/openSyncCenter" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openSyncCenter" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_home_sync" />
@@ -207,7 +207,7 @@
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
   </FrameLayout>
-    <LinearLayout android:id="@+id/openBackup" android:visibility="gone" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openBackup" android:visibility="gone" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_backup" />
@@ -221,7 +221,7 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/openServer" style="@style/IrisRow">
+    <LinearLayout android:id="@+id/openServer" style="@style/MeRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
             app:tint="@color/home_accent" app:srcCompat="@drawable/ic_command_server" />
@@ -265,7 +265,7 @@
         android:layout_marginBottom="8dp" android:text="Tạo dữ liệu mẫu" android:visibility="gone" />
   <androidx.appcompat.widget.AppCompatButton android:id="@+id/openLogout"
       style="@style/MeAction" android:text="@string/me_logout" app:drawableStartCompat="@drawable/ic_modern_logout"
-      android:background="@drawable/iris_row" android:paddingStart="7dp" android:paddingEnd="4dp" android:textColor="@color/me_logout_color" app:drawableTint="@color/me_logout_color" />
+      android:background="?attr/selectableItemBackground" android:paddingStart="7dp" android:paddingEnd="4dp" android:textColor="@color/me_logout_color" app:drawableTint="@color/me_logout_color" />
   <TextView android:id="@+id/tv_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:textSize="12sp" android:textColor="@color/home_muted" />
  </LinearLayout></LinearLayout></ScrollView>
  <FrameLayout android:id="@+id/tabCourses" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />

@@ -174,6 +174,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.openProfile).setOnClickListener(v -> menuAction(R.id.action_profile));
         findViewById(R.id.openBackup).setOnClickListener(v -> menuAction(R.id.action_backup_restore));
         findViewById(R.id.openServer).setOnClickListener(v -> menuAction(R.id.action_settings));
+        logoutTask = new androidx.lifecycle.ViewModelProvider(this).get(LogoutTask.class);
+        logoutTask.stage.observe(this, this::showLogoutStage);
         findViewById(R.id.openLogout).setOnClickListener(v -> menuAction(R.id.action_logout));
         androidx.appcompat.widget.SwitchCompat darkModeSwitch =
                 findViewById(R.id.switchDarkMode);
@@ -949,31 +951,76 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private LogoutTask logoutTask;
+    private AlertDialog logoutDialog;
+    private android.widget.TextView logoutText;
+
+    public static class LogoutTask extends androidx.lifecycle.ViewModel {
+        enum Stage { EXIT, SYNC, DONE, FAILED }
+        final androidx.lifecycle.MutableLiveData<Stage> stage = new androidx.lifecycle.MutableLiveData<>();
+        RuntimeException failure;
+
+        void start(android.content.Context app, boolean keepUnsent) {
+            if (stage.getValue() != null) return;
+            stage.setValue(Stage.EXIT);
+            new Thread(() -> {
+                try {
+                    ServerSessionCoordinator.logout(app, keepUnsent, () -> stage.postValue(Stage.SYNC));
+                    stage.postValue(Stage.DONE);
+                } catch (RuntimeException e) {
+                    failure = e;
+                    stage.postValue(Stage.FAILED);
+                }
+            }, "server-session-logout").start();
+        }
+    }
+
     private void logout(boolean keepUnsent) {
+        if (logoutTask.stage.getValue() != null) return;
         faceReviewTracker.cancel();
         AppNotificationStore.cancelSystemNotifications(this);
-        AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            try {
-                ServerSessionCoordinator.logout(getApplicationContext(), keepUnsent);
-            } catch (ServerSessionCoordinator.UnsentChanges unsent) {
-                runOnUiThread(() -> askUnsentLogout(unsent.count));
-                return;
-            } catch (RuntimeException failure) {
-                runOnUiThread(() -> AppNotice.makeText(this,
-                        failure.getMessage() != null ? failure.getMessage()
-                                : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show());
-                return;
+        logoutTask.start(getApplicationContext(), keepUnsent);
+    }
+
+    private void showLogoutStage(LogoutTask.Stage stage) {
+        if (stage == null || isFinishing() || isDestroyed()) return;
+        if (stage == LogoutTask.Stage.EXIT || stage == LogoutTask.Stage.SYNC) {
+            if (logoutDialog == null) {
+                int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+                android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(pad, pad, pad, pad);
+                row.addView(new android.widget.ProgressBar(this), pad * 2, pad * 2);
+                logoutText = new android.widget.TextView(this);
+                logoutText.setPaddingRelative(pad, 0, 0, 0);
+                logoutText.setTextSize(16);
+                logoutText.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                row.addView(logoutText);
+                logoutDialog = new AlertDialog.Builder(this).setView(row).setCancelable(false).show();
             }
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                AppNotice.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
-                getSharedPreferences("user_prefs", MODE_PRIVATE).edit().clear().apply();
-                Intent intent = new Intent(this, LoginActivity.class);
-                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                openMenuActivity(intent);
-            });
-        }, "server-session-logout").start();
+            logoutText.setText(stage == LogoutTask.Stage.SYNC ? "Đang đồng bộ dữ liệu…" : "Đang đăng xuất…");
+            return;
+        }
+        if (logoutDialog != null) logoutDialog.dismiss();
+        logoutDialog = null;
+        logoutText = null;
+        if (stage == LogoutTask.Stage.FAILED) {
+            RuntimeException error = logoutTask.failure;
+            logoutTask.stage.setValue(null);
+            if (error instanceof ServerSessionCoordinator.UnsentChanges) {
+                askUnsentLogout(((ServerSessionCoordinator.UnsentChanges) error).count);
+            } else {
+                AppNotice.makeText(this, error.getMessage() != null ? error.getMessage()
+                        : "Chưa thể đăng xuất. Dữ liệu được giữ nguyên.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        AppNotice.makeText(this, "Đã đăng xuất", Toast.LENGTH_SHORT).show();
+        getSharedPreferences("user_prefs", MODE_PRIVATE).edit().clear().apply();
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 
     private void askUnsentLogout(int count) {
@@ -1225,6 +1272,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (logoutDialog != null) logoutDialog.dismiss();
         tour.destroy();
         stopRealtimeNotificationPolling();
         faceReviewTracker.cancel();

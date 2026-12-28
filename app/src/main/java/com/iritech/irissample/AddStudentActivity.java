@@ -50,7 +50,7 @@ public class AddStudentActivity extends AppCompatActivity {
     private static final int REQUEST_ONLINE_IMAGE_PICK = 2006, REQUEST_ONLINE_FACE_CAPTURE = 2007;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private EditText edtStudentId, edtStudentName, edtStudentEmail, edtStudentPhone, edtStudentDob, edtCheckinPassword;
-    private String pendingProvisionId, pendingProvisionName, pendingProvisionEmail, pendingProvisionDob;
+
     private Button btnSaveStudent;
     private CharSequence saveLabel;
     private CardView cardAvatar;
@@ -297,19 +297,12 @@ public class AddStudentActivity extends AppCompatActivity {
         if (uploading) return;
         onlineRequest.clearFeedback();
         if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
-            if (pendingProvisionId != null) {
-                StudentDobPassword.provisionAndEmail(this, pendingProvisionId, pendingProvisionName,
-                        pendingProvisionEmail, pendingProvisionDob);
-                pendingProvisionId = null;
-                pendingProvisionName = null;
-                pendingProvisionEmail = null;
-                pendingProvisionDob = null;
-            }
+            String feedback = state.message;
             saved = true;
-            setResult(RESULT_OK, new Intent().putExtra(EXTRA_ONLINE_REGISTRATION, true));
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_ONLINE_REGISTRATION, true)
+                    .putExtra("student_invitation_result", feedback));
             finish();
         } else {
-            pendingProvisionId = null;
             ServerFaceRequest.showFeedback(btnSaveStudent, state.message, false);
         }
     }
@@ -565,15 +558,7 @@ public class AddStudentActivity extends AppCompatActivity {
         }
         String staged = selectedPhotoPath;
         if (isOnlineRegistration()) {
-            if (!isEditMode && !email.isEmpty() && StudentDobPassword.isValidDob(dob)) {
-                pendingProvisionId = id;
-                pendingProvisionName = name;
-                pendingProvisionEmail = email;
-                pendingProvisionDob = dob;
-            } else {
-                pendingProvisionId = null;
-            }
-            onlineRequest.register(id, name, email, phone, targetSubject, password,
+            onlineRequest.register(id, name, email, phone, targetSubject, password, dob,
                     newPhoto && staged != null ? new File(staged) : null);
             return;
         }

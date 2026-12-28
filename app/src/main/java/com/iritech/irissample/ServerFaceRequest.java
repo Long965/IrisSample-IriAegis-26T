@@ -44,6 +44,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
     enum Phase { IDLE, UPLOADING, SUCCESS, ERROR }
 
     static final class State {
+        private Runnable afterRegistration;
         final Phase phase;
         final String message;
         final String studentId;
@@ -168,9 +169,14 @@ public final class ServerFaceRequest extends AndroidViewModel {
     }
 
     void register(String id, String name, String email, String phone, String subjectId, String password, File photo) {
+        register(id, name, email, phone, subjectId, password, null, photo);
+    }
+
+    void register(String id, String name, String email, String phone, String subjectId, String password,
+                  String dob, File photo) {
         this.<JsonObject>submit(photo, false,
                 (repository, callback) -> repository.registerStudentOnline(
-                        id, name, email, phone, subjectId, password, photo, callback),
+                        id, name, email, phone, subjectId, password, dob, photo, callback),
                 response -> {
                     if (response == null) return INVALID_RESPONSE;
                     JsonElement student = response.get("student_id");
@@ -182,7 +188,19 @@ public final class ServerFaceRequest extends AndroidViewModel {
                             && student.getAsJsonPrimitive().isString() && id.equals(student.getAsString())
                             && (error == null || error.isJsonNull())
                             ? null : INVALID_RESPONSE;
-                }, new State(Phase.SUCCESS, REGISTRATION_SUCCESS));
+                }, null, response -> {
+                    String feedback = StudentInvitation.message(response);
+                    if (!REGISTRATION_SUCCESS.equals(feedback)) return new State(Phase.SUCCESS, feedback);
+                    if (email == null || email.trim().isEmpty()) return new State(Phase.SUCCESS, StudentInvitation.NO_EMAIL);
+                    if (!StudentDobPassword.isValidDob(dob)) return new State(Phase.SUCCESS, StudentInvitation.NO_DOB);
+                    if (!AccessPolicy.can(DatabaseHelper.getInstance(getApplication()), AccessPolicy.Action.ADMIN_MANAGE, null))
+                        return new State(Phase.SUCCESS, StudentInvitation.UNCONFIRMED);
+                    // Legacy servers need a separate call. Keep it with the request across rotation.
+                    State result = new State(Phase.SUCCESS, StudentInvitation.PENDING);
+                    result.afterRegistration = () -> StudentDobPassword.provisionAndEmail(
+                            getApplication(), id, name, email, dob);
+                    return result;
+                });
     }
 
     private static String checkinError(CheckinFaceResponse response, String studentId) {
@@ -262,6 +280,11 @@ public final class ServerFaceRequest extends AndroidViewModel {
         activePhoto = null;
         if (checkin || error == null || cleared) FacePhotoFiles.deleteTemp(photo.getPath());
         if (error == null) {
+            if (success != null && success.afterRegistration != null) {
+                Runnable provision = success.afterRegistration;
+                success.afterRegistration = null;
+                provision.run();
+            }
             try {
                 SyncWorkScheduler.triggerSyncIfServerMode(getApplication());
             } catch (RuntimeException e) {
