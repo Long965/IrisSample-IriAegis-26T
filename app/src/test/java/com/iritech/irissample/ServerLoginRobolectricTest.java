@@ -340,4 +340,106 @@ public class ServerLoginRobolectricTest {
         try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students",null)) { assertTrue(c.moveToFirst()); assertEquals(1,c.getInt(0)); }
     }
 
+    private int studentCount() {
+        try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students", null)) {
+            assertTrue(c.moveToFirst()); return c.getInt(0);
+        }
+    }
+    private void seedSyncedPhotoOfOldAccount() {
+        // Máy chủ không báo hỗ trợ đối soát ảnh/khuôn mặt nên cờ không bao giờ bật, dù hàng đợi đã trống.
+        prefs.setServerAccountId("OTHER"); prefs.clearAuthSession();
+        db.applyRemote(() -> db.getWritableDatabase().execSQL(
+                "INSERT INTO students(student_id,full_name,photo_path) VALUES('PHOTO','Synthetic','p.jpg')"));
+        assertEquals(0, new SQLiteSyncRepository(RuntimeEnvironment.getApplication()).getPendingCount());
+    }
+    private androidx.appcompat.app.AlertDialog switchDialog() {
+        android.app.Dialog dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertTrue("Phải hỏi người dùng trước khi xóa bản trên máy", dialog instanceof androidx.appcompat.app.AlertDialog);
+        return (androidx.appcompat.app.AlertDialog) dialog;
+    }
+    private TestLoginActivity loginUntilDialog() throws Exception {
+        org.robolectric.shadows.ShadowDialog.reset();
+        TestLoginActivity activity = launch();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (org.robolectric.shadows.ShadowDialog.getLatestDialog() == null
+                && !activity.findViewById(R.id.buttonLogin).isEnabled() && System.nanoTime() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        return activity;
+    }
+    @Test public void unverifiedMediaAloneAsksInsteadOfBlockingSwitchForever() throws Exception {
+        seedSyncedPhotoOfOldAccount();
+        TestLoginActivity activity = loginUntilDialog();
+        switchDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (!activity.isFinishing() && System.nanoTime() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertTrue(activity.isFinishing());
+        assertEquals(EMAIL, AccessPolicy.email());
+        assertEquals("REMOTE", prefs.getServerAccountId());
+        assertEquals(0, studentCount());
+        assertFalse(prefs.isAccountTransitionPending());
+    }
+    @Test public void decliningMediaRemovalKeepsOldData() throws Exception {
+        seedSyncedPhotoOfOldAccount();
+        TestLoginActivity activity = loginUntilDialog();
+        switchDialog().getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(activity.isFinishing());
+        assertTrue(activity.findViewById(R.id.buttonLogin).isEnabled());
+        assertNull(AccessPolicy.email());
+        assertEquals("OTHER", prefs.getServerAccountId());
+        assertEquals("", prefs.getAuthToken());
+        assertEquals(1, studentCount());
+    }
+    @Test public void blockedSwitchNamesOldAccountAndCount() throws Exception {
+        prefs.setServerAccountId("OTHER"); prefs.clearAuthSession();
+        db.applyRemote(() -> db.getWritableDatabase().execSQL(
+                "INSERT INTO admin(admin_id,email,full_name,role) VALUES('OTHER','old@example.invalid','Old','ADMIN')"));
+        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
+        TestLoginActivity activity = login();
+        String message = ((TextView) activity.findViewById(R.id.textViewError)).getText().toString();
+        assertTrue(message, message.contains("old@example.invalid") && message.contains("còn 1 thay đổi"));
+        assertEquals(1, studentCount());
+    }
+    /** Phạm vi quyền đổi khi còn hàng đợi: đăng nhập lại đúng tài khoản cũ phải gửi được bằng phiên mới. */
+    @Test public void sameAccountWithInvalidScopeSyncsUsingNewSession() throws Exception {
+        java.util.List<String> tokens = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        prefs.setServerAccountId("REMOTE"); prefs.clearAuthSession(); prefs.setScopeInvalid(true);
+        db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('UNSENT','Keep')");
+        java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
+        Thread responder = new Thread(() -> {
+            while (!server.isClosed()) {
+                try (java.net.Socket socket = server.accept()) {
+                    java.io.BufferedReader in = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(socket.getInputStream(), "UTF-8"));
+                    for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+                        if (line.regionMatches(true, 0, "Authorization: ", 0, 15)) tokens.add(line.substring(15));
+                    }
+                    socket.getOutputStream().write(
+                            "HTTP/1.1 500 Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("UTF-8"));
+                } catch (java.io.IOException closed) { /* the test closes the socket */ }
+            }
+        }, "test-sync-server");
+        responder.setDaemon(true);
+        responder.start();
+        try {
+            prefs.setServerUrl("http://127.0.0.1:" + server.getLocalPort() + "/");
+            com.iritech.irissample.sync.api.SyncApiFactory.clearCache();
+            com.iritech.irissample.sync.manager.SyncManager.resetInstanceForTesting();
+            TestLoginActivity activity = login();
+            assertFalse(activity.isFinishing());
+            assertTrue("Phải thử gửi bằng phiên vừa xác thực: " + tokens, tokens.contains("Bearer new-access"));
+            assertEquals("Gửi lỗi thì trả lại phiên cũ", "", prefs.getAuthToken());
+            assertEquals(1, new SQLiteSyncRepository(activity).getPendingCount()
+                    + new SQLiteSyncRepository(activity).getFailedCount());
+            assertEquals(1, studentCount());
+        } finally {
+            server.close();
+            com.iritech.irissample.sync.api.SyncApiFactory.clearCache();
+            com.iritech.irissample.sync.manager.SyncManager.resetInstanceForTesting();
+        }
+    }
+
 }

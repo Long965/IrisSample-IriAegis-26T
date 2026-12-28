@@ -13,49 +13,114 @@ final class ServerSessionCoordinator {
     interface CurrentAttempt { boolean isCurrent(); }
     private ServerSessionCoordinator() { }
 
-    private static boolean needsUpload(Context context, AndroidSyncPrefs prefs) {
-        SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
-        if (repo.getPendingCount() > 0 || repo.getFailedCount() > 0) return true;
-        if (!prefs.isFaceSyncPrepared() || !prefs.isPhotoSyncPrepared()) {
-            try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
-                    "SELECT 1 FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL LIMIT 1", null)) {
-                return c.moveToFirst();
-            }
+    /** Ảnh/khuôn mặt trên máy mà máy chủ chưa từng xác nhận đã có. */
+    private static boolean hasUnverifiedMedia(Context context, AndroidSyncPrefs prefs) {
+        if (prefs.isFaceSyncPrepared() && prefs.isPhotoSyncPrepared()) return false;
+        try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
+                "SELECT 1 FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL LIMIT 1", null)) {
+            return c.moveToFirst();
         }
-        return false;
     }
 
     private static int unsent(SQLiteSyncRepository repo) {
         return repo.getPendingCount() + repo.getFailedCount();
     }
 
-    private static void drain(Context context, AndroidSyncPrefs prefs, String failureMessage) {
-        if (!needsUpload(context, prefs)) return;
-        if (prefs.getAuthToken().isEmpty()) throw new IllegalStateException(failureMessage);
+    /** Gửi hết hàng đợi bằng phiên đang lưu trong prefs; còn sót thì báo rõ tài khoản và số lượng. */
+    private static void drain(Context context, AndroidSyncPrefs prefs, String owner, boolean sameAccount,
+                              boolean discardUnverifiedMedia) {
         SQLiteSyncRepository repo = new SQLiteSyncRepository(context);
-        repo.retryFailedChanges();
-        if (!SyncWorkScheduler.syncNow(context).isSuccess()
-                || needsUpload(context, prefs)) {
-            throw new IllegalStateException(failureMessage);
+        boolean checkMedia = !discardUnverifiedMedia && hasUnverifiedMedia(context, prefs);
+        if (unsent(repo) == 0 && !checkMedia) return;
+        String token = prefs.getAuthToken();
+        if (token != null && !token.trim().isEmpty()) {
+            repo.retryFailedChanges();
+            SyncWorkScheduler.syncNow(context);
         }
+        int left = unsent(repo);
+        if (left > 0) throw new SwitchBlocked(owner, sameAccount, left);
+        // Máy chủ không hỗ trợ đối soát ảnh/khuôn mặt thì cờ không bao giờ bật, đồng bộ thêm cũng vô ích.
+        // Chuyển tài khoản xóa bản trên máy nên để người dùng quyết định.
+        if (checkMedia && hasUnverifiedMedia(context, prefs)) throw new UnverifiedMedia();
+    }
+
+    private static String accountEmail(DatabaseHelper helper, String adminId) {
+        if (adminId == null) return null;
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT email FROM admin WHERE admin_id=?", new String[]{adminId})) {
+            return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    /** Hàng đợi của tài khoản cũ chưa gửi hết nên chưa được thay dữ liệu trên máy. */
+    static final class SwitchBlocked extends IllegalStateException {
+        SwitchBlocked(String owner, boolean sameAccount, int count) {
+            super(sameAccount
+                    ? "Còn " + count + " thay đổi chưa gửi được lên máy chủ. Hãy kiểm tra mạng rồi thử lại; dữ liệu được giữ nguyên."
+                    : "Máy này còn " + count + " thay đổi chưa gửi của "
+                    + (owner == null ? "tài khoản đã đăng nhập trước đó" : "tài khoản " + owner)
+                    + ". Hãy đăng nhập tài khoản đó và đồng bộ trước; dữ liệu được giữ nguyên.");
+        }
+    }
+
+    /** Không còn gì chờ gửi, nhưng máy chủ chưa xác nhận đã có ảnh/khuôn mặt đang lưu trên máy. */
+    static final class UnverifiedMedia extends IllegalStateException {
+        UnverifiedMedia() { super("Máy chủ chưa xác nhận đã có ảnh và khuôn mặt lưu trên máy này."); }
     }
 
     static void login(Context context, MeResponse.AdminInfo admin, String password,
                       String access, String refresh, CurrentAttempt current) {
+        login(context, admin, password, access, refresh, current, false);
+    }
+
+    /**
+     * @param discardUnverifiedMedia người dùng đã đồng ý xóa khỏi máy ảnh/khuôn mặt mà máy chủ chưa xác nhận;
+     *                               thay đổi còn trong hàng đợi vẫn luôn chặn việc chuyển tài khoản
+     */
+    static void login(Context context, MeResponse.AdminInfo admin, String password,
+                      String access, String refresh, CurrentAttempt current,
+                      boolean discardUnverifiedMedia) {
         synchronized (SyncWorkScheduler.class) {
             AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             String previous = prefs.getServerAccountId();
             boolean reset = previous != null && !previous.equals(admin.adminId)
                     || prefs.isScopeInvalid() || prefs.isAccountTransitionPending();
-            if (reset && !prefs.isAccountTransitionPending()) {
-                drain(context, prefs, "Hãy đăng nhập tài khoản cũ và đồng bộ hết dữ liệu trước khi đổi tài khoản.");
-            }
-            if (!current.isCurrent()) return;
-            String oldScope = prefs.getScopeSignature();
-            boolean oldInvalid = prefs.isScopeInvalid();
             String oldAccess = prefs.getAuthToken(), oldRefresh = prefs.getRefreshToken();
             boolean oldAuto = prefs.isAutoSyncEnabled();
+            if (reset && !prefs.isAccountTransitionPending()) {
+                boolean sameAccount = admin.adminId.equals(previous);
+                try {
+                    // Chính tài khoản này đang giữ hàng đợi: dùng phiên vừa xác thực để gửi, vì phiên cũ có thể đã mất.
+                    if (sameAccount) {
+                        if (!prefs.saveServerLogin(access, refresh, admin.adminId))
+                            throw new IllegalStateException("Không thể lưu phiên đăng nhập. Vui lòng thử lại.");
+                        SyncApiFactory.clearCache();
+                    }
+                    drain(context, prefs, accountEmail(helper, previous), sameAccount, discardUnverifiedMedia);
+                } catch (RuntimeException failure) {
+                    if (sameAccount) {
+                        prefs.restoreServerSession(oldAccess, oldRefresh, previous, oldAuto);
+                        SyncApiFactory.clearCache();
+                    }
+                    throw failure;
+                }
+            }
+            if (!current.isCurrent()) {
+                if (admin.adminId.equals(previous) && reset) {
+                    prefs.restoreServerSession(oldAccess, oldRefresh, previous, oldAuto);
+                    SyncApiFactory.clearCache();
+                }
+                return;
+            }
+            if (!admin.adminId.equals(previous)) {
+                // Lượt gửi có thể vừa làm mới token của tài khoản cũ; nếu phải hoàn tác thì trả lại bản mới nhất.
+                oldAccess = prefs.getAuthToken();
+                oldRefresh = prefs.getRefreshToken();
+                oldAuto = prefs.isAutoSyncEnabled();
+            }
+            String oldScope = prefs.getScopeSignature();
+            boolean oldInvalid = prefs.isScopeInvalid();
             if (reset) prefs.setAccountTransitionPending(true);
             try {
                 helper.applyRemote(() -> {

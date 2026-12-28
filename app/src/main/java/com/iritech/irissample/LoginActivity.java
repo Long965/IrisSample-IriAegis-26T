@@ -845,29 +845,7 @@ protected void onCreate(Bundle savedInstanceState) {
                             serverLoginError(attempt, "Phản hồi tài khoản không hợp lệ.");
                             return;
                         }
-                        new Thread(() -> {
-                            try {
-                                ServerSessionCoordinator.login(getApplicationContext(), me.admin, password,
-                                        repository.getAccessToken(), repository.getRefreshToken(),
-                                        () -> isCurrentServerAttempt(attempt));
-                            } catch (RuntimeException cacheFailure) {
-                                runOnUiThread(() -> serverLoginError(attempt,
-                                        "Chưa thể chuyển tài khoản. Hãy đăng nhập tài khoản cũ và đồng bộ hết thay đổi; dữ liệu chưa gửi được giữ nguyên."));
-                                return;
-                            }
-                            runOnUiThread(() -> {
-                        if (!isCurrentServerAttempt(attempt)) return;
-                        pendingEmail = me.admin.email;
-                        pendingRole = me.admin.role;
-                        pendingName = me.admin.fullName;
-                        pendingAdminId = me.admin.adminId;
-                        repository.discard();
-                        pendingServerRepository = null;
-                        editTextPassword.setText("");
-                        buttonLogin.setText("Đang tải môn học và sinh viên...");
-                        preloadServerDataThenOpenMain(attempt);
-                            });
-                        }, "server-session-login").start();
+                        publishServerSession(attempt, repository, me, password, false);
                     }
                     @Override public void onError(String ignored) {
                         serverLoginError(attempt, "Không thể xác thực phiên với máy chủ. Vui lòng thử lại.");
@@ -912,6 +890,57 @@ protected void onCreate(Bundle savedInstanceState) {
                 goToMain();
             });
         }, "server-login-preload-wait").start();
+    }
+
+    private void publishServerSession(int attempt, AuthRepository repository, MeResponse me,
+                                      String password, boolean discardUnverifiedMedia) {
+        new Thread(() -> {
+            try {
+                ServerSessionCoordinator.login(getApplicationContext(), me.admin, password,
+                        repository.getAccessToken(), repository.getRefreshToken(),
+                        () -> isCurrentServerAttempt(attempt), discardUnverifiedMedia);
+            } catch (ServerSessionCoordinator.UnverifiedMedia unverified) {
+                runOnUiThread(() -> confirmMediaRemoval(attempt, repository, me, password));
+                return;
+            } catch (ServerSessionCoordinator.SwitchBlocked blocked) {
+                runOnUiThread(() -> serverLoginError(attempt, blocked.getMessage()));
+                return;
+            } catch (RuntimeException cacheFailure) {
+                android.util.Log.w("LoginActivity", "Cannot publish server session: "
+                        + cacheFailure.getClass().getSimpleName());
+                runOnUiThread(() -> serverLoginError(attempt,
+                        "Chưa thể mở phiên vì dữ liệu trên máy này chưa khớp với tài khoản. Dữ liệu được giữ nguyên."));
+                return;
+            }
+            runOnUiThread(() -> {
+                if (!isCurrentServerAttempt(attempt)) return;
+                pendingEmail = me.admin.email;
+                pendingRole = me.admin.role;
+                pendingName = me.admin.fullName;
+                pendingAdminId = me.admin.adminId;
+                repository.discard();
+                pendingServerRepository = null;
+                editTextPassword.setText("");
+                buttonLogin.setText("Đang tải môn học và sinh viên...");
+                preloadServerDataThenOpenMain(attempt);
+            });
+        }, "server-session-login").start();
+    }
+
+    /** Hàng đợi đã gửi hết; chỉ còn ảnh/khuôn mặt máy chủ chưa xác nhận, nên hỏi trước khi xóa bản trên máy. */
+    private void confirmMediaRemoval(int attempt, AuthRepository repository, MeResponse me, String password) {
+        if (!isCurrentServerAttempt(attempt)) return;
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Chuyển sang " + me.admin.email + "?")
+                .setMessage("Mọi thay đổi đã được gửi. Tuy nhiên, máy chủ chưa xác nhận đã có ảnh và khuôn mặt "
+                        + "sinh viên lưu trên máy này. Nếu tiếp tục, bản trên máy sẽ bị xóa và có thể phải "
+                        + "đăng ký lại khuôn mặt.")
+                .setCancelable(false)
+                .setPositiveButton("Vẫn chuyển", (d, w) ->
+                        publishServerSession(attempt, repository, me, password, true))
+                .setNegativeButton("Hủy", (d, w) -> serverLoginError(attempt,
+                        "Chưa chuyển tài khoản. Dữ liệu trên máy được giữ nguyên."))
+                .show();
     }
 
     private boolean isCurrentServerAttempt(int attempt) {
