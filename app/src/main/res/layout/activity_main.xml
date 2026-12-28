@@ -155,6 +155,9 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
+    <TextView android:id="@+id/openGuide" style="@style/MeSetting"
+        android:drawableStart="@drawable/ic_settings_guide" android:text="@string/me_guide"
+        android:focusable="true" android:clickable="true" />
   <TextView android:id="@+id/homeQuick" style="@style/MeSection" android:text="@string/home_quick" />
   <FrameLayout android:id="@+id/homeSchedule" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/openSchedule" style="@style/IrisRow">
@@ -172,7 +175,7 @@
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
   </FrameLayout>
-  <TextView style="@style/MeSection" android:text="@string/me_attendance_section" />
+  <TextView android:id="@+id/meAttendanceTitle" android:visibility="gone" style="@style/MeSection" android:text="@string/me_attendance_section" />
     <LinearLayout android:id="@+id/openFaceReview" android:visibility="gone" style="@style/IrisRow">
         <ImageView android:layout_width="38dp" android:layout_height="38dp" android:padding="8dp"
             android:background="@drawable/home_round_icon" android:contentDescription="@null"
@@ -187,8 +190,6 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
             app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
     </LinearLayout>
-  <androidx.appcompat.widget.SwitchCompat android:id="@+id/switchSpeakName" style="@style/MeSetting"
-      android:drawableStart="@drawable/ic_settings_voice" android:text="Đọc tên khi điểm danh" />
   <TextView style="@style/MeSection" android:text="@string/me_system" />
   <FrameLayout android:id="@+id/homeSync" android:layout_width="match_parent" android:layout_height="wrap_content">
     <LinearLayout android:id="@+id/openSyncCenter" style="@style/IrisRow">
@@ -236,9 +237,6 @@
     </LinearLayout>
   <androidx.appcompat.widget.SwitchCompat android:id="@+id/switchDarkMode" style="@style/MeSetting"
       android:drawableStart="@drawable/ic_settings_moon" android:text="Nền tối" />
-    <TextView android:id="@+id/openGuide" style="@style/MeSetting"
-        android:drawableStart="@drawable/ic_settings_guide" android:text="@string/me_guide"
-        android:focusable="true" android:clickable="true" />
   <TextView android:id="@+id/titleDemo" style="@style/MeSection" android:text="Dùng thử" android:visibility="gone" />
     <com.google.android.material.card.MaterialCardView android:id="@+id/cardMockCheckin" android:visibility="gone"
         android:layout_width="match_parent" android:layout_height="wrap_content"

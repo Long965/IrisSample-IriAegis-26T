@@ -29,7 +29,7 @@ public class ExistingStudentEnrollmentRobolectricTest {
         for (String id : new String[]{"S1", "S2", "S3"}) {
             db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES(?, 'Same Name')", new Object[]{id});
         }
-        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','QA')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S1','QA','Enrolled')");
     }
 
     @After public void cleanup() {

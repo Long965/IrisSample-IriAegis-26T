@@ -66,7 +66,8 @@ public class SubjectWithSchedulesAdapter extends RecyclerView.Adapter<SubjectWit
         holder.txtSubjectId.setText(subject.getSubjectId());
         holder.txtSubjectName.setText(subject.getSubjectName());
         if (subject.getStudentCount() >= 0) {
-            holder.txtStudentCount.setText(context.getString(R.string.subject_student_count, subject.getStudentCount()));
+            holder.txtStudentCount.setText(subject.getStudentCount() == 0 ? "Chưa có sinh viên · Thêm SV để điểm danh"
+                    : context.getString(R.string.subject_student_count, subject.getStudentCount()));
             holder.txtStudentCount.setVisibility(View.VISIBLE);
         } else {
             holder.txtStudentCount.setVisibility(View.GONE);

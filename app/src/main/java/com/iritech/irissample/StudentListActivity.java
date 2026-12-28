@@ -99,7 +99,7 @@ public class StudentListActivity extends AppCompatActivity {
     private int studentPage;
     private String lastSearchText;
     static final String EXTRA_QUICK_FILTER = "quick_filter";
-    static final int QUICK_ALL = 0, QUICK_NOT_ATTENDED = 1, QUICK_ABSENT = 2, QUICK_NO_FACE = 3, QUICK_ACTIVE = 4;
+    static final int QUICK_ALL = 0, QUICK_NOT_ATTENDED = 1, QUICK_ABSENT = 2, QUICK_NO_FACE = 3, QUICK_ACTIVE = 4, QUICK_UNASSIGNED = 5;
     private int quickFilter, lastQuickFilter;
 
     /** Mở thẳng danh sách những bạn chưa điểm danh hôm nay của một môn. */
@@ -371,8 +371,8 @@ public class StudentListActivity extends AppCompatActivity {
         findViewById(R.id.labelStudentCourse).setVisibility(courseFilter.getVisibility());
         if (savedInstanceState == null) quickFilter = getIntent().getIntExtra(EXTRA_QUICK_FILTER, QUICK_ALL);
         if (switchFilterAttendance.isChecked()) quickFilter = QUICK_NOT_ATTENDED;
-        if (isAllStudentsMode ? quickFilter != QUICK_NO_FACE && quickFilter != QUICK_ACTIVE
-                : quickFilter == QUICK_ACTIVE) quickFilter = QUICK_ALL;
+        if (isAllStudentsMode ? quickFilter != QUICK_NO_FACE && quickFilter != QUICK_ACTIVE && quickFilter != QUICK_UNASSIGNED
+                : quickFilter == QUICK_ACTIVE || quickFilter == QUICK_UNASSIGNED) quickFilter = QUICK_ALL;
         switchFilterAttendance.setChecked(quickFilter == QUICK_NOT_ATTENDED);
         PullRefresh.attach(findViewById(R.id.refreshStudents), listViewStudents,
                 () -> reloadStudents(currentSubjectId));
@@ -543,7 +543,7 @@ public class StudentListActivity extends AppCompatActivity {
                     CheckinFeedback.failure(this);
                     new AlertDialog.Builder(StudentListActivity.this)
                             .setTitle("Thông báo")
-                            .setMessage("Sinh viên đã điểm danh cho buổi học hôm nay rồi.")
+                            .setMessage("Sinh viên đã điểm danh trong ca này hôm nay.")
                             .setPositiveButton("Đã hiểu", null)
                             .show();
                     return;
@@ -777,15 +777,16 @@ public class StudentListActivity extends AppCompatActivity {
                 AttendanceSummary.Row row = absences.get(studentId);
                 return row != null && row.level() == AttendanceSummary.Level.DANGER;
             case QUICK_NO_FACE: return withoutFace.contains(studentId);
+            case QUICK_UNASSIGNED: return !coursesByStudent.containsKey(studentId);
             case QUICK_ACTIVE: return activeStudents.contains(studentId);
             default: return true;
         }
     }
 
     private void showQuickChips() {
-        int[] filters = isAllStudentsMode ? new int[]{QUICK_ALL, QUICK_ACTIVE, QUICK_NO_FACE}
+        int[] filters = isAllStudentsMode ? new int[]{QUICK_ALL, QUICK_ACTIVE, QUICK_NO_FACE, QUICK_UNASSIGNED}
                 : new int[]{QUICK_ALL, QUICK_NOT_ATTENDED, QUICK_ABSENT, QUICK_NO_FACE};
-        String[] names = {"Tất cả", "Chưa điểm danh", "Vắng nhiều", "Chưa có khuôn mặt", "Trong học kỳ"};
+        String[] names = {"Tất cả", "Chưa điểm danh", "Vắng nhiều", "Thiếu mẫu trên máy", "Trong học kỳ", "Chưa vào môn"};
         String[] labels = new String[filters.length];
         int selected = 0;
         for (int i = 0; i < filters.length; i++) {
@@ -996,15 +997,8 @@ public class StudentListActivity extends AppCompatActivity {
 
     private boolean hasStudentCheckedInToday(String studentId, String today) {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
-        String query = "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ? AND " +
-                DatabaseHelper.COL_SUBJECT_ID + " = ? AND " +
-                DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) + " = ?";
-        boolean hasCheckedIn = false;
-        try (Cursor cursor = db.rawQuery(query, new String[]{studentId, currentSubjectId, DatabaseHelper.dateKey(today)})) {
-            if (cursor.moveToFirst()) hasCheckedIn = cursor.getInt(0) > 0;
-        }
-        return hasCheckedIn;
+        String slot = AttendanceRecorder.currentSlot(db, currentSubjectId, DatabaseHelper.dateKey(today), new java.util.Date());
+        return AttendanceRecorder.alreadyRecorded(db, currentSubjectId, studentId, slot);
     }
 
     private String checkinDateColumn() {
@@ -1026,7 +1020,7 @@ public class StudentListActivity extends AppCompatActivity {
         String currentTime = timeFormat.format(calendar.getTime());
         String currentDate = dateFormat.format(calendar.getTime());
 
-        // FIX: Chốt chặn an toàn - không cho ghi điểm danh trùng trong cùng ngày/môn học
+        // FIX: Chốt chặn an toàn - không cho ghi điểm danh trùng trong cùng ca/môn học
         // (phòng trường hợp gọi markAttendance() từ luồng nhận diện tự động, bỏ qua bước
         // kiểm tra ở nút "Điểm danh").
         if (!isAllStudentsMode && currentSubjectId != null && !currentSubjectId.isEmpty()
@@ -1034,7 +1028,7 @@ public class StudentListActivity extends AppCompatActivity {
             CheckinFeedback.failure(this);
             new AlertDialog.Builder(StudentListActivity.this)
                     .setTitle("Thông báo")
-                    .setMessage("Sinh viên này đã điểm danh cho buổi học hôm nay rồi.\n" +
+                    .setMessage("Sinh viên này đã điểm danh trong ca này rồi.\n" +
                             "Không thể điểm danh lại để tránh ảnh hưởng đến thống kê điểm danh.")
                     .setPositiveButton("Đã hiểu", null)
                     .show();
@@ -1054,7 +1048,7 @@ public class StudentListActivity extends AppCompatActivity {
                         applyFilters();
                     } else {
                         CheckinFeedback.failure(this);
-                        AppNotice.makeText(this, "Sinh viên đã điểm danh hôm nay", Toast.LENGTH_LONG).show();
+                        AppNotice.makeText(this, "Sinh viên đã điểm danh trong ca này", Toast.LENGTH_LONG).show();
                     }
                 });
             } catch (RuntimeException failure) {

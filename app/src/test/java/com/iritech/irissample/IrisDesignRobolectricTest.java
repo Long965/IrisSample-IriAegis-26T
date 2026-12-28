@@ -142,9 +142,14 @@ public class IrisDesignRobolectricTest {
         open(false);
         activity.findViewById(R.id.navMe).performClick();
         View me = activity.findViewById(R.id.tabMe);
+        assertNull(me.findViewById(R.id.switchSpeakName));
+        assertEquals(me.findViewById(R.id.openFaceReview).getVisibility(), me.findViewById(R.id.meAttendanceTitle).getVisibility());
+        android.widget.LinearLayout schedule = new android.widget.LinearLayout(activity);
+        activity.getLayoutInflater().inflate(R.layout.view_schedule_reminders, schedule, true);
+        assertNotNull(schedule.findViewById(R.id.switchSpeakName));
         assertEquals(View.VISIBLE, me.getVisibility());
-        for (int id : new int[]{R.id.openProfile, R.id.openSchedule,
-                R.id.switchSpeakName, R.id.openSyncCenter, R.id.openBackup, R.id.openServer, R.id.switchDarkMode,
+        for (int id : new int[]{R.id.openProfile, R.id.openGuide, R.id.openSchedule,
+                R.id.openSyncCenter, R.id.openBackup, R.id.openServer, R.id.switchDarkMode,
                 R.id.openLogout, R.id.cardMockCheckin, R.id.btnDemoData, R.id.tv_version})
             assertNotNull("Missing " + name(id), me.findViewById(id));
         assertEquals("Trần Minh", text(R.id.personName));

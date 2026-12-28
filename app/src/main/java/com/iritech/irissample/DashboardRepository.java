@@ -11,6 +11,8 @@ final class DashboardRepository {
         final boolean global;
         DashboardSessionSummary sessions;
         boolean online;
+        int totalStudents, missingCount, unassignedCount;
+        long lastSync;
         /** Môn đang trong kì có sinh viên vắng quá mức / chưa có khuôn mặt, theo thứ tự tên môn. */
         final java.util.List<Attention> absent = new java.util.ArrayList<>();
         final java.util.List<Attention> withoutFace = new java.util.ArrayList<>();
@@ -128,20 +130,34 @@ final class DashboardRepository {
                 }
                 Snapshot result = new Snapshot(courses.ids.size(), courses.students(db).size(), instructors, global);
                 result.undated.putAll(courses.undated);
+                result.lastSync = new com.iritech.irissample.sync.data.AndroidSyncPrefs(context).getLastSyncTime();
+                java.util.Set<String> missing = StudentListRepository.missingFaces(context, db);
+                java.util.Set<String> scopedMissing = new java.util.HashSet<>();
+                if (global) {
+                    result.totalStudents = (int) android.database.DatabaseUtils.longForQuery(db,
+                            "SELECT COUNT(*) FROM students WHERE deleted_at IS NULL", null);
+                    result.unassignedCount = (int) android.database.DatabaseUtils.longForQuery(db,
+                            "SELECT COUNT(*) FROM students s WHERE deleted_at IS NULL AND NOT EXISTS "
+                            + "(SELECT 1 FROM enrollments e WHERE e.student_id=s.student_id "
+                            + "AND e.enrollment_status='Enrolled')", null);
+                }
                 java.util.Set<String> current = new java.util.TreeSet<>(courses.ids);
-                current.addAll(courses.undated.keySet()); // vẫn cảnh báo vắng cho môn thiếu ngày kì
                 for (String subject : current) {
                     if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subject)) continue;
                     String name = AttendanceSummary.subjectName(helper, subject);
                     int over = AttendanceSummary.of(helper, subject).count(AttendanceSummary.Level.DANGER);
                     if (over > 0) result.absent.add(new Attention(subject, name, over));
-                    try (Cursor rows = db.rawQuery("SELECT COUNT(DISTINCT student_id) FROM students WHERE deleted_at IS NULL"
-                            + " AND student_id IN (SELECT student_id FROM enrollments WHERE subject_id=?) AND "
-                            + StudentListRepository.WITHOUT_FACE, new String[]{subject})) {
-                        if (rows.moveToFirst() && rows.getInt(0) > 0)
-                            result.withoutFace.add(new Attention(subject, name, rows.getInt(0)));
+                    int count = 0;
+                    try (Cursor rows = db.rawQuery("SELECT DISTINCT student_id FROM enrollments e WHERE subject_id=? "
+                            + "AND e.enrollment_status='Enrolled'", new String[]{subject})) {
+                        while (rows.moveToNext()) if (missing.contains(rows.getString(0))) {
+                            scopedMissing.add(rows.getString(0));
+                            count++;
+                        }
                     }
+                    if (count > 0) result.withoutFace.add(new Attention(subject, name, count));
                 }
+                result.missingCount = global ? missing.size() : scopedMissing.size();
                 result.backupDays = BackupReminder.overdueDays(context, helper);
                 if (!authorized()) throw new SecurityException();
                 return result;

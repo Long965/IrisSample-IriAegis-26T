@@ -30,7 +30,7 @@ final class AttendanceExceptionRepository {
     private void require() { if (!authorized()) throw new SecurityException(); }
     private boolean enrolled(SQLiteDatabase db, String student) {
         try (Cursor c = db.rawQuery("SELECT 1 FROM enrollments e JOIN students s ON s.student_id=e.student_id "
-                + "WHERE e.subject_id=? AND e.student_id=? AND s.deleted_at IS NULL", new String[]{subject,student})) { return c.moveToFirst(); }
+                + "WHERE e.subject_id=? AND e.student_id=? AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL", new String[]{subject,student})) { return c.moveToFirst(); }
     }
     static void install(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS local_attendance_exceptions (request_id TEXT PRIMARY KEY,subject_id TEXT NOT NULL,"
@@ -40,6 +40,13 @@ final class AttendanceExceptionRepository {
         db.execSQL("CREATE TABLE IF NOT EXISTS local_attendance_exception_decisions (request_id TEXT PRIMARY KEY "
                 + "REFERENCES local_attendance_exceptions(request_id),decision TEXT NOT NULL CHECK(decision IN ('APPROVED','REJECTED')),"
                 + "note TEXT NOT NULL,decided_at INTEGER NOT NULL,decided_by TEXT NOT NULL)");
+        // Preserve append-only evidence, but never expose it to a new class reusing the code.
+        db.execSQL("CREATE TABLE IF NOT EXISTS local_retired_requests (request_id TEXT PRIMARY KEY)");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS retire_class_requests AFTER DELETE ON subjects BEGIN "
+                + "INSERT OR IGNORE INTO local_retired_requests SELECT request_id FROM local_attendance_exceptions "
+                + "WHERE subject_id=OLD.subject_id; END");
+        db.execSQL("CREATE VIEW IF NOT EXISTS current_class_requests AS SELECT * FROM local_attendance_exceptions r "
+                + "WHERE NOT EXISTS (SELECT 1 FROM local_retired_requests t WHERE t.request_id=r.request_id)");
         for (String table : new String[]{"local_attendance_exceptions","local_attendance_exception_decisions"}) {
             db.execSQL("CREATE TRIGGER IF NOT EXISTS "+table+"_immutable_update BEFORE UPDATE ON "+table+" BEGIN SELECT RAISE(ABORT,'Exception is append only'); END");
             db.execSQL("CREATE TRIGGER IF NOT EXISTS "+table+"_immutable_delete BEFORE DELETE ON "+table+" BEGIN SELECT RAISE(ABORT,'Exception is append only'); END");
@@ -92,7 +99,7 @@ final class AttendanceExceptionRepository {
             require(); List<Row> result=new ArrayList<>();
             try (Cursor c=DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
                     "SELECT r.request_id,r.student_id,r.kind,r.reason,r.day,r.created_at,COALESCE(d.decision,'PENDING'),d.note,d.decided_by "
-                    + "FROM local_attendance_exceptions r LEFT JOIN local_attendance_exception_decisions d ON d.request_id=r.request_id "
+                    + "FROM current_class_requests r LEFT JOIN local_attendance_exception_decisions d ON d.request_id=r.request_id "
                     + "WHERE r.subject_id=? ORDER BY r.created_at DESC,r.request_id LIMIT 50 OFFSET ?",new String[]{subject,String.valueOf(offset)})) {
                 while(c.moveToNext()) { Row r=new Row(); r.id=c.getString(0);r.student=c.getString(1);r.kind=c.getString(2);r.reason=c.getString(3);
                     r.day=c.getString(4);r.created=c.getLong(5);r.status=c.getString(6);r.note=c.getString(7);r.actor=c.getString(8);result.add(r); }
@@ -104,7 +111,7 @@ final class AttendanceExceptionRepository {
         synchronized (DatabaseWriteLock.class) {
             require();
             try(Cursor c=DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
-                    "SELECT evidence,evidence_hash FROM local_attendance_exceptions WHERE request_id=? AND subject_id=?",new String[]{id,subject})) {
+                    "SELECT evidence,evidence_hash FROM current_class_requests WHERE request_id=? AND subject_id=?",new String[]{id,subject})) {
                 if(!c.moveToFirst()) throw new IllegalArgumentException(); byte[] bytes=c.getBlob(0);
                 if(!digest(bytes).equals(c.getString(1))) throw new IllegalStateException(); return bytes;
             }
@@ -115,14 +122,18 @@ final class AttendanceExceptionRepository {
         synchronized(DatabaseWriteLock.class) {
             require(); SQLiteDatabase db=DatabaseHelper.getInstance(context).getWritableDatabase(); db.beginTransaction();
             try {
-                String student,kind,day;
-                try(Cursor c=db.rawQuery("SELECT student_id,kind,day FROM local_attendance_exceptions r WHERE request_id=? AND subject_id=? "
+                String student,kind,day; long submitted;
+                try(Cursor c=db.rawQuery("SELECT student_id,kind,day,created_at FROM current_class_requests r WHERE request_id=? AND subject_id=? "
                         + "AND NOT EXISTS(SELECT 1 FROM local_attendance_exception_decisions d WHERE d.request_id=r.request_id)",new String[]{id,subject})) {
-                    if(!c.moveToFirst()) throw new IllegalStateException(); student=c.getString(0);kind=c.getString(1);day=c.getString(2);
+                    if(!c.moveToFirst()) throw new IllegalStateException(); student=c.getString(0);kind=c.getString(1);day=c.getString(2);submitted=c.getLong(3);
                 }
                 if(approve && (!enrolled(db,student) || !AccessPolicy.canEditStudent(DatabaseHelper.getInstance(context),subject,student))) throw new SecurityException();
                 if(approve && ATTENDANCE.equals(kind)) {
-                    if(!today().equals(day) || !AttendanceRecorder.record(context,student,subject)) throw new IllegalStateException();
+                    String date = DatabaseHelper.dateKey(day);
+                    String requestSlot = AttendanceRecorder.currentSlot(db, subject, date, new java.util.Date(submitted));
+                    if (!today().equals(day) || !requestSlot.equals(AttendanceRecorder.currentSlot(db, subject, date, new java.util.Date())))
+                        throw new IllegalStateException("Yêu cầu thuộc ca trước, không thể ghi vào ca hiện tại.");
+                    if (!AttendanceRecorder.record(context, student, subject)) throw new IllegalStateException();
                 }
                 ContentValues row=new ContentValues();row.put("request_id",id);row.put("decision",approve?"APPROVED":"REJECTED");
                 row.put("note",explanation);row.put("decided_at",System.currentTimeMillis());row.put("decided_by",actor(db));

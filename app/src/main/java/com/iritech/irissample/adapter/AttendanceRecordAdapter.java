@@ -138,7 +138,7 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
         boolean isFlagged = AttendanceRecord.STATUS_ABSENT.equals(currentDisplayStatus)
                 && record.getAbsentSessionCount() >= ABSENT_HIGHLIGHT_THRESHOLD;
 
-        holder.textFullName.setText(record.getFullName());
+        holder.textFullName.setText(record.getNameWithShift());
         holder.textFullName.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 isFlagged ? R.drawable.ic_warning : 0, 0, 0, 0);
         holder.textFullName.setTextColor(isFlagged ? COLOR_ABSENT
@@ -149,7 +149,7 @@ public class AttendanceRecordAdapter extends RecyclerView.Adapter<AttendanceReco
      * Hiển thị dòng cho chế độ Theo ngày: giữ nguyên logic cũ (có ngày/giờ).
      */
     private void bindDailyRow(ViewHolder holder, AttendanceRecord record) {
-        holder.textFullName.setText(record.getFullName());
+        holder.textFullName.setText(record.getNameWithShift());
         holder.textFullName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
         holder.textFullName.setTextColor(ContextCompat.getColor(context, R.color.colorTextPrimary));
 

@@ -34,7 +34,7 @@ public class LocalAttendanceDateRobolectricTest {
         for (String id : new String[]{"S1", "S2"}) {
             helper.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES(?,?)", new Object[]{id, id});
             for (String subject : new String[]{"M1", "M2"}) helper.getWritableDatabase().execSQL(
-                    "INSERT INTO enrollments(student_id,subject_id) VALUES(?,?)", new Object[]{id, subject});
+                    "INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,?,'Enrolled')", new Object[]{id, subject});
         }
         AccessPolicy.signIn(EMAIL);
         Calendar now = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
@@ -119,5 +119,19 @@ public class LocalAttendanceDateRobolectricTest {
             ((CompoundButton) activity.findViewById(R.id.switchFilterAttendance)).setChecked(true);
             assertEquals(1, activity.adapter.getCount()); assertEquals("S2", activity.adapter.getStudentId(0));
         }
+    }
+
+    @Test public void duplicateProtectionUsesConfirmedShiftBoundary() throws Exception {
+        seed("S1", "M1", isoToday);
+        String key = DatabaseHelper.dateKey(localToday);
+        android.database.sqlite.SQLiteDatabase db = helper.getWritableDatabase();
+        db.execSQL("INSERT INTO local_class_sessions VALUES('M1',?,1,'QA')",new Object[]{key+" 13:00"});
+        Calendar now = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        now.set(Calendar.HOUR_OF_DAY, 13);
+        String slot = AttendanceRecorder.currentSlot(db, "M1", key, now.getTime());
+        assertEquals(key + " 13:00",slot);
+        assertFalse(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", slot));
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES('S1','M1',?,'13:00:00')",new Object[]{isoToday});
+        assertTrue(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", slot));
     }
 }

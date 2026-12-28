@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import java.text.SimpleDateFormat;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -22,8 +24,9 @@ final class SpotCheckStore {
     static final String BY_FACE = "FACE", BY_HAND = "MANUAL";
 
     static final class Item {
-        final String studentId, name, result, method;
-        Item(String studentId, String name, String result, String method) {
+        final String studentId, name, result, method, slot;
+        Item(String studentId, String name, String result, String method, String slot) {
+            this.slot = slot;
             this.studentId = studentId;
             this.name = name;
             this.result = result;
@@ -39,46 +42,66 @@ final class SpotCheckStore {
                 + "checked_by TEXT NOT NULL,PRIMARY KEY(subject_id,day,student_id))");
     }
 
-    static String today() {
+    private static String currentSlot(SQLiteDatabase db, String subject) {
+        Date now = new Date();
         SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
         day.setTimeZone(SmartSchedulePlanner.ZONE);
-        return day.format(new Date());
+        return AttendanceRecorder.currentSlot(db, subject, day.format(now), now);
     }
 
-    /** Rút thêm tối đa count người chưa bị gọi hôm nay; trả về số người rút được. */
+    private static Set<String> present(SQLiteDatabase db, String subject, String slot) {
+        Set<String> ids = new HashSet<>();
+        String day = slot.substring(0, 8);
+        for (AttendanceSummary.Row row : AttendanceSummary.load(db, subject, day, day).rows)
+            if (row.firstTimes.containsKey(slot)) ids.add(row.studentId);
+        return ids;
+    }
+
     static int draw(Context context, String subjectId, int count, Random random) {
         synchronized (DatabaseWriteLock.class) {
             SQLiteDatabase db = writable(context, subjectId);
-            String day = today();
-            List<String> pool = new ArrayList<>();
-            try (Cursor rows = db.rawQuery("SELECT DISTINCT h.student_id FROM checkin_history h "
-                    + "JOIN enrollments e ON e.student_id=h.student_id AND e.subject_id=h.subject_id "
-                    + "JOIN students s ON s.student_id=h.student_id AND s.deleted_at IS NULL "
-                    + "WHERE h.subject_id=? AND " + DatabaseHelper.sqlDateKey("h.checkin_date") + "=? "
-                    + "AND h.student_id NOT IN (SELECT student_id FROM local_spot_checks WHERE subject_id=? AND day=?)",
-                    new String[]{subjectId, day, subjectId, day})) {
-                while (rows.moveToNext()) pool.add(rows.getString(0));
+            String slot = currentSlot(db, subjectId);
+            Set<String> eligible = present(db, subjectId, slot);
+            try (Cursor rows = db.rawQuery("SELECT student_id FROM local_spot_checks WHERE subject_id=? AND day=?",
+                    new String[]{subjectId, slot})) {
+                while (rows.moveToNext()) eligible.remove(rows.getString(0));
             }
+            List<String> pool = new ArrayList<>(eligible);
             Collections.shuffle(pool, random);
             int picked = Math.min(count, pool.size());
-            for (int i = 0; i < picked; i++) save(db, subjectId, day, pool.get(i), PENDING, "");
+            db.beginTransaction();
+            try {
+                for (int i = 0; i < picked; i++) save(db, subjectId, slot, pool.get(i), PENDING, "");
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
             return picked;
         }
     }
 
-    static void mark(Context context, String subjectId, String studentId, String result, String method) {
+    static boolean mark(Context context, String subjectId, String studentId, String result, String method, String expectedSlot) {
         synchronized (DatabaseWriteLock.class) {
-            save(writable(context, subjectId), subjectId, today(), studentId, result, method);
+            SQLiteDatabase db = writable(context, subjectId);
+            String slot = currentSlot(db, subjectId);
+            if (!slot.equals(expectedSlot) || !present(db, subjectId, slot).contains(studentId)) return false;
+            ContentValues values = new ContentValues();
+            values.put("result", result);
+            values.put("method", method);
+            values.put("checked_at", System.currentTimeMillis());
+            values.put("checked_by", AccessPolicy.email());
+            return db.update("local_spot_checks", values, "subject_id=? AND day=? AND student_id=?",
+                    new String[]{subjectId, slot, studentId}) == 1;
         }
     }
 
     static List<Item> items(SQLiteDatabase db, String subjectId) {
         List<Item> items = new ArrayList<>();
-        try (Cursor rows = db.rawQuery("SELECT c.student_id,COALESCE(s.full_name,c.student_id),c.result,c.method "
-                + "FROM local_spot_checks c LEFT JOIN students s ON s.student_id=c.student_id "
-                + "WHERE c.subject_id=? AND c.day=? ORDER BY 2,1", new String[]{subjectId, today()})) {
-            while (rows.moveToNext())
-                items.add(new Item(rows.getString(0), rows.getString(1), rows.getString(2), rows.getString(3)));
+        String slot = currentSlot(db, subjectId);
+        Set<String> eligible = present(db, subjectId, slot);
+        try (Cursor rows = db.rawQuery("SELECT c.student_id,s.full_name,c.result,c.method "
+                + "FROM local_spot_checks c JOIN students s ON s.student_id=c.student_id "
+                + "WHERE c.subject_id=? AND c.day=? ORDER BY 2,1", new String[]{subjectId, slot})) {
+            while (rows.moveToNext()) if (eligible.contains(rows.getString(0)))
+                items.add(new Item(rows.getString(0), rows.getString(1), rows.getString(2), rows.getString(3), slot));
         }
         return items;
     }
@@ -93,7 +116,7 @@ final class SpotCheckStore {
         row.put("method", method);
         row.put("checked_at", System.currentTimeMillis());
         row.put("checked_by", AccessPolicy.email());
-        db.insertWithOnConflict("local_spot_checks", null, row, SQLiteDatabase.CONFLICT_REPLACE);
+        db.insertOrThrow("local_spot_checks", null, row);
     }
 
     private static SQLiteDatabase writable(Context context, String subjectId) {

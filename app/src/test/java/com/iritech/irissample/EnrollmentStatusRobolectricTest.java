@@ -102,4 +102,21 @@ public class EnrollmentStatusRobolectricTest {
             return cursor.moveToFirst() ? cursor.getString(0) : null;
         }
     }
+
+    @Test public void onlyExplicitlySelectedInactiveStudentIsReactivated() throws Exception {
+        student("A"); enrollment("A", "Dropped");
+        student("B"); enrollment("B", "Not Enrolled");
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES('A','OWN','01/01/2024','07:05:00')");
+        assertFalse(AttendanceRoster.hasStudents(RuntimeEnvironment.getApplication(), "OWN"));
+        assertTrue(worker.submit(() -> FaceRepository.getInstance(RuntimeEnvironment.getApplication())
+                .students().enrollExisting("A", "OWN")).get());
+        assertEquals("Enrolled", status("A"));
+        assertEquals("Not Enrolled", status("B"));
+        assertEquals(1L, android.database.DatabaseUtils.longForQuery(db,
+                "SELECT COUNT(*) FROM checkin_history WHERE student_id='A'", null));
+        assertEquals(1L, android.database.DatabaseUtils.longForQuery(db,
+                "SELECT COUNT(*) FROM local_join_dates WHERE student_id='A'", null));
+        assertFalse(worker.submit(() -> FaceRepository.getInstance(RuntimeEnvironment.getApplication())
+                .students().enrollExisting("A", "OWN")).get());
+    }
 }

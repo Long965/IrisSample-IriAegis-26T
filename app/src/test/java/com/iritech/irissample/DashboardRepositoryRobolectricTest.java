@@ -39,6 +39,7 @@ public class DashboardRepositoryRobolectricTest {
                 + "('S1','Shared'),('S2','Withdrawn'),('S3','Other'),('S4','No enrollment'),('S5','Deleted')");
         db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES"
                 + "('S1','A'),('S1','B'),('S2','A'),('S3','C'),('S5','A')");
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Enrolled'");
         db.getWritableDatabase().execSQL("UPDATE students SET deleted_at=1 WHERE student_id='S5'");
     }
 
@@ -130,6 +131,7 @@ public class DashboardRepositoryRobolectricTest {
         DashboardRepository.Snapshot result = repository().load();
         assertFalse(result.global);
         assertEquals(2, result.subjects); assertEquals(2, result.students); assertEquals(-1, result.instructors);
+        assertEquals(2, result.missingCount);
         AccessPolicy.signIn("super@example.invalid");
         assertTrue(db.unenrollStudentFromSubject("S2", "A"));
         AccessPolicy.signIn("teacher@example.invalid");

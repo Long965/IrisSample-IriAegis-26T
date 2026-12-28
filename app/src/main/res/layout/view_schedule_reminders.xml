@@ -19,4 +19,6 @@
       <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null"
           app:tint="@color/home_muted" app:srcCompat="@drawable/ic_modern_chevron" />
   </LinearLayout>
+  <androidx.appcompat.widget.SwitchCompat android:id="@+id/switchSpeakName" style="@style/MeSetting"
+      android:drawableStart="@drawable/ic_settings_voice" android:text="Đọc tên khi điểm danh" />
 </merge>

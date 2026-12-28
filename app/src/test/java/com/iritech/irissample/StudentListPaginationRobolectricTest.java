@@ -27,7 +27,7 @@ public class StudentListPaginationRobolectricTest {
             for (int i = 0; i < 45; i++) {
                 String id = String.format(java.util.Locale.ROOT, "S%02d", i);
                 db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES(?, 'Test')", new Object[]{id});
-                db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES(?,'PAGE')", new Object[]{id});
+                db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,'PAGE','Enrolled')", new Object[]{id});
             }
         });
     }
@@ -81,7 +81,7 @@ public class StudentListPaginationRobolectricTest {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('TWIN','Page')");
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('EMPTY','Empty')");
             for (int i = 24; i < 45; i++) {
-                db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES(?,'TWIN')",
+                db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,'TWIN','Enrolled')",
                         new Object[]{String.format(java.util.Locale.ROOT, "S%02d", i)});
             }
         });

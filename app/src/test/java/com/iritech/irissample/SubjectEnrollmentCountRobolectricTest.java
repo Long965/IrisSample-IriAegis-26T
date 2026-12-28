@@ -39,7 +39,7 @@ public class SubjectEnrollmentCountRobolectricTest {
         assertTrue(db.createSubject("OTHER", "Other", null, teacherId, null) > 0);
         assertTrue(db.createSubject("EMPTY", "Empty", null, teacherId, null) > 0);
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('S1','One'),('S2','Two'),('S3','Three')");
-        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','OWN'),('S2','OWN'),('S3','OTHER')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S1','OWN','Enrolled'),('S2','OWN','Enrolled'),('S3','OTHER','Enrolled')");
     }
 
     @After public void cleanup() {
@@ -88,7 +88,7 @@ public class SubjectEnrollmentCountRobolectricTest {
         assertEquals(context.getString(R.string.subject_student_count, 2), label.getText().toString());
         assertEquals(View.VISIBLE, label.getVisibility());
         adapter.onBindViewHolder(holder, 1);
-        assertEquals(context.getString(R.string.subject_student_count, 0), label.getText().toString());
+        assertEquals("Chưa có sinh viên · Thêm SV để điểm danh", label.getText().toString());
         assertEquals(View.VISIBLE, label.getVisibility());
         adapter.onBindViewHolder(holder, 2);
         assertEquals(View.GONE, label.getVisibility());

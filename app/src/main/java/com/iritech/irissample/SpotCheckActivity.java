@@ -23,7 +23,7 @@ public final class SpotCheckActivity extends AppCompatActivity {
     private static final int REQUEST_FACE = 41;
     private static final int[] SIZES = {3, 5, 10};
     private String subjectId;
-    private String scanning;
+    private String scanning, scanningSlot;
     private LinearLayout content;
 
     static Intent intent(Context context, String subjectId) {
@@ -37,13 +37,17 @@ public final class SpotCheckActivity extends AppCompatActivity {
         if (!AccessPolicy.matchesIntentEmail(getIntent()) || !AccessPolicy.require(this,
                 DatabaseHelper.getInstance(this), AccessPolicy.Action.ATTENDANCE, subjectId)) return;
         if (!AttendanceRoster.requireStudents(this, subjectId)) { finish(); return; }
-        if (state != null) scanning = state.getString("scanning");
+        if (state != null) {
+            scanning = state.getString("scanning");
+            scanningSlot = state.getString("scanning_slot");
+        }
         content = FeatureUi.screen(this, "Kiểm tra đột xuất");
         show();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("scanning", scanning);
+        state.putString("scanning_slot", scanningSlot);
         super.onSaveInstanceState(state);
     }
 
@@ -57,7 +61,7 @@ public final class SpotCheckActivity extends AppCompatActivity {
             if (SpotCheckStore.MISSING.equals(item.result)) missing++;
         }
         FeatureUi.text(content, items.isEmpty()
-                ? "Rút thăm vài sinh viên đã điểm danh hôm nay để gọi lại.\nKết quả lưu riêng, không sửa điểm danh."
+                ? "Rút thăm vài sinh viên đã điểm danh trong ca này để gọi lại.\nKết quả lưu riêng, không sửa điểm danh."
                 : "Đã kiểm tra " + done + "/" + items.size() + " • Không có mặt: " + missing);
         for (SpotCheckStore.Item item : items) row(item);
         Button draw = FeatureUi.button(content, items.isEmpty() ? "Chọn ngẫu nhiên" : "Chọn thêm ngẫu nhiên");
@@ -92,9 +96,11 @@ public final class SpotCheckActivity extends AppCompatActivity {
         for (int i = 0; i < labels.length; i++) labels[i] = SIZES[i] + " sinh viên";
         new AlertDialog.Builder(this).setTitle("Chọn mấy sinh viên?")
                 .setItems(labels, (dialog, which) -> {
+                    if (!AccessPolicy.matchesIntentEmail(getIntent()) || !AccessPolicy.require(this,
+                            DatabaseHelper.getInstance(this), AccessPolicy.Action.ATTENDANCE, subjectId)) return;
                     int picked = SpotCheckStore.draw(this, subjectId, SIZES[which], new Random());
                     if (picked == 0) AppNotice.makeText(this,
-                            "Không còn sinh viên nào đã điểm danh hôm nay để chọn", Toast.LENGTH_LONG).show();
+                            "Không còn sinh viên nào đã điểm danh trong ca này để chọn", Toast.LENGTH_LONG).show();
                     show();
                 })
                 .setNegativeButton("Hủy", null).show();
@@ -106,29 +112,34 @@ public final class SpotCheckActivity extends AppCompatActivity {
         // Máy chủ chưa có API đối chiếu mà không ghi điểm danh, nên chế độ đó chỉ đánh dấu bằng tay.
         if (!new AndroidSyncPrefs(this).isServerMode()) {
             labels.add("Quét lại khuôn mặt");
-            actions.add(() -> scan(item.studentId));
+            actions.add(() -> scan(item.studentId, item.slot));
         }
         labels.add("Đánh dấu có mặt");
-        actions.add(() -> mark(item.studentId, SpotCheckStore.PRESENT, SpotCheckStore.BY_HAND));
+        actions.add(() -> mark(item.studentId, item.slot, SpotCheckStore.PRESENT, SpotCheckStore.BY_HAND));
         labels.add("Đánh dấu không có mặt");
-        actions.add(() -> mark(item.studentId, SpotCheckStore.MISSING, SpotCheckStore.BY_HAND));
+        actions.add(() -> mark(item.studentId, item.slot, SpotCheckStore.MISSING, SpotCheckStore.BY_HAND));
         new AlertDialog.Builder(this).setTitle(item.name)
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
                 .setNegativeButton("Đóng", null).show();
     }
 
-    private void mark(String studentId, String result, String method) {
-        SpotCheckStore.mark(this, subjectId, studentId, result, method);
+    private boolean mark(String studentId, String slot, String result, String method) {
+        if (!AccessPolicy.matchesIntentEmail(getIntent()) || !AccessPolicy.require(this,
+                DatabaseHelper.getInstance(this), AccessPolicy.Action.ATTENDANCE, subjectId)) return false;
+        boolean saved = SpotCheckStore.mark(this, subjectId, studentId, result, method, slot);
+        if (!saved) AppNotice.makeText(this, "Ca học hoặc danh sách đã thay đổi. Hãy chọn lại sinh viên.", Toast.LENGTH_LONG).show();
         show();
+        return saved;
     }
 
-    private void scan(String studentId) {
+    private void scan(String studentId, String slot) {
         if (!AttendanceRoster.requireStudents(this, subjectId)) return;
         if (!FaceReferenceGuard.hasMbf512ReferenceFace(this, DatabaseHelper.getInstance(this), studentId)) {
             FaceReferenceGuard.showMissingReferenceDialog(this);
             return;
         }
         scanning = studentId;
+        scanningSlot = slot;
         startActivityForResult(new Intent(this, FaceCaptureActivity.class)
                 .putExtra(FaceCaptureActivity.EXTRA_STUDENT_ID, studentId)
                 .putExtra(FaceCaptureActivity.EXTRA_MODE, FaceCaptureActivity.MODE_CHECKIN)
@@ -145,8 +156,8 @@ public final class SpotCheckActivity extends AppCompatActivity {
         // Quét không khớp chỉ báo lại; giảng viên quyết định, app không tự ghi "không có mặt".
         if (data.getBooleanExtra(FaceCaptureActivity.RESULT_FACE_MATCHED, false)
                 && expected.equals(data.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID))) {
-            CheckinFeedback.success(this);
-            mark(expected, SpotCheckStore.PRESENT, SpotCheckStore.BY_FACE);
+            if (mark(expected, scanningSlot, SpotCheckStore.PRESENT, SpotCheckStore.BY_FACE))
+                CheckinFeedback.success(this);
         } else {
             CheckinFeedback.failure(this);
             AppNotice.makeText(this, "Khuôn mặt không khớp. Hãy quét lại hoặc đánh dấu bằng tay.", Toast.LENGTH_LONG).show();

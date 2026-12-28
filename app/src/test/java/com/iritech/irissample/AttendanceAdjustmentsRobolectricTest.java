@@ -38,7 +38,7 @@ public class AttendanceAdjustmentsRobolectricTest {
         db = helper.getWritableDatabase();
         for (String id : new String[]{"A", "B"}) {
             db.execSQL("INSERT INTO students(student_id,full_name) VALUES(?,?)", new Object[]{id, id});
-            db.execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES(?,'OWN')", new Object[]{id});
+            db.execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,'OWN','Enrolled')", new Object[]{id});
         }
         AccessPolicy.signIn(OWNER);
         for (int day = 1; day <= 4; day++) checkin("A", day);
@@ -114,5 +114,39 @@ public class AttendanceAdjustmentsRobolectricTest {
                 () -> AttendanceAdjustments.excuse(context, "OWN", "B", "02/10/2026", "Ốm"));
         assertThrows(SecurityException.class,
                 () -> AttendanceAdjustments.setIgnored(context, "OWN", "04/10/2026", true));
+    }
+
+    @Test public void confirmedEmptyDayAndSecondShiftRespectJoiningAndExcuses() {
+        db.execSQL("UPDATE subjects SET semester_start_date='01/10/2026',semester_end_date='31/10/2026'");
+        db.execSQL("INSERT INTO local_mutation_events(event_id,scope,actor_id,action,target_id,subject_id,occurred_at,result) "
+                + "VALUES('evt','LOCAL_DEVICE','teacher','STUDENT_ENROLL','B','OWN',strftime('%s','2026-10-03')*1000,'SUCCESS')");
+        AttendanceAdjustments.addSession(context, "OWN", "05/10/2026");
+        AttendanceAdjustments.addSession(context, "OWN", "04/10/2026 13:00");
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) "
+                + "VALUES('A','OWN','04/10/2026','13:10:00'),('A','OWN','04/10/2026','13:12:00')");
+        assertEquals(6, summary().totalSessions);
+        assertEquals(5, summary().row("A").attended);
+        assertEquals(4, summary().row("B").total);
+        AttendanceAdjustments.excuse(context, "OWN", "B", "04/10/2026 13:00", "Ốm");
+        assertEquals(3, summary().row("B").absent());
+        AttendanceAdjustments.setIgnored(context, "OWN", "04/10/2026 13:00", true);
+        assertEquals(4, summary().row("A").attended);
+        assertEquals(3, summary().row("B").total);
+    }
+
+    @Test public void mergeRestoresFirstScanAndManualJoinDateIsReversible() {
+        db.execSQL("UPDATE subjects SET semester_start_date='01/10/2026',semester_end_date='31/10/2026'");
+        AttendanceAdjustments.addSession(context, "OWN", "04/10/2026 13:00");
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) "
+                + "VALUES('B','OWN','04/10/2026','13:06:00')");
+        AttendanceAdjustments.setJoinDate(context, "OWN", "B", "04/10/2026");
+        assertEquals(2, summary().row("B").total);
+        assertEquals(1, summary().row("B").absent());
+        AttendanceAdjustments.mergeShift(context, "OWN", "04/10/2026 13:00");
+        assertEquals(1, summary().row("B").total);
+        assertEquals(0, summary().row("B").absent());
+        AttendanceAdjustments.setJoinDate(context, "OWN", "B", null);
+        assertEquals(4, summary().row("B").total);
+        assertThrows(IllegalArgumentException.class, () -> AttendanceAdjustments.key("31/02/2026"));
     }
 }

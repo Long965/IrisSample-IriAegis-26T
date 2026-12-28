@@ -20,7 +20,7 @@ public final class RoleGuide {
             {"Chế độ Máy chủ & Ngoại tuyến",
                     "Nhấn “Cấu hình máy chủ” để kết nối đồng bộ lớp học, điểm danh QR và duyệt khuôn mặt. Khi chưa kết nối, app dùng dữ liệu cục bộ trên máy."},
             {"Hướng dẫn chi tiết sau đăng nhập",
-                    "Sau khi đăng nhập, mở Tôi → Hệ thống → Hướng dẫn sử dụng để xem từng bước chi tiết theo đúng vai trò của bạn."}
+                    "Sau khi đăng nhập, mở Tôi → Hướng dẫn sử dụng để xem từng bước chi tiết theo đúng vai trò của bạn."}
     };
 
     private RoleGuide() {}
@@ -28,9 +28,17 @@ public final class RoleGuide {
     /** Compact teal overview tips dialog shown from the Login screen (inspired by onboarding tips). */
     public static void showOverview(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        AlertDialog dialog = new AlertDialog.Builder(activity).create();
+        dialog.setView(tipCard(activity, OVERVIEW_TIPS, 0, page -> {}, dialog::dismiss));
+        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        dialog.show();
+    }
+
+    private static LinearLayout tipCard(Activity activity, String[][] tips, int initialPage,
+                                        androidx.core.util.Consumer<Integer> onPage, Runnable finish) {
         int pad = FeatureUi.dp(activity, 20);
-        int bgColor = activity.getColor(R.color.home_accent);
-        int fgColor = activity.getColor(R.color.iris_on_ink);
+        int bgColor = activity.getColor(R.color.colorPrimary);
+        int fgColor = activity.getColor(R.color.ui_on_primary);
 
         android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
         cardBg.setColor(bgColor);
@@ -100,28 +108,26 @@ public final class RoleGuide {
         footer.addView(next);
         card.addView(footer);
 
-        AlertDialog dialog = new AlertDialog.Builder(activity).setView(card).create();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        final int[] page = {0};
+        final int[] page = {initialPage};
         Runnable render = () -> {
             int p = page[0];
-            title.setText(OVERVIEW_TIPS[p][0]);
-            body.setText(OVERVIEW_TIPS[p][1]);
+            onPage.accept(p);
+            title.setText(tips[p][0]);
+            body.setText(tips[p][1]);
             StringBuilder dotStr = new StringBuilder();
-            for (int i = 0; i < OVERVIEW_TIPS.length; i++) {
+            for (int i = 0; i < tips.length; i++) {
                 if (i > 0) dotStr.append("  ");
                 dotStr.append(i == p ? "●" : "○");
             }
             dots.setText(dotStr.toString());
+            dots.setContentDescription("Bước " + (p + 1) + " trên " + tips.length);
+            androidx.core.view.ViewCompat.setAccessibilityPaneTitle(card, title.getText());
             prev.setVisibility(p == 0 ? View.INVISIBLE : View.VISIBLE);
-            next.setText(p == OVERVIEW_TIPS.length - 1 ? "Xong" : "Tiếp");
+            next.setText(p == tips.length - 1 ? "Xong" : "Tiếp");
         };
         render.run();
 
-        close.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> finish.run());
         prev.setOnClickListener(v -> {
             if (page[0] > 0) {
                 page[0]--;
@@ -129,17 +135,118 @@ public final class RoleGuide {
             }
         });
         next.setOnClickListener(v -> {
-            if (page[0] < OVERVIEW_TIPS.length - 1) {
+            if (page[0] < tips.length - 1) {
                 page[0]++;
                 render.run();
             } else {
-                dialog.dismiss();
+                finish.run();
             }
         });
-        dialog.show();
+        return card;
     }
 
+    static final class Tour {
+        private android.app.Dialog active;
+        private String activeKey, restoredKey;
+        private int step;
+
+        void save(android.os.Bundle state) {
+            if (active == null || !active.isShowing()) return;
+            state.putString("tour_owner", activeKey);
+            state.putInt("tour_step", step);
+        }
+
+        void restore(android.os.Bundle state) {
+            if (state == null) return;
+            restoredKey = state.getString("tour_owner");
+            step = state.getInt("tour_step", 0);
+        }
+
+        void offer(Activity owner, String role, String server, String account, boolean replay) {
+            if (owner.isFinishing() || owner.isDestroyed() || active != null
+                    || android.text.TextUtils.isEmpty(account)) return;
+            boolean student = "STUDENT".equals(role);
+            boolean manager = "SUPER_ADMIN".equals(role);
+            if (!student && !manager && !"ADMIN".equals(role)) return;
+            android.content.SharedPreferences seen = owner.getSharedPreferences("navigation_tips", Context.MODE_PRIVATE);
+            String key = java.util.UUID.nameUUIDFromBytes((server + "\n" + role + "\n" + account)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            boolean resume = key.equals(restoredKey) && !replay;
+            if (!replay && !resume && seen.getBoolean(key, false)) return;
+            View[] tabs = {owner.findViewById(student ? R.id.studentNavHome : R.id.navHome),
+                    owner.findViewById(student ? R.id.studentNavCourses : R.id.navCourses),
+                    owner.findViewById(student ? R.id.studentNavMe : R.id.navMe)};
+            if (tabs[0] == null || !tabs[0].isShown() || tabs[0].getWidth() == 0) return;
+            String[][] tips = {
+                    {"Trang chủ", student ? "Xem lịch học hôm nay. Khi giảng viên mở điểm danh, chọn Quét mã điểm danh rồi xác minh khuôn mặt."
+                            : manager ? "Theo dõi cảnh báo toàn hệ thống và mở danh sách giảng viên, sinh viên hoặc môn học."
+                            : "Xem buổi dạy tiếp theo, bắt đầu điểm danh và kiểm tra sinh viên còn thiếu mẫu khuôn mặt."},
+                    {"Môn học", student ? "Chọn môn để xem lịch sử điểm danh và kiểm tra những buổi bạn đã vắng."
+                            : manager ? "Chọn Sinh viên trên thẻ môn để quản lý lớp. Khi dùng máy chủ, mở menu ⋮ để tạo tài khoản cho lớp."
+                            : "Chọn Sinh viên để xem danh sách lớp. Bấm Lịch sử để kiểm tra các buổi đã điểm danh."},
+                    {"Tôi", (student ? "Đăng ký khuôn mặt và đổi mật khẩu tại đây."
+                            : "Mở Xem lịch dạy để đặt thời gian nhắc.") + " Vào Hướng dẫn sử dụng để xem từng bước hoặc xem lại phần này."}
+            };
+            android.app.Dialog dialog = new android.app.Dialog(owner);
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            android.widget.FrameLayout layer = new android.widget.FrameLayout(owner);
+            int gap = FeatureUi.dp(owner, 16);
+            View pointer = new View(owner);
+            pointer.setBackgroundColor(owner.getColor(R.color.colorPrimary));
+            pointer.setRotation(45);
+            layer.addView(pointer, new android.widget.FrameLayout.LayoutParams(gap, gap));
+            ScrollView scroll = new ScrollView(owner);
+            activeKey = key;
+            restoredKey = null;
+            if (!resume || step < 0 || step >= tips.length) step = 0;
+            Runnable done = () -> {
+                seen.edit().putBoolean(key, true).apply();
+                dialog.dismiss();
+            };
+            scroll.addView(tipCard(owner, tips, step, index -> {
+                step = index;
+                scroll.scrollTo(0, 0);
+                layer.requestLayout();
+            }, done));
+            android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(
+                    -1, -2, Gravity.BOTTOM);
+            params.setMargins(gap, gap, gap, gap);
+            layer.addView(scroll, params);
+            // Dialog and activity can have different status/navigation bar insets.
+            Runnable position = () -> {
+                int[] origin = new int[2], tab = new int[2];
+                layer.getLocationOnScreen(origin);
+                View target = tabs[step];
+                target.getLocationOnScreen(tab);
+                int bottom = Math.max(gap, layer.getHeight() + origin[1] - tab[1] + gap);
+                if (params.bottomMargin != bottom) {
+                    params.bottomMargin = bottom;
+                    scroll.setLayoutParams(params);
+                }
+                pointer.setX(tab[0] - origin[0] + (target.getWidth() - gap) / 2f);
+                pointer.setY(layer.getHeight() - bottom - gap / 2f);
+            };
+            layer.getViewTreeObserver().addOnGlobalLayoutListener(position::run);
+            dialog.setContentView(layer);
+            android.view.Window window = dialog.getWindow();
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setDimAmount(0.24f);
+            window.setLayout(-1, -1);
+            dialog.setOnCancelListener(ignored -> seen.edit().putBoolean(key, true).apply());
+            dialog.setOnDismissListener(ignored -> active = null);
+            active = dialog;
+            dialog.show();
+        }
+
+        void destroy() {
+            if (active != null) active.dismiss();
+        }
+    }
     public static void show(Activity activity, String role) {
+        show(activity, role, null);
+    }
+
+    static void show(Activity activity, String role, Runnable replay) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         boolean student = "STUDENT".equals(role);
         boolean manager = "SUPER_ADMIN".equals(role);
@@ -190,8 +297,10 @@ public final class RoleGuide {
                     "Mở Tôi → Xem lịch dạy → Thời gian nhắc. Chọn số phút, bật “Nhắc lịch dạy” và cho phép thông báo.");
         }
         String name = student ? "Sinh viên" : manager ? "Super Admin" : "Giảng viên";
-        new AlertDialog.Builder(activity).setTitle("Hướng dẫn · " + name)
-                .setView(scroll).setPositiveButton("Đóng", null).show();
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("Hướng dẫn · " + name)
+                .setView(scroll).setPositiveButton("Đóng", null);
+        if (replay != null) builder.setNeutralButton("Xem lại mẹo", (dialog, which) -> replay.run());
+        builder.show();
     }
 
     private static final class RoleGuideContent {

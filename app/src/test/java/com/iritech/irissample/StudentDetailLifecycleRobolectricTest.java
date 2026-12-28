@@ -94,8 +94,8 @@ public class StudentDetailLifecycleRobolectricTest {
         db.applyRemote(() -> {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name,uuid) "
                     + "VALUES('A','Same Course','profile-course-A'),('B','Same Course','profile-course-B')");
-            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,uuid) "
-                    + "VALUES('S1','A','profile-enrollment-A')");
+            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status,uuid) "
+                    + "VALUES('S1','A','Enrolled','profile-enrollment-A')");
             // B has retained history but no current enrollment. All rows are synthetic.
             for (int i = 0; i < 51; i++) {
                 db.getWritableDatabase().execSQL("INSERT INTO checkin_history"

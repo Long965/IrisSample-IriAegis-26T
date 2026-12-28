@@ -98,6 +98,7 @@ public class AccessPolicyRobolectricTest {
         student.put(DatabaseHelper.COL_FULL_NAME, "Student");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
         ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_ENROLLMENT_STATUS, "Enrolled");
         enrollment.put(DatabaseHelper.COL_STUDENT_ID, "S1");
         enrollment.put(DatabaseHelper.COL_SUBJECT_ID, "OWN");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);
@@ -126,6 +127,7 @@ public class AccessPolicyRobolectricTest {
         student.put(DatabaseHelper.COL_FULL_NAME, "Student");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
         ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_ENROLLMENT_STATUS, "Enrolled");
         enrollment.put(DatabaseHelper.COL_STUDENT_ID, "S1");
         enrollment.put(DatabaseHelper.COL_SUBJECT_ID, "OWN");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);
@@ -237,6 +239,7 @@ public class AccessPolicyRobolectricTest {
         student.put(DatabaseHelper.COL_FULL_NAME, "Student");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_STUDENTS, null, student);
         ContentValues enrollment = new ContentValues();
+        enrollment.put(DatabaseHelper.COL_ENROLLMENT_STATUS, "Enrolled");
         enrollment.put(DatabaseHelper.COL_STUDENT_ID, "S1");
         enrollment.put(DatabaseHelper.COL_SUBJECT_ID, "OTHER");
         db.getWritableDatabase().insertOrThrow(DatabaseHelper.TABLE_ENROLLMENTS, null, enrollment);

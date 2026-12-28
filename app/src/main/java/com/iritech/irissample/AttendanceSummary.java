@@ -12,8 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Tổng hợp chuyên cần của một môn học. App không lưu lịch học, nên "tổng số buổi" là số ngày
- * môn đó có ít nhất một lượt điểm danh (cùng cách tính với chế độ "Theo kì"), trừ các ngày giảng viên
+ * Mỗi ngày có lượt quét là một buổi, cộng các ca do giảng viên xác nhận, trừ các buổi giảng viên
  * đánh dấu là quét nhầm. Buổi vắng có phép vẫn nằm trong tổng số buổi nhưng không tính là vắng.
  */
 final class AttendanceSummary {
@@ -28,6 +27,11 @@ final class AttendanceSummary {
         final String studentId;
         final String fullName;
         final String email;
+        final Map<String, String> firstTimes = new HashMap<>();
+        String joined;
+        boolean eligible(String label) {
+            return joined == null || DatabaseHelper.dateKey(label.substring(0, 10)).compareTo(joined) >= 0;
+        }
         final int attended;
         final int total;
         /** Các buổi vắng không phép (dd/MM/yyyy), cũ trước. */
@@ -116,21 +120,42 @@ final class AttendanceSummary {
         Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, subjectId);
         Set<String> ignoredHere = new HashSet<>();
         Set<String> sessions = new HashSet<>();
-        Map<String, Set<String>> daysByStudent = new HashMap<>();
+        Map<String, String> joined = new HashMap<>();
+        try (Cursor c = db.rawQuery("SELECT student_id,day FROM local_join_dates WHERE subject_id=?", new String[]{subjectId})) {
+            while (c.moveToNext()) joined.put(c.getString(0), c.getString(1));
+        }
+        java.util.TreeSet<String> starts = new java.util.TreeSet<>();
+        try (Cursor c = db.rawQuery("SELECT day FROM local_class_sessions WHERE subject_id=?", new String[]{subjectId})) {
+            while (c.moveToNext()) {
+                String slot = c.getString(0);
+                String date = slot.substring(0, 8);
+                if (start != null && (date.compareTo(start) < 0 || date.compareTo(end) > 0)) continue;
+                starts.add(slot);
+                if (ignored.contains(slot)) ignoredHere.add(slot);
+                else sessions.add(slot);
+            }
+        }
+        Map<String, Map<String, String>> daysByStudent = new HashMap<>();
         try (Cursor cursor = db.rawQuery("SELECT student_id, " + DatabaseHelper.sqlDateKey("checkin_date")
-                + " FROM checkin_history WHERE subject_id=?", new String[]{subjectId})) {
+                + ",checkin_time FROM checkin_history WHERE subject_id=?", new String[]{subjectId})) {
             while (cursor.moveToNext()) {
                 String day = cursor.getString(1);
-                if (day == null || day.isEmpty()) continue;
+                if (day == null || !day.matches("[0-9]{8}")) continue;
                 if (start != null && (day.compareTo(start) < 0 || day.compareTo(end) > 0)) continue;
+                String time = cursor.getString(2);
+                if (time == null) time = "";
+                if (time.length() >= 5) {
+                    String slot = starts.floor(day + " " + time.substring(0, 5));
+                    if (slot != null && slot.startsWith(day)) day = slot;
+                }
                 if (ignored.contains(day)) {
                     ignoredHere.add(day);
                     continue;
                 }
                 sessions.add(day);
-                Set<String> days = daysByStudent.get(cursor.getString(0));
-                if (days == null) daysByStudent.put(cursor.getString(0), days = new HashSet<>());
-                days.add(day);
+                Map<String, String> days = daysByStudent.get(cursor.getString(0));
+                if (days == null) daysByStudent.put(cursor.getString(0), days = new HashMap<>());
+                if (!days.containsKey(day) || time.compareTo(days.get(day)) < 0) days.put(day, time);
             }
         }
 
@@ -138,20 +163,29 @@ final class AttendanceSummary {
         Collections.sort(ordered);
         List<Row> rows = new ArrayList<>();
         try (Cursor cursor = db.rawQuery("SELECT s.student_id, s.full_name, s.email FROM enrollments e "
-                + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=? AND s.deleted_at IS NULL",
+                + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=? AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL",
                 new String[]{subjectId})) {
             while (cursor.moveToNext()) {
-                Set<String> days = daysByStudent.get(cursor.getString(0));
+                Map<String, String> days = daysByStudent.get(cursor.getString(0));
+                String since = joined.get(cursor.getString(0));
+                Map<String, String> attended = new HashMap<>();
                 Map<String, String> reasons = excused.get(cursor.getString(0));
                 List<String> missed = new ArrayList<>();
                 Map<String, String> allowed = new java.util.LinkedHashMap<>();
                 for (String day : ordered) {
-                    if (days != null && days.contains(day)) continue;
+                    if (since != null && day.compareTo(since) < 0) continue;
+                    if (days != null && days.containsKey(day)) {
+                        attended.put(day, days.get(day));
+                        continue;
+                    }
                     if (reasons != null && reasons.containsKey(day)) allowed.put(display(day), reasons.get(day));
                     else missed.add(display(day));
                 }
-                rows.add(new Row(cursor.getString(0), text(cursor.getString(1)), text(cursor.getString(2)),
-                        days == null ? 0 : days.size(), sessions.size(), missed, allowed));
+                Row row = new Row(cursor.getString(0), text(cursor.getString(1)), text(cursor.getString(2)),
+                        attended.size(), attended.size() + missed.size() + allowed.size(), missed, allowed);
+                row.firstTimes.putAll(attended);
+                row.joined = since;
+                rows.add(row);
             }
         }
         Collections.sort(rows, (a, b) -> a.absent() != b.absent()
@@ -176,8 +210,8 @@ final class AttendanceSummary {
 
     /** Khóa yyyyMMdd về dd/MM/yyyy. */
     private static String display(String key) {
-        return key.length() != 8 ? key
-                : key.substring(6) + "/" + key.substring(4, 6) + "/" + key.substring(0, 4);
+        return key.length() < 8 ? key
+                : key.substring(6, 8) + "/" + key.substring(4, 6) + "/" + key.substring(0, 4) + key.substring(8);
     }
 
     /** Ví dụ "2 quá 20% · 1 sắp quá"; rỗng khi không ai bị cảnh báo. */

@@ -28,6 +28,9 @@ public class SmartScheduleActivity extends AppCompatActivity {
         if(!repository.authorized()){finish();return;}
         LinearLayout content = QuickPanel.open(this, R.string.quick_schedule);
         getLayoutInflater().inflate(R.layout.view_schedule_reminders, content, true);
+        androidx.appcompat.widget.SwitchCompat speak = findViewById(R.id.switchSpeakName);
+        speak.setChecked(NameSpeaker.enabled(this));
+        speak.setOnCheckedChangeListener((button, enabled) -> NameSpeaker.setEnabled(this, enabled));
         status = QuickPanel.line(content, getString(R.string.schedule_blocked));
         findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
         findViewById(R.id.scheduleLeadRow).setOnClickListener(v -> chooseReminderLead());

@@ -91,6 +91,7 @@ public class StudentSelfActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        tour.restore(state);
         session = StudentSession.current(this);
         if (session == null) { requireLogin(0); return; }
         setContentView(R.layout.activity_student_self);
@@ -675,7 +676,7 @@ public class StudentSelfActivity extends AppCompatActivity {
         StudentFaceModel.State status = faces.state.getValue();
         showFace(status == null ? StudentFaceModel.State.LOADING : status);
         refreshFace(faces);
-        me.findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, "STUDENT"));
+        me.findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, "STUDENT", () -> offerTour(true)));
         SwitchCompat dark = me.findViewById(R.id.studentMeDark);
         dark.setSaveEnabled(false);
         dark.setChecked(IrisApplication.isDarkModeEnabled(this));
@@ -1152,10 +1153,24 @@ public class StudentSelfActivity extends AppCompatActivity {
         state.putInt("course_quick", quick);
         state.putString("contact_email", contactEmail == null ? draftEmail : contactEmail.getText().toString());
         state.putString("contact_phone", contactPhone == null ? draftPhone : contactPhone.getText().toString());
+        tour.save(state);
         super.onSaveInstanceState(state);
     }
 
+    private final RoleGuide.Tour tour = new RoleGuide.Tour();
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) offerTour(false);
+    }
+
+    private void offerTour(boolean replay) {
+        if (session != null && form == NO_FORM && StudentSession.current(this) == session)
+            tour.offer(this, "STUDENT", session.server, session.studentId, replay);
+    }
+
     @Override protected void onDestroy() {
+        tour.destroy();
         stopStudentRealtimeNotificationPolling();
         requestGeneration++;
         cancelCalls();

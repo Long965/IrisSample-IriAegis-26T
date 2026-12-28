@@ -273,9 +273,8 @@ public class AuthRepository {
     }
 
     private static String loginError(int code) {
-        if (code == 401 || code == 403) {
-            return "Tài khoản hoặc mật khẩu không hợp lệ trên máy chủ đã chọn.";
-        }
+        if (code == 401) return "Tài khoản hoặc mật khẩu không hợp lệ trên máy chủ đã chọn.";
+        if (code == 403) return "Máy chủ từ chối đăng nhập. Hãy kiểm tra quyền truy cập với quản trị viên.";
         if (code == 404 || code == 405) {
             return "Địa chỉ đã chọn không hỗ trợ đăng nhập. Hãy kiểm tra Cấu hình máy chủ.";
         }

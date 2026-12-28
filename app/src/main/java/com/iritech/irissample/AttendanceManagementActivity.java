@@ -363,7 +363,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             for (AttendanceRecord r : records) rows.add(new String[]{String.valueOf(++number), r.getStudentId(),
                     r.getFullName(), String.valueOf(r.getOnTimeSessionCount()), String.valueOf(r.getLateSessionCount()),
                     String.valueOf(r.getExcusedSessionCount()), String.valueOf(r.getAbsentSessionCount())});
-            int sessions = records.isEmpty() ? 0 : records.get(0).getTotalSessionCount();
+            int sessions = semesterSessions;
             return new AttendancePdf("BẢNG TỔNG HỢP ĐIỂM DANH", currentSubjectName, currentInstructorName,
                     filterStartDate + " - " + filterEndDate, "Số buổi: " + sessions + " • Sĩ số: " + records.size(),
                     new String[]{"STT", "Mã SV", "Họ tên", "Đúng giờ", "Muộn", "Có phép", "Vắng"},
@@ -373,10 +373,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         for (AttendanceRecord r : records) {
             int status = java.util.Arrays.asList(STATUSES).indexOf(r.getStatus());
             if (status >= 0) counts[status]++;
-            rows.add(new String[]{String.valueOf(++number), r.getStudentId(), r.getFullName(),
+            rows.add(new String[]{String.valueOf(++number), r.getStudentId(), r.getNameWithShift(),
                     r.getCheckinTime() == null ? "" : r.getShortTime(), status < 0 ? "" : STATUS_NAMES[status], ""});
         }
-        StringBuilder summary = new StringBuilder("Sĩ số: " + records.size());
+        StringBuilder summary = new StringBuilder((dailySessions > 1 ? "Số lượt: " : "Sĩ số: ") + records.size());
         for (int i = 0; i < counts.length; i++) summary.append(" • ").append(STATUS_NAMES[i]).append(": ").append(counts[i]);
         return new AttendancePdf("BẢNG ĐIỂM DANH", currentSubjectName, currentInstructorName, filterStartDate,
                 summary.toString(), new String[]{"STT", "Mã SV", "Họ tên", "Giờ", "Trạng thái", "Ký tên"},
@@ -393,6 +393,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         }
         // Lịch nhắc chỉ chạy cho môn mình trực tiếp dạy, nên chỉ môn đó tự gửi được.
         auto.setVisibility(canEmail() && mine && isOnlineReport() ? View.VISIBLE : View.GONE);
+        String reportClass = AutoReport.classIdentity(this, currentSubjectId);
         auto.setChecked(AutoReport.enabled(this, currentSubjectId));
         auto.setOnClickListener(v -> {
             if (!auto.isChecked()) {
@@ -417,7 +418,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                             + android.text.TextUtils.join("\n", selection)
                             + "\n\nCần có mạng lúc tan lớp. Nhắc lịch dạy cũng được bật. Bạn tắt lại ở đây bất cứ lúc nào.")
                     .setPositiveButton("Đồng ý", (dialog, which) -> {
-                        AutoReport.enable(this, currentSubjectId, selection);
+                        if (!canEmail() || !isOnlineReport() || !AutoReport.enable(this, currentSubjectId, selection, reportClass)) {
+                            AppNotice.makeText(this, "Lớp hoặc tài khoản đã thay đổi. Hãy mở lại môn học.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         SmartScheduleReminders.enable(this, true);
                         auto.setChecked(true);
                     })
@@ -518,8 +522,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         isSemesterMode = false;
 
         if (singleDaySelectedDate == null) {
-            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-            singleDaySelectedDate = sdf.format(Calendar.getInstance().getTime());
+            singleDaySelectedDate = today();
         }
         filterStartDate = singleDaySelectedDate;
         filterEndDate = singleDaySelectedDate;
@@ -552,8 +555,9 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     }
 
     private void pickSingleDate() {
-        Calendar cal = Calendar.getInstance();
-        final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        Calendar cal = Calendar.getInstance(SmartSchedulePlanner.ZONE);
+        final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
+        sdf.setTimeZone(SmartSchedulePlanner.ZONE);
         sdf.setLenient(false);
         if (singleDaySelectedDate != null) {
             try {
@@ -925,16 +929,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             }
         }
 
-        try (Cursor countCursor = db.rawQuery(
-                "SELECT COUNT(*) FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h"),
-                new String[]{currentSubjectId}
-        )) {
-            if (countCursor.moveToFirst() && textRecordCount != null) {
-                localRecordCount = "Số bản ghi điểm danh: " + countCursor.getInt(0);
-                textRecordCount.setText(localRecordCount);
-            }
-        }
+    }
+
+    private void updateLocalCount(AttendanceSummary summary) {
+        int count = 0;
+        for (AttendanceSummary.Row row : summary.rows) count += row.attended;
+        localRecordCount = "Số lượt điểm danh: " + count;
+        if (textRecordCount != null) textRecordCount.setText(localRecordCount);
     }
 
     private void applyFilterAndRefresh() {
@@ -1044,220 +1045,83 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             return;
         }
 
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        StringBuilder sql = new StringBuilder(
-                "SELECT h." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
-                        ", h." + DatabaseHelper.COL_CHECKIN_DATE + ", h." + DatabaseHelper.COL_CHECKIN_TIME +
-                        " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON h." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h")
-        );
-
-        List<String> args = new ArrayList<>();
-        args.add(currentSubjectId);
-
-        if (filterStartDate != null && filterEndDate != null) {
-            sql.append(" AND ").append(DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE)).append(" BETWEEN ? AND ?");
-            args.add(DatabaseHelper.dateKey(filterStartDate));
-            args.add(DatabaseHelper.dateKey(filterEndDate));
-        }
-
-        sql.append(" ORDER BY ").append(DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE)).append(" DESC, h.").append(DatabaseHelper.COL_CHECKIN_TIME).append(" DESC");
-
-        String[] timeWindow = computeStartTimeWindow();
-        String startTimeStart = timeWindow[0];
-        String startTimeLimit = timeWindow[1];
-
-        try (Cursor cursor = db.rawQuery(sql.toString(), args.toArray(new String[0]))) {
-            hasCheckinDataForPeriod = cursor.getCount() > 0;
-
-            if (cursor.moveToFirst()) {
-                do {
-                    String studentId = cursor.getString(0);
-                    String fullName = cursor.getString(1);
-                    String checkinDate = displayCheckinDate(cursor.getString(2));
-                    String checkinTime = cursor.getString(3);
-                    String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
-
-                    AttendanceRecord r = new AttendanceRecord(studentId, fullName, status, checkinDate, checkinTime);
-                    fullRecordList.add(r);
-                } while (cursor.moveToNext());
-            }
-        }
-
-        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
-        Cursor absentCursor = dbHelper.getAbsentStudents(currentSubjectId, filterStartDate, filterEndDate);
-        if (absentCursor != null) {
-            if (absentCursor.moveToFirst()) {
-                do {
-                    String studentId = absentCursor.getString(0);
-                    String fullName = absentCursor.getString(1);
-                    fullRecordList.add(isExcused(excused, studentId, filterStartDate)
-                            ? new AttendanceRecord(studentId, fullName, AttendanceRecord.STATUS_EXCUSED, null, null)
-                            : new AttendanceRecord(studentId, fullName));
-                } while (absentCursor.moveToNext());
-            }
-            absentCursor.close();
-        }
-
+        AttendanceSummary summary = AttendanceSummary.load(dbHelper.getReadableDatabase(), currentSubjectId,
+                filterStartDate, filterEndDate);
+        updateLocalCount(summary);
+        dailySessions = summary.totalSessions;
+        hasCheckinDataForPeriod = dailySessions > 0;
+        fullRecordList.addAll(dayRecords(summary));
         displayRecordList.clear();
         displayRecordList.addAll(fullRecordList);
-
         filterAttendanceList();
     }
 
-    private static boolean isExcused(Map<String, Map<String, String>> excused, String studentId, String date) {
-        Map<String, String> days = excused.get(studentId);
-        return days != null && days.containsKey(DatabaseHelper.dateKey(date));
+    private int dailySessions;
+
+    // Same roster, exclusions and first scan per shift for screen, PDF and CSV.
+    private List<AttendanceRecord> dayRecords(AttendanceSummary summary) {
+        List<AttendanceRecord> records = new ArrayList<>();
+        String[] window = computeStartTimeWindow();
+        for (String label : summary.sessionDays) {
+            String key = AttendanceAdjustments.key(label);
+            for (AttendanceSummary.Row row : summary.rows) {
+                if (!row.eligible(label)) continue;
+                String time = row.firstTimes.get(key);
+                String status;
+                if (time == null) status = row.excusedDays.containsKey(label)
+                        ? AttendanceRecord.STATUS_EXCUSED : AttendanceRecord.STATUS_ABSENT;
+                else status = isLate(key, time, window) ? AttendanceRecord.STATUS_LATE : AttendanceRecord.STATUS_ON_TIME;
+                AttendanceRecord record = new AttendanceRecord(row.studentId, row.fullName, status, label, time);
+                if (summary.totalSessions > 1 || label.length() > 10)
+                    record.setShift(label.length() > 10 ? label.substring(11) : "Ca đầu");
+                records.add(record);
+            }
+        }
+        Collections.sort(records, (a, b) -> a.getFullName().compareToIgnoreCase(b.getFullName()));
+        return records;
     }
 
-    /** Số buổi có phép trong các ngày đã cho mà sinh viên thật sự không điểm danh. */
-    private static int countExcused(Map<String, Map<String, String>> excused, String studentId,
-                                    Set<String> sessionKeys, Set<String> attendedKeys) {
-        Map<String, String> days = excused.get(studentId);
-        int count = 0;
-        if (days != null) for (String day : days.keySet())
-            if (sessionKeys.contains(day) && !attendedKeys.contains(day)) count++;
-        return count;
+    private int semesterSessions;
+
+    private int lateSessions(AttendanceSummary.Row row, String[] window) {
+        int late = 0;
+        for (Map.Entry<String,String> entry : row.firstTimes.entrySet()) {
+            if (isLate(entry.getKey(), entry.getValue(), window)) late++;
+        }
+        return late;
+    }
+
+    private boolean isLate(String slot, String time, String[] window) {
+        if (slot.length() == 8 || time.length() < 5)
+            return AttendanceRecord.STATUS_LATE.equals(classifyCheckinStatus(time, window[0], window[1]));
+        int start = Integer.parseInt(slot.substring(9, 11)) * 60 + Integer.parseInt(slot.substring(12));
+        if (!time.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2})?")) return false;
+        int seconds = Integer.parseInt(time.substring(0, 2)) * 3600 + Integer.parseInt(time.substring(3, 5)) * 60;
+        if (time.length() == 8) seconds += Integer.parseInt(time.substring(6));
+        return seconds > (start + 15) * 60;
     }
 
     private void loadSemesterAggregateRecords() {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Set<String> ignored = AttendanceAdjustments.ignoredDays(db, currentSubjectId);
-        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
-
-        List<String[]> enrolledStudents = new ArrayList<>();
-        try (Cursor enrollCursor = db.rawQuery(
-                "SELECT e." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
-                        " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
-                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{currentSubjectId}
-        )) {
-            if (enrollCursor.moveToFirst()) {
-                do {
-                    enrolledStudents.add(new String[]{enrollCursor.getString(0), enrollCursor.getString(1)});
-                } while (enrollCursor.moveToNext());
-            }
-        }
-
-        Set<String> sessionDates = new LinkedHashSet<>();
-        try (Cursor dateCursor = db.rawQuery(
-                "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
-                        " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                        " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{currentSubjectId}
-        )) {
-            if (dateCursor.moveToFirst()) {
-                do {
-                    String d = dateCursor.getString(0);
-                    if (isDateInRange(d, filterStartDate, filterEndDate)) {
-                        sessionDates.add(DatabaseHelper.dateKey(d));
-                    }
-                } while (dateCursor.moveToNext());
-            }
-        }
-        sessionDates.removeAll(ignored);
-        int totalSessions = sessionDates.size();
-
-        String[] timeWindow = computeStartTimeWindow();
-        String startTimeStart = timeWindow[0];
-        String startTimeLimit = timeWindow[1];
-
-        for (String[] studentInfo : enrolledStudents) {
-            String studentId = studentInfo[0];
-            String fullName = studentInfo[1];
-
-            int onTimeCount = 0;
-            int lateCount = 0;
-            Set<String> attendedKeys = new HashSet<>();
-
-            try (Cursor checkinCursor = db.rawQuery(
-                    "SELECT " + DatabaseHelper.COL_CHECKIN_DATE + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND h." + DatabaseHelper.COL_STUDENT_ID + " = ?",
-                    new String[]{currentSubjectId, studentId}
-            )) {
-                if (checkinCursor.moveToFirst()) {
-                    do {
-                        String checkinDate = checkinCursor.getString(0);
-                        String checkinTime = checkinCursor.getString(1);
-
-                        if (!isDateInRange(checkinDate, filterStartDate, filterEndDate)
-                                || ignored.contains(DatabaseHelper.dateKey(checkinDate))) {
-                            continue;
-                        }
-                        attendedKeys.add(DatabaseHelper.dateKey(checkinDate));
-
-                        String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
-                        if (AttendanceRecord.STATUS_LATE.equals(status)) {
-                            lateCount++;
-                        } else {
-                            onTimeCount++;
-                        }
-                    } while (checkinCursor.moveToNext());
-                }
-            }
-
-            int excusedCount = countExcused(excused, studentId, sessionDates, attendedKeys);
-            int absentCount = totalSessions - onTimeCount - lateCount - excusedCount;
-            if (absentCount < 0) absentCount = 0;
-
-            AttendanceRecord record = new AttendanceRecord(studentId, fullName, onTimeCount, lateCount,
-                    absentCount, totalSessions);
-            record.setExcusedSessionCount(excusedCount);
+        AttendanceSummary summary = AttendanceSummary.load(dbHelper.getReadableDatabase(), currentSubjectId,
+                filterStartDate, filterEndDate);
+        updateLocalCount(summary);
+        semesterSessions = summary.totalSessions;
+        String[] window = computeStartTimeWindow();
+        for (AttendanceSummary.Row row : summary.rows) {
+            int late = lateSessions(row, window);
+            AttendanceRecord record = new AttendanceRecord(row.studentId, row.fullName, row.attended - late,
+                    late, row.absent(), row.total);
+            record.setExcusedSessionCount(row.excused());
             fullRecordList.add(record);
         }
     }
 
     private void calculateAndShowChart() {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        List<String> enrolledStudentIds = new ArrayList<>();
-        try (Cursor enrollCursor = db.rawQuery(
-                "SELECT e." + DatabaseHelper.COL_STUDENT_ID +
-                        " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
-                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{currentSubjectId}
-        )) {
-            if (enrollCursor != null && enrollCursor.moveToFirst()) {
-                do {
-                    enrolledStudentIds.add(enrollCursor.getString(0));
-                } while (enrollCursor.moveToNext());
-            }
-        }
-
-        int totalClassStudents = enrolledStudentIds.size();
-        Set<String> ignored = AttendanceAdjustments.ignoredDays(db, currentSubjectId);
-        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
-        int ignoredHere = 0;
-
-        Set<String> sessionDates = new LinkedHashSet<>();
-        StringBuilder sessionsSql = new StringBuilder(
-                "SELECT DISTINCT " + DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE) +
-                        " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                        " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?"
-        );
-        List<String> sessionArgs = new ArrayList<>();
-        sessionArgs.add(currentSubjectId);
-
-        if (filterStartDate != null && filterEndDate != null) {
-            sessionsSql.append(" AND ").append(DatabaseHelper.sqlDateKey(DatabaseHelper.COL_CHECKIN_DATE)).append(" BETWEEN ? AND ?");
-            sessionArgs.add(DatabaseHelper.dateKey(filterStartDate));
-            sessionArgs.add(DatabaseHelper.dateKey(filterEndDate));
-        }
-
-        try (Cursor dateCursor = db.rawQuery(sessionsSql.toString(), sessionArgs.toArray(new String[0]))) {
-            if (dateCursor != null && dateCursor.moveToFirst()) {
-                do {
-                    if (ignored.contains(dateCursor.getString(0))) ignoredHere++;
-                    else sessionDates.add(displayCheckinDate(dateCursor.getString(0)));
-                } while (dateCursor.moveToNext());
-            }
-        }
-
+        AttendanceSummary summary = AttendanceSummary.load(dbHelper.getReadableDatabase(), currentSubjectId,
+                filterStartDate, filterEndDate);
+        int totalClassStudents = summary.rows.size();
+        int ignoredHere = summary.ignoredDays.size();
+        List<String> sessionDates = summary.sessionDays;
         TextView adjustments = findViewById(R.id.textReportAdjustments);
         if (adjustments != null) adjustments.setVisibility(View.GONE);
         if (sessionDates.isEmpty()) {
@@ -1285,50 +1149,12 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         int globalExcusedCount = 0;
 
         String[] timeWindow = computeStartTimeWindow();
-        String startTimeStart = timeWindow[0];
-        String startTimeLimit = timeWindow[1];
-
-        for (String dateStr : sessionDates) {
-            Set<String> attendedStudentsInSession = new HashSet<>();
-            int sessionOnTime = 0;
-            int sessionLate = 0;
-
-            try (Cursor checkinCursor = db.rawQuery(
-                    "SELECT " + DatabaseHelper.COL_STUDENT_ID + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND "
-                            + DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
-                    new String[]{currentSubjectId, DatabaseHelper.dateKey(dateStr)}
-            )) {
-                if (checkinCursor != null && checkinCursor.moveToFirst()) {
-                    do {
-                        String studentId = checkinCursor.getString(0);
-                        String checkinTime = checkinCursor.getString(1);
-                        attendedStudentsInSession.add(studentId);
-
-                        String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
-                        if (AttendanceRecord.STATUS_LATE.equals(status)) {
-                            sessionLate++;
-                        } else {
-                            sessionOnTime++;
-                        }
-                    } while (checkinCursor.moveToNext());
-                }
-            }
-
-            // Đếm từng người trong lớp: lượt của người đã rời lớp không được bù cho người vắng.
-            int sessionAbsent = 0;
-            int sessionExcused = 0;
-            for (String id : enrolledStudentIds) {
-                if (attendedStudentsInSession.contains(id)) continue;
-                if (isExcused(excused, id, dateStr)) sessionExcused++;
-                else sessionAbsent++;
-            }
-            globalExcusedCount += sessionExcused;
-
-            globalOnTimeCount += sessionOnTime;
-            globalLateCount += sessionLate;
-            globalAbsentCount += sessionAbsent;
+        for (AttendanceSummary.Row row : summary.rows) {
+            int late = lateSessions(row, timeWindow);
+            globalLateCount += late;
+            globalOnTimeCount += row.attended - late;
+            globalAbsentCount += row.absent();
+            globalExcusedCount += row.excused();
         }
 
         int grandTotalEvaluations = globalOnTimeCount + globalLateCount + globalAbsentCount + globalExcusedCount;
@@ -1348,12 +1174,15 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         } else {
             int displayTotal = (totalClassStudents > 0) ? totalClassStudents : (globalOnTimeCount + globalLateCount);
             txtStatRow1.setText(String.format(Locale.getDefault(), "%d SV", displayTotal));
-            txtStatRow2.setText(String.format(Locale.getDefault(), "%d SV", globalOnTimeCount));
-            txtStatRow3.setText(String.format(Locale.getDefault(), "%d SV", globalLateCount));
-            txtStatRow4.setText(String.format(Locale.getDefault(), "%d SV", globalAbsentCount));
+            String unit = summary.totalSessions > 1 ? "%d lượt" : "%d SV";
+            txtStatRow2.setText(String.format(Locale.getDefault(), unit, globalOnTimeCount));
+            txtStatRow3.setText(String.format(Locale.getDefault(), unit, globalLateCount));
+            txtStatRow4.setText(String.format(Locale.getDefault(), unit, globalAbsentCount));
         }
 
-        String notes = (globalExcusedCount > 0 ? "Vắng có phép: " + globalExcusedCount + " lượt (không tính vắng)" : "")
+        String notes = (!isSemesterMode && summary.totalSessions > 1
+                ? "Biểu đồ tính theo lượt của " + summary.totalSessions + " ca.\n" : "")
+                + (globalExcusedCount > 0 ? "Vắng có phép: " + globalExcusedCount + " lượt (không tính vắng)" : "")
                 + (globalExcusedCount > 0 && ignoredHere > 0 ? "\n" : "")
                 + (ignoredHere > 0 ? "Đã loại " + ignoredHere + " buổi quét nhầm khỏi thống kê" : "");
         if (adjustments != null) {
@@ -1514,7 +1343,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             String statusLabel = STATUS_NAMES[selectedStatus].toLowerCase(Locale.ROOT);
 
             int displayCount = hasCheckinDataForPeriod ? filteredList.size() : 0;
-            textViewStats.setText("Tổng số (" + statusLabel + "): " + displayCount + " sinh viên");
+            textViewStats.setText("Tổng số (" + statusLabel + "): " + displayCount + (dailySessions > 1 ? " lượt" : " sinh viên"));
         }
     }
 
@@ -1542,65 +1371,13 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             absentCount = record.getAbsentSessionCount();
             totalSessions = record.getTotalSessionCount();
         } else {
-            String[] timeWindow = computeStartTimeWindow();
-            String startTimeStart = timeWindow[0];
-            String startTimeLimit = timeWindow[1];
-
-            String[] range = dbHelper.getSubjectSemesterRange(currentSubjectId);
-            String semStart = range != null ? range[0] : null;
-            String semEnd = range != null ? range[1] : null;
-
-            SQLiteDatabase readable = dbHelper.getReadableDatabase();
-            Set<String> ignored = AttendanceAdjustments.ignoredDays(readable, currentSubjectId);
-            Set<String> onTimeDates = new HashSet<>();
-            Set<String> lateDates = new HashSet<>();
-
-            try (Cursor cursor = dbHelper.getStudentCheckinHistory(currentSubjectId, record.getStudentId())) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    do {
-                        String checkinDate = displayCheckinDate(cursor.getString(0));
-                        String checkinTime = cursor.getString(1);
-                        if (!isDateInRange(checkinDate, semStart, semEnd)
-                                || ignored.contains(DatabaseHelper.dateKey(checkinDate))) {
-                            continue;
-                        }
-                        String status = classifyCheckinStatus(checkinTime, startTimeStart, startTimeLimit);
-                        if (AttendanceRecord.STATUS_LATE.equals(status)) {
-                            lateDates.add(DatabaseHelper.dateKey(checkinDate));
-                        } else {
-                            onTimeDates.add(DatabaseHelper.dateKey(checkinDate));
-                        }
-                    } while (cursor.moveToNext());
-                }
-            }
-
-            onTimeCount = onTimeDates.size();
-            lateCount = lateDates.size();
-
-            Set<String> sessionDates = new LinkedHashSet<>();
-            try (Cursor dateCursor = dbHelper.getReadableDatabase().rawQuery(
-                    "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                            " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                    new String[]{currentSubjectId}
-            )) {
-                if (dateCursor != null && dateCursor.moveToFirst()) {
-                    do {
-                        String d = dateCursor.getString(0);
-                        if (isDateInRange(d, semStart, semEnd)) {
-                            sessionDates.add(DatabaseHelper.dateKey(d));
-                        }
-                    } while (dateCursor.moveToNext());
-                }
-            }
-            sessionDates.removeAll(ignored);
-            totalSessions = sessionDates.size();
-            Set<String> attendedKeys = new HashSet<>(onTimeDates);
-            attendedKeys.addAll(lateDates);
-            excusedCount = countExcused(AttendanceAdjustments.excused(readable, currentSubjectId),
-                    record.getStudentId(), sessionDates, attendedKeys);
-            absentCount = totalSessions - onTimeCount - lateCount - excusedCount;
-            if (absentCount < 0) absentCount = 0;
+            AttendanceSummary.Row row = AttendanceSummary.of(dbHelper, currentSubjectId).row(record.getStudentId());
+            if (row == null) return;
+            lateCount = lateSessions(row, computeStartTimeWindow());
+            onTimeCount = row.attended - lateCount;
+            totalSessions = row.total;
+            excusedCount = row.excused();
+            absentCount = row.absent();
         }
 
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_student_attendance_stats, null);
@@ -1625,29 +1402,34 @@ public class AttendanceManagementActivity extends AppCompatActivity {
                 .show();
     }
 
-    /** Ai trong lớp chưa có lượt điểm danh nào hôm nay, kể cả khi chưa ai điểm danh. */
     private void showMissingToday() {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
         String today = today();
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        String slot = AttendanceRecorder.currentSlot(db, currentSubjectId, DatabaseHelper.dateKey(today), new java.util.Date());
+        AttendanceSummary summary = AttendanceSummary.load(db, currentSubjectId, today, today);
+        String label = today + slot.substring(8);
+        if (summary.ignoredDays.contains(label)) {
+            AppNotice.makeText(this, "Ca này đã bị loại khỏi thống kê", Toast.LENGTH_LONG).show();
+            return;
+        }
         StringBuilder names = new StringBuilder();
         int count = 0;
-        try (Cursor cursor = dbHelper.getAbsentStudents(currentSubjectId, today, today)) {
-            while (cursor.moveToNext()) {
-                names.append("\n• ").append(cursor.getString(1)).append(" (").append(cursor.getString(0)).append(')');
-                count++;
-            }
+        for (AttendanceSummary.Row row : summary.rows) {
+            if (!row.eligible(label) || row.firstTimes.containsKey(slot) || row.excusedDays.containsKey(label)) continue;
+            names.append("\n• ").append(row.fullName).append(" (").append(row.studentId).append(')');
+            count++;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Chưa điểm danh ngày " + today)
+                .setTitle("Chưa điểm danh · " + label)
                 .setMessage(count == 0 ? "Không còn sinh viên nào" : count + " sinh viên:" + names)
-                .setPositiveButton("Đóng", null)
-                .show();
+                .setPositiveButton("Đóng", null).show();
     }
 
     private void showExportModeDialog() {
         if (!ensureReportAccess()) return;
         String todayOrSelectedDate = (singleDaySelectedDate != null) ? singleDaySelectedDate :
-                new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
+                today();
 
         CharSequence[] options = new CharSequence[]{
                 "Xuất theo ngày (" + todayOrSelectedDate + ")",
@@ -1688,7 +1470,7 @@ public class AttendanceManagementActivity extends AppCompatActivity {
             fileName = "DiemDanh_" + currentSubjectId + "_KiHoc_" + rangeSafe + ".csv";
         } else {
             String exportDate = (singleDaySelectedDate != null) ? singleDaySelectedDate :
-                    new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
+                    today();
             fileName = "DiemDanh_" + currentSubjectId + "_Ngay_" + sanitizeDateForFileName(exportDate) + ".csv";
         }
 
@@ -1702,21 +1484,6 @@ public class AttendanceManagementActivity extends AppCompatActivity {
 
     private void writeLine(OutputStream fos, String line) throws IOException {
         fos.write((line + "\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    }
-
-    private String getStudentEmail(String studentId) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        String email = null;
-        try (Cursor c = db.rawQuery(
-                "SELECT " + DatabaseHelper.COL_EMAIL + " FROM " + DatabaseHelper.TABLE_STUDENTS +
-                        " WHERE " + DatabaseHelper.COL_STUDENT_ID + " = ?",
-                new String[]{studentId}
-        )) {
-            if (c.moveToFirst()) {
-                email = c.getString(0);
-            }
-        }
-        return email;
     }
 
     private boolean ensureReportAccess() {
@@ -1758,53 +1525,12 @@ public class AttendanceManagementActivity extends AppCompatActivity {
     private void writeDayModeCsv(OutputStream fos) throws IOException {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         String exportDate = (singleDaySelectedDate != null) ? singleDaySelectedDate :
-                new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Calendar.getInstance().getTime());
+                today();
 
-        String[] timeWindow = computeStartTimeWindow();
-        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
-
-        List<String[]> rows = new ArrayList<>();
-        Set<String> seenIds = new HashSet<>();
-
-        try (Cursor checkinCursor = db.rawQuery(
-                "SELECT s." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME +
-                        ", s." + DatabaseHelper.COL_EMAIL + ", h." + DatabaseHelper.COL_CHECKIN_TIME +
-                        " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON h." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND "
-                        + DatabaseHelper.sqlDateKey("h." + DatabaseHelper.COL_CHECKIN_DATE) + " = ?",
-                new String[]{currentSubjectId, DatabaseHelper.dateKey(exportDate)}
-        )) {
-            if (checkinCursor.moveToFirst()) {
-                do {
-                    String sid = checkinCursor.getString(0);
-                    rows.add(new String[]{sid, checkinCursor.getString(1), checkinCursor.getString(2), checkinCursor.getString(3)});
-                    seenIds.add(sid);
-                } while (checkinCursor.moveToNext());
-            }
-        }
-
-        Cursor absentCursor = dbHelper.getAbsentStudents(currentSubjectId, exportDate, exportDate);
-        if (absentCursor != null) {
-            if (absentCursor.moveToFirst()) {
-                do {
-                    String sid = absentCursor.getString(0);
-                    if (!seenIds.contains(sid)) {
-                        String name = absentCursor.getString(1);
-                        String email = getStudentEmail(sid);
-                        rows.add(new String[]{sid, name, email, null});
-                        seenIds.add(sid);
-                    }
-                } while (absentCursor.moveToNext());
-            }
-            absentCursor.close();
-        }
-
-        Collections.sort(rows, (a, b) -> {
-            String n1 = a[1] != null ? a[1] : "";
-            String n2 = b[1] != null ? b[1] : "";
-            return n1.compareToIgnoreCase(n2);
-        });
+        AttendanceSummary summary = AttendanceSummary.load(db, currentSubjectId, exportDate, exportDate);
+        List<AttendanceRecord> records = dayRecords(summary);
+        Map<String, String> emails = new HashMap<>();
+        for (AttendanceSummary.Row row : summary.rows) emails.put(row.studentId, row.email);
 
         fos.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
 
@@ -1815,26 +1541,16 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         writeLine(fos, joinCsv("Ngày điểm danh: " + exportDate));
         writeLine(fos, "");
 
-        writeLine(fos, joinCsv("Mã Sinh Viên", "Họ Tên", "Email", "Trạng Thái", "Giờ Điểm Danh"));
-
-        for (String[] r : rows) {
-            String sid = r[0] != null ? r[0] : "-";
-            String name = r[1] != null ? r[1] : "-";
-            String email = r[2] != null ? r[2] : "";
-            String time = r[3];
-
-            String status;
-            String timeDisplay;
-            if (time == null) {
-                status = isExcused(excused, sid, exportDate) ? "Vắng có phép" : "Vắng mặt";
-                timeDisplay = "-";
-            } else {
-                String st = classifyCheckinStatus(time, timeWindow[0], timeWindow[1]);
-                status = AttendanceRecord.STATUS_LATE.equals(st) ? "Đi muộn" : "Đúng giờ";
-                timeDisplay = time;
-            }
-
-            writeLine(fos, joinCsv(sid, name, email, status, timeDisplay));
+        boolean shifts = !records.isEmpty() && !records.get(0).getShift().isEmpty();
+        String header = joinCsv("Mã Sinh Viên", "Họ Tên", "Email", "Trạng Thái", "Giờ Điểm Danh");
+        writeLine(fos, shifts ? header + ";Ca học" : header);
+        for (AttendanceRecord record : records) {
+            String time = record.getCheckinTime();
+            String status = AttendanceRecord.STATUS_EXCUSED.equals(record.getStatus()) ? "Vắng có phép" :
+                    STATUS_NAMES[java.util.Arrays.asList(STATUSES).indexOf(record.getStatus())];
+            String line = joinCsv(record.getStudentId(), record.getFullName(), emails.get(record.getStudentId()),
+                    status, time == null ? "-" : time);
+            writeLine(fos, shifts ? line + ";" + record.getShift() : line);
         }
     }
 
@@ -1844,43 +1560,10 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         String semStart = (range != null) ? range[0] : null;
         String semEnd = (range != null) ? range[1] : null;
 
-        List<String[]> enrolledStudents = new ArrayList<>();
-        try (Cursor enrollCursor = db.rawQuery(
-                "SELECT e." + DatabaseHelper.COL_STUDENT_ID + ", s." + DatabaseHelper.COL_FULL_NAME + ", s." + DatabaseHelper.COL_EMAIL +
-                        " FROM " + DatabaseHelper.TABLE_ENROLLMENTS + " e" +
-                        " JOIN " + DatabaseHelper.TABLE_STUDENTS + " s ON e." + DatabaseHelper.COL_STUDENT_ID + " = s." + DatabaseHelper.COL_STUDENT_ID +
-                        " WHERE s.deleted_at IS NULL AND e." + DatabaseHelper.COL_SUBJECT_ID + " = ?" +
-                        " ORDER BY s." + DatabaseHelper.COL_FULL_NAME + " ASC",
-                new String[]{currentSubjectId}
-        )) {
-            if (enrollCursor.moveToFirst()) {
-                do {
-                    enrolledStudents.add(new String[]{enrollCursor.getString(0), enrollCursor.getString(1), enrollCursor.getString(2)});
-                } while (enrollCursor.moveToNext());
-            }
-        }
-
-        Set<String> uniqueSessionDates = new LinkedHashSet<>();
-        try (Cursor dateCursor = db.rawQuery(
-                "SELECT DISTINCT " + DatabaseHelper.COL_CHECKIN_DATE +
-                        " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY +
-                        " WHERE " + DatabaseHelper.COL_SUBJECT_ID + " = ?",
-                new String[]{currentSubjectId}
-        )) {
-            if (dateCursor.moveToFirst()) {
-                do {
-                    String d = dateCursor.getString(0);
-                    if (isDateInRange(d, semStart, semEnd)) {
-                        uniqueSessionDates.add(DatabaseHelper.dateKey(d));
-                    }
-                } while (dateCursor.moveToNext());
-            }
-        }
-
-        uniqueSessionDates.removeAll(AttendanceAdjustments.ignoredDays(db, currentSubjectId));
-        Map<String, Map<String, String>> excused = AttendanceAdjustments.excused(db, currentSubjectId);
-        List<String> sessionDates = new ArrayList<>(uniqueSessionDates);
-        Collections.sort(sessionDates);
+        AttendanceSummary summary = AttendanceSummary.load(db, currentSubjectId, semStart, semEnd);
+        List<AttendanceSummary.Row> enrolledStudents = new ArrayList<>(summary.rows);
+        Collections.sort(enrolledStudents, (a, b) -> a.fullName.compareToIgnoreCase(b.fullName));
+        List<String> sessionDates = summary.sessionDays;
 
         String[] timeWindow = computeStartTimeWindow();
 
@@ -1896,65 +1579,21 @@ public class AttendanceManagementActivity extends AppCompatActivity {
         writeLine(fos, joinCsv(semesterLabel));
         writeLine(fos, "");
 
-        if (sessionDates.isEmpty()) {
-            writeLine(fos, joinCsv("Mã Sinh Viên", "Họ Tên", "Email"));
-            for (String[] st : enrolledStudents) {
-                writeLine(fos, joinCsv(st[0], st[1], st[2] != null ? st[2] : ""));
+        List<String> header = new ArrayList<>();
+        Collections.addAll(header, "Mã Sinh Viên", "Họ Tên", "Email");
+        header.addAll(sessionDates);
+        writeLine(fos, joinCsv(header.toArray(new String[0])));
+        for (AttendanceSummary.Row row : enrolledStudents) {
+            List<String> values = new ArrayList<>();
+            Collections.addAll(values, row.studentId, row.fullName, row.email);
+            for (String label : sessionDates) {
+                String key = AttendanceAdjustments.key(label);
+                String time = row.firstTimes.get(key);
+                if (!row.eligible(label)) values.add("Chưa ghi danh");
+                else if (time == null) values.add(row.excusedDays.containsKey(label) ? "Vắng có phép" : "Vắng mặt");
+                else values.add(time + " - " + (isLate(key, time, timeWindow) ? "Đi muộn" : "Đúng giờ"));
             }
-            return;
-        }
-
-        List<String> headerCols = new ArrayList<>();
-        headerCols.add("Mã Sinh Viên");
-        headerCols.add("Họ Tên");
-        headerCols.add("Email");
-        for (String key : sessionDates) {
-            headerCols.add(key.matches("[0-9]{8}")
-                    ? key.substring(6, 8) + "/" + key.substring(4, 6) + "/" + key.substring(0, 4)
-                    : key);
-        }
-        writeLine(fos, joinCsv(headerCols.toArray(new String[0])));
-
-        for (String[] st : enrolledStudents) {
-            String sid = st[0];
-            String name = st[1];
-            String email = st[2] != null ? st[2] : "";
-
-            Map<String, String> dateToTime = new HashMap<>();
-            try (Cursor checkinCursor = db.rawQuery(
-                    "SELECT " + DatabaseHelper.COL_CHECKIN_DATE + ", " + DatabaseHelper.COL_CHECKIN_TIME +
-                            " FROM " + DatabaseHelper.TABLE_CHECKIN_HISTORY + " h" +
-                            " WHERE " + DatabaseHelper.firstCheckinsForSubject("h") + " AND h." + DatabaseHelper.COL_STUDENT_ID + " = ?",
-                    new String[]{currentSubjectId, sid}
-            )) {
-                if (checkinCursor.moveToFirst()) {
-                    do {
-                        String d = checkinCursor.getString(0);
-                        String t = checkinCursor.getString(1);
-                        if (isDateInRange(d, semStart, semEnd)) {
-                            dateToTime.put(DatabaseHelper.dateKey(d), t);
-                        }
-                    } while (checkinCursor.moveToNext());
-                }
-            }
-
-            List<String> rowCols = new ArrayList<>();
-            rowCols.add(sid);
-            rowCols.add(name);
-            rowCols.add(email);
-
-            for (String date : sessionDates) {
-                String time = dateToTime.get(date);
-                if (time == null) {
-                    rowCols.add(isExcused(excused, sid, date) ? "Vắng có phép" : "Vắng mặt");
-                } else {
-                    String status = classifyCheckinStatus(time, timeWindow[0], timeWindow[1]);
-                    String statusLabel = AttendanceRecord.STATUS_LATE.equals(status) ? "Đi muộn" : "Đúng giờ";
-                    rowCols.add(time + " - " + statusLabel);
-                }
-            }
-
-            writeLine(fos, joinCsv(rowCols.toArray(new String[0])));
+            writeLine(fos, joinCsv(values.toArray(new String[0])));
         }
     }
 

@@ -152,6 +152,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        tour.restore(savedInstanceState);
         setContentView(R.layout.activity_main);
         for (int heading : new int[]{R.id.homeScope, R.id.homeQuick}) {
             androidx.core.view.ViewCompat.setAccessibilityHeading(findViewById(heading), true);
@@ -179,9 +180,7 @@ public class MainActivity extends AppCompatActivity {
         darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
         darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
                 IrisApplication.setDarkModeEnabled(this, enabled));
-        androidx.appcompat.widget.SwitchCompat speak = findViewById(R.id.switchSpeakName);
-        speak.setChecked(NameSpeaker.enabled(this));
-        speak.setOnCheckedChangeListener((button, enabled) -> NameSpeaker.setEnabled(this, enabled));
+
         if (getSupportFragmentManager().findFragmentByTag("subjects_tab") == null) {
             getSupportFragmentManager().beginTransaction()
                     .add(R.id.tabCourses, new SubjectListFragment(), "subjects_tab")
@@ -203,13 +202,25 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null && AppShortcuts.NEXT_CLASS.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
             schedulePanel.openNextWhenReady();
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
-        findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, currentUserRole));
+        findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, currentUserRole, () -> offerTour(true)));
         findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
 
         dashboard = new androidx.lifecycle.ViewModelProvider(this).get(DashboardViewModel.class);
         dashboard.initialize(getApplicationContext());
         dashboard.state().observe(this, snapshot -> {
+            TextView stats = findViewById(R.id.dashboardSummary);
+            stats.setVisibility(snapshot == null ? View.GONE : View.VISIBLE);
+            if (snapshot != null) {
+                String text = snapshot.subjects + " môn đang diễn ra · " + snapshot.students + " SV đang học"
+                        + (snapshot.global ? " / " + snapshot.totalStudents + " SV toàn trường" : "");
+                if (snapshot.online) {
+                    text += "\nDữ liệu trên máy · " + (snapshot.lastSync <= 0 ? "Chưa đồng bộ"
+                            : "Đồng bộ lúc " + android.text.format.DateFormat.format("HH:mm dd/MM/yyyy", snapshot.lastSync));
+                    if (snapshot.sessions == null) text += "\nChưa tải được thống kê phiên từ máy chủ";
+                }
+                stats.setText(text);
+            }
             HomeAttention.show(this, findViewById(R.id.homeAttention), snapshot, this::openMenuActivity,
                     () -> dashboard.refresh());
         });
@@ -220,11 +231,12 @@ public class MainActivity extends AppCompatActivity {
             menuActionState = MenuActionState.AUTHENTICATING_ADMIN;
         }
 
-        checkFirstLoginAndShowDialog();
+        if (savedInstanceState == null || savedInstanceState.getBoolean("setup_prompt_open"))
+            checkFirstLoginAndShowDialog();
         new Thread(() -> {
             try {
                 dbHelper.hashPlaintextCheckinPasswords();
-                dbHelper.repairEnrollmentStatus();
+                // Membership changes require an explicit enrollment, including legacy inactive rows.
             } catch (RuntimeException failure) {
                 Log.w("MainActivity", "Could not hash old check-in passwords", failure);
             }
@@ -362,6 +374,8 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    private AlertDialog firstLoginPrompt;
+
     private void checkFirstLoginAndShowDialog() {
         if (dbHelper.isFirstLogin(currentUserEmail)) {
             String title, message;
@@ -378,7 +392,7 @@ public class MainActivity extends AppCompatActivity {
                         "Để đảm bảo bảo mật và sử dụng đầy đủ tính năng.";
             }
 
-            new AlertDialog.Builder(this)
+            firstLoginPrompt = new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setMessage(message)
                     .setCancelable(false)
@@ -430,7 +444,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Cập nhật lối tắt theo quyền thực tế của tài khoản. */
     private void bindManagement() {
-        findViewById(R.id.dashboardSummary).setVisibility(View.GONE);
+
         boolean global = "SUPER_ADMIN".equals(currentUserRole);
         cardQuanLyAdmin.setVisibility(global && AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
                 ? View.VISIBLE : View.GONE);
@@ -518,6 +532,8 @@ public class MainActivity extends AppCompatActivity {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
         outState.putInt("selected_tab", selectedTab);
         outState.putBoolean("tab_me", selectedTab == 2);
+        outState.putBoolean("setup_prompt_open", firstLoginPrompt != null && firstLoginPrompt.isShowing());
+        tour.save(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -1152,6 +1168,7 @@ public class MainActivity extends AppCompatActivity {
             int vis = state.visible ? View.VISIBLE : View.GONE;
             if (cardDuyetKhuonMat != null) cardDuyetKhuonMat.setVisibility(vis);
             if (openFaceReview != null) openFaceReview.setVisibility(vis);
+            findViewById(R.id.meAttendanceTitle).setVisibility(vis);
             String summary = state.summaryText();
             if (homeFaceReviewHint != null) homeFaceReviewHint.setText(summary);
             if (meFaceReviewHint != null) meFaceReviewHint.setText(summary);
@@ -1191,8 +1208,24 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private final RoleGuide.Tour tour = new RoleGuide.Tour();
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) offerTour(false);
+    }
+
+    private void offerTour(boolean replay) {
+        if (firstLoginPrompt != null && firstLoginPrompt.isShowing()) return;
+        if (dbHelper == null || adminDeviceCredentialPending) return;
+        Bundle id = ExistingStudentEnrollmentRepository.identity(this);
+        tour.offer(this, currentUserRole, id.getBoolean("serverMode") ? id.getString("server") : "local",
+                currentUserEmail, replay);
+    }
+
     @Override
     protected void onDestroy() {
+        tour.destroy();
         stopRealtimeNotificationPolling();
         faceReviewTracker.cancel();
         if (schedulePanel != null) schedulePanel.close();

@@ -15,6 +15,20 @@ public final class StudentRepository {
         return database.studentDao().getById(id);
     }
 
+    // A withdrawn membership still owns the composite key. Reactivate it in place so
+    // the student's retained history and the sync identity of the enrollment survive.
+    private boolean activate(String studentId, String subjectId) {
+        androidx.sqlite.db.SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("enrollment_status", "Enrolled");
+        if (sql.update("enrollments", SQLiteDatabase.CONFLICT_ABORT, values,
+                "student_id=? AND subject_id=? AND enrollment_status IS NOT 'Enrolled'",
+                new Object[]{studentId, subjectId}) > 0) return true;
+        values.put("student_id", studentId);
+        values.put("subject_id", subjectId);
+        return sql.insert("enrollments", SQLiteDatabase.CONFLICT_IGNORE, values) != -1;
+    }
+
     @WorkerThread public boolean enrollExisting(String studentId, String subjectId) {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             if (subjectId == null || subjectId.trim().isEmpty()) return false;
@@ -25,12 +39,7 @@ public final class StudentRepository {
                 if (student == null || student.deletedAt != null)
                     throw new IllegalArgumentException("Sinh viên không tồn tại");
                 com.iritech.irissample.ScheduleConflictGuard.enrollment(database.getOpenHelper().getWritableDatabase(), studentId, subjectId);
-                ContentValues values = new ContentValues();
-                values.put("student_id", studentId);
-                values.put("subject_id", subjectId);
-                values.put("enrollment_status", "Enrolled");
-                boolean added = database.getOpenHelper().getWritableDatabase().insert(
-                        "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values) != -1;
+                boolean added = activate(studentId, subjectId);
                 if (added) audit(com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_ENROLL,
                         studentId, subjectId);
                 return added;
@@ -117,13 +126,7 @@ public final class StudentRepository {
                             input.studentId, subjectId);
                 if (!edit && subjectId != null && !subjectId.trim().isEmpty()) {
                     com.iritech.irissample.ScheduleConflictGuard.enrollment(database.getOpenHelper().getWritableDatabase(), input.studentId, subjectId);
-                    ContentValues values = new ContentValues();
-                    values.put("student_id", input.studentId);
-                    values.put("subject_id", subjectId);
-                    values.put("enrollment_status", "Enrolled");
-                    // IGNORE only an already existing enrollment; FK/other errors still fail the transaction.
-                    if (database.getOpenHelper().getWritableDatabase().insert(
-                            "enrollments", SQLiteDatabase.CONFLICT_IGNORE, values) != -1)
+                    if (activate(input.studentId, subjectId))
                         audit(com.iritech.irissample.TransactionalOperationAudit.Action.STUDENT_ENROLL,
                                 input.studentId, subjectId);
                 }

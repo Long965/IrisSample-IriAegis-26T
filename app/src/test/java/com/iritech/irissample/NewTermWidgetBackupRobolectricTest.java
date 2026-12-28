@@ -102,6 +102,14 @@ public class NewTermWidgetBackupRobolectricTest {
         assertEquals(0, count("SELECT COUNT(*) FROM enrollments WHERE subject_id='K2' AND student_id='GONE'"));
     }
 
+    @Test public void copyAndPreviewExcludeStudentsWhoLeft() {
+        db.execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled' WHERE student_id='B'");
+        assertEquals(1, helper.countActiveEnrollments("CNTT-101"));
+        helper.openNewTerm("CNTT-101", "K2", "04/01/2027", "30/04/2027", true);
+        assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE subject_id='K2'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE subject_id='K2' AND student_id='A'"));
+    }
+
     @Test public void badInputNeverLeavesAPartialClass() {
         assertEquals("IllegalArgumentException", refused("cntt-101", "04/01/2027", "30/04/2027", false));
         assertEquals("IllegalArgumentException", refused("có dấu", "04/01/2027", "30/04/2027", false));

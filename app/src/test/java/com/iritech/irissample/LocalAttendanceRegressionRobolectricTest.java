@@ -33,7 +33,7 @@ public class LocalAttendanceRegressionRobolectricTest {
         db.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,password,role,full_name) VALUES('A',?,'unused','SUPER_ADMIN','QA')", new Object[]{EMAIL});
         db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name) VALUES('M','Math')");
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('S','Student')");
-        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S','M')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S','M','Enrolled')");
         AccessPolicy.signIn(EMAIL);
     }
     @After public void cleanup() {
@@ -65,7 +65,7 @@ public class LocalAttendanceRegressionRobolectricTest {
             set(activity, "pendingLocalStudentId", "S");
             activity.onActivityResult(1002, Activity.RESULT_OK, matched("S")); drain(activity, "attendanceWorker");
             assertEquals(0, rows());
-            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S','M')");
+            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S','M','Enrolled')");
             AccessPolicy.signOut();
             set(activity, "pendingLocalStudentId", "S");
             activity.onActivityResult(1002, Activity.RESULT_OK, matched("S")); drain(activity, "attendanceWorker");
