@@ -16,9 +16,17 @@ final class ServerSessionCoordinator {
 
     /** Ảnh/khuôn mặt trên máy mà máy chủ chưa từng xác nhận đã có. */
     private static boolean hasUnverifiedMedia(Context context, AndroidSyncPrefs prefs) {
-        if (prefs.isFaceSyncPrepared() && prefs.isPhotoSyncPrepared()) return false;
-        try (Cursor c = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
-                "SELECT 1 FROM students WHERE embedding IS NOT NULL OR photo_path IS NOT NULL LIMIT 1", null)) {
+        android.database.sqlite.SQLiteDatabase db = DatabaseHelper.getInstance(context).getReadableDatabase();
+        // Legacy sync preparation cannot prove that an isolated R50 or MBF512 vector was uploaded.
+        boolean r50 = android.database.DatabaseUtils.longForQuery(db,
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='face_embeddings_r50'", null) > 0;
+        String isolated = "(s.embedding_512 IS NOT NULL" + (r50
+                ? " OR EXISTS (SELECT 1 FROM face_embeddings_r50 r WHERE r.user_type='students' AND r.entity_id=s.student_id)"
+                : "") + ") AND NULLIF(s.photo_path,'') IS NULL AND s.embedding IS NULL";
+        String legacy = prefs.isFaceSyncPrepared() && prefs.isPhotoSyncPrepared()
+                ? "" : " OR s.embedding IS NOT NULL OR NULLIF(s.photo_path,'') IS NOT NULL";
+        try (Cursor c = db.rawQuery("SELECT 1 FROM students s WHERE s.deleted_at IS NULL AND (("
+                + isolated + ")" + legacy + ") LIMIT 1", null)) {
             return c.moveToFirst();
         }
     }

@@ -11,6 +11,16 @@ public class ReportJobTest {
         return new JsonParser().parse(s).getAsJsonObject();
     }
 
+    @Test public void requiresPositiveSmtpConfirmationForEachRecipient() {
+        String response = "{'status':'finished','result':{'smtp_status':'sent','sent_count':2,'recipient_count':2}}";
+        org.junit.Assert.assertTrue(ReportJob.delivered(json(response), 2));
+        org.junit.Assert.assertFalse(ReportJob.delivered(json(response), 3));
+        org.junit.Assert.assertFalse(ReportJob.delivered(json(response.replace("'sent'", "'partial'")), 2));
+        org.junit.Assert.assertFalse(ReportJob.delivered(json(response.replace("'sent'", "'simulated_no_smtp_config'")), 2));
+        org.junit.Assert.assertFalse(ReportJob.delivered(json("{'status':'finished'}"), 2));
+        org.junit.Assert.assertFalse(ReportJob.delivered(null, 1));
+    }
+
     @Test public void readsJobIdFromAcceptedReply() {
         assertEquals("abc", ReportJob.jobId(json("{\"job_id\":\"abc\",\"status\":\"queued\",\"message\":\"ok\"}")));
         assertEquals("", ReportJob.jobId(json("{}")));

@@ -151,6 +151,18 @@ public class TeacherToolsRobolectricTest {
         assertEquals(1, new AttendancePdf("", "", "", "", "", new String[]{""}, new int[]{1}, new ArrayList<>()).pages());
     }
 
+    @Test public void ignoredMorningDoesNotHideTheAfternoonReport() {
+        String day = today();
+        String key = DatabaseHelper.dateKey(day);
+        checkin("A", day);
+        db.execSQL("INSERT INTO local_class_sessions VALUES('OWN',?,1,'test')", new Object[]{key + " 13:00"});
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES('B','OWN',?,'14:00:00')",
+                new Object[]{day});
+        assertEquals(2, AutoReport.recorded(context, "OWN", day).size());
+        AttendanceAdjustments.setIgnored(context, "OWN", day, true);
+        assertEquals(java.util.Collections.singleton(key + " 13:00"), AutoReport.recorded(context, "OWN", day));
+    }
+
     @Test public void autoReportNeedsConsentServerAndASuperAdminAndSkipsEmptyDays() {
         String day = today();
         checkin("A", day);

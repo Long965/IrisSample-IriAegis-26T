@@ -14,6 +14,7 @@ interface StudentSelfApi {
     @PATCH("api/v1/student/me") Call<ProfileResponse> updateContact(@Body Contact contact);
     @GET("api/v1/student/me/courses") Call<CoursePage> courses(@Query("offset") int offset);
     @GET("api/v1/student/me/history") Call<HistoryPage> history(@Query("offset") int offset, @Query("subject_id") String subjectId);
+    @retrofit2.http.Headers("X-Attendance-Basis: recorded")
     @GET("api/v1/student/me/attendance-summary") Call<Summary> summary();
     @POST("api/v1/student/me/change-password") Call<Void> changePassword(@Body Passwords passwords);
 
@@ -38,7 +39,8 @@ interface StudentSelfApi {
     class Summary { String student_id; List<CourseSummary> items; }
     class CourseSummary {
         String subject_id, subject_name;
-        Integer total_sessions, present_count, absent_count;
+        Integer total_sessions, present_count, absent_count, excused_count;
+        Double absence_rate;
         Double attendance_rate;
     }
 }

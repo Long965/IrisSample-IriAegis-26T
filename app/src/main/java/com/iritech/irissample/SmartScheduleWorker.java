@@ -15,9 +15,11 @@ public class SmartScheduleWorker extends Worker {
     public SmartScheduleWorker(@NonNull Context c,@NonNull WorkerParameters p){super(c,p);}
     static boolean eligible(Context c,Data data,long now){
         String scope=data.getString("scope");
-        if(scope==null||!scope.equals(SmartScheduleReminders.scope(c))||!SmartScheduleReminders.enabled(c,scope))return false;
+        if(scope==null||!scope.equals(SmartScheduleReminders.scope(c)))return false;
         String kind=data.getString("kind");if(!"before".equals(kind)&&!"end".equals(kind))return false;
         long start=data.getLong("start",0),end=data.getLong("end",0);boolean before="before".equals(kind);
+        if (!SmartScheduleReminders.enabled(c,scope)
+                && (before || !AutoReport.enabled(c,data.getString("subject")))) return false;
         int lead=data.getInt("lead",SmartScheduleReminders.DEFAULT_LEAD);
         if(before&&lead!=SmartScheduleReminders.lead(c))return false; // planned with an older lead time
         long when=before?start-lead*SmartSchedulePlanner.MINUTE:end;
@@ -41,7 +43,11 @@ public class SmartScheduleWorker extends Worker {
             // Doze may delay work. Never emit an obsolete or excessively late reminder.
             if(!eligible(c,getInputData(),now)||!scope.equals(SmartScheduleReminders.scope(c)))return Result.success();
             String subject=getInputData().getString("subject");
-            String report=before?"":AutoReport.sendAfterClass(c,subject,start);
+            AutoReport.Outcome delivery = before ? new AutoReport.Outcome() : AutoReport.sendAfterClass(c, subject, start);
+            if (delivery.retry && getRunAttemptCount() < 2 && scope.equals(SmartScheduleReminders.scope(c)))
+                return Result.retry();
+            String report = delivery.message;
+            if (!SmartScheduleReminders.enabled(c,scope)) return Result.success();
             if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return Result.success();
             NotificationManager manager=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
             SmartScheduleReminders.channel(c);

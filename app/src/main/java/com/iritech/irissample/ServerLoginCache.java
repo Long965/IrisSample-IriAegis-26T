@@ -26,11 +26,18 @@ final class ServerLoginCache {
                     }
                 }
             }
-            try (Cursor c = db.rawQuery("SELECT 1 FROM sync_outbox WHERE table_name='admin' "
-                    + "AND status IN ('PENDING','FAILED') AND uuid IN "
-                    + "(SELECT uuid FROM admin WHERE admin_id=? OR email=?) LIMIT 1",
+            try (Cursor c = db.rawQuery("SELECT admin_id,email,role,uuid FROM admin WHERE (admin_id=? OR email=?) AND uuid IN (SELECT uuid FROM sync_outbox WHERE table_name='admin' "
+                    + "AND status IN ('PENDING','FAILED'))",
                     new String[]{admin.adminId, admin.email})) {
-                if (c.moveToFirst()) throw new IllegalStateException("Unsent account changes");
+                if (c.moveToFirst()) {
+                    // A verified owner can reopen the session to flush a profile edit.
+                    // Leave the entire local row and its pending payload untouched.
+                    if (admin.adminId.equals(previous) && admin.adminId.equals(c.getString(0))
+                            && admin.email.equalsIgnoreCase(c.getString(1)) && admin.role.equals(c.getString(2))
+                            && (admin.uuid == null || admin.uuid.isEmpty() || admin.uuid.equals(c.getString(3)))
+                            && !c.moveToNext()) return;
+                    throw new IllegalStateException("Unsent account changes");
+                }
             }
             ContentValues values = new ContentValues();
             values.put("email", admin.email);

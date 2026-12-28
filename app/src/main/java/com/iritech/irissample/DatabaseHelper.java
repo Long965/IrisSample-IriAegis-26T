@@ -251,6 +251,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             AttendanceExceptionRepository.install(db);
             AttendanceAdjustments.install(db);
             SpotCheckStore.install(db);
+            AttendanceArchive.install(db);
             // Also applies to deletions received during sync or from demo cleanup.
             db.execSQL("CREATE TRIGGER IF NOT EXISTS clear_class_notes AFTER DELETE ON subjects BEGIN "
                     + "DELETE FROM local_join_dates WHERE subject_id=OLD.subject_id; "
@@ -472,7 +473,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
     }
 
-    /** Drop the cache and cursor belonging to the previous PostgreSQL server. */
+    /** Called inside each sync pull transaction after course and enrollment upserts. */
+    public void restoreAttendanceArchive(SQLiteDatabase db) {
+        AttendanceArchive.restore(context, db);
+    }
+
     public void clearServerCache() {
         synchronized (com.iritech.irissample.DatabaseWriteLock.class) {
             ImageCache.clear();
@@ -480,6 +485,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.beginTransaction();
             try {
                 db.execSQL("UPDATE sync_state SET is_suppressed=1 WHERE id=1");
+                AttendanceArchive.save(context, db);
                 for (String table : new String[]{
                         TABLE_EMAIL_RECIPIENTS, TABLE_CHECKIN_HISTORY, TABLE_ENROLLMENTS,
                         TABLE_STUDENTS, TABLE_SUBJECTS, TABLE_ADMIN}) {

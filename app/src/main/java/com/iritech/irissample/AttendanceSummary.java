@@ -124,13 +124,12 @@ final class AttendanceSummary {
         try (Cursor c = db.rawQuery("SELECT student_id,day FROM local_join_dates WHERE subject_id=?", new String[]{subjectId})) {
             while (c.moveToNext()) joined.put(c.getString(0), c.getString(1));
         }
-        java.util.TreeSet<String> starts = new java.util.TreeSet<>();
+        ShiftClock shifts = new ShiftClock(db, subjectId);
         try (Cursor c = db.rawQuery("SELECT day FROM local_class_sessions WHERE subject_id=?", new String[]{subjectId})) {
             while (c.moveToNext()) {
                 String slot = c.getString(0);
                 String date = slot.substring(0, 8);
                 if (start != null && (date.compareTo(start) < 0 || date.compareTo(end) > 0)) continue;
-                starts.add(slot);
                 if (ignored.contains(slot)) ignoredHere.add(slot);
                 else sessions.add(slot);
             }
@@ -144,10 +143,8 @@ final class AttendanceSummary {
                 if (start != null && (day.compareTo(start) < 0 || day.compareTo(end) > 0)) continue;
                 String time = cursor.getString(2);
                 if (time == null) time = "";
-                if (time.length() >= 5) {
-                    String slot = starts.floor(day + " " + time.substring(0, 5));
-                    if (slot != null && slot.startsWith(day)) day = slot;
-                }
+                String date = day;
+                day = shifts.slot(date, time);
                 if (ignored.contains(day)) {
                     ignoredHere.add(day);
                     continue;
@@ -155,12 +152,19 @@ final class AttendanceSummary {
                 sessions.add(day);
                 Map<String, String> days = daysByStudent.get(cursor.getString(0));
                 if (days == null) daysByStudent.put(cursor.getString(0), days = new HashMap<>());
-                if (!days.containsKey(day) || time.compareTo(days.get(day)) < 0) days.put(day, time);
+                if (!days.containsKey(day) || shifts.rank(date, time).compareTo(shifts.rank(date, days.get(day))) < 0) days.put(day, time);
             }
         }
 
         List<String> ordered = new ArrayList<>(sessions);
-        Collections.sort(ordered);
+        java.util.Comparator<String> chronological = (a, b) -> {
+            String left = a.length() == 8 ? a : shifts.rank(a.substring(0, 8), a.substring(9));
+            String right = b.length() == 8 ? b : shifts.rank(b.substring(0, 8), b.substring(9));
+            return left.compareTo(right);
+        };
+        Collections.sort(ordered, chronological);
+        List<String> excluded = new ArrayList<>(ignoredHere);
+        Collections.sort(excluded, chronological);
         List<Row> rows = new ArrayList<>();
         try (Cursor cursor = db.rawQuery("SELECT s.student_id, s.full_name, s.email FROM enrollments e "
                 + "JOIN students s ON s.student_id = e.student_id WHERE e.subject_id=? AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL",
@@ -190,7 +194,7 @@ final class AttendanceSummary {
         }
         Collections.sort(rows, (a, b) -> a.absent() != b.absent()
                 ? Integer.compare(b.absent(), a.absent()) : a.fullName.compareToIgnoreCase(b.fullName));
-        return new AttendanceSummary(displayAll(ordered), displayAll(ignoredHere), rows);
+        return new AttendanceSummary(displayAll(ordered), displayAll(excluded), rows);
     }
 
     /** Tổng hợp theo đúng học kì của môn. */
@@ -201,10 +205,8 @@ final class AttendanceSummary {
     }
 
     private static List<String> displayAll(java.util.Collection<String> keys) {
-        List<String> sorted = new ArrayList<>(keys);
-        Collections.sort(sorted);
         List<String> result = new ArrayList<>();
-        for (String key : sorted) result.add(display(key));
+        for (String key : keys) result.add(display(key));
         return result;
     }
 

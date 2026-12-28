@@ -29,7 +29,18 @@ final class SmartScheduleReminders {
         }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
     static String email(Context c) { return AccessPolicy.email()!=null?AccessPolicy.email():c.getSharedPreferences("login_session",Context.MODE_PRIVATE).getString("email",null); }
-    static boolean enabled(Context c,String scope) { return scope!=null && c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean(scope,false); }
+    // The preference survives sign-in. Queued work still belongs to one login epoch.
+    private static String preference(Context c) {
+        com.iritech.irissample.sync.data.AndroidSyncPrefs p =
+                new com.iritech.irissample.sync.data.AndroidSyncPrefs(c);
+        return "enabled:" + (p.isServerMode() ? p.getServerUrl() + "\n" + p.getServerAccountId() : "local")
+                + "\n" + email(c);
+    }
+    static boolean enabled(Context c,String scope) {
+        if (scope == null || !scope.equals(scope(c))) return false;
+        SharedPreferences settings = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return settings.getBoolean(preference(c), settings.getBoolean(scope, false));
+    }
     static void channel(Context c) {
         if(android.os.Build.VERSION.SDK_INT>=26)((android.app.NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE))
                 .createNotificationChannel(new android.app.NotificationChannel(CHANNEL,c.getString(R.string.schedule_title),android.app.NotificationManager.IMPORTANCE_DEFAULT));
@@ -53,24 +64,28 @@ final class SmartScheduleReminders {
         WorkManager.getInstance(c.getApplicationContext()).cancelAllWorkByTag(TAG);
         refresh(c);
     }
-    static void enable(Context c,boolean enabled) {
+    static void remember(Context c,boolean enabled) {
         String scope=scope(c); if(scope==null) throw new SecurityException();
-        c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(scope,enabled).apply();
+        c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(preference(c),enabled).remove(scope).apply();
+    }
+    static void enable(Context c,boolean enabled) {
+        remember(c,enabled);
         if(enabled) { channel(c); refresh(c); } // Old scoped work rechecks preference and occurrence at execution.
     }
     static void refresh(Context c) {
-        String scope=scope(c); if(!enabled(c,scope)) return;
+        String scope=scope(c); if(scope==null || !enabled(c,scope) && !AutoReport.anyEnabled(c)) return;
         WorkManager wm=WorkManager.getInstance(c.getApplicationContext());
         wm.enqueueUniquePeriodicWork(TAG+"-planner",ExistingPeriodicWorkPolicy.KEEP,
                 new PeriodicWorkRequest.Builder(SmartScheduleWorker.class,6,TimeUnit.HOURS).build());
         wm.enqueueUniqueWork(TAG+"-refresh",ExistingWorkPolicy.KEEP,new OneTimeWorkRequest.Builder(SmartScheduleWorker.class).build());
     }
     static void plan(Context c) {
-        String scope=scope(c); if(!enabled(c,scope)) return;
+        String scope=scope(c); if(scope==null || !enabled(c,scope) && !AutoReport.anyEnabled(c)) return;
         long now=System.currentTimeMillis();
         int lead=lead(c);
         List<SmartSchedulePlanner.Occurrence> rows=SmartSchedulePlanner.upcoming(SmartScheduleRepository.courses(c,email(c)),now,2);
         for(SmartSchedulePlanner.Occurrence row:rows) for(String kind:new String[]{"before","end"}) {
+            if (!enabled(c,scope) && ("before".equals(kind) || !AutoReport.enabled(c,row.course.id))) continue;
             long when="before".equals(kind)?row.start-lead*SmartSchedulePlanner.MINUTE:row.end;
             if(when<=now) continue;
             Data data=new Data.Builder().putString("scope",scope).putString("subject",row.course.id).putLong("start",row.start).putLong("end",row.end).putString("kind",kind).putInt("lead",lead).build();

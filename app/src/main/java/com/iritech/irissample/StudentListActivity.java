@@ -656,7 +656,6 @@ public class StudentListActivity extends AppCompatActivity {
         updateCheckinButton();
         if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
             onlineRequest.clearFeedback();
-            reloadStudents(currentSubjectId);
             CheckinFeedback.success(this);
             showAttendanceSuccess(state.studentId, state.checkinTime, state.checkinDate,
                     ServerFaceRequest.ALREADY.equals(state.message));
@@ -1013,11 +1012,8 @@ public class StudentListActivity extends AppCompatActivity {
         if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.ATTENDANCE, currentSubjectId)) return;
         if (currentSubjectId == null || currentSubjectId.isEmpty()) return;
         Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-        SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
-        timeFormat.setTimeZone(calendar.getTimeZone());
         dateFormat.setTimeZone(calendar.getTimeZone());
-        String currentTime = timeFormat.format(calendar.getTime());
         String currentDate = dateFormat.format(calendar.getTime());
 
         // FIX: Chốt chặn an toàn - không cho ghi điểm danh trùng trong cùng ca/môn học
@@ -1038,13 +1034,13 @@ public class StudentListActivity extends AppCompatActivity {
         final String subjectId = currentSubjectId;
         attendanceWorker.execute(() -> {
             try {
-                boolean recorded = AttendanceRecorder.record(this, studentId, subjectId);
-                if (recorded) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
+                AttendanceRecorder.Receipt receipt = AttendanceRecorder.recordReceipt(this, studentId, subjectId);
+                if (receipt != null) com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(this);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    if (recorded) {
+                    if (receipt != null) {
                         CheckinFeedback.success(this);
-                        showAttendanceSuccess(studentId, currentTime, currentDate);
+                        showAttendanceSuccess(studentId, receipt.time, receipt.date);
                         applyFilters();
                     } else {
                         CheckinFeedback.failure(this);

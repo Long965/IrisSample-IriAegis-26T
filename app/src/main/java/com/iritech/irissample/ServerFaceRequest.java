@@ -113,15 +113,21 @@ public final class ServerFaceRequest extends AndroidViewModel {
                     || data.get("created").getAsBoolean() == duplicate
                     || data.get("already_checked_in").getAsBoolean() != duplicate) return null;
             String id = data.get("student_id").getAsString().trim();
-            String date = data.get("checkin_date").getAsString();
+            String date = isoDate(data.get("checkin_date").getAsString());
             String time = data.get("checkin_time").getAsString();
             if (id.isEmpty() || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
-                    || !time.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}")) return null;
+                    || !time.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2})?")) return null;
             return new State(Phase.SUCCESS, duplicate ? ALREADY : CHECKIN_SUCCESS, id, time,
                     date.substring(8) + "/" + date.substring(5,7) + "/" + date.substring(0,4));
         } catch (RuntimeException malformed) {
             return null;
         }
+    }
+
+    private static String isoDate(String date) {
+        if (date != null && date.matches("[0-9]{2}/[0-9]{2}/[0-9]{4}"))
+            return date.substring(6) + "-" + date.substring(3,5) + "-" + date.substring(0,2);
+        return date;
     }
 
     static final String ALREADY = "Đã điểm danh trước đó";
@@ -131,14 +137,14 @@ public final class ServerFaceRequest extends AndroidViewModel {
         TimeZone vietnam = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
         SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
-        SimpleDateFormat displayDateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
         dateFormat.setTimeZone(vietnam);
         timeFormat.setTimeZone(vietnam);
-        displayDateFormat.setTimeZone(vietnam);
-        String date = dateFormat.format(now);
+        String slot = AttendanceRecorder.currentSlot(DatabaseHelper.getInstance(getApplication()).getReadableDatabase(),
+                subjectId, dateFormat.format(now).replace("-", ""), now);
+        String date = slot.substring(0,4) + "-" + slot.substring(4,6) + "-" + slot.substring(6,8);
         String time = timeFormat.format(now);
-        // One check-in per student, subject and day, including retries with a new photo.
-        String key = "attendance:" + studentId.length() + ":" + studentId + subjectId + ":" + date;
+        // Preserve legacy UUIDs for the first class and separate additional shifts.
+        String key = "attendance:" + studentId.length() + ":" + studentId + subjectId + ":" + date + slot.substring(8);
         String uuid = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
         this.<CheckinFaceResponse>submit(photo, true,
                 (repository, callback) -> repository.checkinFaceOnline(
@@ -146,11 +152,11 @@ public final class ServerFaceRequest extends AndroidViewModel {
                 response -> checkinError(response, studentId),
                 null, response -> {
                     if (response == null || !response.consistentWith(studentId, subjectId)) return null;
-                    String originalDate = response.getCheckinDate();
+                    String originalDate = isoDate(response.getCheckinDate());
                     String originalTime = response.getCheckinTime();
                     if (!response.isDuplicate() && originalDate == null && originalTime == null) {
                         // Legacy matched-only replies have no server receipt.
-                        return new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, displayDateFormat.format(now));
+                        return new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, AttendanceRecorder.displayDay(slot));
                     }
                     if (originalDate == null || originalTime == null
                             || !originalDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")

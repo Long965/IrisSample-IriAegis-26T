@@ -618,4 +618,67 @@ public class ServerLoginRobolectricTest {
         }
     }
 
+
+    @Test public void restoreNotesOnlyForSameServerOwnerAndSubjectUuid() {
+        android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+        prefs.setServerAccountId("OWNER");
+        String original = prefs.getServerUrl();
+        db.applyRemote(() -> {
+            sql.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid) VALUES('A','Course','original')");
+            sql.execSQL("INSERT INTO local_attendance_plan VALUES('A',15)");
+        });
+        db.clearServerCache();
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(sql,"local_attendance_plan"));
+        db.applyRemote(() -> sql.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid) VALUES('A','Course','original')"));
+        prefs.setServerAccountId("OTHER");
+        db.applyRemote(() -> db.restoreAttendanceArchive(sql));
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(sql,"local_attendance_plan"));
+        prefs.setServerAccountId("OWNER");
+        prefs.setServerUrl("http://127.0.0.1:2/");
+        db.applyRemote(() -> db.restoreAttendanceArchive(sql));
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(sql,"local_attendance_plan"));
+        prefs.setServerUrl(original);
+        db.applyRemote(() -> {
+            sql.execSQL("UPDATE subjects SET uuid='different'");
+            db.restoreAttendanceArchive(sql);
+        });
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(sql,"local_attendance_plan"));
+        db.applyRemote(() -> {
+            sql.execSQL("UPDATE subjects SET uuid='original'");
+            db.restoreAttendanceArchive(sql);
+        });
+        assertEquals(15, android.database.DatabaseUtils.longForQuery(sql,"SELECT sessions FROM local_attendance_plan",null));
+        assertEquals(0, android.database.DatabaseUtils.queryNumEntries(sql,AttendanceArchive.TABLE));
+    }
+
+    @Test public void verifiedOwnerCanRecoverWithoutOverwritingPendingProfile() {
+        prefs.setServerAccountId("REMOTE");
+        db.getWritableDatabase().execSQL("INSERT INTO admin(admin_id,email,full_name,role) VALUES('REMOTE',?,'Edited','ADMIN')",new Object[]{EMAIL});
+        MeResponse.AdminInfo admin = new MeResponse.AdminInfo();
+        admin.adminId = "REMOTE"; admin.email = EMAIL; admin.fullName = "Old"; admin.role = "ADMIN";
+        assertTrue(ServerSessionCoordinator.login(RuntimeEnvironment.getApplication(), admin, SECRET,
+                "new-access", "new-refresh", () -> true));
+        assertEquals("Edited", android.database.DatabaseUtils.stringForQuery(db.getReadableDatabase(),
+                "SELECT full_name FROM admin WHERE admin_id='REMOTE'", null));
+        assertEquals(1, new SQLiteSyncRepository(RuntimeEnvironment.getApplication()).getPendingCount());
+    }
+
+    @Test public void isolatedR50ReferenceRequiresConfirmationBeforeSwitch() {
+        prefs.setServerAccountId("OTHER"); prefs.clearAuthSession();
+        android.database.sqlite.SQLiteDatabase sql = db.getWritableDatabase();
+        com.iritech.irissample.database.face.R50Schema.ensure(sql::execSQL);
+        db.applyRemote(() -> {
+            sql.execSQL("INSERT INTO students(student_id,full_name) VALUES('S','Synthetic')");
+            sql.execSQL("INSERT INTO face_embeddings_r50(entity_id,user_type,embedding_blob,updated_at) VALUES('S','students',zeroblob(2048),1)");
+        });
+        MeResponse.AdminInfo admin = new MeResponse.AdminInfo();
+        admin.adminId = "REMOTE"; admin.email = EMAIL; admin.fullName = "Old"; admin.role = "ADMIN";
+        try {
+            ServerSessionCoordinator.login(RuntimeEnvironment.getApplication(), admin, SECRET,
+                    "new-access", "new-refresh", () -> true);
+            fail("R50 reference must not be silently deleted");
+        } catch (ServerSessionCoordinator.UnverifiedMedia expected) {
+            assertEquals(1, studentCount());
+        }
+    }
 }

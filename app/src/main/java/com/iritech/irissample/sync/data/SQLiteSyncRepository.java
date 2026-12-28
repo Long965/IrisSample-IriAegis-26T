@@ -566,6 +566,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                     com.iritech.irissample.SyncVersionStore.remember(db, change);
                 }
 
+                dbHelper.restoreAttendanceArchive(db);
                 // Lưu last_seq trong cùng transaction
                 ContentValues meta = new ContentValues();
                 meta.put("meta_key", "last_seq");

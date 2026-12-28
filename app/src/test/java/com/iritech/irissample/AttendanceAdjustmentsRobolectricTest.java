@@ -149,4 +149,25 @@ public class AttendanceAdjustmentsRobolectricTest {
         assertEquals(4, summary().row("B").total);
         assertThrows(IllegalArgumentException.class, () -> AttendanceAdjustments.key("31/02/2026"));
     }
+
+    @Test public void mergingShiftMovesChecksAndPreservesCompletedDraws() {
+        db.execSQL("UPDATE subjects SET semester_start_date='01/10/2026',semester_end_date='31/10/2026'");
+        AttendanceAdjustments.addSession(context, "OWN", "04/10/2026 13:00");
+        db.execSQL("INSERT INTO local_spot_checks VALUES "
+                + "('OWN','20261004','A','PRESENT','MANUAL',1,'QA'),"
+                + "('OWN','20261004 13:00','A','PENDING','',2,'QA'),"
+                + "('OWN','20261004 13:00','B','MISSING','MANUAL',3,'QA')");
+        AttendanceAdjustments.mergeShift(context, "OWN", "04/10/2026 13:00");
+        AttendanceAdjustments.addSession(context, "OWN", "04/10/2026 13:00");
+        try (android.database.Cursor rows = db.rawQuery(
+                "SELECT day,result FROM local_spot_checks WHERE subject_id='OWN' ORDER BY student_id", null)) {
+            assertEquals(2, rows.getCount());
+            assertTrue(rows.moveToFirst());
+            assertEquals("20261004", rows.getString(0));
+            assertEquals("PRESENT", rows.getString(1));
+            assertTrue(rows.moveToNext());
+            assertEquals("20261004", rows.getString(0));
+            assertEquals("MISSING", rows.getString(1));
+        }
+    }
 }

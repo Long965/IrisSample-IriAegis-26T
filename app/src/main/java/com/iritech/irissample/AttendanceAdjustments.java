@@ -181,11 +181,27 @@ final class AttendanceAdjustments {
                     throw new IllegalArgumentException("Ca không còn tồn tại");
                 db.delete("local_attendance_ignored_days", "subject_id=? AND day=?", args);
                 db.delete("local_attendance_excused", "subject_id=? AND day=?", args);
+                moveChecks(db, subjectId, slot);
                 db.setTransactionSuccessful();
             } finally {
                 db.endTransaction();
             }
         }
+    }
+
+    static void moveChecks(SQLiteDatabase db, String subjectId, String slot) {
+        String[] args = {subjectId, slot};
+        String previous = new ShiftClock(db, subjectId).previous(slot);
+        // Keep a completed check over a pending draw. For ties keep the latest check.
+        db.execSQL("INSERT OR REPLACE INTO local_spot_checks "
+                + "(subject_id,day,student_id,result,method,checked_at,checked_by) "
+                + "SELECT c.subject_id,?,c.student_id,c.result,c.method,c.checked_at,c.checked_by "
+                + "FROM local_spot_checks c LEFT JOIN local_spot_checks p ON p.subject_id=c.subject_id "
+                + "AND p.student_id=c.student_id AND p.day=? WHERE c.subject_id=? AND c.day=? AND "
+                + "(p.student_id IS NULL OR (c.result!='PENDING' AND p.result='PENDING') "
+                + "OR ((c.result='PENDING')=(p.result='PENDING') AND c.checked_at>=p.checked_at))",
+                new Object[]{previous, previous, subjectId, slot});
+        db.delete("local_spot_checks", "subject_id=? AND day=?", args);
     }
 
     static void addSession(Context context, String subjectId, String label) {
@@ -201,7 +217,7 @@ final class AttendanceAdjustments {
                 throw new IllegalArgumentException("Ngày nằm ngoài học kỳ");
             java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("yyyyMMdd HH:mm", java.util.Locale.ROOT);
             clock.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-            if (session.compareTo(clock.format(new java.util.Date())) > 0)
+            if (new ShiftClock(db, subjectId).wallTime(session).compareTo(clock.format(new java.util.Date())) > 0)
                 throw new IllegalArgumentException("Chưa đến giờ học");
             AttendanceSummary current = AttendanceSummary.of(DatabaseHelper.getInstance(context), subjectId);
             if (current.sessionDays.contains(label) || current.ignoredDays.contains(label))

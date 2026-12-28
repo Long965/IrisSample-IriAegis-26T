@@ -142,7 +142,20 @@ public class BackupRestoreHelper {
             tempZip = new File(context.getCacheDir(), "temp_backup.zip");
             try (SQLiteDatabase snapshot = SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
                 snapshot.beginTransaction();
-                try { createBackupZip(dbFile, avatarFiles, tempZip, identity); }
+                try {
+                    if (AttendanceArchive.exists(snapshot) && android.database.DatabaseUtils.longForQuery(
+                            snapshot, "SELECT COUNT(*) FROM " + AttendanceArchive.TABLE, null) > 0) {
+                        File clean = File.createTempFile("attendance_export_", ".db", context.getCacheDir());
+                        try {
+                            copyFile(dbFile, clean);
+                            try (SQLiteDatabase copy = SQLiteDatabase.openDatabase(clean.getPath(), null, SQLiteDatabase.OPEN_READWRITE)) {
+                                copy.delete(AttendanceArchive.TABLE, null, null);
+                                copy.execSQL("VACUUM");
+                            }
+                            createBackupZip(clean, avatarFiles, tempZip, identity);
+                        } finally { SQLiteDatabase.deleteDatabase(clean); }
+                    } else createBackupZip(dbFile, avatarFiles, tempZip, identity);
+                }
                 finally { snapshot.endTransaction(); }
             }
             
@@ -303,6 +316,10 @@ public class BackupRestoreHelper {
                 File avatarDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
                 if (avatarDir != null) updatePhotoPathsAfterRestore(dbFile, avatarDir);
                 try (DatabaseHelper restoredHelper = new DatabaseHelper(context)) {
+                    try (SQLiteDatabase old = previous.isFile()
+                            ? SQLiteDatabase.openDatabase(previous.getPath(), null, SQLiteDatabase.OPEN_READONLY) : null) {
+                        AttendanceArchive.retainOnRestore(old, restoredHelper.getWritableDatabase());
+                    }
                     if (prefs.isServerMode()) {
                         // A server snapshot is a cache. Never replay old rows over server tombstones.
                         restoredHelper.setLastSeq(0);
