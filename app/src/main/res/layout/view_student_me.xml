@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-    android:orientation="vertical" android:background="@color/iris_ink">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:fillViewport="true" android:background="@color/iris_ink">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
     <include android:id="@+id/studentMePerson" layout="@layout/view_iris_person" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:background="@drawable/iris_sheet" android:paddingTop="6dp"
         android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter"
         android:paddingBottom="@dimen/ui_gutter">
@@ -29,3 +31,4 @@
         android:textSize="12sp" android:textColor="@color/home_muted" />
     </LinearLayout>
 </LinearLayout>
+</ScrollView>

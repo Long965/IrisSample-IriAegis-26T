@@ -52,6 +52,7 @@ public class StudentRosterExportRobolectricTest {
             db.getWritableDatabase().insertOrThrow("students", null, row);
             ContentValues enrollment = new ContentValues();
             enrollment.put("student_id", id); enrollment.put("subject_id", i < 23 ? "A" : "B");
+            enrollment.put("enrollment_status", "Enrolled");
             db.getWritableDatabase().insertOrThrow("enrollments", null, enrollment);
         }
     }

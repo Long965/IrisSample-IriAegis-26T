@@ -33,12 +33,25 @@ def test_published_contract_matches_flask_and_android(monkeypatch):
     android = server.parent.parent / "app/src/main/java/com/iritech/irissample"
     if not android.is_dir():  # The standalone backend container only mounts /app and /docs.
         return
+    # These two multipart operations are hosted by Project_HKDN, not the bundled Flask server.
+    remote = yaml.safe_load(Path(__file__).with_name("project_hkdn_face.yml").read_text())
+    remote_calls = {(path, verb.upper()) for path, entry in remote.items() for verb in entry}
+    seen_remote = set()
     for file in ["sync/api/SyncApiService.java", "auth/AuthApi.java", "network/ApiService.java"]:
         calls = re.findall(r'@(?:retrofit2\.http\.)?(GET|PUT|POST|DELETE)\("([^"]+)"', (android / file).read_text())
         assert calls
         for method, url in calls:
             path = "/" + url.removeprefix("api/v1/").split("?")[0]
-            assert (path, method) in operations
+            if (path, method) in remote_calls:
+                declaration = (android / file).read_text().split('@' + method + '("' + url + '")', 1)[1].split(";", 1)[0]
+                assert "MultipartBody.Part" in declaration
+                for field in remote[path][method.lower()]["multipart/form-data"]:
+                    if field != "image":
+                        assert f'Part("{field}")' in declaration
+                seen_remote.add((path, method))
+            else:
+                assert (path, method) in operations
+    assert seen_remote == remote_calls
 
 
 @pytest.fixture

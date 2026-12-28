@@ -1,0 +1,10 @@
+# Multipart request contract extracted from trungkhanh253/Project_HKDN
+# docs/openapi.yml @ 3a1312f22e83726d97c1965db5969db6daf3f24f
+/attendance/face/identify:
+  post:
+    multipart/form-data:
+    - subject_id
+/auth/face-verify:
+  post:
+    multipart/form-data:
+    - image
