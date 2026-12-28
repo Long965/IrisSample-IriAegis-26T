@@ -381,6 +381,19 @@ def crop_expanded_face_2_7x(img_bgr: np.ndarray, bx: float, by: float, bw: float
     return cropped if cropped.size > 0 else img_bgr
 
 
+def is_valid_normalized_bbox(bx: float, by: float, bw: float, bh: float) -> bool:
+    """Kiểm tra tọa độ bbox chuẩn hóa [0..1] hợp lệ (cho phép sai số biên nhẹ từ MediaPipe)."""
+    if not all(math.isfinite(v) for v in (bx, by, bw, bh)):
+        return False
+    if bw <= 0.0 or bh <= 0.0 or bw > 1.5 or bh > 1.5:
+        return False
+    if bx < -0.5 or by < -0.5 or bx >= 1.0 or by >= 1.0:
+        return False
+    if (bx + bw) <= 0.0 or (by + bh) <= 0.0:
+        return False
+    return True
+
+
 def extract_face_core_rgb(img_bgr: np.ndarray, bx: float, by: float, bw: float, bh: float) -> Tuple[float, float, float]:
     h, w, _ = img_bgr.shape
     x1 = int(max(0, (bx + 0.22 * bw) * w))
@@ -671,6 +684,180 @@ async def create_liveness_challenge(entity_id: Optional[str] = None):
         "ttl": CHALLENGE_TTL_SECONDS,
         "colors": colors,
     }
+
+
+@app.post("/api/v1/liveness/verify-flash")
+async def verify_liveness_flash(
+        challenge_token: Optional[str] = Form(None),
+        bbox_x: float = Form(0.25),
+        bbox_y: float = Form(0.20),
+        bbox_w: float = Form(0.50),
+        bbox_h: float = Form(0.60),
+        baseline_file: UploadFile = File(...),
+        flash_files: List[UploadFile] = File(default=[]),
+        red_flash_file: Optional[UploadFile] = File(None),
+        blue_flash_file: Optional[UploadFile] = File(None),
+):
+    """
+    Xác thực Liveness độc lập không phụ thuộc Database (dành cho Web tích hợp trực tiếp):
+    Chỉ kiểm tra Challenge Token 1 lần + Flash 12 màu + MiniVision Anti-Spoofing.
+    """
+    # 1. Kiểm tra Challenge Token dùng 1 lần (Chặn Postman / Replay Attack)
+    token_key = (challenge_token or "").strip()
+    challenge = ACTIVE_CHALLENGES.get(token_key)
+    now_ts = time.time()
+    if not challenge or challenge["used"] or (now_ts - challenge["created_at"] > CHALLENGE_TTL_SECONDS):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "is_live": False,
+                "message": "Phiên xác thực không hợp lệ hoặc đã hết hạn (Chặn Replay/Direct API)!",
+            },
+        )
+    if now_ts - challenge["created_at"] < 1.2:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "is_live": False,
+                "message": "Thời gian hoàn thành quá nhanh (nghi ngờ gọi API tự động)!",
+            },
+        )
+    challenge["used"] = True
+
+    if not is_valid_normalized_bbox(bbox_x, bbox_y, bbox_w, bbox_h):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "is_live": False,
+                "message": "Tọa độ bbox không hợp lệ (yêu cầu chuẩn hóa trong miền [0..1])!",
+            },
+        )
+
+    expected_colors: List[Dict[str, Any]] = challenge.get("colors") or []
+    uploaded_flash = flash_files if flash_files else [f for f in (red_flash_file, blue_flash_file) if f is not None]
+
+    try:
+        img_base = decode_image(await baseline_file.read())
+    except ValueError as ve:
+        return JSONResponse(status_code=400, content={"success": False, "is_live": False, "message": str(ve)})
+
+    if not expected_colors or len(uploaded_flash) != len(expected_colors):
+        msg = f"Số lượng khung hình Flash không khớp phiên Challenge ({len(uploaded_flash)}/{len(expected_colors)})!"
+        return JSONResponse(status_code=400, content={"success": False, "is_live": False, "message": msg})
+
+    try:
+        flash_imgs = [decode_image(await f.read()) for f in uploaded_flash]
+    except ValueError as ve:
+        return JSONResponse(status_code=400, content={"success": False, "is_live": False, "message": str(ve)})
+
+    base_h, base_w = img_base.shape[:2]
+    if base_h < 16 or base_w < 16:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "is_live": False, "message": "Kích thước ảnh quá nhỏ (tối thiểu 16x16 pixel)!"},
+        )
+
+    # 2. Chặn luồng ảnh tĩnh / đóng băng giữa các khung hình
+    prev_img = img_base
+    for img_f in flash_imgs:
+        if img_base.shape != img_f.shape or prev_img.shape != img_f.shape:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "is_live": False, "message": "Kích thước khung hình không đồng nhất trong phiên Flash!"},
+            )
+        if float(np.mean(cv2.absdiff(img_base, img_f))) < 0.5:
+            return JSONResponse(
+                status_code=200,
+                content={"success": False, "is_live": False, "message": "Phát hiện luồng ảnh tĩnh / lặp khung hình giả lập!"},
+            )
+        if float(np.mean(cv2.absdiff(prev_img, img_f))) < 0.35:
+            return JSONResponse(
+                status_code=200,
+                content={"success": False, "is_live": False, "message": "Phát hiện khung hình bị đóng băng giữa các nhịp Flash!"},
+            )
+        prev_img = img_f
+
+    # 3. Kiểm tra Flash 12 màu (đối chiếu biến thiên màu mặt vs phông nền)
+    rgb_base_face = extract_face_core_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    rgb_base_bg = extract_background_rgb(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    flash_samples = [
+        (
+            color_cfg,
+            extract_face_core_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+            extract_background_rgb(img_f, bbox_x, bbox_y, bbox_w, bbox_h),
+        )
+        for color_cfg, img_f in zip(expected_colors, flash_imgs)
+    ]
+    flash_passed, shift_score, flash_msg = evaluate_multicolor_flash_cycle(rgb_base_face, rgb_base_bg, flash_samples)
+
+    # 4. Kiểm tra MiniVision Anti-Spoofing (TFLite) trên vùng mặt mở rộng 2.7x
+    if not anti_spoof_helper.is_model_loaded:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "is_live": False,
+                "model_loaded": False,
+                "message": "Mô hình MiniVision Anti-Spoofing chưa sẵn sàng trên Server!",
+                "metrics": {
+                    "shift_score": shift_score,
+                    "flash_passed": flash_passed,
+                    "colors_checked": len(expected_colors),
+                },
+            },
+        )
+
+    expanded_crop = crop_expanded_face_2_7x(img_base, bbox_x, bbox_y, bbox_w, bbox_h)
+    anti_spoof_res = await asyncio.to_thread(anti_spoof_helper.classify_face, expanded_crop)
+
+    metrics = {
+        "real_score": round(anti_spoof_res.real_score, 3),
+        "spoof_score": round(anti_spoof_res.spoof_score, 3),
+        "shift_score": shift_score,
+        "flash_passed": flash_passed,
+        "anti_spoof_passed": anti_spoof_res.is_real,
+        "anti_spoof_threshold": anti_spoof_helper.REAL_THRESHOLD,
+        "colors_checked": len(expected_colors),
+    }
+
+    if not flash_passed:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "success": False,
+                "is_live": False,
+                "model_loaded": True,
+                "message": flash_msg,
+                "metrics": metrics,
+            },
+        )
+
+    if not anti_spoof_res.is_real:
+        msg = f"Phát hiện video/ảnh giả mạo! (MiniVision Score: {anti_spoof_res.spoof_score:.2f})"
+        return JSONResponse(
+            status_code=200,
+            content={
+                "success": False,
+                "is_live": False,
+                "model_loaded": True,
+                "message": msg,
+                "metrics": metrics,
+            },
+        )
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "success": True,
+            "is_live": True,
+            "model_loaded": True,
+            "message": "✅ Xác thực Liveness thành công!",
+            "metrics": metrics,
+        },
+    )
 
 
 @app.post("/api/v1/log-client-fail")

@@ -11,7 +11,7 @@ Tài liệu này hướng dẫn các nhóm khác (ví dụ **Nhóm 5** hoặc nh
 
 ```text
 liveness_backend/
-├── main.py                      # GET /api/v1/liveness/challenge & POST /api/v1/verify-liveness
+├── main.py                      # GET /api/v1/liveness/challenge, POST /api/v1/liveness/verify-flash & POST /api/v1/verify-liveness
 ├── core/
 │   └── tflite_models.py         # AntiSpoofHelper, FaceMatchHelper, SpoofObjectDetectorHelper
 ├── templates/
@@ -95,6 +95,44 @@ liveness_backend/
 | `400` | Sai số lượng ảnh `flash_files` | `Số lượng khung hình Flash không khớp phiên Challenge (2/3)!` |
 | `400` | Ảnh `baseline` và `flash_i` khác độ phân giải | `Kích thước khung hình không đồng nhất trong phiên Flash!` |
 | `200` (`success: false`) | Ảnh tĩnh / freeze / vật thể lạ / Flash không đạt / độ chói > 240 / giả lập nền | Xem trường `message`. |
+
+---
+
+### 2.3. Xác thực Liveness độc lập (không qua DB): `POST /api/v1/liveness/verify-flash`
+
+Dành cho Web Frontend quản lý tài khoản trên hệ CSDL riêng và chỉ cần gọi Backend xác thực **Challenge Token + Flash 12 màu + MiniVision Anti-Spoofing** (không tra cứu `attendance.db`, không yêu cầu ảnh mẫu đăng ký, không chạy so khớp MobileFaceNet 1:1 và không ghi `liveness_logs`).
+
+* **Bước 1:** Gọi `GET /api/v1/liveness/challenge` (không cần truyền `entity_id`).
+* **Bước 2:** Gửi `POST /api/v1/liveness/verify-flash` (`multipart/form-data`, sau tối thiểu `1.2s`):
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :---: | :---: | :--- |
+| `challenge_token` | `string` | Có | UUID nhận từ `/api/v1/liveness/challenge` (dùng 1 lần, hạn `65s`). |
+| `bbox_x`, `bbox_y`, `bbox_w`, `bbox_h` | `float` | Không | Tọa độ khung mặt chuẩn hóa `[0..1]`; mặc định `0.25, 0.20, 0.50, 0.60`. |
+| `baseline_file` | `file` | Có | 1 ảnh chụp trước khi bật màu Flash (`base.jpg`). |
+| `flash_files` | `file[]` | Có | Mảng **3–4 ảnh** gửi lặp cùng key `flash_files`, **đúng thứ tự** `colors` trả về. |
+
+* **Response thành công (`200 OK`):**
+
+```json
+{
+  "success": true,
+  "is_live": true,
+  "model_loaded": true,
+  "message": "✅ Xác thực Liveness thành công!",
+  "metrics": {
+    "real_score": 0.912,
+    "spoof_score": 0.088,
+    "shift_score": 4.2156,
+    "flash_passed": true,
+    "anti_spoof_passed": true,
+    "anti_spoof_threshold": 0.35,
+    "colors_checked": 3
+  }
+}
+```
+
+> **Mã phản hồi:** `403` (token thiếu/sai/hết hạn/dùng lại hoặc gửi `< 1.2s`), `400` (ảnh lỗi, sai số lượng `flash_files`, lệch độ phân giải hoặc `bbox` ngoài chuẩn `[0..1]`), `503` (`model_loaded: false` nếu model MiniVision chưa nạp), `200` (`success: true/false` kèm `metrics`).
 
 ---
 

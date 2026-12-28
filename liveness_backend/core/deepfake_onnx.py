@@ -24,6 +24,7 @@ class DeepfakeResult:
     fake_score: float
     pair_scores: List[float]
     threshold: float
+    model_loaded: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -33,6 +34,7 @@ class DeepfakeResult:
             "threshold": round(float(self.threshold), 4),
             "num_pairs": len(self.pair_scores),
             "pair_scores": [round(float(s), 4) for s in self.pair_scores],
+            "model_loaded": self.model_loaded,
         }
 
 
@@ -146,13 +148,16 @@ class DeepfakeOnnxHelper:
         Đánh giá chuỗi frame (lấy mẫu ~150ms/frame trên Web nên pair_gap=1 tương đương frame_gap_k=4 ở 30 FPS).
         Tổng hợp điểm bằng hybrid_topk_mean.
         """
-        if not self.is_model_loaded or self.session is None or len(frames_bgr) <= pair_gap:
-            return DeepfakeResult(False, False, 0.0, [], self.threshold)
+        if not self.is_model_loaded or self.session is None:
+            return DeepfakeResult(False, False, 0.0, [], self.threshold, model_loaded=False)
+
+        if len(frames_bgr) <= pair_gap:
+            return DeepfakeResult(False, False, 0.0, [], self.threshold, model_loaded=True)
 
         try:
             rgbs = [self._crop_and_preprocess(f, bbox) for f in frames_bgr if f is not None and f.size > 0]
             if len(rgbs) <= pair_gap:
-                return DeepfakeResult(False, False, 0.0, [], self.threshold)
+                return DeepfakeResult(False, False, 0.0, [], self.threshold, model_loaded=True)
 
             pair_scores = [
                 self._predict_pair(rgbs[i], rgbs[i - pair_gap])
@@ -170,7 +175,7 @@ class DeepfakeOnnxHelper:
                 "[Deepfake6ch] pairs=%d, final_score=%.4f (threshold=%.4f) => is_fake=%s",
                 len(pair_scores), final_score, self.threshold, is_fake
             )
-            return DeepfakeResult(is_fake, is_suspicious, final_score, pair_scores, self.threshold)
+            return DeepfakeResult(is_fake, is_suspicious, final_score, pair_scores, self.threshold, model_loaded=True)
         except Exception as e:
             logger.error("Lỗi evaluate_sequence Deepfake ONNX: %s", e)
-            return DeepfakeResult(False, False, 0.0, [], self.threshold)
+            return DeepfakeResult(False, False, 0.0, [], self.threshold, model_loaded=self.is_model_loaded)
