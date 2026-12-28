@@ -228,7 +228,9 @@ public class StudentSelfActivity extends AppCompatActivity {
             if (body == null || body.items == null) throw new IllegalStateException();
             int before = catalog.size();
             for (StudentSelfApi.Course item : body.items) {
-                if (item != null && !blank(item.subject_id)) catalog.putIfAbsent(item.subject_id, item);
+                if (item != null && !blank(item.subject_id) && !catalog.containsKey(item.subject_id)) {
+                    catalog.put(item.subject_id, item);
+                }
             }
             StudentSelfApi.CoursePage visible = selected == null || offset == coursesOffset ? body : selected;
             if (body.has_more) {

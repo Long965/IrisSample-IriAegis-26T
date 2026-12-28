@@ -158,10 +158,12 @@ final class AutoReport {
                 error[0] = null;
                 finished.countDown();
             }
-            @Override public void onError(String message) { finishFailure(message, "FAILED"); }
-            @Override public void onUnknown(String message) { finishFailure(message, "UNKNOWN"); }
-            private void finishFailure(String message, String state) {
-                prefs(context).edit().putString(delivery, state).apply();
+            @Override public void onError(String message) { finishFailure(message, "FAILED", true); }
+            @Override public void onUnknown(String message) { finishFailure(message, "UNKNOWN", false); }
+            private void finishFailure(String message, String state, boolean clearJob) {
+                SharedPreferences.Editor editor = prefs(context).edit().putString(delivery, state);
+                if (clearJob) editor.remove(jobKey);
+                editor.commit();
                 error[0] = message;
                 finished.countDown();
             }

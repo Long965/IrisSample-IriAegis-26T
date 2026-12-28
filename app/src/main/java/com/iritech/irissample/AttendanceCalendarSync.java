@@ -94,7 +94,8 @@ final class AttendanceCalendarSync {
             // edits on the local snapshot that generated it, not on an older acknowledgement.
             String sent = prefs.getString("sent:" + key, null);
             if (sent != null && sent.equals(remote.json().toString())) {
-                base = CalendarFacts.read(new JSONObject(prefs.getString("source:" + key, "{}")));
+                String source = prefs.getString("source:" + key, null);
+                base = source == null ? new CalendarFacts() : CalendarFacts.read(new JSONObject(source));
             }
             List<String> conflicts = new ArrayList<>();
             CalendarFacts merged = CalendarFacts.merge(base, local, remote, conflicts, false);

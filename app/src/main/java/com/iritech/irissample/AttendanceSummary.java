@@ -157,8 +157,11 @@ final class AttendanceSummary {
         }
 
         List<String> ordered = new ArrayList<>(sessions);
-        java.util.Comparator<String> chronological = java.util.Comparator.comparing(value ->
-                value.length() == 8 ? value : shifts.rank(value.substring(0,8), value.substring(9)));
+        java.util.Comparator<String> chronological = (a, b) -> {
+            String left = a.length() == 8 ? a : shifts.rank(a.substring(0, 8), a.substring(9));
+            String right = b.length() == 8 ? b : shifts.rank(b.substring(0, 8), b.substring(9));
+            return left.compareTo(right);
+        };
         Collections.sort(ordered, chronological);
         List<String> excluded = new ArrayList<>(ignoredHere);
         Collections.sort(excluded, chronological);

@@ -113,12 +113,12 @@ public class EmailService {
                 JsonArray selected = new JsonArray();
                 for (String address : selection) selected.add(address);
                 body.add("expected_recipients", selected);
-                if (slot != null) {
+                if (slot != null && slot.length() >= 8) {
                     body.addProperty("session_key", slot);
                     JsonArray boundaries = new JsonArray();
                     try (android.database.Cursor rows = DatabaseHelper.getInstance(appContext).getReadableDatabase()
                             .rawQuery("SELECT day FROM local_class_sessions WHERE subject_id=? AND day LIKE ? ORDER BY day",
-                                    new String[]{subjectId, slot.substring(0,8) + " %"})) {
+                                    new String[]{subjectId, slot.substring(0, 8) + " %"})) {
                         while (rows.moveToNext()) boundaries.add(rows.getString(0));
                     }
                     body.add("session_boundaries", boundaries);

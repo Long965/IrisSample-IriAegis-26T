@@ -79,6 +79,9 @@ final class CalendarFacts {
     }
 
     private static String label(String day) {
-        return day == null ? "Cả kỳ" : day.substring(6) + "/" + day.substring(4,6) + "/" + day.substring(0,4);
+        if (day == null) return "Cả kỳ";
+        return day.length() == 8
+                ? day.substring(6) + "/" + day.substring(4, 6) + "/" + day.substring(0, 4)
+                : day;
     }
 }
