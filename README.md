@@ -1,108 +1,164 @@
-# IriAegis 26T
-
-**Trước khi build Android**, cài Git LFS và chạy `git lfs install`, sau đó chạy `git lfs pull` trong thư mục dự án. Kiểm tra `app/src/main/assets/w600k_r50.onnx` có dung lượng 174.383.860 byte. Nếu chỉ có 134 byte, file vẫn là con trỏ Git LFS.
-
-Ứng dụng Android duy nhất nằm trong `app/`. App này có chế độ Standalone và Server Mode để kết nối backend Nhóm 1; xem [hướng dẫn tích hợp](docs/integration-backend-android.md).
-
-Báo cáo dễ hiểu để gửi hai nhóm: [Báo cáo chi tiết tích hợp Nhóm 1 và Nhóm 2](docs/Bao-cao-chi-tiet-tich-hop-Nhom-1-Nhom-2.docx).
+# IriAegis 26T — Ứng dụng Điểm danh & Quản lý Lớp học Android
 
 <p align="center">
-  <strong>Ứng dụng Android hỗ trợ quản lý lớp học và điểm danh bằng nhận diện khuôn mặt.</strong>
+  <strong>Ứng dụng Android hỗ trợ quản lý lớp học, điểm danh sinh trắc học khuôn mặt (chống giả mạo) & mã QR, hoạt động linh hoạt ở cả chế độ Standalone (offline) và Server Mode (đồng bộ 2 chiều).</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
-  <img src="https://img.shields.io/badge/Language-Java-orange?logo=java" alt="Java">
-  <img src="https://img.shields.io/badge/Android%20SDK-23%2B-34A853" alt="Minimum Android SDK 23">
+  <img src="https://img.shields.io/badge/Language-Java%2017-orange?logo=openjdk&logoColor=white" alt="Java 17">
+  <img src="https://img.shields.io/badge/Min%20SDK-23%20(Android%206.0)-34A853" alt="Min SDK 23">
+  <img src="https://img.shields.io/badge/Target%20SDK-36-1A73E8" alt="Target SDK 36">
   <img src="https://img.shields.io/badge/Version-2.1.0-5865F2" alt="Version 2.1.0">
 </p>
 
-## Giới thiệu
+> [!IMPORTANT]
+> **Yêu cầu bắt buộc trước khi build (Git LFS):**
+> Dự án sử dụng Git LFS cho mô hình nhận diện khuôn mặt. Sau khi clone, chạy:
+> ```bash
+> git lfs install
+> git lfs pull
+> ```
+> Kiểm tra file `app/src/main/assets/w600k_r50.onnx` phải có dung lượng **174.383.860 byte** (~166 MB). Nếu chỉ có ~134 byte nghĩa là bạn chưa tải file thật từ Git LFS.
 
-**IriAegis** là ứng dụng Android phục vụ việc quản lý sinh viên, môn học và hoạt động điểm danh. Ứng dụng kết hợp camera, mô hình nhận diện khuôn mặt và cơ sở dữ liệu trên thiết bị để hỗ trợ ghi nhận điểm danh, kiểm tra khuôn mặt trùng khi đăng ký và quản lý thông tin lớp học.
+---
 
-## Chức năng chính
+## 1. Tổng quan hệ thống
 
-- **Quản lý tài khoản và phân quyền:** đăng nhập, hồ sơ quản trị viên và các vai trò quản trị.
-- **Quản lý sinh viên:** thêm, sửa, tìm kiếm và nhập danh sách từ CSV.
-- **Quản lý môn học:** theo dõi môn học, lịch học và danh sách sinh viên đăng ký.
-- **Điểm danh:** hỗ trợ điểm danh bằng khuôn mặt và chế độ check-in mô phỏng.
-- **Đăng ký khuôn mặt:** chụp ảnh, tạo embedding và kiểm tra khuôn mặt trùng lặp.
-- **Báo cáo:** xem dữ liệu điểm danh, xuất CSV và gửi báo cáo qua email.
-- **Sao lưu và khôi phục:** công cụ backup/restore cơ sở dữ liệu dành cho Super Admin.
-- **Bảo vệ tài khoản:** hỗ trợ xác thực sinh trắc học của thiết bị và luồng đặt lại mật khẩu.
+**IriAegis 26T** là ứng dụng Android của **Nhóm 2**, tích hợp đồng bộ dữ liệu hai chiều với Backend **Nhóm 1** ([Project_HKDN](https://github.com/trungkhanh253/Project_HKDN)).
 
-## Công nghệ
+- **Chế độ Standalone (Offline-first):** Toàn bộ dữ liệu được lưu và xử lý ngay trên thiết bị bằng SQLite + Android Room; phù hợp dùng độc lập không cần máy chủ.
+- **Chế độ Server Mode (Đồng bộ 2 chiều):** Kết nối tới Backend API (JWT Bearer + tự động refresh token) để đồng bộ dữ liệu lớp học, sinh viên, điểm danh, lịch chuyên cần, báo cáo email và khuôn mặt giữa nhiều thiết bị.
+- **Tài liệu tích hợp chi tiết:**
+  - [Hướng dẫn tích hợp Backend & Android](docs/integration-backend-android.md)
+  - [Báo cáo chi tiết tích hợp Nhóm 1 và Nhóm 2](docs/Bao-cao-chi-tiet-tich-hop-Nhom-1-Nhom-2.docx)
+
+---
+
+## 2. Chức năng chính
+
+### Phân quyền 3 vai trò
+- **Super Admin:** Toàn quyền quản lý hệ thống, tài khoản giảng viên/admin, môn học, sinh viên, gửi báo cáo email tự động và sao lưu/khôi phục dữ liệu.
+- **Admin (Giảng viên):** Quản lý môn học được phân công, sinh viên ghi danh, lịch điểm danh, cảnh báo chuyên cần và chấm công lớp học.
+- **Student (Sinh viên):** Giao diện tự phục vụ riêng gồm 3 tab (*Trang chủ*, *Môn học*, *Cá nhân*) để xem lịch học hôm nay, tự điểm danh QR/khuôn mặt và cập nhật thông tin liên hệ.
+
+### Điểm danh & Nhận diện khuôn mặt
+- **Nhận diện khuôn mặt On-Device & Server:** Kết hợp **ML Kit Face Detection**, mô hình **MobileFaceNet (192D / 512D)** và **ResNet50 (`w600k_r50.onnx`)**, kiểm tra trùng lặp khuôn mặt khi đăng ký.
+- **Chống giả mạo (Liveness / Anti-Spoofing):** Kiểm tra ảnh thật, thử thách ánh sáng (flash challenge) và quản lý vòng đời camera an toàn khi chuyển ứng dụng.
+- **Điểm danh QR & Lịch linh hoạt:** Hỗ trợ điểm danh mã QR, nhiều ca học trong cùng một ngày và **ca học qua đêm**.
+
+### Quản lý lớp học, đồng bộ & báo cáo
+- **Đồng bộ 2 chiều (Outbox + CDC):** SQLite Trigger ghi nhận thay đổi tự động vào `sync_outbox`, đồng bộ nền bằng `WorkManager`, phân trang Push/Pull và đối soát lịch chuyên cần (three-way merge + hộp thoại xử lý xung đột ngày ghi danh).
+- **Cảnh báo chuyên cần & Báo cáo Email:** Thống kê chuyên cần theo ca/buổi, biểu đồ trực quan, xuất CSV và gửi báo cáo email tự động sau giờ học qua Backend.
+- **Nhập CSV & Sao lưu mã hóa:** Nhập danh sách sinh viên, môn học, giảng viên từ file CSV; sao lưu và khôi phục database có mã hóa mật khẩu cho Super Admin.
+- **Giao diện thân thiện:** Hỗ trợ **Dark Mode** (`values-night`), cỡ chữ lớn (tới 1.4x) trên màn hình hẹp và hướng dẫn trực quan theo vai trò.
+
+---
+
+## 3. Công nghệ sử dụng
 
 | Thành phần | Công nghệ |
-| --- | --- |
-| Nền tảng | Android, Java 17 |
-| Giao diện | AndroidX, AppCompat, Material Components |
-| Dữ liệu | SQLite và Android Room |
-| Nhận diện khuôn mặt | ML Kit Face Detection, TensorFlow Lite / LiteRT |
-| Biểu đồ | MPAndroidChart |
-| Build | Gradle Wrapper, Android Gradle Plugin |
+| :--- | :--- |
+| **Nền tảng & Ngôn ngữ** | Android (`minSdk 23`, `compileSdk / targetSdk 36`), Java 17 |
+| **Giao diện** | AndroidX, AppCompat, Material Components, MPAndroidChart |
+| **Cơ sở dữ liệu** | SQLite (Triggers + Outbox CDC) & Android Room |
+| **Mạng & Đồng bộ nền** | Retrofit, OkHttp (JWT + `TokenAuthenticator`), Jetpack WorkManager |
+| **AI & Sinh trắc học** | ML Kit Face Detection, TensorFlow Lite / LiteRT, ONNX Runtime (`w600k_r50.onnx`) |
+| **Build & CI/CD** | Gradle Wrapper (AGP `9.0.1`), GitHub Actions (`Android CI/CD`, `Backend headless checks`) |
 
-## Yêu cầu
+---
 
-- Android Studio có hỗ trợ Android Gradle Plugin `9.0.1`.
-- JDK 17.
-- Android SDK 36.
-- Thiết bị hoặc emulator chạy Android 6.0 (API 23) trở lên.
+## 4. Yêu cầu môi trường
 
-## Bắt đầu
+- **Android Studio** hỗ trợ Android Gradle Plugin `9.0.1`.
+- **JDK 17** (khuyến nghị Eclipse Temurin 17).
+- **Android SDK 36** (`platforms;android-36`, `build-tools`).
+- **Git LFS** (để tải mô hình ONNX).
+- Thiết bị Android hoặc Emulator chạy **Android 6.0 (API 23)** trở lên.
 
-### Mở bằng Android Studio
+---
 
-1. Clone repository và mở thư mục dự án bằng Android Studio.
-2. Chờ Gradle Sync hoàn tất và cài đặt các Android SDK được yêu cầu.
-3. Chọn cấu hình `app`, kết nối thiết bị Android hoặc khởi động emulator, rồi nhấn **Run**.
-4. Cấp quyền camera khi ứng dụng yêu cầu để sử dụng các chức năng chụp và nhận diện khuôn mặt.
+## 5. Hướng dẫn cài đặt & Build
 
-### Build APK trên Windows
-
-Mở PowerShell tại thư mục dự án và chạy:
-
-```powershell
-.\gradlew.bat assembleDebug
+### 5.1. Clone mã nguồn
+```bash
+git clone https://github.com/VuDungGL/IrisSample-Android-Team2.git
+cd IrisSample-Android-Team2
+git lfs install
+git lfs pull
 ```
 
-APK debug được tạo tại:
+### 5.2. Mở bằng Android Studio
+1. Mở thư mục dự án bằng Android Studio và chờ **Gradle Sync** hoàn tất.
+2. Chọn cấu hình chạy `app`, kết nối điện thoại thật (bật *USB Debugging*) hoặc Emulator rồi nhấn **Run**.
+3. Cấp quyền Camera và Thông báo khi ứng dụng yêu cầu.
+
+### 5.3. Build APK bằng dòng lệnh
+
+**Build đầy đủ (hỗ trợ cả Emulator & thiết bị thật):**
+```bash
+# Linux / macOS
+./gradlew :app:assembleDebug
+
+# Windows (PowerShell)
+.\gradlew.bat :app:assembleDebug
+```
+
+**Build gọn nhẹ cho điện thoại thật (chỉ đóng gói ABI `arm64-v8a`):**
+```bash
+# Linux / macOS
+./gradlew :app:assembleDebug -PapkAbi=arm64-v8a
+
+# Windows (PowerShell)
+.\gradlew.bat :app:assembleDebug -PapkAbi=arm64-v8a
+```
+
+File APK sau khi build nằm tại:
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## 6. Cấu trúc thư mục
 
 ```text
-app\build\outputs\apk\debug\app-debug.apk
+IrisSample-Android-Team2/
+├── .github/workflows/       # GitHub Actions (android-ci.yml, backend-ci.yml)
+├── app/
+│   ├── schemas/             # Room database schemas
+│   └── src/
+│       ├── main/
+│       │   ├── assets/      # Mô hình AI (MobileFaceNet, w600k_r50.onnx) & tài nguyên
+│       │   ├── java/        # Activity, Sync Engine, Auth, Face AI, Database
+│       │   └── res/         # Layout, Drawable, Dark Mode (values-night)
+│       ├── test/            # Unit tests & Robolectric tests
+│       └── androidTest/     # Instrumented tests trên thiết bị/emulator
+├── backend/                 # Bản chụp & kiểm thử headless phía server
+└── docs/                    # Tài liệu tích hợp, benchmark & báo cáo
 ```
 
-## Cấu trúc dự án
+---
 
-```text
-app/
-├── src/
-│   ├── main/
-│   │   ├── assets/       # Mô hình và tài nguyên đi kèm
-│   │   ├── java/         # Activity, xử lý dữ liệu và nhận diện khuôn mặt
-│   │   └── res/          # Giao diện, hình ảnh và tài nguyên Android
-│   ├── test/             # Unit tests
-│   └── androidTest/      # Instrumented tests
-└── schemas/              # Room database schemas
-```
+## 7. Kiểm thử & Chất lượng mã nguồn
 
-## Lưu ý
+- **Chạy toàn bộ Unit Test & Robolectric Test:**
+  ```bash
+  ./gradlew :app:testDebugUnitTest
+  ```
+- **Chạy kiểm tra Android Lint:**
+  ```bash
+  ./gradlew :app:lintDebug
+  ```
+- **Chạy Instrumented Test trên thiết bị / Emulator:**
+  ```bash
+  ./gradlew :app:connectedDebugAndroidTest
+  ```
 
-- Ứng dụng cần quyền camera cho các luồng chụp ảnh và điểm danh bằng khuôn mặt.
-- Dữ liệu quản lý và điểm danh được lưu bằng cơ sở dữ liệu trên thiết bị. Hãy sao lưu dữ liệu phù hợp trước khi gỡ ứng dụng hoặc xóa dữ liệu ứng dụng.
-- Không đưa thông tin xác thực, khóa ký ứng dụng hoặc dữ liệu cá nhân thật vào commit hay bản build chia sẻ công khai.
+---
 
-## Kiểm thử
+## 8. Lưu ý bảo mật & vận hành
 
-Chạy unit tests:
-
-```powershell
-.\gradlew.bat test
-```
-
-Chạy Android instrumented tests trên thiết bị/emulator:
-
-```powershell
-.\gradlew.bat connectedAndroidTest
-```
+- **Quyền thiết bị:** Ứng dụng cần quyền Camera cho các luồng đăng ký khuôn mặt, chống giả mạo và quét QR điểm danh.
+- **Kết nối mạng:** Bản Debug cho phép HTTP cục bộ để kiểm thử LAN/Emulator; bản Release yêu cầu **HTTPS** và cấu hình khóa ký riêng (`signingConfig`).
+- **Dữ liệu & mật khẩu:** Không commit mật khẩu thật, API key, khóa ký phát hành hoặc dữ liệu sinh viên thật vào repository công khai. Luôn sao lưu database trước khi gỡ cài đặt ứng dụng ở chế độ Standalone.
