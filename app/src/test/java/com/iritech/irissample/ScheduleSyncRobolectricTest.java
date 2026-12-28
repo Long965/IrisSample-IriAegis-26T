@@ -52,6 +52,19 @@ public class ScheduleSyncRobolectricTest {
         SmartScheduleWorker.post(c,scope,manager,7,notification);
         assertEquals(0,Shadows.shadowOf(manager).size());
     }
+    @Test public void reminderPreferenceSurvivesNewSessionButNotOtherUsers() {
+        online();
+        SmartScheduleReminders.remember(c, true);
+        String previous = SmartScheduleReminders.scope(c);
+        prefs.clearAuthSession();
+        assertNull(SmartScheduleReminders.scope(c));
+        online();
+        assertFalse(SmartScheduleReminders.enabled(c, previous));
+        assertTrue(SmartScheduleReminders.enabled(c, SmartScheduleReminders.scope(c)));
+        prefs.setServerAccountId("O");
+        AccessPolicy.signIn("other@example.invalid");
+        assertFalse(SmartScheduleReminders.enabled(c, SmartScheduleReminders.scope(c)));
+    }
     @Test public void backgroundBindingSurvivesProcessIdentityButNotLogoutOrNewLogin(){AccessPolicy.saveSession(c);String before=SmartScheduleReminders.scope(c);AccessPolicy.signOut();assertEquals(before,SmartScheduleReminders.scope(c));c.getSharedPreferences("login_session",0).edit().clear().commit();assertNull(SmartScheduleReminders.scope(c));AccessPolicy.signIn("teacher@example.invalid");assertNotEquals(before,SmartScheduleReminders.scope(c));}
     @Test public void countsAreRealAndReadDoesNotResetFailedOrMutateQueue(){online();db.getWritableDatabase().execSQL("DELETE FROM sync_outbox");outbox("u1","PENDING");outbox("u2","FAILED");db.getWritableDatabase().execSQL("INSERT INTO sync_deferred(seq,change_json) VALUES(1,'{}')");SyncCenterRepository.Snapshot s=center().load();assertEquals(1,s.pending);assertEquals(1,s.failed);assertEquals(1,s.deferred);assertEquals(2,SyncCenterRepository.count(db.getReadableDatabase(),"SELECT count(*) FROM sync_outbox"));assertEquals(1,center().load().failed);}
     @Test public void localModeDoesNotAdvertiseServerPendingRows(){db.getWritableDatabase().execSQL("DELETE FROM sync_outbox");outbox("u1","PENDING");SyncCenterRepository.Snapshot s=center().load();assertFalse(s.online);assertEquals(0,s.pending);assertEquals(1,SyncCenterRepository.count(db.getReadableDatabase(),"SELECT count(*) FROM sync_outbox"));}

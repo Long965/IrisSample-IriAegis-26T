@@ -70,7 +70,7 @@ public class StudentSelfRobolectricTest {
     private volatile int status = 200, summaryStatus = 200, historyStatus = 200, passwordStatus = 200;
     private volatile String profileStudent = "S1", summary = SUMMARY, writeBody;
     /** Appended to the two synthetic courses and the two synthetic check-ins; each item starts with a comma. */
-    private volatile String moreCourses = "", moreHistory = "";
+    private volatile String moreCourses = "", moreHistory = "", secondPage = "";
     /** Class name and contact values of the synthetic profile. */
     private volatile String details = DETAILS;
     private volatile boolean empty;
@@ -122,6 +122,8 @@ public class StudentSelfRobolectricTest {
                     + "{\"subject_id\":\"C2\",\"subject_name\":\"Cơ sở dữ liệu\",\"time_slot\":\"Thứ 5 - 13:30 đến 15:30\","
                     + "\"semester_start_date\":\"2026-09-07\",\"semester_end_date\":\"2027-01-15\",\"instructor_name\":\"Lê Văn Bình\"}" + moreCourses + "]")
                     + ",\"limit\":2,\"has_more\":" + (!empty && !"2".equals(offset)) + "}";
+            if ("2".equals(offset) && !secondPage.isEmpty())
+                body = "{\"items\":[" + secondPage + "],\"limit\":2,\"has_more\":false}";
         } else if (path.equals(ME + "/history")) {
             body = "{\"items\":" + (empty ? "[]" : "["
                     + "{\"subject_id\":\"C1\",\"subject_name\":\"Lập trình thiết bị di động nâng cao\",\"checkin_date\":\"03/12/2026\",\"checkin_time\":\"08:01\"},"
@@ -293,6 +295,25 @@ public class StudentSelfRobolectricTest {
         assertFalse(list + " was never requested", all.isEmpty());
         assertEquals("GET " + ME + "/" + list + "?offset=" + offset, all.get(all.size()-1));
     }
+    private void assertCatalogFetched() {
+        List<String> calls = sent("GET " + ME + "/courses");
+        assertEquals("GET " + ME + "/courses?offset=0", calls.get(calls.size() - 2));
+        assertLast("courses", 2);
+        assertNull(action(R.string.student_self_previous));
+    }
+
+    @Test public void laterPageIsIncludedInScheduleAndSearch() throws Exception {
+        secondPage = course("C3", "Tiếng Anh", "Thứ 2 - 06:00 đến 07:30").substring(1);
+        now = vietnamTime("2026-12-07 06:30");
+        launch();
+        assertEquals("Tiếng Anh", homeText(R.id.homeClass));
+        assertEquals("3", homeText(R.id.studentHomeCourses));
+        page(R.id.studentNavCourses);
+        assertCourses("C1", "C2");
+        fill(R.id.studentCourseSearch, "tiếng");
+        assertCourses("C3");
+    }
+
     private String field(int id) { return ((EditText)activity.findViewById(id)).getText().toString(); }
     private void fill(int id, String value) { ((EditText)activity.findViewById(id)).setText(value); }
 
@@ -345,7 +366,7 @@ public class StudentSelfRobolectricTest {
         assertShows("Thứ 2 - 08:00 đến 10:00"); assertShows("Trần Thị Bích Ngọc");
         assertNull(action(R.string.student_self_previous));
         click(R.string.student_self_next); assertLast("courses", 2); assertNull(action(R.string.student_self_next));
-        click(R.string.student_self_previous); assertLast("courses", 0);
+        click(R.string.student_self_previous); assertCatalogFetched();
 
         openHistory(); assertLast("history", 0);
         assertShows("Lập trình thiết bị di động nâng cao"); assertShows("03/12/2026 • 08:01");
@@ -377,6 +398,15 @@ public class StudentSelfRobolectricTest {
         assertShows("Vắng 1 buổi");
         assertShows("66,7%");
         assertHides("0,0%");
+    }
+    @Test public void allExcusedSessionsShowNoFalseZeroAttendanceRate() throws Exception {
+        summary = "{\"student_id\":\"S1\",\"items\":["
+                + "{\"subject_id\":\"C1\",\"total_sessions\":2,\"present_count\":0,\"absent_count\":0,"
+                + "\"excused_count\":2,\"absence_rate\":0,\"attendance_rate\":null}]}";
+        launchCourses();
+        assertShows("Có phép 2 buổi");
+        assertShows("Vắng không phép 0,0%");
+        assertHides("Có mặt 0,0%");
     }
     @Test public void missingProfileValuesSayNotUpdated() throws Exception {
         details = "\"class_name\":null,\"login_email\":\"student@example.invalid\",\"email\":null,\"phone\":\"  \"";
@@ -430,7 +460,7 @@ public class StudentSelfRobolectricTest {
 
         status=503; page(R.id.studentNavCourses); status=200; click(R.string.student_self_retry); assertLast("courses", 2);
         recreate(); assertTab(R.id.studentNavCourses); assertLast("courses", 2);
-        click(R.string.student_self_previous); assertLast("courses", 0);
+        click(R.string.student_self_previous); assertCatalogFetched();
         page(R.id.studentNavMe); recreate(); assertMePage();
         open(R.id.studentMeProfile); recreate(); assertProfile();
     }
@@ -547,7 +577,7 @@ public class StudentSelfRobolectricTest {
         click(R.string.student_self_next); assertEquals(history + "50&subject_id=C1", lastHistory());
         recreate(); assertEquals(history + "50&subject_id=C1", lastHistory());
         assertEquals("Heading", name, texts().get(0).getText().toString());
-        back(); assertTab(R.id.studentNavCourses); assertLast("courses", 0);
+        back(); assertTab(R.id.studentNavCourses); assertCatalogFetched();
         openHistory(); assertEquals("All courses again", history + "0", lastHistory());
         assertRow(0, name, "03/12/2026 • 08:01"); assertRow(1, "NO-NAME-9", "02/12/2026 • 13:35");
     }
@@ -648,7 +678,7 @@ public class StudentSelfRobolectricTest {
     }
     @Test public void homeWithoutClassInSevenDaysSaysSo() throws Exception {
         now = vietnamTime("2027-03-01 07:00"); launch(); assertNoClass();
-        assertEquals("2+", homeText(R.id.studentHomeCourses));
+        assertEquals("2", homeText(R.id.studentHomeCourses));
         empty = true; page(R.id.studentNavHome); assertNoClass(); assertEquals("0", homeText(R.id.studentHomeCourses));
     }
     private void assertNoClass() {
@@ -659,7 +689,7 @@ public class StudentSelfRobolectricTest {
     @Test public void malformedTimeSlotsAreLeftOutOfTheSchedule() throws Exception {
         moreCourses = course("B1", "Lịch sai một", "Thứ 2, 08:00 - 10:00") + course("B2", "Lịch sai hai", "Thứ 9 - 08:00 đến 10:00")
                 + course("B3", "Lịch sai ba", null);
-        launch(); assertHides("Lịch sai"); assertEquals("5+", homeText(R.id.studentHomeCourses));
+        launch(); assertHides("Lịch sai"); assertEquals("5", homeText(R.id.studentHomeCourses));
         assertEquals("Lập trình thiết bị di động nâng cao", homeText(R.id.homeClass));
         assertTrue(homeText(R.id.studentHomeWeek).contains("Cơ sở dữ liệu"));
     }
@@ -694,8 +724,8 @@ public class StudentSelfRobolectricTest {
     }
     @Test public void homeCardsOpenTheirPagesAndRecreationKeepsHome() throws Exception {
         launch(); open(R.id.studentHomeCoursesCard); assertTab(R.id.studentNavCourses);
-        click(R.string.student_self_next); page(R.id.studentNavHome); assertLast("courses", 0);
-        open(R.id.studentHomeBanner); assertTab(R.id.studentNavCourses); assertLast("courses", 0);
+        click(R.string.student_self_next); page(R.id.studentNavHome); assertCatalogFetched();
+        open(R.id.studentHomeBanner); assertTab(R.id.studentNavCourses); assertCatalogFetched();
         page(R.id.studentNavHome); recreate(); assertTab(R.id.studentNavHome);
         assertEquals("Lập trình thiết bị di động nâng cao", homeText(R.id.homeClass));
         open(R.id.studentHomePresentCard); assertSubScreen(R.string.row_history, R.id.studentNavHome); assertLast("history", 0);

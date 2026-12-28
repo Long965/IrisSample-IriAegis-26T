@@ -77,6 +77,15 @@ public class StudentSelfActivity extends AppCompatActivity {
     private String historySubject, historyName;
     private String courseQuery = "";
     private StudentSelfApi.CoursePage coursePage;
+    private final Map<String, StudentSelfApi.Course> catalog = new java.util.LinkedHashMap<>();
+    private View homeView;
+    private final Runnable refreshHome = () -> {
+        if (!isFinishing() && !isDestroyed() && !stopped && !openingScanner
+                && homeView != null && page == HOME && form == NO_FORM && StudentSession.current(this) == session) {
+            renderSchedule(homeView);
+            scheduleHomeRefresh();
+        }
+    };
     private final Map<String, StudentSelfApi.CourseSummary> attendance = new HashMap<>();
     private String draftEmail, draftPhone;
     private EditText contactEmail, contactPhone;
@@ -158,12 +167,14 @@ public class StudentSelfActivity extends AppCompatActivity {
             if (stopped && page == HOME && form == NO_FORM) {
                 load(); // "Đang học", "Hôm nay" có thể đã cũ sau khi app nằm nền.
             }
+            if (homeView != null && page == HOME && form == NO_FORM) scheduleHomeRefresh();
             startStudentRealtimeNotificationPolling();
         }
         stopped = false;
     }
 
     @Override protected void onPause() {
+        if (content != null) content.removeCallbacks(refreshHome);
         stopStudentRealtimeNotificationPolling();
         super.onPause();
     }
@@ -180,6 +191,7 @@ public class StudentSelfActivity extends AppCompatActivity {
     /** Đọc lại trang đang xem; phản hồi của lượt đọc trước bị bỏ qua. */
     private void load() {
         if (StudentSession.current(this) != session) { requireLogin(R.string.student_self_expired); return; }
+        content.removeCallbacks(refreshHome);
         cancelCalls();
         int generation = ++requestGeneration;
         FeatureUi.markActiveNav(this, page == HOME ? R.id.studentNavHome
@@ -206,11 +218,42 @@ public class StudentSelfActivity extends AppCompatActivity {
                 if (form == CONTACT_FORM) contactForm(body.student); else profile(body.student);
             });
         } else {
-            start(api.courses(page == HOME ? 0 : coursesOffset), generation, body -> {
-                if (body == null || body.items == null) throw new IllegalStateException();
-                if (page == HOME) home(body, generation); else courses(body, generation);
-            });
+            catalog.clear();
+            loadCourses(0, generation, null);
         }
+    }
+
+    private void loadCourses(int offset, int generation, StudentSelfApi.CoursePage selected) {
+        start(api.courses(offset), generation, body -> {
+            if (body == null || body.items == null) throw new IllegalStateException();
+            int before = catalog.size();
+            for (StudentSelfApi.Course item : body.items) {
+                if (item != null && !blank(item.subject_id)) catalog.putIfAbsent(item.subject_id, item);
+            }
+            StudentSelfApi.CoursePage visible = selected == null || offset == coursesOffset ? body : selected;
+            if (body.has_more) {
+                if (body.limit <= 0 || before == catalog.size() || offset > Integer.MAX_VALUE - body.limit)
+                    throw new IllegalStateException();
+                loading.setVisibility(View.VISIBLE);
+                loadCourses(offset + body.limit, generation, visible);
+                return;
+            }
+            if (page == HOME) {
+                body.items = new ArrayList<>(catalog.values());
+                body.total = body.items.size();
+                home(body, generation);
+                scheduleHomeRefresh();
+            } else {
+                if (coursesOffset > offset) coursesOffset = 0;
+                courses(visible, generation);
+            }
+        });
+    }
+
+    private void scheduleHomeRefresh() {
+        content.removeCallbacks(refreshHome);
+        if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+            content.postDelayed(refreshHome, 60000L - Math.floorMod(now(), 60000L));
     }
 
     private void chrome() {
@@ -243,6 +286,7 @@ public class StudentSelfActivity extends AppCompatActivity {
     }
 
     private void clearContent() {
+        homeView = null;
         faceRow = null;
         this.contactEmail = null;
         this.contactPhone = null;
@@ -270,10 +314,48 @@ public class StudentSelfActivity extends AppCompatActivity {
             open(COURSES);
         });
         home.findViewById(R.id.studentHomePresentCard).setOnClickListener((v) -> openHistory(null, null));
+        homeView = home;
+        renderSchedule(home);
+        this.content.addView(home);
+        extra(this.api.summary(), generation, (summary) -> {
+            if (summary.items != null && this.session.studentId.equals(summary.student_id)) {
+                int total = 0;
+                boolean known = false;
+                boolean missing = false;
+
+                for (StudentSelfApi.CourseSummary item : summary.items) {
+                    if (item != null && item.present_count != null) {
+                        total += item.present_count;
+                        known = true;
+                    } else {
+                        missing = true;
+                    }
+                }
+
+                if (known) {
+                    set(home, R.id.studentHomePresent, total + (missing ? "+" : ""));
+                }
+
+            }
+        });
+        extra(this.api.history(0, null), generation, (history) -> {
+            if (history.items != null && !history.items.isEmpty()) {
+                LinearLayout recent = (LinearLayout)home.findViewById(R.id.studentHomeRecent);
+
+                for (int i = 0; i < history.items.size() && i < 3; ++i) {
+                    checkin(recent, (StudentSelfApi.History)history.items.get(i), false);
+                }
+
+                home.findViewById(R.id.studentHomeRecentTitle).setVisibility(recent.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+    }
+
+    private void renderSchedule(View home) {
         Map<String, StudentSelfApi.Course> byId = new HashMap<>();
         List<SmartSchedulePlanner.Course> schedule = new ArrayList<>();
 
-        for (StudentSelfApi.Course course : body.items) {
+        for (StudentSelfApi.Course course : catalog.values()) {
             if (course != null && !blank(course.subject_id)) {
                 byId.put(course.subject_id, course);
                 schedule.add(new SmartSchedulePlanner.Course(course.subject_id, blank(course.subject_name) ? course.subject_id : course.subject_name, course.time_slot, course.semester_start_date, course.semester_end_date));
@@ -284,6 +366,8 @@ public class StudentSelfActivity extends AppCompatActivity {
         List<SmartSchedulePlanner.Occurrence> classes = SmartSchedulePlanner.upcoming(schedule, now, 7);
         TextView title = (TextView)home.findViewById(R.id.homeClass);
         IrisRing ring = (IrisRing)home.findViewById(R.id.homeRing);
+        home.findViewById(R.id.homePhase).setVisibility(View.VISIBLE);
+        home.findViewById(R.id.homeTime).setVisibility(View.VISIBLE);
         if (classes.isEmpty()) {
             home.findViewById(R.id.homePhase).setVisibility(View.GONE);
             home.findViewById(R.id.homeTime).setVisibility(View.GONE);
@@ -325,10 +409,12 @@ public class StudentSelfActivity extends AppCompatActivity {
         if (inClass) {
             scanRow.setVisibility(View.GONE);
         } else {
+            scanRow.setVisibility(View.VISIBLE);
             bindRow(scanRow, R.drawable.ic_student_qr, QrScanActivity.TITLE, "Mã QR và khuôn mặt", this::scan);
         }
         View more = home.findViewById(R.id.studentHomeOpenCourses);
         if (inClass) {
+            more.setVisibility(View.VISIBLE);
             bindRow(more, R.drawable.ic_home_calendar, coursesLabel, "Lịch học và chuyên cần", showCourses);
         } else {
             more.setVisibility(View.GONE);
@@ -336,45 +422,13 @@ public class StudentSelfActivity extends AppCompatActivity {
 
         LinearLayout week = (LinearLayout)home.findViewById(R.id.studentHomeWeek);
 
+        week.removeAllViews();
         for (int i = 1; i < classes.size() && i <= 5; ++i) {
             SmartSchedulePlanner.Occurrence item = (SmartSchedulePlanner.Occurrence)classes.get(i);
             row(week, R.drawable.ic_home_calendar, item.course.name, dayName(item.start, now) + " • " + hours(item), null);
         }
 
         home.findViewById(R.id.studentHomeWeekTitle).setVisibility(week.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-        this.content.addView(home);
-        extra(this.api.summary(), generation, (summary) -> {
-            if (summary.items != null && this.session.studentId.equals(summary.student_id)) {
-                int total = 0;
-                boolean known = false;
-                boolean missing = false;
-
-                for (StudentSelfApi.CourseSummary item : summary.items) {
-                    if (item != null && item.present_count != null) {
-                        total += item.present_count;
-                        known = true;
-                    } else {
-                        missing = true;
-                    }
-                }
-
-                if (known) {
-                    set(home, R.id.studentHomePresent, total + (missing ? "+" : ""));
-                }
-
-            }
-        });
-        extra(this.api.history(0, null), generation, (history) -> {
-            if (history.items != null && !history.items.isEmpty()) {
-                LinearLayout recent = (LinearLayout)home.findViewById(R.id.studentHomeRecent);
-
-                for (int i = 0; i < history.items.size() && i < 3; ++i) {
-                    checkin(recent, (StudentSelfApi.History)history.items.get(i), false);
-                }
-
-                home.findViewById(R.id.studentHomeRecentTitle).setVisibility(recent.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-            }
-        });
     }
 
     private void scan() {
@@ -478,10 +532,28 @@ public class StudentSelfActivity extends AppCompatActivity {
             });
         }
 
+        int firstControl = content.getChildCount();
         pages(this.coursesOffset, body.limit, body.has_more, (offset) -> this.coursesOffset = offset);
+        for (int i = firstControl; i < content.getChildCount(); i++) content.getChildAt(i).setTag("coursePaging");
+        updateCoursePaging();
+    }
+
+    private void updateCoursePaging() {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if ("coursePaging".equals(child.getTag()))
+                child.setVisibility(quick == ALL && courseQuery.trim().isEmpty() ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private boolean onCurrentPage(String id) {
+        for (StudentSelfApi.Course item : coursePage.items)
+            if (item != null && id.equals(item.subject_id)) return true;
+        return false;
     }
 
     private void showCourses() {
+        updateCoursePaging();
         LinearLayout list = (LinearLayout)this.content.findViewById(R.id.studentCourseList);
         if (list != null && this.coursePage != null) {
             list.removeAllViews();
@@ -489,7 +561,7 @@ public class StudentSelfActivity extends AppCompatActivity {
             String query = this.courseQuery.trim().toLowerCase(Locale.ROOT);
             int[] counts = new int[3];
 
-            for (StudentSelfApi.Course course : this.coursePage.items) {
+            for (StudentSelfApi.Course course : catalog.values()) {
                 if (course != null && !blank(course.subject_id)) {
                     String name = blank(course.subject_name) ? course.subject_id : course.subject_name;
                     if ((name + " " + course.subject_id).toLowerCase(Locale.ROOT).contains(query)) {
@@ -504,7 +576,8 @@ public class StudentSelfActivity extends AppCompatActivity {
                             counts[TODAY]++;
                         }
 
-                        if (quick == ALL || quick == IN_TERM && term || quick == TODAY && today != null) {
+                        if (quick == ALL && (!query.isEmpty() || onCurrentPage(course.subject_id))
+                                || quick == IN_TERM && term || quick == TODAY && today != null) {
                             list.addView(courseCard(list, course, name, today != null && now >= today.start - 900000L && now < today.end));
                         }
                     }
@@ -540,9 +613,14 @@ public class StudentSelfActivity extends AppCompatActivity {
         String label = count == null ? null : getString(R.string.student_self_present_count, count);
         Double rate = summary == null ? null : summary.attendance_rate;
         boolean hasRate = rate != null && rate >= 0 && rate <= 1;
-        if (hasRate) {
+        if (count != null && (hasRate || summary.excused_count != null)) {
             if (summary.absent_count != null) label += " · Vắng " + summary.absent_count + " buổi";
-            label += String.format(new Locale("vi", "VN"), " · %.1f%%", rate * 100);
+            if (summary.excused_count != null && summary.excused_count > 0) {
+                label += " · Có phép " + summary.excused_count + " buổi";
+                if (summary.absence_rate != null)
+                    label += String.format(new Locale("vi", "VN"), " · Vắng không phép %.1f%%", summary.absence_rate * 100);
+            }
+            if (hasRate) label += String.format(new Locale("vi", "VN"), " · Có mặt %.1f%%", rate * 100);
         }
         set(card, R.id.studentCoursePresent, label);
         IrisRing ring = (IrisRing)card.findViewById(R.id.studentCourseRing);

@@ -34,28 +34,36 @@ import java.io.File;
 
 public class EmailService {
 
+    private static final java.util.concurrent.ExecutorService ACCOUNT_EMAILS =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "account-email"));
+
     public static void sendAccountNotification(Context context, String event,
                                                String recipient, String name, String details) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
-        if (!prefs.isServerMode() || prefs.getAuthToken() == null) {
+        if (!prefs.isServerMode() || prefs.getAuthToken() == null || prefs.getAuthToken().trim().isEmpty()) {
             Log.w(TAG, "Account email requires an authenticated server session");
             return;
         }
         Context appContext = context.getApplicationContext();
-        new Thread(() -> {
+        ExistingStudentEnrollmentRepository owner = new ExistingStudentEnrollmentRepository(
+                appContext, null, ExistingStudentEnrollmentRepository.identity(appContext));
+        ACCOUNT_EMAILS.execute(() -> {
             try {
+                if (!owner.sameIdentity()) return;
                 JsonObject body = new JsonObject();
                 body.addProperty("event", event);
                 body.addProperty("recipient", recipient);
                 body.addProperty("name", name);
                 body.addProperty("details", details == null ? "" : details);
                 SyncApiFactory.initialize(appContext);
-                Response<JsonObject> response = SyncApiFactory.createService(prefs)
-                        .sendAccountNotification(body).execute();
+                Response<JsonObject> response;
+                synchronized (com.iritech.irissample.sync.worker.SyncWorkScheduler.class) {
+                    if (!owner.sameIdentity()) return;
+                    response = SyncApiFactory.createService(prefs).sendAccountNotification(body).execute();
+                }
                 if (!response.isSuccessful() || response.body() == null
                         || !response.body().has("sent") || !response.body().get("sent").getAsBoolean()) {
-                    Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ", "
-                            + com.iritech.irissample.network.ApiError.code(response) + ")");
+                    Log.w(TAG, "Account email was not sent (HTTP " + response.code() + ")");
                     showAccountEmailFailure(appContext, UserErrorMessages.emailError(response));
                 }
             } catch (Exception error) {
@@ -63,7 +71,7 @@ public class EmailService {
                 showAccountEmailFailure(appContext,
                         "Không kết nối được máy chủ để gửi email thông báo tài khoản.");
             }
-        }, "account-email").start();
+        });
     }
 
     /** Tells the user that the account notification email failed; the account change itself is kept. */
@@ -84,7 +92,14 @@ public class EmailService {
      */
     public static void sendSubjectReport(Context context, String subjectId, String dateFrom,
                                          String dateTo, String[] selection, EmailCallback callback) {
+        sendSubjectReport(context, subjectId, dateFrom, dateTo, selection, null, null, null, callback);
+    }
+
+    static void sendSubjectReport(Context context, String subjectId, String dateFrom, String dateTo,
+                                  String[] selection, String slot, String deliveryId, String existingJob,
+                                  EmailCallback callback) {
         AndroidSyncPrefs prefs = new AndroidSyncPrefs(context);
+        long generation = prefs.getSessionGeneration();
         if (!prefs.isServerMode() || prefs.getAuthToken() == null
                 || prefs.getAuthToken().trim().isEmpty()) {
             if (callback != null) callback.onError("Cần đăng nhập máy chủ để gửi email báo cáo");
@@ -92,23 +107,43 @@ public class EmailService {
         }
         Context appContext = context.getApplicationContext();
         new Thread(() -> {
+            boolean acceptedByServer = false;
             try {
                 JsonObject body = new JsonObject();
                 JsonArray selected = new JsonArray();
                 for (String address : selection) selected.add(address);
                 body.add("expected_recipients", selected);
+                if (slot != null) {
+                    body.addProperty("session_key", slot);
+                    JsonArray boundaries = new JsonArray();
+                    try (android.database.Cursor rows = DatabaseHelper.getInstance(appContext).getReadableDatabase()
+                            .rawQuery("SELECT day FROM local_class_sessions WHERE subject_id=? AND day LIKE ? ORDER BY day",
+                                    new String[]{subjectId, slot.substring(0,8) + " %"})) {
+                        while (rows.moveToNext()) boundaries.add(rows.getString(0));
+                    }
+                    body.add("session_boundaries", boundaries);
+                }
+                if (deliveryId != null) body.addProperty("delivery_id", deliveryId);
                 String from = com.iritech.irissample.network.ReportJob.isoDate(dateFrom);
                 String to = com.iritech.irissample.network.ReportJob.isoDate(dateTo);
                 if (from != null) body.addProperty("date_from", from);
                 if (to != null) body.addProperty("date_to", to);
                 SyncApiFactory.initialize(appContext);
                 com.iritech.irissample.sync.api.SyncApiService service = SyncApiFactory.createService(prefs);
-                Response<JsonObject> accepted = service.sendSubjectReport(subjectId, body).execute();
-                if (!accepted.isSuccessful())
-                    throw new ReportEmailException(UserErrorMessages.emailError(accepted));
-                String jobId = com.iritech.irissample.network.ReportJob.jobId(accepted.body());
-                if (jobId.isEmpty())
-                    throw new ReportEmailException("Máy chủ chưa trả mã tác vụ gửi báo cáo");
+                if (generation != prefs.getSessionGeneration())
+                    throw new ReportEmailException("Phiên đăng nhập đã thay đổi.");
+                String jobId = existingJob;
+                if (jobId == null) {
+                    Response<JsonObject> accepted = service.sendSubjectReport(subjectId, body).execute();
+                    if (!accepted.isSuccessful())
+                        throw new ReportEmailException(UserErrorMessages.emailError(accepted));
+                    acceptedByServer = true;
+                    jobId = com.iritech.irissample.network.ReportJob.jobId(accepted.body());
+                    if (jobId.isEmpty())
+                        throw new ReportEmailException("Máy chủ chưa trả mã tác vụ gửi báo cáo");
+                    if (callback != null) callback.onAccepted(jobId);
+                }
+                acceptedByServer = true;
                 for (int attempt = 0; attempt < JOB_POLL_ATTEMPTS; attempt++) {
                     Thread.sleep(JOB_POLL_INTERVAL_MS);
                     Response<JsonObject> status = service.getJob(jobId).execute();
@@ -116,9 +151,14 @@ public class EmailService {
                         throw new ReportEmailException(UserErrorMessages.emailError(status));
                     switch (com.iritech.irissample.network.ReportJob.state(status.body())) {
                         case DONE:
+                            if (!com.iritech.irissample.network.ReportJob.delivered(status.body(), selection.length)) {
+                                acceptedByServer = false;
+                                throw new ReportEmailException("Máy chủ chưa xác nhận gửi đủ người nhận. Hãy kiểm tra hộp thư trước khi gửi lại.");
+                            }
                             if (callback != null) callback.onSuccess();
                             return;
                         case FAILED:
+                            acceptedByServer = false;
                             throw new ReportEmailException("Máy chủ không gửi được email báo cáo");
                         default:
                     }
@@ -127,10 +167,11 @@ public class EmailService {
                         "Máy chủ vẫn đang gửi báo cáo, hãy kiểm tra lại hộp thư sau ít phút");
             } catch (ReportEmailException e) {
                 Log.w(TAG, "Report email rejected: " + e.getMessage());
-                if (callback != null) callback.onError(e.getMessage());
+                if (callback != null && acceptedByServer) callback.onUnknown(e.getMessage());
+                else if (callback != null) callback.onError(e.getMessage());
             } catch (Exception e) {
                 Log.e(TAG, "Report email failed", e);
-                if (callback != null) callback.onError("Không thể gửi email báo cáo. Vui lòng kiểm tra kết nối.");
+                if (callback != null) callback.onUnknown("Chưa xác nhận được email báo cáo. Vui lòng kiểm tra kết nối.");
             }
         }, "report-email").start();
     }
@@ -455,6 +496,8 @@ public class EmailService {
     public interface EmailCallback {
         void onSuccess();
         void onError(String error);
+        default void onAccepted(String jobId) { }
+        default void onUnknown(String error) { onError(error); }
     }
     
     /**

@@ -114,6 +114,24 @@ public class TeacherCsvImportRobolectricTest {
         assertEquals(1, result.added); assertEquals(0, result.failed);
         assertTrue(db.isEmailExists("notify@example.invalid")); assertFalse(result.summary().contains("private-marker"));
     }
+    @Test public void notificationsRequireAcknowledgementAndCurrentIdentity() throws Exception {
+        TeacherCsvParser.Result preview = parse(HEADER + row("sent@example.invalid", "")
+                + row("pending@example.invalid", "") + row("failed@example.invalid", ""));
+        List<TeacherCsvParser.Row> inserted = new ArrayList<>();
+        TeacherCsvImport.save(preview, db, () -> true, (n, total) -> {}, inserted::add);
+        assertEquals(3, inserted.size());
+        db.getWritableDatabase().execSQL("DELETE FROM sync_outbox WHERE table_name='admin' AND uuid IN "
+                + "(SELECT uuid FROM admin WHERE email='sent@example.invalid')");
+        db.getWritableDatabase().execSQL("UPDATE sync_outbox SET status='FAILED' WHERE table_name='admin' AND uuid IN "
+                + "(SELECT uuid FROM admin WHERE email='failed@example.invalid')");
+        List<String> sent = new ArrayList<>();
+        TeacherCsvImport.Notification notify = row -> sent.add(row.email);
+        assertEquals(0, TeacherCsvImport.notifySynced(inserted, db, false, () -> true, notify));
+        assertEquals(0, TeacherCsvImport.notifySynced(inserted, db, true, () -> false, notify));
+        assertEquals(1, TeacherCsvImport.notifySynced(inserted, db, true, () -> true, notify));
+        assertEquals(java.util.Collections.singletonList("sent@example.invalid"), sent);
+    }
+
     @Test public void physicalRowLimitAppliesEvenToBlankData() throws Exception {
         StringBuilder csv = new StringBuilder(HEADER);
         for (int i = 0; i < StudentCsvParser.MAX_DATA_ROWS; i++) csv.append('\n');

@@ -139,6 +139,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         if (isFinishing()) return;
         load();
         if (new AndroidSyncPrefs(this).isServerMode()) {
+            AttendanceCalendarSync.publish(this, subjectId, false);
             SyncWorkScheduler.startForegroundAutoSync(this, this::load);
             observingSync = true;
         }
@@ -153,7 +154,7 @@ public class AttendanceWarningActivity extends AppCompatActivity {
         super.onPause();
     }
 
-    private void load() {
+    void load() {
         subjectName = AttendanceSummary.subjectName(dbHelper, subjectId);
         summary = AttendanceSummary.of(dbHelper, subjectId);
         plannedSessions = AttendanceAdjustments.plannedSessions(dbHelper.getReadableDatabase(), subjectId);

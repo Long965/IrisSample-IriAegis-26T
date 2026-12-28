@@ -134,4 +134,21 @@ public class LocalAttendanceDateRobolectricTest {
         db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES('S1','M1',?,'13:00:00')",new Object[]{isoToday});
         assertTrue(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", slot));
     }
+
+    @Test public void overnightShiftUsesClassDayAndBothBoundaries() {
+        android.database.sqlite.SQLiteDatabase db = helper.getWritableDatabase();
+        db.execSQL("UPDATE subjects SET time_slot='Thứ 2 - 22:00 đến 01:00' WHERE subject_id='M1'");
+        db.execSQL("INSERT INTO local_class_sessions VALUES('M1','20240108 23:30',1,'QA'),('M1','20240108 00:20',1,'QA')");
+        db.execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) VALUES"
+                + "('S1','M1','08/01/2024','23:40:00'),('S1','M1','08/01/2024','00:05:00')");
+        Calendar now = Calendar.getInstance(SmartSchedulePlanner.ZONE, Locale.ROOT);
+        now.clear();
+        now.set(2024, Calendar.JANUARY, 9, 0, 5);
+        String slot = AttendanceRecorder.currentSlot(db, "M1", "20240109", now.getTime());
+        assertEquals("20240108 23:30", slot);
+        assertTrue(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", slot));
+        assertFalse(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", "20240108"));
+        assertFalse(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", "20240108 00:20"));
+        assertEquals("23:40:00", AttendanceSummary.load(db, "M1", null, null).row("S1").firstTimes.get(slot));
+    }
 }

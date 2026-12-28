@@ -1,6 +1,9 @@
 package com.iritech.irissample;
 
 import android.app.Application;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.sync.worker.SyncWorkScheduler;
+import java.util.ArrayList;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.lifecycle.LiveData;
@@ -85,14 +88,28 @@ public final class TeacherCsvImportViewModel extends ViewModel {
         state.setValue(new State(null, null, null, 0, parsed.rows.size()));
         worker.execute(() -> {
             try {
-                TeacherCsvImport.Result outcome = TeacherCsvImport.save(parsed, DatabaseHelper.getInstance(app),
+                ArrayList<TeacherCsvParser.Row> inserted = new ArrayList<>();
+                DatabaseHelper db = DatabaseHelper.getInstance(app);
+                TeacherCsvImport.Result outcome = TeacherCsvImport.save(parsed, db,
                         this::allowed, (done, total) -> state.postValue(new State(null, null, null, done, total)),
-                        row -> EmailService.sendAccountNotification(app, "account_created", row.email,
-                                row.name, row.code.isEmpty() ? "" : "Mã giảng viên: " + row.code));
-                // Sync scheduling is ancillary: never lose the committed row counts if it fails.
-                if (outcome.added > 0 && allowed()) {
-                    try { com.iritech.irissample.sync.worker.SyncWorkScheduler.triggerSyncIfServerMode(app); }
-                    catch (RuntimeException ignored) { }
+                        inserted::add);
+                // One sync for the batch. Never announce local-only, rejected or unsent rows.
+                if (outcome.added > 0 && allowed() && new AndroidSyncPrefs(app).isServerMode()) {
+                    try {
+                        boolean synced = SyncWorkScheduler.syncNow(app).isSuccess();
+                        int notified = TeacherCsvImport.notifySynced(inserted, db, synced, this::allowed,
+                                row -> EmailService.sendAccountNotification(app, "account_created", row.email,
+                                        row.name, row.code.isEmpty() ? "" : "Mã giảng viên: " + row.code));
+                        if (notified < outcome.added) {
+                            outcome.errors.add("Chưa gửi thông báo cho " + (outcome.added - notified)
+                                    + " tài khoản chưa xác nhận đồng bộ.");
+                            if (allowed()) SyncWorkScheduler.triggerSyncIfServerMode(app);
+                        }
+                    } catch (RuntimeException error) {
+                        outcome.errors.add("Chưa xác nhận đồng bộ. Hãy kiểm tra lại trước khi thông báo tài khoản.");
+                        try { if (allowed()) SyncWorkScheduler.triggerSyncIfServerMode(app); }
+                        catch (RuntimeException ignored) { }
+                    }
                 }
                 state.postValue(new State(null, outcome, null, 0, 0));
             } catch (RuntimeException failure) {

@@ -545,6 +545,8 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== TIMEOUT ====================
 
     @Override protected void onPause() {
+        isSafeToCapture = false;
+        timeoutHandler.removeCallbacksAndMessages(null);
         objectScans.reset();
         recognitionGate.pause();
         stopTimeout();
@@ -564,6 +566,8 @@ public class FaceCaptureActivity extends AppCompatActivity
             return;
         }
         recognitionGate.resume();
+        isProcessingFrame = false;
+        if (!isAutoCheckinMode && btnCapture != null) btnCapture.setEnabled(true);
         if (livenessEnabled) {
             setWindowBrightnessMax();
             if (ready && isAutoCheckinMode && livenessLogic != null) {
@@ -646,7 +650,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== CAMERA ====================
 
     private void startCamera() {
-        if (camera != null || stopped || !surfaceView.getHolder().getSurface().isValid()) return;
+        if (camera != null || stopped || !recognitionGate.isCurrent(recognitionGate.session()) || !surfaceView.getHolder().getSurface().isValid()) return;
         try {
             int cameraCount   = Camera.getNumberOfCameras();
             int frontCameraId = -1;
@@ -728,7 +732,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     public void onPreviewFrame(byte[] data, Camera camera) {
-        if (stopped || !ready || !isAutoCheckinMode || !isSafeToCapture) return;
+        if (camera != this.camera || stopped || !ready || !isAutoCheckinMode || !isSafeToCapture) return;
         if (livenessEnabled && isContinuousFlashing) {
             sampleFlashFrame(data, camera);   // đang nháy Đỏ/Xanh: chỉ lấy mẫu màu da
             return;
@@ -1094,7 +1098,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 stopContinuousColorFlash();
                 isSafeToCapture = false;
                 runOnUiThread(() -> {
-                    if (stopped) return;
+                    if (stopped || !recognitionGate.isCurrent(failedSession)) return;
                     tvStatus.setText(reason);
                     AppNotice.makeText(FaceCaptureActivity.this, reason, Toast.LENGTH_LONG).show();
                     if (faceOverlayView != null) faceOverlayView.setBorderColor(Color.RED);
@@ -1323,8 +1327,9 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void startSingleColorFlashChallenge() {
+        long challenge = recognitionGate.session();
         runOnUiThread(() -> {
-            if (stopped || faceOverlayView == null) return;
+            if (stopped || !recognitionGate.isCurrent(challenge) || faceOverlayView == null) return;
             setWindowBrightnessMax();
 
             Arrays.fill(rgbBaseline, 0f);
@@ -1516,18 +1521,18 @@ public class FaceCaptureActivity extends AppCompatActivity
             return;
         }
 
+        final long captureSession = recognitionGate.session();
+        final Camera source = camera;
         camera.setPreviewCallback(null);
 
         timeoutHandler.postDelayed(() -> {
-            if (camera == null) {
-                resetCaptureState();
-                return;
-            }
+            if (!recognitionGate.isCurrent(captureSession) || camera != source) return;
             try {
                 camera.takePicture(
                         null,
                         null,
                         (data, cam) -> {
+                            if (!recognitionGate.isCurrent(captureSession) || cam != source) return;
                             if (data == null || data.length == 0) {
                                 runOnUiThread(() -> {
                                     tvStatus.setText("Lỗi lấy dữ liệu ảnh! Hãy thử lại.");
@@ -1535,7 +1540,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 });
                                 return;
                             }
-                            submitBackground(() -> decodeAndRotateBitmap(data));
+                            submitBackground(() -> decodeAndRotateBitmap(data, captureSession));
                         }
                 );
             } catch (Exception e) {
@@ -1548,7 +1553,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         }, 300);
     }
 
-    private void decodeAndRotateBitmap(byte[] data) {
+    private void decodeAndRotateBitmap(byte[] data, long captureSession) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -1559,6 +1564,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             Bitmap srcBitmap = BitmapFactory.decodeByteArray(data, 0, data.length, options);
             if (srcBitmap == null) {
                 runOnUiThread(() -> {
+                    if (!recognitionGate.isCurrent(captureSession)) return;
                     tvStatus.setText("Lỗi giải mã hình ảnh!");
                     resetCaptureState();
                 });
@@ -1570,7 +1576,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             if (photoOnly) {
                 try {
-                    if (!stopped) savePhotoAndReturn(rotatedBitmap, null);
+                    if (!stopped) savePhotoAndReturn(rotatedBitmap, null, captureSession);
                 } finally {
                     rotatedBitmap.recycle();
                 }
@@ -1578,13 +1584,14 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             runOnUiThread(() -> {
-                if (stopped) rotatedBitmap.recycle();
-                else detectFaceOnMainThread(rotatedBitmap);
+                if (stopped || !recognitionGate.isCurrent(captureSession)) rotatedBitmap.recycle();
+                else detectFaceOnMainThread(rotatedBitmap, captureSession);
             });
 
         } catch (Exception e) {
             Log.e(TAG, "Lỗi decodeAndRotateBitmap", e);
             runOnUiThread(() -> {
+                if (!recognitionGate.isCurrent(captureSession)) return;
                 tvStatus.setText("Lỗi xử lý ảnh.");
                 resetCaptureState();
             });
@@ -1642,12 +1649,12 @@ public class FaceCaptureActivity extends AppCompatActivity
 //                });
 //    }
 
-    private void detectFaceOnMainThread(Bitmap rotatedBitmap) {
+    private void detectFaceOnMainThread(Bitmap rotatedBitmap, long captureSession) {
         InputImage image = InputImage.fromBitmap(rotatedBitmap, 0);
 
         faceDetector.process(image)
                 .addOnSuccessListener(faces -> {
-                    if (stopped) {
+                    if (stopped || !recognitionGate.isCurrent(captureSession)) {
                         rotatedBitmap.recycle();
                         return;
                     }
@@ -1715,7 +1722,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 processEmbeddingAndSave(
                                         croppedFace,
                                         finalAlignedFace,
-                                        fullFrame ? rotatedBitmap : null
+                                        fullFrame ? rotatedBitmap : null, captureSession
                                 ))) {
 
                             croppedFace.recycle();
@@ -1752,7 +1759,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                         rotatedBitmap.recycle();
                     }
 
-                    if (stopped) return;
+                    if (stopped || !recognitionGate.isCurrent(captureSession)) return;
 
                     Log.e(TAG, "MLKit faceDetector thất bại", e);
 
@@ -1858,10 +1865,10 @@ public class FaceCaptureActivity extends AppCompatActivity
     private void processEmbeddingAndSave(
             Bitmap croppedFace,
             Bitmap alignedFace,
-            Bitmap avatarFrame
+            Bitmap avatarFrame, long captureSession
     ) {
         try {
-            if (stopped) return;
+            if (stopped || !recognitionGate.isCurrent(captureSession)) return;
 
             // Model cũ: MobileFaceNet 192D.
             float[] currentEmbedding =
@@ -1921,7 +1928,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 DuplicateCheckResult duplicateMbf =
                         repo.checkDuplicateActive512(mbfEmbedding,"students",entityId);
                 if (duplicateMbf.isDuplicate()) {
-                    showDuplicateFace(duplicateMbf);
+                    showDuplicateFace(duplicateMbf, captureSession);
                     return;
                 }
             } else if (mbfEnabled && FOLDER_ADMINS.equals(targetFolder)) {
@@ -1941,7 +1948,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 }
                 DuplicateCheckResult duplicateAdmin = repo.checkDuplicateActive512(mbfEmbedding, "admins", entityId);
                 if (duplicateAdmin.isDuplicate()) {
-                    showDuplicateFace(duplicateAdmin);
+                    showDuplicateFace(duplicateAdmin, captureSession);
                     return;
                 }
             } else {
@@ -1960,14 +1967,14 @@ public class FaceCaptureActivity extends AppCompatActivity
             savePhotoAndReturn(
                     avatarFrame != null ? avatarFrame : croppedFace,
                     currentEmbedding,
-                    mbfEmbedding
+                    mbfEmbedding, captureSession
             );
 
         } catch (Exception e) {
             Log.e(TAG, "Face capture failed", e);
 
             runOnUiThread(() -> {
-                if (!stopped) {
+                if (!stopped && recognitionGate.isCurrent(captureSession)) {
                     tvStatus.setText(
                             "Không thể xử lý khuôn mặt. Vui lòng thử lại."
                     );
@@ -1992,11 +1999,11 @@ public class FaceCaptureActivity extends AppCompatActivity
     // ==================== CÁC HÀM BỔ TRỢ ====================
 
     /** A duplicate is a real answer, so it must not be hidden behind the generic capture error. */
-    private void showDuplicateFace(DuplicateCheckResult duplicate) {
+    private void showDuplicateFace(DuplicateCheckResult duplicate, long captureSession) {
         String message = UserErrorMessages.fromValidation(duplicate.getMessage(),
                 "Khuôn mặt đã được đăng ký cho tài khoản khác.");
         runOnUiThread(() -> {
-            if (stopped) return;
+            if (stopped || !recognitionGate.isCurrent(captureSession)) return;
             resetCaptureState();
             tvStatus.setText(message);
             AppNotice.makeText(this, message, Toast.LENGTH_LONG).show();
@@ -2056,13 +2063,13 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private void savePhotoAndReturn(Bitmap bitmap, float[] embedding, float[] mbfEmbedding,
                                     long session) throws IOException {
-        if (isAutoCheckinMode && !recognitionGate.allows(session)) return;
+        if (!recognitionGate.isCurrent(session) || (isAutoCheckinMode && !recognitionGate.allows(session))) return;
         String capturedModel = mbf512Helper == null ? null : mbf512Helper.getModelKey();
         String path = isStudentRegistration() && mbfEmbedding != null
                 ? FacePhotoFiles.stageStudentAvatar(this, bitmap)
                 : FacePhotoFiles.stage(this, targetFolder, bitmap);
         runOnUiThread(() -> {
-            if (stopped || isFinishing()
+            if (stopped || isFinishing() || !recognitionGate.isCurrent(session)
                     || (isAutoCheckinMode && !recognitionGate.allows(session))) {
                 FacePhotoFiles.deleteTemp(path);
                 return;

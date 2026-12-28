@@ -49,8 +49,17 @@ final class AutoReport {
         return saved.isEmpty() ? new String[0] : saved.split("\n");
     }
 
+    static boolean anyEnabled(Context context) {
+        AndroidSyncPrefs session = new AndroidSyncPrefs(context);
+        if (!session.isServerMode() || session.getServerAccountId() == null) return false;
+        String prefix = key(context, "");
+        for (String saved : prefs(context).getAll().keySet())
+            if (saved.startsWith(prefix) && enabled(context, saved.substring(prefix.length()))) return true;
+        return false;
+    }
+
     static boolean enabled(Context context, String subjectId) {
-        return recipients(context, subjectId).length > 0;
+        return subjectId != null && recipients(context, subjectId).length > 0;
     }
 
     static boolean enable(Context context, String subjectId, String[] recipients, String expectedClass) {
@@ -67,52 +76,103 @@ final class AutoReport {
         prefs(context).edit().remove(scope).remove("class\n" + scope).apply();
     }
 
-    /** Buổi này có nên gửi không; tách riêng để kiểm tra được mà không cần mạng. */
-    static boolean due(Context context, String email, String subjectId, String date) {
-        DatabaseHelper helper = DatabaseHelper.getInstance(context);
-        if (!new AndroidSyncPrefs(context).isServerMode() || !enabled(context, subjectId)
-                || !"SUPER_ADMIN".equals(helper.getAdminRole(email))
-                || date.equals(prefs(context).getString("sent\n" + classIdentity(context, subjectId), null))
-                || AttendanceAdjustments.ignoredDays(helper.getReadableDatabase(), subjectId)
-                        .contains(DatabaseHelper.dateKey(date))) return false;
-        try (Cursor any = helper.getReadableDatabase().rawQuery("SELECT 1 FROM checkin_history WHERE subject_id=? AND "
-                + DatabaseHelper.sqlDateKey("checkin_date") + "=? LIMIT 1",
-                new String[]{subjectId, DatabaseHelper.dateKey(date)})) {
-            return any.moveToFirst();
-        }
+    private static boolean authorized(Context context, String email, String subjectId) {
+        return new AndroidSyncPrefs(context).isServerMode() && enabled(context, subjectId)
+                && "SUPER_ADMIN".equals(DatabaseHelper.getInstance(context).getAdminRole(email));
     }
 
-    /** Chạy trên luồng nền của worker. Trả về dòng thêm vào thông báo, rỗng nếu không phải gửi. */
-    static String sendAfterClass(Context context, String subjectId, long start) {
+    static java.util.Set<String> recorded(Context context, String subjectId, String date) {
+        AttendanceSummary summary = AttendanceSummary.load(
+                DatabaseHelper.getInstance(context).getReadableDatabase(), subjectId, date, date);
+        java.util.Set<String> slots = new java.util.TreeSet<>();
+        for (AttendanceSummary.Row row : summary.rows) slots.addAll(row.firstTimes.keySet());
+        return slots;
+    }
+
+    static boolean due(Context context, String email, String subjectId, String date) {
+        if (!authorized(context, email, subjectId)) return false;
+        String identity = classIdentity(context, subjectId);
+        for (String slot : recorded(context, subjectId, date))
+            if (!sent(context, identity, date, slot)) return true;
+        return false;
+    }
+
+    private static boolean sent(Context context, String identity, String date, String slot) {
+        // Respect confirmations from the old whole-day sender during an upgrade.
+        return date.equals(prefs(context).getString("sent\n" + identity, null))
+                || "SENT".equals(prefs(context).getString("delivery\n" + identity + "\n" + slot, ""));
+    }
+
+    static final class Outcome {
+        boolean retry;
+        String message = "";
+    }
+
+    static Outcome sendAfterClass(Context context, String subjectId, long start) {
+        Outcome outcome = new Outcome();
         SimpleDateFormat day = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
         day.setTimeZone(SmartSchedulePlanner.ZONE);
         String date = day.format(new Date(start));
         String email = SmartScheduleReminders.email(context);
         String identity = classIdentity(context, subjectId);
-        if (identity == null || !due(context, email, subjectId, date)) return "";
+        if (identity == null || !authorized(context, email, subjectId)) return outcome;
         String[] recipients = recipients(context, subjectId);
-        // Máy chủ lập báo cáo từ dữ liệu của nó, nên phải đẩy hết lượt điểm danh lên trước.
-        if (!SyncWorkScheduler.syncNow(context).isSuccess()) return "\nChưa gửi được báo cáo: chưa đồng bộ xong.";
-        // Ghi nhận trước khi gửi: thà thiếu một email còn hơn gửi trùng khi worker chạy lại.
-        synchronized (AutoReport.class) {
+        // Pull server QR check-ins before deciding that a class is empty.
+        if (!SyncWorkScheduler.syncNow(context).isSuccess()) {
+            outcome.retry = true;
+            outcome.message = "\nChưa gửi được báo cáo do chưa đồng bộ xong.";
+            return outcome;
+        }
+        for (String slot : recorded(context, subjectId, date)) {
             if (!identity.equals(classIdentity(context, subjectId))
                     || !java.util.Objects.equals(email, SmartScheduleReminders.email(context))
-                    || !due(context, email, subjectId, date)
-                    || !java.util.Arrays.equals(recipients, recipients(context, subjectId))) return "";
-            if (!prefs(context).edit().putString("sent\n" + identity, date).commit())
-                return "\nChưa gửi báo cáo vì không lưu được trạng thái gửi.";
+                    || !authorized(context, email, subjectId)
+                    || !java.util.Arrays.equals(recipients, recipients(context, subjectId))) break;
+            if (sent(context, identity, date, slot)) continue;
+            String legacy = prefs(context).getString("delivery\n" + identity + "\n" + date, "");
+            if ("PENDING".equals(legacy) || "UNKNOWN".equals(legacy)) {
+                outcome.message = "\nLần gửi cũ chưa rõ kết quả. Hãy kiểm tra hộp thư.";
+                break;
+            }
+            outcome.message += sendSlot(context, subjectId, identity, date, slot, recipients, outcome);
         }
+        return outcome;
+    }
+
+    private static String sendSlot(Context context, String subjectId, String identity, String date,
+                                    String slot, String[] recipients, Outcome outcome) {
+        String delivery = "delivery\n" + identity + "\n" + slot;
+        String jobKey = "job\n" + delivery;
+        String existingJob = prefs(context).getString(jobKey, null);
+        // A restart before persisting the job id replays the same idempotent request.
+        String deliveryId = java.util.UUID.nameUUIDFromBytes(
+                delivery.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         CountDownLatch finished = new CountDownLatch(1);
         String[] error = {"máy chủ chưa trả lời"};
-        EmailService.sendSubjectReport(context, subjectId, date, date, recipients, new EmailService.EmailCallback() {
-            @Override public void onSuccess() { error[0] = null; finished.countDown(); }
-            @Override public void onError(String message) { error[0] = message; finished.countDown(); }
+        EmailService.sendSubjectReport(context, subjectId, date, date, recipients, slot, deliveryId, existingJob, new EmailService.EmailCallback() {
+            @Override public void onAccepted(String id) {
+                prefs(context).edit().putString(jobKey, id).commit();
+            }
+            @Override public void onSuccess() {
+                prefs(context).edit().putString(delivery, "SENT").remove(jobKey).commit();
+                error[0] = null;
+                finished.countDown();
+            }
+            @Override public void onError(String message) { finishFailure(message, "FAILED"); }
+            @Override public void onUnknown(String message) { finishFailure(message, "UNKNOWN"); }
+            private void finishFailure(String message, String state) {
+                prefs(context).edit().putString(delivery, state).apply();
+                error[0] = message;
+                finished.countDown();
+            }
         });
         try {
-            finished.await(3, TimeUnit.MINUTES);
+            if (!finished.await(90, TimeUnit.SECONDS)) outcome.retry = true;
         } catch (InterruptedException stopped) {
+            outcome.retry = true;
             Thread.currentThread().interrupt();
         }
+        if ("UNKNOWN".equals(prefs(context).getString(delivery, ""))) outcome.retry = true;
         return error[0] == null ? "\nĐã gửi báo cáo tới " + recipients.length + " người nhận."
                 : "\nChưa gửi được báo cáo: " + error[0];
     }

@@ -14,6 +14,15 @@ public final class ReportJob {
         return text(body, "job_id");
     }
 
+    public static boolean delivered(JsonObject job, int expected) {
+        if (expected <= 0 || state(job) != State.DONE || !job.has("result")
+                || !job.get("result").isJsonObject()) return false;
+        JsonObject result = job.getAsJsonObject("result");
+        return "sent".equals(text(result, "smtp_status"))
+                && Integer.toString(expected).equals(text(result, "sent_count"))
+                && Integer.toString(expected).equals(text(result, "recipient_count"));
+    }
+
     public static State state(JsonObject job) {
         switch (text(job, "status")) {
             case "finished":

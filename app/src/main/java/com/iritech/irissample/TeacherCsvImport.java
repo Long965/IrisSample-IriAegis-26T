@@ -38,6 +38,25 @@ final class TeacherCsvImport {
         }
     }
 
+    static int notifySynced(List<TeacherCsvParser.Row> inserted, DatabaseHelper db, boolean synced,
+                            Permission permission, Notification notification) {
+        if (!synced) return 0;
+        int dispatched = 0;
+        for (TeacherCsvParser.Row row : inserted) {
+            if (!permission.allowed()) break;
+            try (android.database.Cursor c = db.getReadableDatabase().rawQuery(
+                    "SELECT 1 FROM admin a WHERE a.email=? AND a.uuid IS NOT NULL "
+                    + "AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.table_name='admin' "
+                    + "AND o.uuid=a.uuid AND o.status IN ('PENDING','FAILED'))",
+                    new String[]{row.email})) {
+                if (!c.moveToFirst() || !permission.allowed()) continue;
+                notification.created(row);
+                dispatched++;
+            }
+        }
+        return dispatched;
+    }
+
     static Result save(TeacherCsvParser.Result preview, DatabaseHelper db, Permission permission,
                        Progress progress, Notification notification) {
         Result result = new Result();

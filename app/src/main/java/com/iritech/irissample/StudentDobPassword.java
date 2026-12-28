@@ -128,7 +128,7 @@ public final class StudentDobPassword {
                     EmailService.sendAccountNotification(app, "student_account_created",
                             trimmedEmail, displayName,
                             activationEmailDetails(trimmedId, trimmedEmail, tempPassword));
-                    notifyUi(app, "Đã tạo tài khoản sinh viên (mật khẩu theo ngày sinh) và gửi email kích hoạt.");
+                    notifyUi(app, "Đã tạo tài khoản sinh viên (mật khẩu theo ngày sinh) và đang yêu cầu gửi email kích hoạt.");
                 } else if (resp.code() == 409) {
                     notifyUi(app, "Sinh viên đã có tài khoản đăng nhập (giữ nguyên tài khoản hiện tại).");
                 } else {
