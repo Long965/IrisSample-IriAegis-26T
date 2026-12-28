@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="IrisRing"><attr name="onInk" format="boolean" /></declare-styleable>
+    <color name="iris_ink">#D6F0E7</color>
+    <color name="iris_on_ink">#12443D</color>
+    <color name="iris_ink_soft">#2F5F56</color>
+    <color name="iris_ink_off">#A9D8CB</color>
+    <color name="iris_glow">#14705F</color>
+    <color name="iris_on_glow">#FFFFFF</color>
+    <color name="iris_off">#D3E9E2</color>
+    <color name="iris_peach">#FFE6D6</color>
+    <color name="iris_on_peach">#6B3413</color>
+    <color name="iris_lavender">#E6E3FA</color>
+    <color name="iris_on_lavender">#352A6B</color>
+    <color name="iris_sky">#DAEAFB</color>
+    <color name="iris_on_sky">#123A63</color>
+    <color name="iris_course_off">#FFFFFF</color>
+    <string name="ring_present">có mặt</string>
+    <string name="subject_history_short">Lịch sử</string>
+    <string name="ring_students">sinh viên</string>
+    <string name="ring_of_students">trên %1$d sinh viên</string>
+    <string name="me_role_teacher">Giảng viên</string>
+    <string name="me_role_admin">Quản trị viên</string>
+    <style name="IrisRow" parent="CompactRow">
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:padding">@null</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:background">@drawable/iris_row</item>
+    </style>
+    <style name="IrisSwitch" parent="HomeLabel">
+        <item name="android:minHeight">60dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:background">@drawable/iris_row</item>
+        <item name="android:textColor">@color/home_ink</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="MeSection" parent="HomeTitle">
+        <item name="android:background">@drawable/iris_row</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+    </style>
+    <style name="MeSetting" parent="IrisSwitch">
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <string name="me_guide">Hướng dẫn sử dụng</string>
+    <string name="me_attendance_section">Điểm danh</string>
+</resources>

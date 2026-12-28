@@ -303,4 +303,26 @@ public class AttendanceDailyCsvRobolectricTest {
         field.setAccessible(true);
         field.set(target, value);
     }
+
+    @Test public void twoShiftsUseSeparateRowsAndIgnoreWithdrawnOrExcusedScans() throws Exception {
+        db.getWritableDatabase().execSQL("INSERT INTO local_class_sessions VALUES('CSV_DAY','20261203 13:00',1,'QA')");
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled' WHERE student_id='LEGACY'");
+        db.getWritableDatabase().execSQL("INSERT INTO local_attendance_excused VALUES('CSV_DAY','ABSENT','20261203 13:00','QA',1,'QA')");
+        history("ISO", "CSV_DAY", "03/12/2026", "13:15:01");
+        AttendanceManagementActivity activity = Robolectric.buildActivity(AttendanceManagementActivity.class).get();
+        set(activity, "dbHelper", db);
+        set(activity, "currentSubjectId", "CSV_DAY");
+        set(activity, "singleDaySelectedDate", "03/12/2026");
+        set(activity, "subjectTimeSlotStr", "Thứ 5 - 08:00 đến 10:00");
+        Method write = AttendanceManagementActivity.class.getDeclaredMethod("writeDayModeCsv", java.io.OutputStream.class);
+        write.setAccessible(true);
+        java.io.ByteArrayOutputStream stream = new java.io.ByteArrayOutputStream();
+        write.invoke(activity, stream);
+        String csv = stream.toString("UTF-8");
+        assertFalse(csv.contains("LEGACY;"));
+        assertEquals(4, csv.lines().filter(line -> line.contains("@example.invalid")).count());
+        assertTrue(csv, csv.contains("Đi muộn;13:15:01;13:00"));
+        assertTrue(csv, csv.contains("Vắng có phép;-;13:00"));
+        assertTrue(csv, csv.contains("Đúng giờ;08:00:00;Ca đầu"));
+    }
 }

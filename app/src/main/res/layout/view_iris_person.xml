@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:gravity="center_horizontal" android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter"
+    android:paddingBottom="22dp" android:background="@color/iris_ink">
+    <com.iritech.irissample.IrisRing android:id="@+id/personRing" android:layout_width="104dp"
+        android:layout_height="104dp" app:onInk="true" />
+    <TextView android:id="@+id/personName" style="@style/HomeLabel" android:layout_marginTop="10dp"
+        android:gravity="center" android:textColor="@color/iris_on_ink" android:textSize="21sp" android:textStyle="bold" />
+    <TextView android:id="@+id/personRole" style="@style/HomeLabel" android:layout_marginTop="2dp"
+        android:gravity="center" android:textSize="14sp" android:textColor="@color/iris_ink_soft" />
+</LinearLayout>

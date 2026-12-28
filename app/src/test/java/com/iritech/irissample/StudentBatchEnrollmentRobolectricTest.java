@@ -40,7 +40,7 @@ public class StudentBatchEnrollmentRobolectricTest {
                 String id = String.format(java.util.Locale.ROOT, "S%02d", i);
                 db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name,uuid) VALUES(?, 'Same Name', ?)", new Object[]{id, "batch-student-" + id});
             }
-            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,uuid) VALUES('S00','A','batch-enrollment-s00-a')");
+            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status,uuid) VALUES('S00','A','Enrolled','batch-enrollment-s00-a')");
         });
     }
 

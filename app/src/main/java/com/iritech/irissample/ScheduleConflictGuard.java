@@ -20,12 +20,12 @@ public final class ScheduleConflictGuard {
         enrollment((sql,args) -> db.query(sql,args), student, subject);
     }
     private static void enrollment(Query db, String student, String subject) {
-        try (Cursor existing = db.run("SELECT 1 FROM enrollments WHERE student_id=? AND subject_id=?",new String[]{student,subject})) {
+        try (Cursor existing = db.run("SELECT 1 FROM enrollments WHERE student_id=? AND subject_id=? AND enrollment_status='Enrolled'",new String[]{student,subject})) {
             if (existing.moveToFirst()) return;
         }
         try (Cursor target = db.run("SELECT time_slot,semester_start_date,semester_end_date FROM subjects WHERE subject_id=?", new String[]{subject})) {
             if (!target.moveToFirst()) return;
-            try (Cursor others = db.run("SELECT s.time_slot,s.semester_start_date,s.semester_end_date,s.subject_id FROM subjects s JOIN enrollments e ON e.subject_id=s.subject_id WHERE e.student_id=? AND e.enrollment_status IN ('Enrolled','Not Enrolled') AND s.subject_id<>?", new String[]{student,subject})) {
+            try (Cursor others = db.run("SELECT s.time_slot,s.semester_start_date,s.semester_end_date,s.subject_id FROM subjects s JOIN enrollments e ON e.subject_id=s.subject_id WHERE e.student_id=? AND e.enrollment_status='Enrolled' AND s.subject_id<>?", new String[]{student,subject})) {
                 while (others.moveToNext()) if (overlaps(target.getString(0),target.getString(1),target.getString(2),others.getString(0),others.getString(1),others.getString(2),others.getString(3)))
                     throw new Conflict(R.string.schedule_conflict_student, "Không thể ghi danh sinh viên " + student + ": trùng lịch học.", student);
             }
@@ -51,7 +51,7 @@ public final class ScheduleConflictGuard {
             }
         }
         if (!checkStudents) return;
-        try (Cursor others = db.rawQuery("SELECT DISTINCT b.student_id,s.time_slot,s.semester_start_date,s.semester_end_date,s.subject_id FROM enrollments a JOIN enrollments b ON a.student_id=b.student_id JOIN students st ON st.student_id=b.student_id JOIN subjects s ON s.subject_id=b.subject_id WHERE a.subject_id=? AND b.subject_id<>? AND a.enrollment_status IN ('Enrolled','Not Enrolled') AND b.enrollment_status IN ('Enrolled','Not Enrolled') AND st.deleted_at IS NULL",new String[]{id,id})) {
+        try (Cursor others = db.rawQuery("SELECT DISTINCT b.student_id,s.time_slot,s.semester_start_date,s.semester_end_date,s.subject_id FROM enrollments a JOIN enrollments b ON a.student_id=b.student_id JOIN students st ON st.student_id=b.student_id JOIN subjects s ON s.subject_id=b.subject_id WHERE a.subject_id=? AND b.subject_id<>? AND a.enrollment_status='Enrolled' AND b.enrollment_status='Enrolled' AND st.deleted_at IS NULL",new String[]{id,id})) {
             while (others.moveToNext()) if (overlaps(slot,from,to,others.getString(1),others.getString(2),others.getString(3),others.getString(4)))
                 throw new Conflict(R.string.schedule_conflict_student, "Không thể lưu lịch: sinh viên " + others.getString(0) + " bị trùng lịch học.", others.getString(0));
         }

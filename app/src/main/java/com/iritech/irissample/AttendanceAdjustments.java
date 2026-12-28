@@ -21,6 +21,21 @@ final class AttendanceAdjustments {
     private AttendanceAdjustments() { }
 
     static void install(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS local_class_sessions (subject_id TEXT NOT NULL,"
+                + "day TEXT NOT NULL,created_at INTEGER NOT NULL,created_by TEXT NOT NULL,"
+                + "PRIMARY KEY(subject_id,day))");
+        db.execSQL("CREATE TABLE IF NOT EXISTS local_join_dates (subject_id TEXT NOT NULL,"
+                + "student_id TEXT NOT NULL,day TEXT NOT NULL,PRIMARY KEY(subject_id,student_id))");
+        // Only a real local enrollment supplies a reliable date. A sync/import of old server
+        // memberships must never turn the download date into the first day of class.
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS local_join_record AFTER INSERT ON local_mutation_events "
+                + "WHEN NEW.action='STUDENT_ENROLL' AND NEW.subject_id IS NOT NULL BEGIN "
+                + "INSERT OR REPLACE INTO local_join_dates(subject_id,student_id,day) "
+                + "VALUES(NEW.subject_id,NEW.target_id,strftime('%Y%m%d',NEW.occurred_at/1000,'unixepoch','+7 hours')); END");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS local_join_remove AFTER DELETE ON enrollments BEGIN "
+                + "DELETE FROM local_join_dates WHERE subject_id=OLD.subject_id AND student_id=OLD.student_id; END");
+        db.execSQL("CREATE TRIGGER IF NOT EXISTS local_session_remove AFTER DELETE ON subjects BEGIN "
+                + "DELETE FROM local_class_sessions WHERE subject_id=OLD.subject_id; END");
         db.execSQL("CREATE TABLE IF NOT EXISTS local_attendance_excused (subject_id TEXT NOT NULL,"
                 + "student_id TEXT NOT NULL,day TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL,"
                 + "created_by TEXT NOT NULL,PRIMARY KEY(subject_id,student_id,day))");
@@ -130,9 +145,99 @@ final class AttendanceAdjustments {
         return row;
     }
 
-    private static String key(String date) {
-        String key = DatabaseHelper.dateKey(date);
+    static void setJoinDate(Context context, String subjectId, String studentId, String label) {
+        synchronized (DatabaseWriteLock.class) {
+            SQLiteDatabase db = writable(context, subjectId);
+            if (android.database.DatabaseUtils.longForQuery(db, "SELECT COUNT(*) FROM enrollments e "
+                    + "JOIN students s ON s.student_id=e.student_id WHERE e.subject_id=? AND e.student_id=? "
+                    + "AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL",
+                    new String[]{subjectId, studentId}) != 1) throw new IllegalArgumentException("Sinh viên không thuộc lớp");
+            if (label == null) {
+                db.delete("local_join_dates", "subject_id=? AND student_id=?", new String[]{subjectId, studentId});
+                return;
+            }
+            String date = key(label);
+            java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT);
+            clock.setTimeZone(SmartSchedulePlanner.ZONE);
+            if (date.length() != 8 || date.compareTo(clock.format(new java.util.Date())) > 0)
+                throw new IllegalArgumentException("Ngày ghi danh không được sau hôm nay");
+            ContentValues row = new ContentValues();
+            row.put("student_id", studentId);
+            row.put("subject_id", subjectId);
+            row.put("day", date);
+            db.insertWithOnConflict("local_join_dates", null, row, SQLiteDatabase.CONFLICT_REPLACE);
+        }
+    }
+
+    static void mergeShift(Context context, String subjectId, String label) {
+        synchronized (DatabaseWriteLock.class) {
+            SQLiteDatabase db = writable(context, subjectId);
+            String slot = key(label);
+            if (slot.length() != 14) throw new IllegalArgumentException("Chọn ca bổ sung");
+            String[] args = {subjectId, slot};
+            db.beginTransaction();
+            try {
+                if (db.delete("local_class_sessions", "subject_id=? AND day=?", args) != 1)
+                    throw new IllegalArgumentException("Ca không còn tồn tại");
+                db.delete("local_attendance_ignored_days", "subject_id=? AND day=?", args);
+                db.delete("local_attendance_excused", "subject_id=? AND day=?", args);
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    static void addSession(Context context, String subjectId, String label) {
+        synchronized (DatabaseWriteLock.class) {
+            SQLiteDatabase db = writable(context, subjectId);
+            if (!AttendanceRoster.hasStudents(context, subjectId))
+                throw new IllegalArgumentException(AttendanceRoster.HINT);
+            String session = key(label);
+            String date = session.substring(0, 8);
+            String[] range = DatabaseHelper.getInstance(context).getSubjectSemesterRange(subjectId);
+            if (range != null && range[0] != null && range[1] != null && !range[1].isEmpty() && (date.compareTo(DatabaseHelper.dateKey(range[0])) < 0
+                    || date.compareTo(DatabaseHelper.dateKey(range[1])) > 0))
+                throw new IllegalArgumentException("Ngày nằm ngoài học kỳ");
+            java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("yyyyMMdd HH:mm", java.util.Locale.ROOT);
+            clock.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+            if (session.compareTo(clock.format(new java.util.Date())) > 0)
+                throw new IllegalArgumentException("Chưa đến giờ học");
+            AttendanceSummary current = AttendanceSummary.of(DatabaseHelper.getInstance(context), subjectId);
+            if (current.sessionDays.contains(label) || current.ignoredDays.contains(label))
+                throw new IllegalArgumentException("Buổi học đã tồn tại");
+            if (session.endsWith(" 00:00")) throw new IllegalArgumentException("Ca bổ sung phải sau đầu ngày");
+            if (session.length() > 8 && !current.sessionDays.contains(label.substring(0, 10)))
+                throw new IllegalArgumentException("Hãy thêm buổi đầu ngày trước");
+            db.beginTransaction();
+            try {
+                if (session.length() > 8) {
+                    db.insertWithOnConflict("local_class_sessions", null, stamp(subjectId, label.substring(0, 10)),
+                            SQLiteDatabase.CONFLICT_IGNORE);
+                }
+                if (db.insertWithOnConflict("local_class_sessions", null, stamp(subjectId, label),
+                        SQLiteDatabase.CONFLICT_IGNORE) == -1)
+                    throw new IllegalArgumentException("Buổi học đã tồn tại");
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    static String key(String date) {
+        if (date == null) throw new IllegalArgumentException("Ngày không hợp lệ");
+        String key = DatabaseHelper.dateKey(date.length() > 10 ? date.substring(0, 10) : date);
         if (key == null || !key.matches("\\d{8}")) throw new IllegalArgumentException("Ngày không hợp lệ");
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT);
+        format.setLenient(false);
+        if (format.parse(key, new java.text.ParsePosition(0)) == null)
+            throw new IllegalArgumentException("Ngày không hợp lệ");
+        if (date.length() > 10) {
+            String suffix = date.substring(10);
+            if (!suffix.matches(" ([01][0-9]|2[0-3]):[0-5][0-9]")) throw new IllegalArgumentException("Giờ không hợp lệ");
+            key += suffix;
+        }
         return key;
     }
 }

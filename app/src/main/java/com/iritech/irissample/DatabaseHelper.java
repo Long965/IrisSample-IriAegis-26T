@@ -250,7 +250,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             TransactionalOperationAudit.install(db);
             AttendanceExceptionRepository.install(db);
             AttendanceAdjustments.install(db);
-        SpotCheckStore.install(db);
+            SpotCheckStore.install(db);
+            // Also applies to deletions received during sync or from demo cleanup.
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS clear_class_notes AFTER DELETE ON subjects BEGIN "
+                    + "DELETE FROM local_join_dates WHERE subject_id=OLD.subject_id; "
+                    + "DELETE FROM local_attendance_excused WHERE subject_id=OLD.subject_id; "
+                    + "DELETE FROM local_attendance_ignored_days WHERE subject_id=OLD.subject_id; "
+                    + "DELETE FROM local_attendance_plan WHERE subject_id=OLD.subject_id; "
+                    + "DELETE FROM local_spot_checks WHERE subject_id=OLD.subject_id; END");
             SyncVersionStore.install(db);
         }
     }
@@ -874,7 +881,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String SUBJECT_STUDENT_COUNT =
             "(SELECT COUNT(DISTINCT e.student_id) FROM enrollments e " +
             "JOIN students st ON st.student_id=e.student_id " +
-            "WHERE e.subject_id=s.subject_id AND st.deleted_at IS NULL) AS student_count";
+            "WHERE e.subject_id=s.subject_id AND e.enrollment_status='Enrolled' AND st.deleted_at IS NULL) AS student_count";
 
     public Cursor getAllSubjectsWithInstructor() {
         SQLiteDatabase db = this.getReadableDatabase();
@@ -1181,7 +1188,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     int countActiveEnrollments(String subjectId) {
         try (Cursor rows = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM enrollments e JOIN students s "
-                + "ON s.student_id=e.student_id WHERE e.subject_id=? AND s.deleted_at IS NULL", new String[]{subjectId})) {
+                + "ON s.student_id=e.student_id WHERE e.subject_id=? AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL", new String[]{subjectId})) {
             return rows.moveToFirst() ? rows.getInt(0) : 0;
         }
     }
@@ -1252,14 +1259,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.SUBJECT_CREATE, newId, newId);
                 if (copyStudents) {
-                    try (Cursor rows = db.rawQuery("SELECT e.student_id,COALESCE(e.enrollment_status,'Enrolled') "
+                    try (Cursor rows = db.rawQuery("SELECT e.student_id "
                             + "FROM enrollments e JOIN students s ON s.student_id=e.student_id "
-                            + "WHERE e.subject_id=? AND s.deleted_at IS NULL", new String[]{sourceId})) {
+                            + "WHERE e.subject_id=? AND e.enrollment_status='Enrolled' AND s.deleted_at IS NULL", new String[]{sourceId})) {
                         while (rows.moveToNext()) {
                             ContentValues enrollment = new ContentValues();
                             enrollment.put(COL_STUDENT_ID, rows.getString(0));
                             enrollment.put(COL_SUBJECT_ID, newId);
-                            enrollment.put(COL_ENROLLMENT_STATUS, rows.getString(1));
+                            enrollment.put(COL_ENROLLMENT_STATUS, "Enrolled");
                             db.insertOrThrow(TABLE_ENROLLMENTS, null, enrollment);
                             TransactionalOperationAudit.record(context, db,
                                     TransactionalOperationAudit.Action.STUDENT_ENROLL, rows.getString(0), newId);
@@ -1567,7 +1574,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "SELECT s." + COL_STUDENT_ID + ", s." + COL_FULL_NAME +
                         " FROM " + TABLE_ENROLLMENTS + " e" +
                         " JOIN " + TABLE_STUDENTS + " s ON e." + COL_STUDENT_ID + " = s." + COL_STUDENT_ID +
-                        " WHERE s.deleted_at IS NULL AND e." + COL_SUBJECT_ID + " = ?" +
+                        " WHERE s.deleted_at IS NULL AND e.enrollment_status='Enrolled' AND e." + COL_SUBJECT_ID + " = ?" +
                         " AND s." + COL_STUDENT_ID + " NOT IN (" +
                         "   SELECT h." + COL_STUDENT_ID + " FROM " + TABLE_CHECKIN_HISTORY + " h" +
                         "   WHERE h." + COL_SUBJECT_ID + " = ?"

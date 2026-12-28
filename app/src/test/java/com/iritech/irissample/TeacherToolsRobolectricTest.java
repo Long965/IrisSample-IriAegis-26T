@@ -52,7 +52,7 @@ public class TeacherToolsRobolectricTest {
         db = helper.getWritableDatabase();
         for (String id : new String[]{"A", "B", "C", "D"}) {
             db.execSQL("INSERT INTO students(student_id,full_name) VALUES(?,?)", new Object[]{id, "Name " + id});
-            db.execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES(?,'OWN')", new Object[]{id});
+            db.execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,'OWN','Enrolled')", new Object[]{id});
         }
         AccessPolicy.signIn(OWNER);
     }
@@ -94,7 +94,7 @@ public class TeacherToolsRobolectricTest {
         assertEquals(1, SpotCheckStore.draw(context, "OWN", 1, new Random(1)));
         assertEquals("chỉ còn một bạn chưa bị gọi", 1, SpotCheckStore.draw(context, "OWN", 5, new Random(1)));
         assertEquals(0, SpotCheckStore.draw(context, "OWN", 5, new Random(1)));
-        SpotCheckStore.mark(context, "OWN", "A", SpotCheckStore.MISSING, SpotCheckStore.BY_HAND);
+        assertTrue(SpotCheckStore.mark(context, "OWN", "A", SpotCheckStore.MISSING, SpotCheckStore.BY_HAND, DatabaseHelper.dateKey(today())));
 
         List<SpotCheckStore.Item> items = SpotCheckStore.items(db, "OWN");
         assertEquals(2, items.size());
@@ -102,6 +102,21 @@ public class TeacherToolsRobolectricTest {
         assertEquals(SpotCheckStore.MISSING, items.get(0).result);
         assertEquals(SpotCheckStore.PENDING, items.get(1).result);
         assertEquals("điểm danh gốc giữ nguyên", 3, count("checkin_history"));
+    }
+
+    @Test public void spotChecksFollowCurrentRosterAndRejectStaleResults() {
+        checkin("A", today());
+        checkin("B", today());
+        db.execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled' WHERE student_id='B'");
+        assertEquals(1, SpotCheckStore.draw(context, "OWN", 5, new Random(1)));
+        String day = DatabaseHelper.dateKey(today());
+        assertFalse(SpotCheckStore.mark(context, "OWN", "A", SpotCheckStore.PRESENT, SpotCheckStore.BY_FACE, day + " 01:00"));
+        assertFalse(SpotCheckStore.mark(context, "OWN", "B", SpotCheckStore.PRESENT, SpotCheckStore.BY_HAND, day));
+        AttendanceAdjustments.setIgnored(context, "OWN", today(), true);
+        assertTrue(SpotCheckStore.items(db, "OWN").isEmpty());
+        assertFalse(SpotCheckStore.mark(context, "OWN", "A", SpotCheckStore.PRESENT, SpotCheckStore.BY_HAND, day));
+        AttendanceAdjustments.setIgnored(context, "OWN", today(), false);
+        assertEquals(SpotCheckStore.PENDING, SpotCheckStore.items(db, "OWN").get(0).result);
     }
 
     @Test public void otherTeacherCannotSpotCheckOrPlan() {
@@ -143,7 +158,7 @@ public class TeacherToolsRobolectricTest {
         prefs.setServerMode(true);
         assertFalse("chưa đồng ý thì không gửi", AutoReport.due(context, SUPER, "OWN", day));
 
-        AutoReport.enable(context, "OWN", new String[]{"to@example.test"});
+        assertTrue(AutoReport.enable(context, "OWN", new String[]{"to@example.test"}, AutoReport.classIdentity(context, "OWN")));
         assertTrue(AutoReport.due(context, SUPER, "OWN", day));
         assertFalse("giảng viên thường không có quyền gửi", AutoReport.due(context, OWNER, "OWN", day));
         assertFalse("ngày không ai điểm danh", AutoReport.due(context, SUPER, "OWN", "01/01/2020"));
@@ -155,6 +170,16 @@ public class TeacherToolsRobolectricTest {
         prefs.setServerMode(true);
         AutoReport.disable(context, "OWN");
         assertFalse(AutoReport.due(context, SUPER, "OWN", day));
+    }
+
+    @Test public void reportConsentDoesNotFollowAReusedCodeOrStaleConfirmation() {
+        String identity = AutoReport.classIdentity(context, "OWN");
+        String[] recipients = {"old@example.test"};
+        assertTrue(AutoReport.enable(context, "OWN", recipients, identity));
+        db.execSQL("UPDATE subjects SET uuid='replacement' WHERE subject_id='OWN'");
+        assertFalse(AutoReport.enabled(context, "OWN"));
+        assertFalse(AutoReport.enable(context, "OWN", recipients, identity));
+        assertEquals(0, AutoReport.recipients(context, "OWN").length);
     }
 
     @Test public void backupReminderOnlyForLocalDataOfTheSuperAdmin() {
@@ -195,7 +220,7 @@ public class TeacherToolsRobolectricTest {
         DashboardRepository.Snapshot data = new DashboardRepository(context,
                 ExistingStudentEnrollmentRepository.identity(context)).load();
         assertEquals(3, data.absent.get(0).students);
-        assertEquals(1, data.withoutFace.get(0).students);
+        assertEquals(4, data.withoutFace.get(0).students);
 
         android.app.Activity host = Robolectric.buildActivity(androidx.appcompat.app.AppCompatActivity.class,
                 new Intent()).get();
@@ -285,5 +310,25 @@ public class TeacherToolsRobolectricTest {
 
     private static String chip(AttendanceManagementActivity activity, int index) {
         return ((FilterChips) activity.findViewById(R.id.reportStatusChips)).chipAt(index).getText().toString();
+    }
+
+    @Test public void globalMissingIncludesUnassignedButNeverCountsTwice() {
+        AccessPolicy.signIn(SUPER);
+        db.execSQL("INSERT INTO students(student_id,full_name) VALUES('U','Unassigned')");
+        db.execSQL("UPDATE students SET photo_path='avatar.jpg' WHERE student_id='B'");
+        db.execSQL("UPDATE subjects SET semester_start_date='01/09/2026',semester_end_date='31/12/2099'");
+        db.execSQL("CREATE TABLE IF NOT EXISTS face_embeddings_r50(entity_id TEXT,user_type TEXT,embedding_blob BLOB,updated_at INTEGER)");
+        float[] vector = new float[512];
+        vector[0] = 1f;
+        db.execSQL("INSERT INTO face_embeddings_r50(entity_id,user_type,embedding_blob,updated_at) VALUES('A','students',?,1)",
+                new Object[]{com.iritech.irissample.database.face.Mbf512EmbeddingConverter.fromMbf512(vector)});
+        db.execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled' WHERE student_id='D'");
+        DashboardRepository.Snapshot state = dashboard();
+        assertEquals(5, state.totalStudents);
+        assertEquals(3, state.students);
+        assertEquals(4, state.missingCount);
+        assertEquals(2, state.unassignedCount);
+        AccessPolicy.signIn(OWNER);
+        assertEquals(2, dashboard().missingCount);
     }
 }

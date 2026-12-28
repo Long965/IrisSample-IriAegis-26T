@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/ui_spacing_sm" app:cardCornerRadius="@dimen/ui_card_radius"
+    app:cardElevation="0dp" app:cardBackgroundColor="@color/colorCard"
+    app:strokeColor="@color/colorDivider" app:strokeWidth="1dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <LinearLayout android:id="@+id/studentCourseHead" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="16dp"
+            android:paddingEnd="12dp" android:paddingTop="12dp" android:paddingBottom="14dp">
+        <com.iritech.irissample.IrisRing android:id="@+id/studentCourseRing" android:layout_width="64dp"
+            android:layout_height="64dp" android:layout_marginEnd="14dp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical">
+        <TextView android:id="@+id/studentCourseId" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_subject_code" android:paddingStart="10dp" android:paddingEnd="10dp"
+            android:paddingTop="4dp" android:paddingBottom="4dp" android:textColor="@color/colorPrimaryDark"
+            android:textSize="12sp" android:textStyle="bold" />
+        <TextView android:id="@+id/studentCourseName" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="@color/colorTextPrimary"
+            android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:id="@+id/studentCourseTime" style="@style/StudentCourseLine"
+            app:drawableStartCompat="@drawable/ic_time" app:drawableTint="@color/colorTextSecondary" />
+        <TextView android:id="@+id/studentCourseTeacher" style="@style/StudentCourseLine"
+            app:drawableStartCompat="@drawable/ic_person" app:drawableTint="@color/colorTextSecondary" />
+        <TextView android:id="@+id/studentCourseDates" style="@style/StudentCourseLine"
+            app:drawableStartCompat="@drawable/ic_calendar" app:drawableTint="@color/colorTextSecondary" />
+        <TextView android:id="@+id/studentCoursePresent" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp" android:visibility="gone"
+            android:textColor="@color/colorSuccess" android:textSize="13sp" android:textStyle="bold" />
+        </LinearLayout>
+        </LinearLayout>
+        <View android:id="@+id/studentCourseDivider" android:layout_width="match_parent" android:layout_height="1dp"
+            android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:background="@color/colorDivider" />
+        <androidx.appcompat.widget.AppCompatButton android:id="@+id/studentCourseHistory" style="@style/ButtonSecondary"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="16dp"
+            android:text="@string/row_history" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="studentPasswordOld" type="id" />
+    <item name="studentPasswordNew" type="id" />
+    <item name="studentPasswordConfirm" type="id" />
+    <item name="studentPasswordSave" type="id" />
+    <item name="studentSelfMessage" type="id" />
+    <string name="student_self_title">Tài khoản sinh viên</string>
+    <string name="student_home_empty">Bạn không có buổi học nào trong 7 ngày tới.</string>
+    <string name="student_home_action">Xem môn học</string>
+    <string name="student_course_search">Tên hoặc mã môn</string>
+    <string name="student_course_all">Tất cả (%1$d)</string>
+    <string name="student_course_term">Trong học kỳ (%1$d)</string>
+    <string name="student_course_today">Học hôm nay (%1$d)</string>
+    <string name="student_course_now">%1$s • Đang đến giờ học</string>
+    <string name="student_course_none">Không có môn học phù hợp.</string>
+    <string name="student_role">Sinh viên</string>
+    <string name="student_me_role">Sinh viên • %1$s</string>
+    <string name="student_ring_left">phút nữa tan</string>
+    <string name="student_ring_sessions">buổi</string>
+    <string name="student_self_missing">Chưa cập nhật</string>
+    <string name="student_me_study">Học tập</string>
+    <string name="student_me_profile_hint">Thông tin cá nhân và liên hệ</string>
+    <string name="student_me_password_hint">Đổi xong sẽ đăng nhập lại</string>
+    <string name="student_me_history_hint">Ngày giờ bạn đã điểm danh</string>
+    <string name="student_me_dark">Nền tối</string>
+    <string name="student_me_version">Phiên bản: %1$s</string>
+    <string name="student_home_present">Đã điểm danh</string>
+    <string name="student_home_week">Lịch học 7 ngày tới</string>
+    <string name="student_home_recent">Điểm danh gần đây</string>
+    <string name="student_home_today">Hôm nay</string>
+    <string name="student_home_tomorrow">Ngày mai</string>
+    <string name="student_self_code">Mã sinh viên: %1$s</string>
+    <string name="student_self_class">Lớp: %1$s</string>
+    <string name="student_self_login_email">Email đăng nhập</string>
+    <string name="student_self_logout">Đăng xuất</string>
+    <string name="student_self_logout_ask">Đăng xuất khỏi tài khoản này?</string>
+    <string name="student_self_empty">Bạn chưa có môn học nào. Khi giảng viên thêm bạn vào lớp, môn học sẽ hiện ở đây.</string>
+    <string name="self_empty_history">Chưa có lượt điểm danh nào. Sau khi giảng viên điểm danh, ngày và giờ sẽ hiện ở đây.</string>
+    <string name="student_self_error">Không thể tải dữ liệu. Vui lòng kiểm tra kết nối và thử lại.</string>
+    <string name="student_self_retry">Thử lại</string>
+    <string name="student_self_previous">Trang trước</string>
+    <string name="student_self_next">Trang sau</string>
+    <string name="student_self_present_count">Đã điểm danh: %1$d buổi</string>
+    <string name="student_self_expired">Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.</string>
+    <string name="student_self_change_password">Đổi mật khẩu</string>
+    <string name="student_self_password_old">Mật khẩu hiện tại</string>
+    <string name="student_self_password_new">Mật khẩu mới (ít nhất 6 ký tự)</string>
+    <string name="student_self_password_confirm">Nhập lại mật khẩu mới</string>
+    <string name="student_self_password_show">Hiển thị mật khẩu</string>
+    <string name="student_self_password_save">Lưu mật khẩu mới</string>
+    <string name="student_self_password_short">Nhập mật khẩu hiện tại và mật khẩu mới từ 6 đến 128 ký tự, không có dấu cách ở đầu hoặc cuối.</string>
+    <string name="student_self_password_mismatch">Hai mật khẩu mới chưa khớp.</string>
+    <string name="student_self_password_same">Mật khẩu mới phải khác mật khẩu hiện tại.</string>
+    <string name="student_self_password_wrong">Mật khẩu hiện tại không đúng.</string>
+    <string name="student_self_password_unsupported">Máy chủ chưa hỗ trợ tự đổi mật khẩu. Hãy nhờ quản trị viên đặt lại.</string>
+    <string name="student_self_password_unknown">Chưa rõ mật khẩu đã đổi hay chưa. Hãy thử lại; nếu báo sai mật khẩu hiện tại thì mật khẩu mới đã được lưu.</string>
+    <string name="student_self_password_failed">Chưa đổi được mật khẩu. Vui lòng thử lại sau.</string>
+    <string name="student_self_password_saved">Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.</string>
+    <style name="StudentCourseLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">@color/colorTextSecondary</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>

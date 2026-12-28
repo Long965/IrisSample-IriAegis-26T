@@ -17,6 +17,18 @@ public class CheckinFaceResponse {
     @SerializedName("status")
     private String status;
 
+    @SerializedName("already_checked_in")
+    private Boolean alreadyCheckedIn;
+
+    @SerializedName("checkin_date")
+    private String checkinDate;
+
+    @SerializedName("checkin_time")
+    private String checkinTime;
+
+    @SerializedName("subject_id")
+    private String subjectId;
+
     @SerializedName(value = "student_id", alternate = {"id"})
     private String studentId;
 
@@ -42,6 +54,12 @@ public class CheckinFaceResponse {
         @SerializedName("uuid")
         private String uuid;
 
+        @SerializedName("checkin_date")
+        private String checkinDate;
+
+        @SerializedName("checkin_time")
+        private String checkinTime;
+
         public String getStudentId() { return studentId; }
         public String getSubjectId() { return subjectId; }
         public String getUuid() { return uuid; }
@@ -56,6 +74,29 @@ public class CheckinFaceResponse {
 
         public String getCode() { return code; }
         public String getMessage() { return message; }
+    }
+
+    public boolean isDuplicate() {
+        return "already_exists".equalsIgnoreCase(status) || Boolean.TRUE.equals(alreadyCheckedIn);
+    }
+
+    public boolean consistentWith(String student, String subject) {
+        boolean duplicate = isDuplicate();
+        return (studentId == null || student.equals(studentId))
+                && (subjectId == null || subject.equals(subjectId))
+                && (checkin == null || ((checkin.studentId == null || student.equals(checkin.studentId))
+                    && (checkin.subjectId == null || subject.equals(checkin.subjectId))))
+                && (created == null || created != duplicate)
+                && (alreadyCheckedIn == null || alreadyCheckedIn == duplicate)
+                && !(duplicate && "created".equalsIgnoreCase(status));
+    }
+
+    public String getCheckinDate() {
+        return checkin != null && checkin.checkinDate != null ? checkin.checkinDate : checkinDate;
+    }
+
+    public String getCheckinTime() {
+        return checkin != null && checkin.checkinTime != null ? checkin.checkinTime : checkinTime;
     }
 
     public boolean isMatched() {

@@ -34,10 +34,8 @@ public final class FaceReferenceGuard {
                                 Mbf512EmbeddingConverter.toMbf512(c.getBlob(0)));
                     }
                 }
-                // Only opens capture. Matching still requires an actual R50 vector.
-                try (Cursor c = sql.rawQuery("SELECT photo_path FROM students WHERE student_id=? AND deleted_at IS NULL",new String[]{studentId})) {
-                    return c.moveToFirst() && !c.isNull(0) && isDecodableImage(c.getString(0));
-                }
+                // Do not treat a profile avatar photo as an approved R50 face template.
+                return false;
             } catch (RuntimeException unavailable) { return false; }
         }
         try (Cursor cursor = db.getReadableDatabase().rawQuery(
@@ -49,6 +47,31 @@ public final class FaceReferenceGuard {
                     Mbf512EmbeddingConverter.toMbf512(blob));
         } catch (Exception e) {
             android.util.Log.w("FaceReferenceGuard", "Cannot read MBF reference", e);
+            return false;
+        }
+    }
+
+    /**
+     * Checks whether the student has an approved biometric template (R50, MBF 512D, or legacy 192D)
+     * in local storage. Never accepts a bare profile avatar file as an attendance reference.
+     */
+    public static boolean hasApprovedFaceTemplate(Context context, DatabaseHelper db, String studentId) {
+        if (context == null || db == null || studentId == null || studentId.trim().isEmpty()) {
+            return false;
+        }
+        if (hasMbf512ReferenceFace(context, db, studentId)) return true;
+        try (Cursor cursor = db.getReadableDatabase().rawQuery(
+                "SELECT embedding, embedding_512 FROM students WHERE student_id = ? AND deleted_at IS NULL LIMIT 1",
+                new String[]{studentId})) {
+            if (!cursor.moveToFirst()) return false;
+            byte[] legacyBlob = cursor.isNull(0) ? null : cursor.getBlob(0);
+            if (FaceSimilarityCalculator.isValidEmbedding(FaceEmbeddingConverter.toFloatArray(legacyBlob))) {
+                return true;
+            }
+            byte[] mbfBlob = cursor.isNull(1) ? null : cursor.getBlob(1);
+            return Mbf512SimilarityCalculator.isValidEmbedding(Mbf512EmbeddingConverter.toMbf512(mbfBlob));
+        } catch (Exception e) {
+            android.util.Log.w("FaceReferenceGuard", "Cannot read approved face template", e);
             return false;
         }
     }
@@ -100,7 +123,30 @@ public final class FaceReferenceGuard {
                 .setTitle("Chưa đăng ký khuôn mặt")
                 .setMessage("Sinh viên chưa có khuôn mặt tham chiếu hợp lệ nên không thể điểm danh.\n\n"
                         + "Vui lòng đăng ký/cập nhật khuôn mặt trước khi điểm danh. "
-                        + "Ảnh chụp trong lúc điểm danh không được dùng để xác thực danh tính.")
+                        + "Ảnh chụp trong lúc điểm danh hoặc ảnh đại diện chưa duyệt không được dùng để xác thực danh tính.")
+                .setPositiveButton("Đã hiểu", null)
+                .show();
+    }
+
+    public static void showPendingFaceDialog(Activity activity, Runnable openReview) {
+        if (activity == null || activity.isFinishing()) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                .setTitle("Khuôn mặt đang chờ duyệt")
+                .setMessage("Sinh viên đã gửi ảnh khuôn mặt nhưng chưa được giảng viên duyệt nên chưa thể điểm danh bằng khuôn mặt.\n\n"
+                        + "Hãy duyệt khuôn mặt trước khi thực hiện điểm danh.")
+                .setNegativeButton("Đóng", null);
+        if (openReview != null) {
+            builder.setPositiveButton("Duyệt khuôn mặt", (d, w) -> openReview.run());
+        }
+        builder.show();
+    }
+
+    public static void showServerFaceCheckError(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        new AlertDialog.Builder(activity)
+                .setTitle("Chưa kiểm tra được khuôn mặt")
+                .setMessage("Không thể kết nối máy chủ để kiểm tra trạng thái khuôn mặt của sinh viên. "
+                        + "Vui lòng kiểm tra kết nối mạng và thử lại.")
                 .setPositiveButton("Đã hiểu", null)
                 .show();
     }

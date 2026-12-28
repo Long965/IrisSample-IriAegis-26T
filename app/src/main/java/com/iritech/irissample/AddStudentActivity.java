@@ -49,7 +49,8 @@ public class AddStudentActivity extends AppCompatActivity {
     private static final int REQUEST_IMAGE_PICK = 2001, REQUEST_CODE_FACE_CAPTURE = 2005;
     private static final int REQUEST_ONLINE_IMAGE_PICK = 2006, REQUEST_ONLINE_FACE_CAPTURE = 2007;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private EditText edtStudentId, edtStudentName, edtStudentEmail, edtStudentPhone, edtCheckinPassword;
+    private EditText edtStudentId, edtStudentName, edtStudentEmail, edtStudentPhone, edtStudentDob, edtCheckinPassword;
+    private String pendingProvisionId, pendingProvisionName, pendingProvisionEmail, pendingProvisionDob;
     private Button btnSaveStudent;
     private CharSequence saveLabel;
     private CardView cardAvatar;
@@ -76,6 +77,7 @@ public class AddStudentActivity extends AppCompatActivity {
         edtStudentName = findViewById(R.id.edtStudentName);
         edtStudentEmail = findViewById(R.id.edtStudentEmail);
         edtStudentPhone = findViewById(R.id.edtStudentPhone);
+        edtStudentDob = findViewById(R.id.edtStudentDob);
         edtCheckinPassword = findViewById(R.id.edtCheckinPassword);
         btnSaveStudent = findViewById(R.id.btnSaveStudent);
         cardAvatar = findViewById(R.id.cardAvatar);
@@ -110,6 +112,24 @@ public class AddStudentActivity extends AppCompatActivity {
             edtStudentId.setEnabled(false);
             btnSaveStudent.setText("Cập nhật thông tin");
             if (state == null) loadStudent();
+        }
+        android.widget.TextView guide = findViewById(R.id.studentProfileGuide);
+        if (isEditMode) {
+            ((android.widget.TextView) findViewById(R.id.studentProfileTitle)).setText(R.string.student_profile_edit);
+            guide.setText(R.string.student_profile_edit_guide);
+        } else {
+            guide.setText(getString(R.string.student_profile_guide, getString(R.string.student_choose_existing)));
+            if (needsSubjectChoice() || !android.text.TextUtils.isEmpty(subjectId)) {
+                btnSaveStudent.setText(R.string.student_save_and_enroll);
+            }
+            if (isOnlineRegistration()) {
+                android.widget.TextView access = findViewById(R.id.studentAccessGuide);
+                boolean canProvision = AccessPolicy.can(DatabaseHelper.getInstance(this),
+                        AccessPolicy.Action.ADMIN_MANAGE, null);
+                access.setText(canProvision ? getString(R.string.student_class_access_admin, ClassAccountsActivity.TITLE)
+                        : getString(R.string.student_class_access_teacher));
+                access.setVisibility(android.view.View.VISIBLE);
+            }
         }
         saveLabel = btnSaveStudent.getText();
         if (state != null) {
@@ -270,16 +290,26 @@ public class AddStudentActivity extends AppCompatActivity {
         edtStudentName.setEnabled(!uploading);
         edtStudentEmail.setEnabled(!uploading);
         edtStudentPhone.setEnabled(!uploading);
+        if (edtStudentDob != null) edtStudentDob.setEnabled(!uploading);
         edtCheckinPassword.setEnabled(!uploading);
         spinnerSubject.setEnabled(!uploading);
         btnSaveStudent.setText(uploading ? "Đang gửi ảnh..." : saveLabel);
         if (uploading) return;
         onlineRequest.clearFeedback();
         if (state.phase == ServerFaceRequest.Phase.SUCCESS) {
+            if (pendingProvisionId != null) {
+                StudentDobPassword.provisionAndEmail(this, pendingProvisionId, pendingProvisionName,
+                        pendingProvisionEmail, pendingProvisionDob);
+                pendingProvisionId = null;
+                pendingProvisionName = null;
+                pendingProvisionEmail = null;
+                pendingProvisionDob = null;
+            }
             saved = true;
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_ONLINE_REGISTRATION, true));
             finish();
         } else {
+            pendingProvisionId = null;
             ServerFaceRequest.showFeedback(btnSaveStudent, state.message, false);
         }
     }
@@ -526,8 +556,23 @@ public class AddStudentActivity extends AppCompatActivity {
             edtStudentPhone.requestFocus();
             return;
         }
+        String dob = edtStudentDob == null ? "" : edtStudentDob.getText().toString().trim();
+        if (!dob.isEmpty() && !StudentDobPassword.isValidDob(dob)) {
+            edtStudentDob.setBackgroundResource(R.drawable.edit_text_error);
+            edtStudentDob.setError("Ngày sinh không hợp lệ (định dạng dd/MM/yyyy)");
+            edtStudentDob.requestFocus();
+            return;
+        }
         String staged = selectedPhotoPath;
         if (isOnlineRegistration()) {
+            if (!isEditMode && !email.isEmpty() && StudentDobPassword.isValidDob(dob)) {
+                pendingProvisionId = id;
+                pendingProvisionName = name;
+                pendingProvisionEmail = email;
+                pendingProvisionDob = dob;
+            } else {
+                pendingProvisionId = null;
+            }
             onlineRequest.register(id, name, email, phone, targetSubject, password,
                     newPhoto && staged != null ? new File(staged) : null);
             return;

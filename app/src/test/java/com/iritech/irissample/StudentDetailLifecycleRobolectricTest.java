@@ -94,8 +94,8 @@ public class StudentDetailLifecycleRobolectricTest {
         db.applyRemote(() -> {
             db.getWritableDatabase().execSQL("INSERT INTO subjects(subject_id,subject_name,uuid) "
                     + "VALUES('A','Same Course','profile-course-A'),('B','Same Course','profile-course-B')");
-            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,uuid) "
-                    + "VALUES('S1','A','profile-enrollment-A')");
+            db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status,uuid) "
+                    + "VALUES('S1','A','Enrolled','profile-enrollment-A')");
             // B has retained history but no current enrollment. All rows are synthetic.
             for (int i = 0; i < 51; i++) {
                 db.getWritableDatabase().execSQL("INSERT INTO checkin_history"
@@ -172,18 +172,23 @@ public class StudentDetailLifecycleRobolectricTest {
 
     @Test public void localProfileShowsNoAccountProvisioning() throws Exception {
         launch("S1", EMAIL); loaded();
-        assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        assertTrue(content().contains(controller.get().getString(R.string.feature_student_account_online)));
         assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
     }
 
     @Test @Config(application = android.app.Application.class)
-    public void onlineProfileShowsNoAccountProvisioning() throws Exception {
+    public void onlineProfileShowsAccountProvisioningForSuperAdmin() throws Exception {
         com.iritech.irissample.sync.data.AndroidSyncPrefs online =
                 new com.iritech.irissample.sync.data.AndroidSyncPrefs(RuntimeEnvironment.getApplication());
         online.setServerMode(true); online.setAuthToken("synthetic-profile-access");
         assertFalse(launch("S1", EMAIL).isFinishing()); loaded();
-        assertFalse(content().contains(controller.get().getString(R.string.student_account_title)));
+        assertTrue(content().contains(controller.get().getString(R.string.student_account_title)));
         assertFalse(content().contains(controller.get().getString(R.string.feature_student_account_online)));
+        click(controller.get().getString(R.string.student_account_title));
+        Intent next = Shadows.shadowOf(controller.get()).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(StudentAccountActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("S1", next.getStringExtra("student_id"));
     }
 
     @Test public void historyFiltersBeforePagingAndRetainsWithdrawnCourseById() throws Exception {

@@ -64,7 +64,7 @@ final class StudentDetailRepository {
         if ("ADMIN".equals(role)) {
             try (Cursor cursor = helper.getReadableDatabase().rawQuery(
                     "SELECT 1 FROM enrollments e JOIN subjects s ON s.subject_id=e.subject_id "
-                            + "WHERE e.student_id=? AND s.instructor_id=? LIMIT 1",
+                            + "WHERE e.student_id=? AND e.enrollment_status='Enrolled' AND s.instructor_id=? LIMIT 1",
                     new String[]{studentId, helper.getAdminIdByEmail(email)})) {
                 if (cursor.moveToFirst()) return false;
             }
@@ -96,7 +96,7 @@ final class StudentDetailRepository {
                 while (rows.moveToNext()) result.reportCourses.add(course(rows));
             }
             try (Cursor rows = db.rawQuery(courseColumns
-                    + "WHERE EXISTS(SELECT 1 FROM enrollments e WHERE e.subject_id=s.subject_id AND e.student_id=?)"
+                    + "WHERE EXISTS(SELECT 1 FROM enrollments e WHERE e.subject_id=s.subject_id AND e.student_id=? AND e.enrollment_status='Enrolled')"
                     + scopeSql + " ORDER BY s.subject_name,s.subject_id", args)) {
                 while (rows.moveToNext()) result.courses.add(course(rows));
             }
@@ -106,11 +106,13 @@ final class StudentDetailRepository {
                 AttendanceSummary.Row absence = summary.row(studentId);
                 if (absence == null) continue;
                 result.absences.put(course.id, absence);
-                result.sessionDays.put(course.id, summary.sessionDays);
+                java.util.List<String> eligible = new java.util.ArrayList<>();
+                for (String day : summary.sessionDays) if (absence.eligible(day)) eligible.add(day);
+                result.sessionDays.put(course.id, eligible);
             }
             if (!result.disabled) {
                 try (Cursor rows = db.rawQuery(courseColumns
-                        + "WHERE NOT EXISTS(SELECT 1 FROM enrollments e WHERE e.subject_id=s.subject_id AND e.student_id=?)"
+                        + "WHERE NOT EXISTS(SELECT 1 FROM enrollments e WHERE e.subject_id=s.subject_id AND e.student_id=? AND e.enrollment_status='Enrolled')"
                         + scopeSql + " ORDER BY s.subject_name,s.subject_id", args)) {
                     while (rows.moveToNext()) result.availableCourses.add(course(rows));
                 }
@@ -127,6 +129,11 @@ final class StudentDetailRepository {
     }
 
     void changeMembership(String studentId, String subjectId, boolean enroll) {
+        if (!enroll && serverMode) {
+            requireRead(DatabaseHelper.getInstance(context), studentId);
+            new SubjectRemote(context, subjectId, AccessPolicy.Action.STUDENT_UNENROLL).unenroll(studentId);
+            return;
+        }
         synchronized (DatabaseWriteLock.class) {
             DatabaseHelper helper = DatabaseHelper.getInstance(context);
             requireRead(helper, studentId);

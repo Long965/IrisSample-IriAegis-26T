@@ -112,6 +112,13 @@ public class MainActivity extends AppCompatActivity {
     private DatabaseHelper dbHelper;
     private DashboardViewModel dashboard;
     private SchedulePanel schedulePanel;
+    private final HomeFaceReviewTracker faceReviewTracker = new HomeFaceReviewTracker();
+    private View cardDuyetKhuonMat;
+    private TextView homeFaceReviewHint;
+    private View openFaceReview;
+    private TextView meFaceReviewHint;
+    private TextView tvNotificationBadge;
+    private android.widget.ImageView imgNotificationBell;
 
     private String currentUserEmail;
     private String currentUserRole;
@@ -145,8 +152,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        tour.restore(savedInstanceState);
         setContentView(R.layout.activity_main);
-        for (int heading : new int[]{R.id.homeToday, R.id.homeScope, R.id.homeQuick}) {
+        for (int heading : new int[]{R.id.homeScope, R.id.homeQuick}) {
             androidx.core.view.ViewCompat.setAccessibilityHeading(findViewById(heading), true);
         }
 
@@ -172,9 +180,7 @@ public class MainActivity extends AppCompatActivity {
         darkModeSwitch.setChecked(IrisApplication.isDarkModeEnabled(this));
         darkModeSwitch.setOnCheckedChangeListener((button, enabled) ->
                 IrisApplication.setDarkModeEnabled(this, enabled));
-        androidx.appcompat.widget.SwitchCompat speak = findViewById(R.id.switchSpeakName);
-        speak.setChecked(NameSpeaker.enabled(this));
-        speak.setOnCheckedChangeListener((button, enabled) -> NameSpeaker.setEnabled(this, enabled));
+
         if (getSupportFragmentManager().findFragmentByTag("subjects_tab") == null) {
             getSupportFragmentManager().beginTransaction()
                     .add(R.id.tabCourses, new SubjectListFragment(), "subjects_tab")
@@ -196,43 +202,27 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null && AppShortcuts.NEXT_CLASS.equals(getIntent().getStringExtra(AppShortcuts.EXTRA)))
             schedulePanel.openNextWhenReady();
         findViewById(R.id.openSchedule).setOnClickListener(v -> openMenuActivity(SmartScheduleActivity.intent(this)));
-        findViewById(R.id.switchSchedule).setOnClickListener(v -> toggleScheduleReminders());
-        findViewById(R.id.scheduleLeadRow).setOnClickListener(v -> chooseReminderLead());
+        findViewById(R.id.openGuide).setOnClickListener(v -> RoleGuide.show(this, currentUserRole, () -> offerTour(true)));
         findViewById(R.id.openSyncCenter).setOnClickListener(v -> openMenuActivity(SyncCenterActivity.intent(this)));
 
 
         dashboard = new androidx.lifecycle.ViewModelProvider(this).get(DashboardViewModel.class);
         dashboard.initialize(getApplicationContext());
         dashboard.state().observe(this, snapshot -> {
-            TextView summary = findViewById(R.id.dashboardSummary);
-            TextView courses = findViewById(R.id.homeCourses);
-            TextView students = findViewById(R.id.homeStudents);
-            TextView scope = findViewById(R.id.homeScope);
-            TextView studentLabel = findViewById(R.id.homeStudentsLabel);
+            TextView stats = findViewById(R.id.dashboardSummary);
+            stats.setVisibility(snapshot == null ? View.GONE : View.VISIBLE);
+            if (snapshot != null) {
+                String text = snapshot.subjects + " môn đang diễn ra · " + snapshot.students + " SV đang học"
+                        + (snapshot.global ? " / " + snapshot.totalStudents + " SV toàn trường" : "");
+                if (snapshot.online) {
+                    text += "\nDữ liệu trên máy · " + (snapshot.lastSync <= 0 ? "Chưa đồng bộ"
+                            : "Đồng bộ lúc " + android.text.format.DateFormat.format("HH:mm dd/MM/yyyy", snapshot.lastSync));
+                    if (snapshot.sessions == null) text += "\nChưa tải được thống kê phiên từ máy chủ";
+                }
+                stats.setText(text);
+            }
             HomeAttention.show(this, findViewById(R.id.homeAttention), snapshot, this::openMenuActivity,
                     () -> dashboard.refresh());
-            if (snapshot == null) {
-                courses.setText(R.string.home_pending);
-                students.setText(R.string.home_pending);
-                scope.setText(R.string.modern_overview);
-                studentLabel.setText(R.string.modern_students);
-                summary.setText(R.string.dashboard_unavailable);
-                return;
-            }
-            scope.setText(snapshot.global ? R.string.home_global : R.string.home_owned);
-            courses.setText(String.valueOf(snapshot.subjects));
-            students.setText(String.valueOf(snapshot.students));
-            studentLabel.setText(R.string.home_active);
-            ((TextView) findViewById(R.id.homeCoursesLabel)).setText(R.string.home_courses_active);
-            String text = snapshot.global ? getString(R.string.dashboard_instructors, snapshot.instructors) : "";
-            DashboardSessionSummary sessions = snapshot.sessions;
-            if (sessions != null) text += "\n\n" + getString(R.string.dashboard_session_counts,
-                    sessions.total_sessions, sessions.states.get("DRAFT"), sessions.states.get("OPEN"),
-                    sessions.states.get("CLOSED")) + "\n" + getString(R.string.dashboard_session_results,
-                    sessions.present_entries, sessions.eligible_entries,
-                    sessions.present_percent == null ? "—" : String.format(java.util.Locale.getDefault(),
-                            "%.2f%%", sessions.present_percent), sessions.counts.get("UNRECORDED"));
-            summary.setText(text.trim());
         });
 
         if (savedInstanceState != null
@@ -241,11 +231,12 @@ public class MainActivity extends AppCompatActivity {
             menuActionState = MenuActionState.AUTHENTICATING_ADMIN;
         }
 
-        checkFirstLoginAndShowDialog();
+        if (savedInstanceState == null || savedInstanceState.getBoolean("setup_prompt_open"))
+            checkFirstLoginAndShowDialog();
         new Thread(() -> {
             try {
                 dbHelper.hashPlaintextCheckinPasswords();
-                dbHelper.repairEnrollmentStatus();
+                // Membership changes require an explicit enrollment, including legacy inactive rows.
             } catch (RuntimeException failure) {
                 Log.w("MainActivity", "Could not hash old check-in passwords", failure);
             }
@@ -264,14 +255,27 @@ public class MainActivity extends AppCompatActivity {
         cardQuanLyAdmin = findViewById(R.id.cardQuanLyAdmin);
         cardMockCheckin = findViewById(R.id.cardMockCheckin);
         cardSinhVien    = findViewById(R.id.cardSinhVien);
+        cardDuyetKhuonMat = findViewById(R.id.cardDuyetKhuonMat);
+        homeFaceReviewHint = findViewById(R.id.homeFaceReviewHint);
+        openFaceReview = findViewById(R.id.openFaceReview);
+        meFaceReviewHint = findViewById(R.id.meFaceReviewHint);
+        tvNotificationBadge = findViewById(R.id.tvNotificationBadge);
+        imgNotificationBell = findViewById(R.id.imgNotificationBell);
+        View.OnClickListener reviewClick = v -> HomeFaceReviewTracker.open(
+                this, faceReviewTracker.latest(), this::openMenuActivity, this::refreshFaceReview);
+        if (cardDuyetKhuonMat != null) cardDuyetKhuonMat.setOnClickListener(reviewClick);
+        if (openFaceReview != null) openFaceReview.setOnClickListener(reviewClick);
+        View btnNotifications = findViewById(R.id.btnNotifications);
+        if (btnNotifications != null) {
+            btnNotifications.setOnClickListener(v -> openNotifications());
+        }
 
         btnMonHoc      = findViewById(R.id.btnMonHoc);
         btnQuanLyAdmin = findViewById(R.id.btnQuanLyAdmin);
 
         // Môn học
         cardMonHoc.setOnClickListener(v -> {
-            ((SubjectListFragment) getSupportFragmentManager().findFragmentByTag("subjects_tab")).showActive();
-            showTab(1);
+            if (AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) showTab(1);
         });
         btnMonHoc.setOnClickListener(v -> showTab(1));
 
@@ -288,12 +292,8 @@ public class MainActivity extends AppCompatActivity {
         seedDemoDataOnce();
         showDemoButton();
 
-        // Quản lý Admin (chỉ Super Admin)
-        if ("SUPER_ADMIN".equals(currentUserRole)) {
-            cardQuanLyAdmin.setVisibility(View.VISIBLE);
-            cardQuanLyAdmin.setOnClickListener(v ->
-                    authenticateDeviceLockForAdminManagement());
-        }
+        cardQuanLyAdmin.setOnClickListener(v -> authenticateDeviceLockForAdminManagement());
+        bindManagement();
 
         // Mock Checkin Card - chỉ hiện khi Mock Mode bật
         //DeveloperSettings devSettings = new DeveloperSettings(this);
@@ -303,16 +303,14 @@ public class MainActivity extends AppCompatActivity {
         //    cardMockCheckin.setVisibility(View.GONE);
         //}
 
-        // ---- SINH VIÊN: mở StudentListActivity, không cần subject_id ----
-        cardSinhVien.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
-                ? View.VISIBLE : View.GONE);
         cardSinhVien.setOnClickListener(v -> {
             if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)) return;
             Intent intent = new Intent(MainActivity.this, StudentListActivity.class);
             intent.putExtra("USER_EMAIL", currentUserEmail);
             intent.putExtra("USER_ROLE", currentUserRole);
-            // subject_id = null → danh sách toàn trường, mở sẵn nhãn khớp với con số trên thẻ
-            intent.putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_ACTIVE);
+            if (!"SUPER_ADMIN".equals(currentUserRole)) {
+                intent.putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_ACTIVE);
+            }
             openMenuActivity(intent);
         });
 
@@ -376,6 +374,8 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    private AlertDialog firstLoginPrompt;
+
     private void checkFirstLoginAndShowDialog() {
         if (dbHelper.isFirstLogin(currentUserEmail)) {
             String title, message;
@@ -392,7 +392,7 @@ public class MainActivity extends AppCompatActivity {
                         "Để đảm bảo bảo mật và sử dụng đầy đủ tính năng.";
             }
 
-            new AlertDialog.Builder(this)
+            firstLoginPrompt = new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setMessage(message)
                     .setCancelable(false)
@@ -442,7 +442,26 @@ public class MainActivity extends AppCompatActivity {
         }*/
     }
 
-    /** Gọi khi đồng bộ máy chủ vừa đưa dữ liệu mới về, để thống kê trang chủ không bị cũ. */
+    /** Cập nhật lối tắt theo quyền thực tế của tài khoản. */
+    private void bindManagement() {
+
+        boolean global = "SUPER_ADMIN".equals(currentUserRole);
+        cardQuanLyAdmin.setVisibility(global && AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
+                ? View.VISIBLE : View.GONE);
+        cardSinhVien.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
+                ? View.VISIBLE : View.GONE);
+        cardMonHoc.setVisibility(AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)
+                ? View.VISIBLE : View.GONE);
+        this.<TextView>findViewById(R.id.homeStudentsLabel).setText(global
+                ? R.string.management_students_admin : R.string.management_students_teacher);
+        this.<TextView>findViewById(R.id.homeStudents).setText(global
+                ? R.string.management_students_admin_hint : R.string.management_students_teacher_hint);
+        this.<TextView>findViewById(R.id.homeCoursesLabel).setText(global
+                ? R.string.management_courses_admin : R.string.management_courses_teacher);
+        this.<TextView>findViewById(R.id.homeCourses).setText(global
+                ? R.string.management_courses_admin_hint : R.string.management_courses_teacher_hint);
+    }
+
     void refreshDashboard() {
         if (dashboard != null) dashboard.refresh();
     }
@@ -456,7 +475,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (dbHelper == null || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
+        if (isFinishing() || cardQuanLyAdmin == null || dbHelper == null
+                || !AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) {
             finish();
             return;
         }
@@ -467,6 +487,13 @@ public class MainActivity extends AppCompatActivity {
         greeting.setText(android.text.TextUtils.isEmpty(currentUserName)
                 ? getString("SUPER_ADMIN".equals(currentUserRole) ? R.string.hello_admin : R.string.hello_teacher)
                 : getString(R.string.hello_user, currentUserName));
+        String role = getString("SUPER_ADMIN".equals(currentUserRole) ? R.string.me_role_admin : R.string.me_role_teacher);
+        boolean named = !android.text.TextUtils.isEmpty(currentUserName);
+        this.<IrisRing>findViewById(R.id.personRing).show(40, 40, IrisRing.initials(named ? currentUserName : role), "");
+        this.<TextView>findViewById(R.id.personName).setText(named ? currentUserName : role);
+        TextView roleLine = findViewById(R.id.personRole);
+        roleLine.setText(role);
+        roleLine.setVisibility(named ? View.VISIBLE : View.GONE);
         getIntent().putExtra("USER_EMAIL", currentUserEmail);
         getIntent().putExtra("USER_ROLE", currentUserRole);
         if (!java.util.Objects.equals(previousRole, currentUserRole)) invalidateOptionsMenu();
@@ -474,14 +501,11 @@ public class MainActivity extends AppCompatActivity {
         if (schedulePanel != null) schedulePanel.start();
         SmartScheduleReminders.refresh(this);
         NextClassWidget.signedIn(this, currentUserEmail);
-        showScheduleReminders();
         if (cardMockCheckin != null) showDemoCard();
-        if (cardSinhVien != null) cardSinhVien.setVisibility(
-                AccessPolicy.can(dbHelper, AccessPolicy.Action.STUDENT_GLOBAL_VIEW, null)
-                        ? View.VISIBLE : View.GONE);
-        if (cardQuanLyAdmin != null) cardQuanLyAdmin.setVisibility(
-                AccessPolicy.can(dbHelper, AccessPolicy.Action.ADMIN_MANAGE, null)
-                        ? View.VISIBLE : View.GONE);
+        bindManagement();
+        refreshFaceReview(false);
+        updateNotificationBadge();
+        startRealtimeNotificationPolling();
         // A credential result can launch Admin before this onResume runs. Only
         // unlock after actually leaving for a destination and coming back.
         if (menuActionState == MenuActionState.NAVIGATING && navigationDepartureObserved) {
@@ -495,6 +519,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        stopRealtimeNotificationPolling();
         if (schedulePanel != null) schedulePanel.stop();
         if (menuActionState == MenuActionState.NAVIGATING) {
             navigationDepartureObserved = true;
@@ -507,6 +532,8 @@ public class MainActivity extends AppCompatActivity {
         outState.putBoolean(STATE_ADMIN_CREDENTIAL_PENDING, adminDeviceCredentialPending);
         outState.putInt("selected_tab", selectedTab);
         outState.putBoolean("tab_me", selectedTab == 2);
+        outState.putBoolean("setup_prompt_open", firstLoginPrompt != null && firstLoginPrompt.isShowing());
+        tour.save(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -514,59 +541,6 @@ public class MainActivity extends AppCompatActivity {
             new androidx.activity.OnBackPressedCallback(false) {
                 @Override public void handleOnBackPressed() { showTab(0); }
             };
-
-    private static final int REQUEST_SCHEDULE_NOTIFICATIONS = 71;
-
-    private void showScheduleReminders() {
-        boolean on = SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this));
-        ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).setChecked(on);
-        View row = findViewById(R.id.scheduleLeadRow);
-        row.setEnabled(on);
-        row.setAlpha(on ? 1f : 0.55f);
-        ((TextView) findViewById(R.id.scheduleLeadValue)).setText(on
-                ? getString(R.string.schedule_lead_value, SmartScheduleReminders.lead(this))
-                : getString(R.string.schedule_lead_off));
-    }
-
-    private void chooseReminderLead() {
-        if (SmartScheduleReminders.scope(this) == null
-                || !SmartScheduleReminders.enabled(this, SmartScheduleReminders.scope(this))) return;
-        int[] choices = SmartScheduleReminders.LEAD_CHOICES;
-        String[] labels = new String[choices.length];
-        int current = SmartScheduleReminders.lead(this), checked = 0;
-        for (int i = 0; i < choices.length; i++) {
-            labels[i] = choices[i] == 60 ? getString(R.string.schedule_lead_hour)
-                    : getString(R.string.schedule_lead_choice, choices[i]);
-            if (choices[i] == current) checked = i;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.schedule_lead_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    if (SmartScheduleReminders.scope(this) == null) return;
-                    SmartScheduleReminders.setLead(this, choices[which]);
-                    showScheduleReminders();
-                    AppNotice.makeText(this, getString(R.string.schedule_lead_saved, choices[which]), Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void toggleScheduleReminders() {
-        boolean on = ((androidx.appcompat.widget.SwitchCompat) findViewById(R.id.switchSchedule)).isChecked();
-        if (SmartScheduleReminders.scope(this) == null) {
-            showScheduleReminders();
-            return;
-        }
-        if (on && android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            showScheduleReminders(); // stays off until the permission is granted
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_SCHEDULE_NOTIFICATIONS);
-            return;
-        }
-        SmartScheduleReminders.enable(this, on);
-        showScheduleReminders();
-    }
 
     private void showTab(boolean me) {
         showTab(me ? 2 : 0);
@@ -592,6 +566,12 @@ public class MainActivity extends AppCompatActivity {
         int selectedNav = selectedTab == 1 ? R.id.navCourses
                 : selectedTab == 2 ? R.id.navMe : R.id.navHome;
         FeatureUi.markActiveNav(this, selectedNav);
+        FeatureUi.inkHeader(this, findViewById(R.id.toolbar), selectedTab != 1);
+        if (imgNotificationBell != null) {
+            androidx.core.widget.ImageViewCompat.setImageTintList(imgNotificationBell,
+                    android.content.res.ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(
+                            this, selectedTab != 1 ? R.color.iris_on_ink : R.color.home_ink)));
+        }
         findViewById(R.id.openBackup).setVisibility(
                 "SUPER_ADMIN".equals(currentUserRole) ? View.VISIBLE : View.GONE);
         meBack.setEnabled(selectedTab != 0);
@@ -874,16 +854,6 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_SCHEDULE_NOTIFICATIONS) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
-                    && SmartScheduleReminders.scope(this) != null) {
-                SmartScheduleReminders.enable(this, true);
-                showScheduleReminders();
-            } else {
-                AppNotice.makeText(this, R.string.schedule_blocked, Toast.LENGTH_LONG).show();
-            }
-            return;
-        }
         if (requestCode == REQUEST_IRIS_PERMISSIONS) {
             boolean allGranted = grantResults.length > 0;
             for (int result : grantResults) {
@@ -980,6 +950,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void logout(boolean keepUnsent) {
+        faceReviewTracker.cancel();
+        AppNotificationStore.cancelSystemNotifications(this);
         AppNotice.makeText(this, "Đang đăng xuất...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
@@ -1161,8 +1133,101 @@ public class MainActivity extends AppCompatActivity {
         startMenuActivity(intent);
     }
 
+    private static final long REALTIME_NOTIFICATION_POLL_MS = 15_000L;
+    private final android.os.Handler realtimeNotifHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable realtimeNotifPoller = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed()) return;
+            refreshFaceReview(true);
+            realtimeNotifHandler.postDelayed(this, REALTIME_NOTIFICATION_POLL_MS);
+        }
+    };
+
+    private void startRealtimeNotificationPolling() {
+        realtimeNotifHandler.removeCallbacks(realtimeNotifPoller);
+        realtimeNotifHandler.postDelayed(realtimeNotifPoller, REALTIME_NOTIFICATION_POLL_MS);
+    }
+
+    private void stopRealtimeNotificationPolling() {
+        realtimeNotifHandler.removeCallbacks(realtimeNotifPoller);
+    }
+
+    private String staffNotificationRecipient() {
+        String server = new com.iritech.irissample.sync.data.AndroidSyncPrefs(this).getServerUrl();
+        return AppNotificationStore.recipientKey(currentUserRole, currentUserEmail, server);
+    }
+
+    private void refreshFaceReview() {
+        refreshFaceReview(false);
+    }
+
+    private void refreshFaceReview(boolean silent) {
+        faceReviewTracker.refresh(this, currentUserRole, currentUserEmail, silent, state -> {
+            if (isFinishing() || isDestroyed()) return;
+            int vis = state.visible ? View.VISIBLE : View.GONE;
+            if (cardDuyetKhuonMat != null) cardDuyetKhuonMat.setVisibility(vis);
+            if (openFaceReview != null) openFaceReview.setVisibility(vis);
+            findViewById(R.id.meAttendanceTitle).setVisibility(vis);
+            String summary = state.summaryText();
+            if (homeFaceReviewHint != null) homeFaceReviewHint.setText(summary);
+            if (meFaceReviewHint != null) meFaceReviewHint.setText(summary);
+        }, newCount -> {
+            if (isFinishing() || isDestroyed()) return;
+            updateNotificationBadge();
+            if (newCount > 0) {
+                String msg = newCount == 1
+                        ? "Có 1 yêu cầu duyệt khuôn mặt mới — chạm biểu tượng chuông để xem"
+                        : "Có " + newCount + " yêu cầu duyệt khuôn mặt mới — chạm biểu tượng chuông để xem";
+                AppNotice.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void updateNotificationBadge() {
+        if (tvNotificationBadge == null || isFinishing() || isDestroyed()) return;
+        int unread = AppNotificationStore.unreadCount(this, staffNotificationRecipient());
+        if (unread > 0) {
+            tvNotificationBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+            tvNotificationBadge.setVisibility(View.VISIBLE);
+        } else {
+            tvNotificationBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private void openNotifications() {
+        String recipient = staffNotificationRecipient();
+        NotificationBellDialog.show(this, recipient, this::updateNotificationBadge, item -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_LIST, null)) return;
+            if (AppNotificationStore.TYPE_FACE_REQUEST.equals(item.type)
+                    && item.subjectId != null
+                    && TermApi.allowed(this, item.subjectId, false)) {
+                openMenuActivity(TermApi.intent(this, item.subjectId, false));
+            }
+        });
+    }
+
+    private final RoleGuide.Tour tour = new RoleGuide.Tour();
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) offerTour(false);
+    }
+
+    private void offerTour(boolean replay) {
+        if (firstLoginPrompt != null && firstLoginPrompt.isShowing()) return;
+        if (dbHelper == null || adminDeviceCredentialPending) return;
+        Bundle id = ExistingStudentEnrollmentRepository.identity(this);
+        tour.offer(this, currentUserRole, id.getBoolean("serverMode") ? id.getString("server") : "local",
+                currentUserEmail, replay);
+    }
+
     @Override
     protected void onDestroy() {
+        tour.destroy();
+        stopRealtimeNotificationPolling();
+        faceReviewTracker.cancel();
         if (schedulePanel != null) schedulePanel.close();
         menuActionState = MenuActionState.IDLE;
         adminDeviceCredentialPending = false;

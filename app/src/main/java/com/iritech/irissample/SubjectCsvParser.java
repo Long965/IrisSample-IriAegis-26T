@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** Bounded, write-free preview using the existing subject validation and dynamic column mapping. */
 final class SubjectCsvParser {
-    static final String INVALID_HEADER = "File CSV thiếu cột subject_id hoặc subject_name, hoặc có cột trùng tên";
+    static final String INVALID_HEADER = "Tệp CSV thiếu cột subject_id hoặc subject_name, hoặc có cột trùng tên";
     static final class Row {
         final int line;
         final String id, name, timeSlot, instructor;

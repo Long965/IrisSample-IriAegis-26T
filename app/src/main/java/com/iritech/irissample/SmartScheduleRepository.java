@@ -36,6 +36,21 @@ final class SmartScheduleRepository {
         }
         return result;
     }
+    /** {đã điểm danh trong ngày của buổi, sĩ số}; null nếu không được xem môn này. */
+    int[] attendance(SmartSchedulePlanner.Occurrence row) {
+        synchronized(DatabaseWriteLock.class) {
+            DatabaseHelper db=DatabaseHelper.getInstance(context);
+            if(!authorized()||!AccessPolicy.can(db,AccessPolicy.Action.ATTENDANCE,row.course.id)) return null;
+            java.text.SimpleDateFormat key=new java.text.SimpleDateFormat("yyyyMMdd",Locale.ROOT);
+            key.setTimeZone(SmartSchedulePlanner.ZONE);
+            try(Cursor c=db.getReadableDatabase().rawQuery("SELECT COUNT(DISTINCT s.student_id),COUNT(DISTINCT h.student_id) FROM enrollments e "
+                    +"JOIN students s ON s.student_id=e.student_id AND s.deleted_at IS NULL "
+                    +"LEFT JOIN checkin_history h ON h.student_id=e.student_id AND h.subject_id=e.subject_id AND "
+                    +DatabaseHelper.sqlDateKey("h.checkin_date")+"=? WHERE e.subject_id=? AND e.enrollment_status='Enrolled'",new String[]{key.format(new Date(row.start)),row.course.id})) {
+                return c.moveToFirst()?new int[]{c.getInt(1),c.getInt(0)}:null;
+            }
+        }
+    }
     static android.content.Intent destination(Context context,String subject) {
         if(!AccessPolicy.can(DatabaseHelper.getInstance(context),AccessPolicy.Action.ATTENDANCE,subject)) throw new SecurityException();
         return new android.content.Intent(context,StudentListActivity.class).putExtra("subject_id",subject).putExtra("USER_EMAIL",AccessPolicy.email());

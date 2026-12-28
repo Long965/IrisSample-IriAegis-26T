@@ -76,8 +76,8 @@
             android:id="@+id/buttonEdit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
+            android:layout_marginStart="@dimen/ui_gutter"
+            android:layout_marginEnd="@dimen/ui_gutter"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="16dp"
             android:text="Chỉnh sửa thông tin" />
@@ -86,8 +86,8 @@
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp" android:layout_marginTop="0dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
+            android:layout_marginStart="@dimen/ui_gutter"
+            android:layout_marginEnd="@dimen/ui_gutter" android:layout_marginTop="0dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
             app:cardBackgroundColor="@color/colorCard">
 
             <LinearLayout
@@ -98,9 +98,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Thông tin cá nhân" android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/colorPrimaryDark"
+                    android:text="Thông tin cá nhân" style="@style/UiSectionTitle"
                     android:layout_marginBottom="16dp"  android:accessibilityHeading="true"/>
 
                 <TextView
@@ -231,7 +229,7 @@
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:text="Lưu thay đổi"
+                        android:text="Lưu"
                         android:layout_marginStart="8dp" />
                 </com.iritech.irissample.EqualHeightButtonRow>
 
@@ -249,8 +247,8 @@
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
+                android:layout_marginStart="@dimen/ui_gutter"
+                android:layout_marginEnd="@dimen/ui_gutter"
                 android:layout_marginTop="12dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
                 app:cardBackgroundColor="@color/colorCard">
 
@@ -262,9 +260,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Đổi mật khẩu" android:textSize="20sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/colorPrimaryDark"
+                        android:text="Đổi mật khẩu" style="@style/UiSectionTitle"
                         android:layout_marginBottom="16dp"  android:accessibilityHeading="true"/>
 
                     <TextView
@@ -309,8 +305,8 @@
         <androidx.cardview.widget.CardView android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
+            android:layout_marginStart="@dimen/ui_gutter"
+            android:layout_marginEnd="@dimen/ui_gutter"
             android:layout_marginTop="12dp" app:cardCornerRadius="@dimen/ui_panel_radius" app:cardElevation="0dp"
             app:cardBackgroundColor="@color/colorCard">
 
@@ -322,8 +318,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Xác thực mống mắt" android:textSize="20sp"
-                    android:textStyle="bold" android:textColor="@color/colorPrimaryDark"
+                    android:text="Xác thực mống mắt" style="@style/UiSectionTitle"
                     android:layout_marginBottom="12dp"  android:accessibilityHeading="true"/>
 
                 <TextView
@@ -348,8 +343,8 @@
             android:id="@+id/textViewError"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
+            android:layout_marginStart="@dimen/ui_gutter"
+            android:layout_marginEnd="@dimen/ui_gutter"
             android:layout_marginTop="12dp"
             android:padding="12dp"
             android:background="@color/colorErrorLight"

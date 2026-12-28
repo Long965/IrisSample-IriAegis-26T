@@ -54,6 +54,7 @@ public class SubjectListFragment extends Fragment {
     private int quick;
     private ActiveCourses active = new ActiveCourses();
     private Bundle screenIdentity;
+    private okhttp3.Call countsCall;
 
     @Nullable
     @Override
@@ -117,7 +118,7 @@ public class SubjectListFragment extends Fragment {
             if (!canCreate) { importSubjects(); return; }
             PopupMenu menu = new PopupMenu(requireContext(), add);
             menu.getMenu().add(0, 0, 0, "Thêm môn học");
-            menu.getMenu().add(0, 1, 1, "Nhập từ file CSV");
+            menu.getMenu().add(0, 1, 1, "Nhập từ tệp CSV");
             menu.setOnMenuItemClickListener(item -> {
                 if (item.getItemId() == 0) addSubject(); else importSubjects();
                 return true;
@@ -167,6 +168,7 @@ public class SubjectListFragment extends Fragment {
 
     @Override
     public void onPause() {
+        if (countsCall != null) countsCall.cancel();
         com.iritech.irissample.sync.worker.SyncWorkScheduler.stopForegroundAutoSync();
         super.onPause();
     }
@@ -203,7 +205,8 @@ public class SubjectListFragment extends Fragment {
                     AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                startActivity(StudentListActivity.checkinIntent(requireContext(), subject.getSubjectId()));
+                if (AttendanceRoster.requireStudents(requireContext(), subject.getSubjectId()))
+                    startActivity(StudentListActivity.checkinIntent(requireContext(), subject.getSubjectId()));
             }
             @Override public void onHistoryClick(SubjectWithSchedules subject) {
                 openSubjectScreen(subject, AccessPolicy.Action.ATTENDANCE, AttendanceManagementActivity.class);
@@ -248,6 +251,22 @@ public class SubjectListFragment extends Fragment {
         }
         buildInstructorFilter();
         filterSubjects();
+        if (countsCall != null) countsCall.cancel();
+        if (screenIdentity.getBoolean("serverMode") && !allSubjects.isEmpty()) {
+            refreshCounts(new SubjectRemote(requireContext(), null, AccessPolicy.Action.SUBJECT_LIST), 0);
+        }
+    }
+
+    private void refreshCounts(SubjectRemote remote, int offset) {
+        countsCall = remote.counts(offset, (counts, next) -> {
+            if (!isResumed() || !hasScreenAccess()) return;
+            for (SubjectWithSchedules subject : allSubjects) {
+                Integer count = counts.get(subject.getSubjectId());
+                if (count != null) subject.setStudentCount(count);
+            }
+            adapter.notifyDataSetChanged();
+            if (next > offset) refreshCounts(remote, next);
+        });
     }
 
     private void buildInstructorFilter() {
@@ -307,6 +326,15 @@ public class SubjectListFragment extends Fragment {
         Collections.sort(subjects, (a, b) ->
                 Boolean.compare(isNow(b), isNow(a)));
         adapter.notifyDataSetChanged();
+        if (subjects.isEmpty()) {
+            boolean filtered = !allSubjects.isEmpty();
+            TextView title = emptyState.findViewById(R.id.tvEmptyMessage);
+            TextView hint = emptyState.findViewById(R.id.tvEmptySubMessage);
+            title.setText(filtered ? R.string.subject_empty_filtered : R.string.subject_empty_title);
+            hint.setText(filtered ? R.string.subject_empty_filter_hint : R.string.subject_empty_add_hint);
+            hint.setVisibility(filtered || AccessPolicy.can(dbHelper, AccessPolicy.Action.SUBJECT_CREATE, null)
+                    ? View.VISIBLE : View.GONE);
+        }
         emptyState.setVisibility(subjects.isEmpty() ? View.VISIBLE : View.GONE);
         recycler.setVisibility(subjects.isEmpty() ? View.GONE : View.VISIBLE);
     }
@@ -379,11 +407,27 @@ public class SubjectListFragment extends Fragment {
                 + "Khung giờ: " + (subject.getTimeSlot() == null ? "Chưa thiết lập" : subject.getTimeSlot())
                 + "\n\nGiảng viên: " + (subject.getInstructorName() == null
                 ? "Chưa phân công" : subject.getInstructorName());
-        new AlertDialog.Builder(requireContext()).setTitle(subject.getSubjectName())
-                .setMessage(details).setPositiveButton("Đóng", null).show();
+        AlertDialog dialog = new AlertDialog.Builder(requireContext()).setTitle(subject.getSubjectName())
+                .setMessage(details + "\n\nSĩ số: " + subject.getStudentCount()).setPositiveButton("Đóng", null).show();
+        if (screenIdentity.getBoolean("serverMode")) {
+            SubjectRemote remote = new SubjectRemote(requireContext(), subject.getSubjectId(), AccessPolicy.Action.SUBJECT_VIEW);
+            okhttp3.Call call = remote.counts(0, (counts, next) -> {
+                Integer count = counts.get(subject.getSubjectId());
+                if (isResumed() && dialog.isShowing() && count != null && hasScreenAccess()) {
+                    subject.setStudentCount(count);
+                    dialog.setMessage(details + "\n\nSĩ số: " + count);
+                    adapter.notifyDataSetChanged();
+                }
+            });
+            if (call != null) dialog.setOnDismissListener(ignored -> call.cancel());
+        }
     }
 
     private void showSubjectMenu(SubjectWithSchedules subject, View anchor) {
+        if (!hasScreenAccess()) {
+            AppNotice.makeText(requireContext(), R.string.subject_access_changed, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (!"SUPER_ADMIN".equals(currentRole)
                 && !dbHelper.isSubjectOwnedByAdmin(subject.getSubjectId(), currentAdminId)) {
             AppNotice.makeText(requireContext(), "Bạn không có quyền chỉnh sửa môn học này", Toast.LENGTH_SHORT).show();
@@ -391,10 +435,33 @@ public class SubjectListFragment extends Fragment {
         }
         PopupMenu popup = new PopupMenu(requireContext(), anchor);
         popup.getMenuInflater().inflate(R.menu.menu_subject_options, popup.getMenu());
+        if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE)) {
+            popup.getMenu().findItem(R.id.action_qr_attendance).setVisible(
+                    QrAttendanceActivity.available(requireContext(), subject.getSubjectId()))
+                    .setEnabled(AttendanceRoster.hasStudents(requireContext(), subject.getSubjectId()));
+            popup.getMenu().findItem(R.id.qr_local_hint).setVisible(
+                    !new com.iritech.irissample.sync.data.AndroidSyncPrefs(requireContext()).isServerMode());
+        }
+        popup.getMenu().findItem(R.id.action_class_accounts).setVisible(
+                canAccessSubject(subject, AccessPolicy.Action.SUBJECT_VIEW)
+                        && TermApi.allowed(requireContext(), subject.getSubjectId(), true));
         MenuItem assign = popup.getMenu().findItem(R.id.action_assign_instructor);
-        if (assign != null) assign.setVisible("SUPER_ADMIN".equals(currentRole));
+        if (assign != null) assign.setVisible(canAccessSubject(subject, AccessPolicy.Action.ADMIN_MANAGE));
         popup.getMenu().findItem(R.id.action_new_term).setVisible(!DemoData.SUBJECT_ID.equals(subject.getSubjectId()));
         popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_class_accounts) {
+                if (canAccessSubject(subject, AccessPolicy.Action.SUBJECT_VIEW)
+                        && TermApi.allowed(requireContext(), subject.getSubjectId(), true))
+                    startActivity(TermApi.intent(requireContext(), subject.getSubjectId(), true));
+                return true;
+            }
+            if (item.getItemId() == R.id.action_qr_attendance) {
+                if (canAccessSubject(subject, AccessPolicy.Action.ATTENDANCE)
+                        && QrAttendanceActivity.available(requireContext(), subject.getSubjectId())
+                        && AttendanceRoster.requireStudents(requireContext(), subject.getSubjectId()))
+                    startActivity(QrAttendanceActivity.intent(requireContext(), subject.getSubjectId()));
+                return true;
+            }
             if (item.getItemId() == R.id.action_new_term) {
                 if (canAccessSubject(subject, AccessPolicy.Action.SUBJECT_EDIT))
                     NewTermDialog.show(requireActivity(), subject.getSubjectId(), this::loadSubjects);

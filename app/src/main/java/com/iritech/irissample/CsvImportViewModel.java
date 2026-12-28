@@ -57,7 +57,7 @@ public final class CsvImportViewModel extends ViewModel {
                 && AccessPolicy.can(DatabaseHelper.getInstance(app), AccessPolicy.Action.STUDENT_IMPORT, subject);
         worker.execute(() -> {
             try (InputStream in = app.getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new IllegalArgumentException("Không thể mở file CSV");
+                if (in == null) throw new IllegalArgumentException("Không thể mở tệp CSV");
                 if (!permission.allowed()) throw new IllegalStateException("Quyền nhập CSV đã thay đổi. Vui lòng mở lại màn hình.");
                 {
                     parsed = StudentCsvReader.read(in);
@@ -66,7 +66,7 @@ public final class CsvImportViewModel extends ViewModel {
                 }
             } catch (Exception error) {
                 state.postValue(new State(null, null, UserErrorMessages.from(error,
-                        "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra file và thử lại.")));
+                        "Không thể nhập dữ liệu CSV. Vui lòng kiểm tra tệp và thử lại.")));
             }
         });
     }

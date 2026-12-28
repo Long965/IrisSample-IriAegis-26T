@@ -10,20 +10,65 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:orientation="vertical">
 
-        <!-- Header: Mã môn + nút menu -->
-        <RelativeLayout
+        <LinearLayout
+            android:id="@+id/subjectHead"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp">
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="76dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="14dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <com.iritech.irissample.IrisRing
+                android:id="@+id/subjectRing"
+                android:layout_width="76dp"
+                android:layout_height="76dp" />
+
+            <TextView
+                android:id="@+id/subjectRingLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
+                android:text="@string/ring_present"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+        <!-- Header: Mã môn + nút menu -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_marginBottom="2dp">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
 
             <TextView
                 android:id="@+id/txtSubjectId"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="CS101"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -34,12 +79,12 @@
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp" />
 
+            </FrameLayout>
+
             <Button
                 android:id="@+id/btnMoreOptions"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:text="⋮"
@@ -47,7 +92,7 @@
                 android:textColor="@color/colorTextSecondary"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Tùy chọn môn học" />
-        </RelativeLayout>
+        </LinearLayout>
 
         <!-- Tên môn học -->
         <TextView
@@ -74,6 +119,7 @@
             <ImageView
                 android:layout_width="14dp"
                 android:layout_height="14dp"
+                android:id="@+id/imgTimeIcon"
                 android:src="@drawable/ic_time"
                 android:layout_marginEnd="4dp"
                 android:contentDescription="@null" />
@@ -84,7 +130,7 @@
                 android:layout_height="wrap_content"
                 android:textSize="13sp"
                 android:textColor="@color/colorTextSecondary"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:ellipsize="end" />
         </LinearLayout>
 
@@ -109,9 +155,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textSize="13sp"
-                android:textColor="@color/colorTextHint"
-                android:maxLines="1"
-                android:ellipsize="end" />
+                android:textColor="@color/colorTextHint" />
         </LinearLayout>
 
         <TextView
@@ -134,13 +178,23 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        </LinearLayout>
+        </LinearLayout>
+
         <!-- Đường kẻ phân cách -->
         <View
             android:layout_width="match_parent"
+            android:id="@+id/subjectDivider"
             android:layout_height="1dp"
             android:background="@color/colorDivider"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
         <!-- Nút hành động -->
         <androidx.appcompat.widget.AppCompatButton style="@style/ButtonPrimary"
@@ -169,7 +223,8 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="@string/row_history"
+                android:text="@string/subject_history_short"
+                android:contentDescription="@string/row_history"
                 android:layout_marginStart="6dp" />
 
             <androidx.appcompat.widget.AppCompatButton style="@style/ButtonSecondary"
@@ -180,5 +235,6 @@
                 android:text="Nhập SV"
                 android:layout_marginStart="6dp" />
         </com.iritech.irissample.EqualHeightButtonRow>
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

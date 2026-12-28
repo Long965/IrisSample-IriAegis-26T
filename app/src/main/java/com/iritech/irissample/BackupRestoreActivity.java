@@ -276,7 +276,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                                    info.filePath + "\n\n" +
                                    "Kích thước: " + info.getFormattedSize() + "\n" +
                                    "Thời gian: " + info.getFormattedDate() + "\n\n" +
-                                   "Hãy xuất file ra thiết bị để giữ bản sao lưu khi gỡ ứng dụng. Nhớ mật khẩu để khôi phục.")
+                                   "Hãy xuất tệp ra thiết bị để giữ bản sao lưu khi gỡ ứng dụng. Nhớ mật khẩu để khôi phục.")
                         .setPositiveButton("Lưu ra thiết bị", (d, w) -> exportBackup())
                         .setNegativeButton("Để sau", null)
                         .show();
@@ -316,7 +316,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                           "Kích thước: " + info.getFormattedSize() + "\n" +
                           "Thời gian: " + info.getFormattedDate() + "\n\n" +
                           "CẢNH BÁO: Khôi phục sẽ XÓA TOÀN BỘ dữ liệu hiện tại!\n\n" +
-                          "Nhập mật khẩu quản trị viên đã dùng để mã hóa file này:");
+                          "Nhập mật khẩu quản trị viên đã dùng để mã hóa tệp này:");
         
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -400,7 +400,7 @@ public class BackupRestoreActivity extends AppCompatActivity {
                                    "Nguyên nhân có thể:\n" +
                                    "- Sai mật khẩu\n" +
                                    "- Bản sao lưu bị hỏng\n" +
-                                   "- File không phải do app này tạo ra")
+                                   "- Tệp không phải do app này tạo ra")
                         .setPositiveButton("Thử lại", (dialog, which) -> showRestoreDialog())
                         .setNegativeButton("Hủy", null)
                         .show();

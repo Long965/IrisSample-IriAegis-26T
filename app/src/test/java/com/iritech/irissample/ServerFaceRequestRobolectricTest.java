@@ -110,6 +110,29 @@ public class ServerFaceRequestRobolectricTest {
         assertFalse(empty.exists());
     }
 
+    @Test public void selectedStudentDuplicateKeepsServerReceiptAndConflictsAreNotSuccess() throws Exception {
+        request.checkIn(STUDENT, SUBJECT, newPhoto());
+        repository.checkin.onSuccess(GSON.fromJson("{\"status\":\"already_exists\",\"created\":false,"
+                + "\"checkin\":{\"student_id\":\"" + STUDENT + "\",\"subject_id\":\"" + SUBJECT
+                + "\",\"checkin_date\":\"2026-12-07\",\"checkin_time\":\"08:05:14\"}}", CheckinFaceResponse.class));
+        idle();
+        assertFeedback(ServerFaceRequest.Phase.SUCCESS, ServerFaceRequest.ALREADY);
+        assertEquals("07/12/2026", request.state().getValue().checkinDate);
+        assertEquals("08:05:14", request.state().getValue().checkinTime);
+        request.checkIn(STUDENT, SUBJECT, newPhoto());
+        repository.checkin.onSuccess(GSON.fromJson("{\"status\":\"already_exists\",\"created\":false}",
+                CheckinFaceResponse.class));
+        idle();
+        assertFeedback(ServerFaceRequest.Phase.ERROR, ServerFaceRequest.INVALID_RESPONSE);
+        for (String code : new String[]{"FACE_NOT_REGISTERED", "NOT_CLASS_TIME", "UNKNOWN"}) {
+            request.checkIn(STUDENT, SUBJECT, newPhoto());
+            repository.checkin.onError(null, "HTTP_409:" + code);
+            idle();
+            assertEquals(ServerFaceRequest.Phase.ERROR, request.state().getValue().phase);
+            assertFalse(request.state().getValue().message.contains("đã tồn tại"));
+        }
+    }
+
     @Test public void checkinRequiresExplicitValidMatchAndUsesOneUuidPerDay() throws Exception {
         File first = newPhoto();
         request.checkIn(STUDENT, SUBJECT, first);
@@ -210,6 +233,28 @@ public class ServerFaceRequestRobolectricTest {
             idle();
             assertTrue(identify.isEnabled());
             assertEquals(0, countRows(db, DatabaseHelper.TABLE_CHECKIN_HISTORY));
+        }
+    }
+
+    @Test public void automaticCheckinRequiresLivePhotoWithoutPickingAStudent() throws Exception {
+        try (ActivityController<StudentListActivity> controller = attendanceController()) {
+            StudentListActivity screen = controller.get();
+            screen.findViewById(R.id.btnIdentify).performClick();
+            idle();
+            org.robolectric.shadows.ShadowActivity.IntentForResult camera =
+                    shadowOf(screen).getNextStartedActivityForResult();
+            assertNotNull(camera);
+            assertNull(camera.intent.getStringExtra(FaceCaptureActivity.EXTRA_STUDENT_ID));
+            assertTrue(camera.intent.getBooleanExtra(FaceCaptureActivity.EXTRA_REQUIRE_LIVENESS, false));
+            File photo = newPhoto();
+            screen.onActivityResult(camera.requestCode, android.app.Activity.RESULT_OK,
+                    new Intent().putExtra(FaceCaptureActivity.RESULT_LIVENESS_FAILED, false)
+                            .putExtra(FaceCaptureActivity.RESULT_PHOTO_PATH, photo.getAbsolutePath()));
+            assertNotNull(repository.auto);
+            assertEquals(photo, repository.photo);
+            repository.auto.onError(null, "HTTP_422:BLURRY");
+            idle();
+            assertFalse(photo.exists());
         }
     }
 
@@ -556,6 +601,12 @@ public class ServerFaceRequestRobolectricTest {
         String uuid, time, date, password, subject;
         ApiCallback<CheckinFaceResponse> checkin;
         ApiCallback<JsonObject> registration;
+        ApiCallback<JsonObject> auto;
+        @Override public void identifyFace(String subject, File photo, ApiCallback<JsonObject> callback) {
+            assertEquals(SUBJECT, subject);
+            this.photo = photo;
+            auto = callback;
+        }
 
         FakeRepository(Application app) { super(app); }
 

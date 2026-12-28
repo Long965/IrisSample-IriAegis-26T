@@ -24,7 +24,7 @@ public class AttendanceExceptionRobolectricTest {
         AccessPolicy.signOut();AuthorizedTestSession.start(context);db=DatabaseHelper.getInstance(context);
         db.createSubject("EXC","Synthetic",null,db.getAdminIdByEmail(AccessPolicy.email()),null);
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('S1','Fixture')");
-        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','EXC')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S1','EXC','Enrolled')");
         repository=new AttendanceExceptionRepository(context,"EXC",ExistingStudentEnrollmentRepository.identity(context));
         Bitmap bitmap=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);bitmap.eraseColor(android.graphics.Color.BLUE);
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();bitmap.compress(Bitmap.CompressFormat.JPEG,80,bytes);bitmap.recycle();evidence=bytes.toByteArray();
@@ -77,6 +77,19 @@ public class AttendanceExceptionRobolectricTest {
         try(var activity=Robolectric.buildActivity(AttendanceExceptionActivity.class,AttendanceExceptionActivity.intent(context,"EXC")).create()){
             assertTrue(activity.get().isFinishing());
         }
+    }
+    @Test public void reusedSubjectCodeCannotExposeOrApproveOldEvidence() {
+        String id = submit("ATTENDANCE");
+        db.getWritableDatabase().execSQL("DELETE FROM enrollments WHERE subject_id='EXC'");
+        db.getWritableDatabase().execSQL("DELETE FROM subjects WHERE subject_id='EXC'");
+        db.createSubject("EXC","New class",null,db.getAdminIdByEmail(AccessPolicy.email()),null);
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S1','EXC','Enrolled')");
+        assertTrue(repository.list(0).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> repository.evidence(id));
+        assertThrows(IllegalStateException.class, () -> repository.decide(id,true,"Stale request must fail"));
+        assertEquals(1,count("local_attendance_exceptions"));
+        assertEquals(0,count("checkin_history"));
+        assertEquals(submit("ATTENDANCE"), repository.list(0).get(0).id);
     }
     @After public void cleanup(){
         java.util.Arrays.fill(evidence,(byte)0);AccessPolicy.signOut();FaceDatabase.closeInstance();DatabaseHelper.resetInstance();context.deleteDatabase("attendance.db");

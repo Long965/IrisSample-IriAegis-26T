@@ -27,8 +27,7 @@
             android:textSize="15sp"
             android:textStyle="bold"
             android:textColor="@color/colorTextPrimary"
-            android:maxLines="1"
-            android:ellipsize="end" />
+            android:drawablePadding="4dp" />
 
         <TextView
             android:id="@+id/textStudentId"

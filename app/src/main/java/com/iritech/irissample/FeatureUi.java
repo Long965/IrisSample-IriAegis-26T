@@ -294,14 +294,38 @@ final class FeatureUi {
     }
 
     /** Highlight the current destination in the bottom navigation. */
+    /** Thanh tiêu đề và thanh trạng thái cùng nền đậm với phần đầu trang, hoặc về nền sáng thường. */
+    static void inkHeader(android.app.Activity activity, androidx.appcompat.widget.Toolbar toolbar, boolean ink) {
+        int back = ContextCompat.getColor(activity, ink ? R.color.iris_ink : R.color.home_bg);
+        toolbar.setBackgroundColor(back);
+        toolbar.setTitleTextColor(ContextCompat.getColor(activity, ink ? R.color.iris_on_ink : R.color.home_ink));
+        activity.getWindow().setStatusBarColor(back);
+        new androidx.core.view.WindowInsetsControllerCompat(activity.getWindow(), activity.getWindow().getDecorView())
+                .setAppearanceLightStatusBars(activity.getResources().getBoolean(R.bool.light_status_icons_background));
+        // Android 15 trở lên vẽ tràn viền: vùng sau thanh trạng thái là nền của khung nội dung.
+        android.graphics.drawable.LayerDrawable frame = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] {
+                        new android.graphics.drawable.ColorDrawable(ContextCompat.getColor(activity, R.color.home_surface)),
+                        new android.graphics.drawable.ColorDrawable(back)});
+        frame.setLayerInset(1, 0, 0, 0, activity.getResources().getDisplayMetrics().heightPixels / 2);
+        activity.findViewById(android.R.id.content).setBackground(frame);
+    }
+
     static void markActiveNav(android.app.Activity activity, int activeId) {
-        int[] ids = {R.id.navHome, R.id.navCourses, R.id.navMe};
+        markActiveNav(activity, activeId, R.id.navHome, R.id.navCourses, R.id.navMe);
+    }
+
+    static void markActiveNav(android.app.Activity activity, int activeId, int... ids) {
         for (int id : ids) {
             android.widget.TextView item = activity.findViewById(id);
             if (item == null) continue;
             boolean active = id == activeId;
             int tint = ContextCompat.getColor(activity,
                     active ? R.color.home_accent : R.color.home_muted);
+            item.setMaxLines(1);
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(item, 10,
+                    Math.max(12, Math.round(12 * activity.getResources().getConfiguration().fontScale)),
+                    1, android.util.TypedValue.COMPLEX_UNIT_DIP);
             item.setAlpha(1f);
             item.setTextColor(tint);
             item.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);

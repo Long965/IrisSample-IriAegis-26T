@@ -147,6 +147,51 @@ public class SyncStabilityAndConflictRobolectricTest {
         assertEquals(1, count("SELECT COUNT(*) FROM students WHERE student_id='REJOIN'"));
     }
 
+    @Test public void lateDeletePreservesNewClassAndUuidOnlyDeleteCleansItsChildren() {
+        dbHelper.applyRemote(() -> {
+            db.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid,updated_at) VALUES('NEW','Course','new-class',4000)");
+            db.execSQL("INSERT INTO students(student_id,full_name,uuid,updated_at) VALUES('AA','Student','aa',1000)");
+            db.execSQL("INSERT INTO enrollments(student_id,subject_id,uuid,updated_at) VALUES('AA','NEW','aa-new',4000)");
+            db.execSQL("INSERT INTO local_attendance_plan(subject_id,sessions) VALUES('NEW',10)");
+        });
+        JsonObject old = new JsonObject();
+        old.addProperty("subject_id", "NEW");
+        SyncChange delayed = new SyncChange("old", "old-class", "subjects", "DELETE", old, 2000L);
+        delayed.setSeq(1L);
+        repository.applyPulledChanges(Collections.singletonList(delayed), 1L);
+        assertEquals(1, count("SELECT COUNT(*) FROM enrollments WHERE subject_id='NEW'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM local_attendance_plan WHERE subject_id='NEW'"));
+        SyncChange actual = new SyncChange("new", "new-class", "subjects", "DELETE", new JsonObject(), 5000L);
+        actual.setSeq(2L);
+        repository.applyPulledChanges(Collections.singletonList(actual), 2L);
+        assertEquals(0, count("SELECT COUNT(*) FROM subjects WHERE subject_id='NEW'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM enrollments WHERE subject_id='NEW'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM local_attendance_plan WHERE subject_id='NEW'"));
+    }
+
+    @Test public void twoCheckinsOnSameDateKeepSeparateTimesAndIds() {
+        dbHelper.applyRemote(() -> {
+            db.execSQL("INSERT INTO subjects(subject_id,subject_name,uuid,updated_at) VALUES('SHIFT','Course','shift',1000)");
+            db.execSQL("INSERT INTO students(student_id,full_name,uuid,updated_at) VALUES('AA','Student','aa',1000)");
+        });
+        JsonObject payload = new JsonObject();
+        payload.addProperty("student_id", "AA");
+        payload.addProperty("subject_id", "SHIFT");
+        payload.addProperty("checkin_date", "01/10/2026");
+        for (int i = 1; i <= 2; i++) {
+            payload.addProperty("checkin_time", i == 1 ? "08:00:00" : "14:00:00");
+            SyncChange event = new SyncChange("event" + i, "uuid" + i, "checkin_history", "INSERT", payload.deepCopy(), 2000L + i);
+            event.setSeq((long) i);
+            repository.applyPulledChanges(Collections.singletonList(event), i);
+        }
+        assertEquals(2, count("SELECT COUNT(*) FROM checkin_history WHERE subject_id='SHIFT'"));
+        payload.remove("checkin_time");
+        SyncChange stale = new SyncChange("stale", "unknown", "checkin_history", "DELETE", payload, 3000L);
+        stale.setSeq(3L);
+        repository.applyPulledChanges(Collections.singletonList(stale), 3L);
+        assertEquals(2, count("SELECT COUNT(*) FROM checkin_history WHERE subject_id='SHIFT'"));
+    }
+
     private long count(String sql, String... args) {
         try (Cursor cursor = db.rawQuery(sql, args)) {
             assertTrue(cursor.moveToFirst());

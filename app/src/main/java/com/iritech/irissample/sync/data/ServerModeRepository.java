@@ -47,7 +47,7 @@ public class ServerModeRepository {
             ServerError result = new ServerError();
             com.iritech.irissample.network.ApiError.Parsed error =
                     com.iritech.irissample.network.ApiError.parse(response);
-            if (error.code.matches("[A-Z0-9_]{1,64}")) result.code = error.code;
+            if (error.code.matches("[A-Z0-9_]{1,64}")) result.code = com.iritech.irissample.network.ApiError.faceReason(error);
             result.message = error.message;
             if (error.details != null) result.studentId = text(error.details, "student_id");
             Log.w(TAG, "POST " + path + " http=" + response.code() + " error.code=" + result.code);
@@ -81,6 +81,30 @@ public class ServerModeRepository {
     /**
      * Gửi ảnh điểm danh khuôn mặt trực tuyến (POST /api/v1/attendance/face)
      */
+    public void identifyFace(String subjectId, File photo, ApiCallback<JsonObject> callback) {
+        MultipartBody.Part image = MultipartHelper.prepareImagePart("image", photo);
+        if (image == null || apiService == null) {
+            callback.onError(null, image == null ? "INVALID_FILE" : "SERVICE_UNAVAILABLE");
+            return;
+        }
+        apiService.identifyFace(MultipartHelper.createTextBody(subjectId), image)
+                .enqueue(new Callback<JsonObject>() {
+                    @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                        if (response.code() == 200 || response.code() == 201) {
+                            JsonObject body = response.body();
+                            String status = response.code() == 201 ? "created" : "already_exists";
+                            callback.onSuccess(body != null && status.equals(ServerError.text(body, "status")) ? body : null);
+                        } else {
+                            ServerError error = ServerError.read("/api/v1/attendance/face/identify", response);
+                            callback.onError(null, error.callbackCode(response.code()));
+                        }
+                    }
+                    @Override public void onFailure(Call<JsonObject> call, Throwable failure) {
+                        callback.onError(null, "NETWORK_ERROR");
+                    }
+                });
+    }
+
     public void checkinFaceOnline(String studentId, String subjectId, String checkinTime, String checkinDate, String uuid, File photoFile, final ApiCallback<CheckinFaceResponse> callback) {
         if (apiService == null) {
             if (callback != null) callback.onError("Dịch vụ API chưa được khởi tạo hoặc chưa cấu hình địa chỉ máy chủ", "SERVICE_UNAVAILABLE");
@@ -89,7 +113,7 @@ public class ServerModeRepository {
 
         MultipartBody.Part imagePart = MultipartHelper.prepareImagePart("image", photoFile);
         if (imagePart == null) {
-            if (callback != null) callback.onError("File ảnh không tồn tại hoặc không hợp lệ", "INVALID_FILE");
+            if (callback != null) callback.onError("Tệp ảnh không tồn tại hoặc không hợp lệ", "INVALID_FILE");
             return;
         }
 
@@ -136,7 +160,7 @@ public class ServerModeRepository {
 
         MultipartBody.Part photoPart = MultipartHelper.prepareImagePart("photo", photoFile);
         if (photoPart == null) {
-            if (callback != null) callback.onError("File ảnh đăng ký bắt buộc và phải hợp lệ", "INVALID_PHOTO");
+            if (callback != null) callback.onError("Tệp ảnh đăng ký bắt buộc và phải hợp lệ", "INVALID_PHOTO");
             return;
         }
 

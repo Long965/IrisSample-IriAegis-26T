@@ -46,6 +46,14 @@ final class SchedulePanel {
             List<SmartSchedulePlanner.Occurrence> rows=null;
             try{rows=repository.panel(System.currentTimeMillis(),full);}catch(RuntimeException ignored){}
             List<SmartSchedulePlanner.Occurrence> ready=rows;
+            Set<String> eligible = new HashSet<>(), checked = new HashSet<>();
+            if (rows != null) for (SmartSchedulePlanner.Occurrence row : rows) {
+                if (checked.add(row.course.id) && AttendanceRoster.hasStudents(parent.getContext(), row.course.id))
+                    eligible.add(row.course.id);
+            }
+            int[] found=null;
+            if(!full&&rows!=null&&!rows.isEmpty())try{found=repository.attendance(rows.get(0));}catch(RuntimeException ignored){}
+            int[] attendance=found;
             handler.post(()->{loading=false;if(!active||run!=epoch)return;
                 parent.removeAllViews();if(!repository.authorized())return;
                 if (ready == null) {
@@ -62,14 +70,30 @@ final class SchedulePanel {
                     int label = row.end <= now ? R.string.schedule_ended
                             : row.ongoing(now) ? R.string.schedule_current : R.string.schedule_upcoming;
                     View button;
-                    if (!full && shown == 0) button = homeRow(row, now, time);
+                    if (!full && shown == 0) button = homeRow(row, now, time, attendance);
                     else {
                         TextView link = (TextView) LayoutInflater.from(parent.getContext())
                                 .inflate(R.layout.home_schedule_link, parent, false);
                         link.setText(parent.getContext().getString(label, row.course.name, time));
+                        if (!full) {
+                            int soft = androidx.core.content.ContextCompat.getColor(parent.getContext(), R.color.iris_ink_soft);
+                            link.setTextColor(soft);
+                            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(link,
+                                    android.content.res.ColorStateList.valueOf(soft));
+                        }
                         if (full && row.ongoing(now)) link.setBackgroundResource(R.drawable.bg_modern_tint);
                         parent.addView(link);
                         button = link;
+                    }
+                    if (!eligible.contains(row.course.id)) {
+                        button.setEnabled(false);
+                        TextView action = button.findViewById(R.id.homeAction);
+                        if (action != null) action.setText("Thêm sinh viên trong Môn học");
+                        else if (button instanceof TextView) ((TextView) button).append("\nChưa có sinh viên");
+                        openNext = false;
+                        shown++;
+                        if (!full && shown == 3) break;
+                        continue;
                     }
                     button.setOnClickListener(v->{if(navigating||!repository.authorized())return;navigating=true;int navigationEpoch=epoch;
                         // Re-read at tap time: assignment/semester/timetable may have changed since rendering.
@@ -78,6 +102,11 @@ final class SchedulePanel {
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
                                 try {
                                     Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
+                                    if (!AttendanceRoster.requireStudents(parent.getContext(), row.course.id)) {
+                                        navigating = false;
+                                        refresh();
+                                        return;
+                                    }
                                     if (!full && nearlyTime(row)) target.putExtra(
                                             StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NOT_ATTENDED);
                                     navigate.open(target);
@@ -108,10 +137,18 @@ final class SchedulePanel {
         return banner;
     }
 
-    private View homeRow(SmartSchedulePlanner.Occurrence row, long now, String time) {
+    private View homeRow(SmartSchedulePlanner.Occurrence row, long now, String time, int[] attendance) {
         View banner = homeBanner();
         boolean ended = row.end <= now;
         boolean current = row.ongoing(now);
+        if (attendance != null && attendance[1] > 0) {
+            // Chưa tới giờ thì chỉ hiện sĩ số; tới giờ rồi mỗi vạch sáng là một sinh viên đã điểm danh.
+            boolean counting = ended || attendance[0] > 0 || nearlyTime(row);
+            banner.<IrisRing>findViewById(R.id.homeRing).show(attendance[1], attendance[0],
+                    String.valueOf(counting ? attendance[0] : attendance[1]), counting
+                            ? parent.getContext().getString(R.string.ring_of_students, attendance[1])
+                            : parent.getContext().getString(R.string.ring_students));
+        } else banner.findViewById(R.id.homeRing).setVisibility(View.GONE);
         ((TextView) banner.findViewById(R.id.homePhase)).setText(ended ? R.string.home_finished
                 : current ? R.string.home_now : R.string.home_next);
         ((TextView) banner.findViewById(R.id.homeClass)).setText(row.course.name);
@@ -138,6 +175,7 @@ final class SchedulePanel {
 
     private void homeFallback(int message) {
         View banner = homeBanner();
+        banner.findViewById(R.id.homeRing).setVisibility(View.GONE);
         banner.findViewById(R.id.homePhase).setVisibility(View.GONE);
         banner.findViewById(R.id.homeTime).setVisibility(View.GONE);
         TextView title = banner.findViewById(R.id.homeClass);

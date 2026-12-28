@@ -20,6 +20,7 @@ final class AbsenceDialogs {
         AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
                 .setTitle(row.fullName + " (" + row.studentId + ")\n" + row.absenceText())
                 .setNegativeButton("Đóng", null);
+        dialog.setPositiveButton("Ngày ghi danh", (d, w) -> chooseJoinDate(activity, subjectId, row, changed));
         if (row.absent() > 0) dialog.setNeutralButton("Soạn email nhắc", (d, w) -> {
             if (row.email.trim().isEmpty()) {
                 AppNotice.makeText(activity, "Sinh viên chưa có email", Toast.LENGTH_SHORT).show();
@@ -34,7 +35,7 @@ final class AbsenceDialogs {
             dialog.setMessage("Chưa vắng buổi nào").show();
             return;
         }
-        java.util.Collections.sort(days, (a, b) -> DatabaseHelper.dateKey(a).compareTo(DatabaseHelper.dateKey(b)));
+        java.util.Collections.sort(days, (a, b) -> AttendanceAdjustments.key(a).compareTo(AttendanceAdjustments.key(b)));
         CharSequence[] labels = new CharSequence[days.size()];
         for (int i = 0; i < labels.length; i++) {
             String reason = row.excusedDays.get(days.get(i));
@@ -46,6 +47,25 @@ final class AbsenceDialogs {
             if (reason == null) askReason(activity, subjectId, row, day, changed);
             else confirmRemove(activity, subjectId, row, day, reason, changed);
         }).show();
+    }
+
+    private static void chooseJoinDate(AppCompatActivity activity, String subjectId, AttendanceSummary.Row row,
+                                       Runnable changed) {
+        java.util.Calendar date = java.util.Calendar.getInstance(SmartSchedulePlanner.ZONE);
+        if (row.joined != null) date.set(Integer.parseInt(row.joined.substring(0, 4)),
+                Integer.parseInt(row.joined.substring(4, 6)) - 1, Integer.parseInt(row.joined.substring(6)));
+        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(activity, (v, y, m, d) -> {
+            String label = String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", d, m + 1, y);
+            new AlertDialog.Builder(activity).setTitle("Tính chuyên cần từ " + label + "?")
+                    .setMessage(row.fullName + " sẽ không bị tính vắng trước ngày này. Chỉ áp dụng trên máy này.")
+                    .setPositiveButton("Lưu", (x, w) -> apply(activity, changed, "Đã lưu ngày ghi danh",
+                            () -> AttendanceAdjustments.setJoinDate(activity, subjectId, row.studentId, label)))
+                    .setNegativeButton("Hủy", null).show();
+        }, date.get(java.util.Calendar.YEAR), date.get(java.util.Calendar.MONTH), date.get(java.util.Calendar.DAY_OF_MONTH));
+        if (row.joined != null) picker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, "Tính cả kỳ",
+                (d, w) -> apply(activity, changed, "Đã tính cả kỳ",
+                        () -> AttendanceAdjustments.setJoinDate(activity, subjectId, row.studentId, null)));
+        picker.show();
     }
 
     private static void askReason(AppCompatActivity activity, String subjectId, AttendanceSummary.Row row,
@@ -91,12 +111,13 @@ final class AbsenceDialogs {
         List<String> days = new ArrayList<>(summary.sessionDays);
         days.addAll(summary.ignoredDays);
         AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
-                .setTitle("Các buổi đã điểm danh").setNegativeButton("Đóng", null);
+                .setTitle("Các buổi đã điểm danh").setNegativeButton("Đóng", null)
+                .setNeutralButton("Thêm buổi", (d, w) -> chooseSession(activity, subjectId, summary, changed));
         if (days.isEmpty()) {
             dialog.setMessage("Môn học chưa có buổi điểm danh nào").show();
             return;
         }
-        java.util.Collections.sort(days, (a, b) -> DatabaseHelper.dateKey(b).compareTo(DatabaseHelper.dateKey(a)));
+        java.util.Collections.sort(days, (a, b) -> AttendanceAdjustments.key(b).compareTo(AttendanceAdjustments.key(a)));
         CharSequence[] labels = new CharSequence[days.size()];
         for (int i = 0; i < labels.length; i++) {
             String day = days.get(i);
@@ -104,16 +125,25 @@ final class AbsenceDialogs {
                 labels[i] = day + " • Đã loại khỏi thống kê";
                 continue;
             }
-            int present = 0;
-            for (AttendanceSummary.Row row : summary.rows)
+            int present = 0, eligible = 0;
+            for (AttendanceSummary.Row row : summary.rows) {
+                if (!row.eligible(day)) continue;
+                eligible++;
                 if (!row.absentDays.contains(day) && !row.excusedDays.containsKey(day)) present++;
-            labels[i] = day + " • Có mặt " + present + "/" + summary.rows.size();
+            }
+            labels[i] = day + " • Có mặt " + present + "/" + eligible;
         }
         dialog.setItems(labels, (d, which) -> {
             String day = days.get(which);
             boolean ignore = !summary.ignoredDays.contains(day);
-            new AlertDialog.Builder(activity)
-                    .setTitle(ignore ? "Loại buổi " + day + "?" : "Khôi phục buổi " + day + "?")
+            AlertDialog.Builder options = new AlertDialog.Builder(activity);
+            if (day.length() > 10) options.setNeutralButton("Gộp ca", (x, w) ->
+                    new AlertDialog.Builder(activity).setTitle("Gộp " + day + " vào ca trước?")
+                            .setMessage("Giữ nguyên các lượt quét. Dấu vắng có phép và trạng thái loại riêng của ca này sẽ bị xóa.")
+                            .setNegativeButton("Hủy", null)
+                            .setPositiveButton("Gộp ca", (confirm, button) -> apply(activity, changed, "Đã gộp ca",
+                                    () -> AttendanceAdjustments.mergeShift(activity, subjectId, day))).show());
+            options.setTitle(ignore ? "Loại buổi " + day + "?" : "Khôi phục buổi " + day + "?")
                     .setMessage(ignore ? "Dùng khi quét nhầm ngoài giờ học. Buổi này không còn tính vào số buổi "
                             + "và tỉ lệ vắng. Lượt điểm danh đã lưu vẫn được giữ, khôi phục lại được."
                             : "Buổi này sẽ được tính lại vào số buổi và tỉ lệ vắng.")
@@ -122,6 +152,32 @@ final class AbsenceDialogs {
                             () -> AttendanceAdjustments.setIgnored(activity, subjectId, day, ignore)))
                     .setNegativeButton("Hủy", null).show();
         }).show();
+    }
+
+    private static void chooseSession(AppCompatActivity activity, String subjectId,
+                                      AttendanceSummary summary, Runnable changed) {
+        java.util.Calendar today = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        new android.app.DatePickerDialog(activity, (picker, year, month, day) -> {
+            String date = String.format(java.util.Locale.ROOT, "%02d/%02d/%04d", day, month + 1, year);
+            if (summary.ignoredDays.contains(date)) {
+                AppNotice.makeText(activity, "Hãy khôi phục buổi đã loại trước", Toast.LENGTH_LONG).show();
+            } else if (summary.sessionDays.contains(date)) {
+                new android.app.TimePickerDialog(activity, (clock, h, m) ->
+                        confirmSession(activity, subjectId, date + String.format(java.util.Locale.ROOT,
+                                " %02d:%02d", h, m), changed), 13, 0, true).show();
+            } else confirmSession(activity, subjectId, date, changed);
+        }, today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH),
+                today.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private static void confirmSession(AppCompatActivity activity, String subjectId, String label, Runnable changed) {
+        new AlertDialog.Builder(activity).setTitle("Thêm buổi " + label + "?")
+                .setMessage((label.length() == 10 ? "Ngày chưa có lượt quét. "
+                        : "Các lượt quét từ giờ này đến trước ca kế tiếp sẽ thuộc ca mới. ")
+                        + "Sinh viên thuộc lớp chưa điểm danh sẽ được tính vắng. Chỉ lưu trên máy này.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Thêm buổi", (d, w) -> apply(activity, changed, "Đã thêm buổi",
+                        () -> AttendanceAdjustments.addSession(activity, subjectId, label))).show();
     }
 
     /** Tổng số buổi cả kì, để tính mỗi sinh viên còn được vắng mấy buổi. */

@@ -43,7 +43,7 @@ final class ActiveCourses {
         Set<String> students = new HashSet<>();
         if (ids.isEmpty()) return students;
         try (Cursor rows = db.rawQuery("SELECT e.student_id,e.subject_id FROM enrollments e "
-                + "JOIN students st ON st.student_id=e.student_id WHERE st.deleted_at IS NULL", null)) {
+                + "JOIN students st ON st.student_id=e.student_id WHERE e.enrollment_status='Enrolled' AND st.deleted_at IS NULL", null)) {
             while (rows.moveToNext()) if (ids.contains(rows.getString(1))) students.add(rows.getString(0));
         }
         return students;

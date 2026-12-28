@@ -23,12 +23,23 @@ final class HomeAttention {
         LinearLayout rows = block.findViewById(R.id.homeAttentionRows);
         rows.removeAllViews();
         if (data != null) {
-            subjects(activity, rows, navigator, data.absent, R.drawable.ic_warning_note,
+            subjects(activity, rows, navigator, data.absent, -1, R.drawable.ic_warning_note,
                     " sinh viên vắng quá " + AttendanceSummary.DANGER_PERCENT + "%",
                     id -> new Intent(activity, AttendanceWarningActivity.class)
                             .putExtra("subject_id", id).putExtra("USER_EMAIL", AccessPolicy.email()));
-            subjects(activity, rows, navigator, data.withoutFace, R.drawable.ic_modern_people,
-                    " sinh viên chưa có khuôn mặt",
+            if (data.global) {
+                if (data.missingCount > 0) row(activity, rows, R.drawable.ic_modern_people,
+                        data.missingCount + " sinh viên thiếu mẫu khuôn mặt trên máy", "Toàn trường",
+                        v -> navigator.open(new Intent(activity, StudentListActivity.class)
+                                .putExtra("USER_EMAIL", AccessPolicy.email())
+                                .putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NO_FACE)));
+                if (data.unassignedCount > 0) row(activity, rows, R.drawable.ic_modern_people,
+                        data.unassignedCount + " sinh viên chưa vào môn", "Xem danh sách",
+                        v -> navigator.open(new Intent(activity, StudentListActivity.class)
+                                .putExtra("USER_EMAIL", AccessPolicy.email())
+                                .putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_UNASSIGNED)));
+            } else subjects(activity, rows, navigator, data.withoutFace, data.missingCount, R.drawable.ic_modern_people,
+                    " sinh viên thiếu mẫu khuôn mặt trên máy",
                     id -> StudentListActivity.checkinIntent(activity, id)
                             .putExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NO_FACE));
             undated(activity, rows, data.undated, changed);
@@ -41,11 +52,12 @@ final class HomeAttention {
     }
 
     private static void subjects(Activity activity, LinearLayout rows, Navigator navigator,
-                                 List<DashboardRepository.Attention> items, int icon, String label, Target target) {
+                                 List<DashboardRepository.Attention> items, int uniqueCount, int icon, String label, Target target) {
         if (items.isEmpty()) return;
         int total = 0;
         for (DashboardRepository.Attention item : items) total += item.students;
-        // Một sinh viên học hai môn được tính ở từng môn, nên ghi rõ số môn.
+        if (uniqueCount >= 0) total = uniqueCount;
+        else if (items.size() > 1) label = label.replace(" sinh viên", " lượt sinh viên");
         String where = items.size() == 1 ? items.get(0).name : "Ở " + items.size() + " môn học";
         row(activity, rows, icon, total + label, where, v -> {
             if (items.size() == 1) {
@@ -84,7 +96,10 @@ final class HomeAttention {
     private static void row(Activity activity, LinearLayout rows, int icon, String title, String hint,
                             View.OnClickListener onClick) {
         View view = LayoutInflater.from(activity).inflate(R.layout.item_home_attention, rows, false);
-        view.<ImageView>findViewById(R.id.attentionIcon).setImageResource(icon);
+        ImageView image = view.findViewById(R.id.attentionIcon);
+        image.setImageResource(icon);
+        if (icon == R.drawable.ic_warning_note) CourseTone.PEACH.paintIcon(image);
+        else if (icon == R.drawable.ic_modern_people) CourseTone.LAVENDER.paintIcon(image);
         view.<TextView>findViewById(R.id.attentionTitle).setText(title);
         view.<TextView>findViewById(R.id.attentionHint).setText(hint);
         view.setOnClickListener(onClick);

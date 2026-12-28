@@ -72,7 +72,7 @@ final class ExistingStudentEnrollmentRepository {
             ArrayList<Row> result = new ArrayList<>();
             try (Cursor rows = DatabaseHelper.getInstance(context).getReadableDatabase().rawQuery(
                     "SELECT s.student_id,s.full_name FROM students s WHERE s.deleted_at IS NULL AND NOT EXISTS "
-                            + "(SELECT 1 FROM enrollments e WHERE e.student_id=s.student_id AND e.subject_id=?) "
+                            + "(SELECT 1 FROM enrollments e WHERE e.student_id=s.student_id AND e.subject_id=? AND e.enrollment_status='Enrolled') "
                             + "ORDER BY s.full_name,s.student_id", new String[]{subjectId})) {
                 while (rows.moveToNext()) {
                     String id = rows.getString(0);

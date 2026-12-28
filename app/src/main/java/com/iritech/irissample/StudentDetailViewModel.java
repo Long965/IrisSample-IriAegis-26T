@@ -15,8 +15,14 @@ public final class StudentDetailViewModel extends ViewModel {
         final Bitmap avatar;
         final String error;
         final boolean loading;
+        final boolean accessEndedAfterWithdrawal;
         State(StudentDetailRepository.Profile profile, Bitmap avatar, String error, boolean loading) {
+            this(profile, avatar, error, loading, false);
+        }
+        State(StudentDetailRepository.Profile profile, Bitmap avatar, String error, boolean loading,
+              boolean accessEndedAfterWithdrawal) {
             this.profile = profile; this.avatar = avatar; this.error = error; this.loading = loading;
+            this.accessEndedAfterWithdrawal = accessEndedAfterWithdrawal;
         }
     }
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -43,11 +49,21 @@ public final class StudentDetailViewModel extends ViewModel {
         state.setValue(new State(null, null, null, true));
         worker.execute(() -> {
             State next;
+            boolean withdrawn = false;
             try {
-                if (subjectId != null) repository.changeMembership(studentId, subjectId, enroll);
+                if (subjectId != null) {
+                    repository.changeMembership(studentId, subjectId, enroll);
+                    withdrawn = !enroll;
+                }
                 StudentDetailRepository.Profile profile = repository.load(studentId);
+                withdrawn = false;
                 Bitmap avatar = ImageCache.loadThumbnail(profile.photo, 4);
                 next = new State(profile, avatar, null, false);
+            } catch (SubjectRemote.UnenrollException error) {
+                next = new State(null, null, error.getMessage(), false);
+            } catch (SecurityException denied) {
+                next = withdrawn ? new State(null, null, null, false, true)
+                        : new State(null, null, "Bạn không có quyền thực hiện thao tác này.", false);
             } catch (Exception error) {
                 next = new State(null, null, UserErrorMessages.from(error, "Không thể tải hồ sơ. Vui lòng thử lại."), false);
             }

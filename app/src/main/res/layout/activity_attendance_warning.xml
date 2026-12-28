@@ -59,7 +59,7 @@
                 android:layout_weight="1"
                 android:drawableStart="@drawable/ic_home_search"
                 android:drawablePadding="10dp"
-                android:hint="Tên hoặc mã sinh viên"
+                android:hint="Tên hoặc mã SV"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1" />
@@ -123,8 +123,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:padding="32dp"
-                android:textColor="@color/colorTextSecondary"
-                android:textSize="15sp"
+                style="@style/UiEmptyTitle"
                 android:visibility="gone" />
         </FrameLayout>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

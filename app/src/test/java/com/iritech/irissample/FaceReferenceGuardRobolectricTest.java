@@ -99,6 +99,28 @@ public class FaceReferenceGuardRobolectricTest {
         }
     }
 
+    @Test public void avatarPhotoAloneIsNeverAcceptedAsApprovedAttendanceTemplate() throws Exception {
+        insertStudent("QA_AVATAR_ONLY", null);
+        File dir = new File(context.getExternalFilesDir(null), FaceCaptureActivity.FOLDER_STUDENTS);
+        assertTrue(dir.exists() || dir.mkdirs());
+        File photo = new File(dir, "avatar_QA_AVATAR_ONLY.jpg");
+        Bitmap bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+        try {
+            bitmap.eraseColor(Color.GREEN);
+            try (FileOutputStream out = new FileOutputStream(photo)) {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out));
+            }
+            ContentValues values = new ContentValues();
+            values.put(DatabaseHelper.COL_PHOTO_PATH, photo.getAbsolutePath());
+            db.getWritableDatabase().update("students", values, "student_id=?", new String[]{"QA_AVATAR_ONLY"});
+            assertFalse(FaceReferenceGuard.hasMbf512ReferenceFace(context, db, "QA_AVATAR_ONLY"));
+            assertFalse(FaceReferenceGuard.hasApprovedFaceTemplate(context, db, "QA_AVATAR_ONLY"));
+        } finally {
+            bitmap.recycle();
+            photo.delete();
+        }
+    }
+
     private void insertStudent(String studentId, float[] embedding) {
         ContentValues values = new ContentValues();
         values.put(DatabaseHelper.COL_STUDENT_ID, studentId);

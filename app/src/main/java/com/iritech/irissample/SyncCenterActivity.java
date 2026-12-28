@@ -30,7 +30,9 @@ public class SyncCenterActivity extends AppCompatActivity {
         LinearLayout content = QuickPanel.open(this, R.string.quick_sync);
         QuickPanel.line(content, getString(R.string.sync_center_notice));
         message=FeatureUi.text(content,"");FeatureUi.status(message);
-        sync=FeatureUi.button(content,getString(R.string.sync_center_now));sync.setEnabled(false);
+        sync = FeatureUi.button(content, getString(R.string.sync_center_now));
+        FeatureUi.primary(sync);
+        sync.setEnabled(false);
         sync.setOnClickListener(v->{if(!repository.authorized()||!sync.isEnabled())return;sync.setEnabled(false);
             requesting=true;
             worker.execute(()->{java.util.UUID result=null;try{result=repository.sync();}catch(RuntimeException ignored){}

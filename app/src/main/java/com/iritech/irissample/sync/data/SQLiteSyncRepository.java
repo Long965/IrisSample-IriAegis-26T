@@ -740,7 +740,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     private boolean hasNewerRecreatedRow(SQLiteDatabase db, SyncChange change) {
         JsonObject payload = change.getPayload();
         String table = change.getTableName();
-        if ((!"students".equals(table) && !"enrollments".equals(table))
+        if ((!"students".equals(table) && !"enrollments".equals(table) && !"subjects".equals(table))
                 || change.getUpdatedAt() <= 0 || payload == null) {
             return false;
         }
@@ -787,12 +787,24 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
             }
             return;
         }
-        if (payload != null && "subjects".equals(change.getTableName())
-                && payload.has("subject_id")) {
-            String id = payload.get("subject_id").getAsString();
-            db.delete("checkin_history", "subject_id = ?", new String[]{id});
-            db.delete("enrollments", "subject_id = ?", new String[]{id});
-            db.delete("email_recipients", "subject_id = ?", new String[]{id});
+        if ("subjects".equals(change.getTableName())) {
+            // Resolve the actual row before touching children. A delete may only carry a UUID.
+            String id;
+            try (Cursor row = db.rawQuery("SELECT subject_id FROM subjects WHERE uuid=?",
+                    new String[]{change.getUuid()})) {
+                if (row.moveToFirst()) id = row.getString(0);
+                else {
+                    String[] key = payload == null ? null : naturalKey("subjects", payload);
+                    if (key == null || change.getUpdatedAt() <= 0) return;
+                    id = key[1];
+                }
+            }
+            String[] args = {id};
+            db.delete("checkin_history", "subject_id = ?", args);
+            db.delete("enrollments", "subject_id = ?", args);
+            db.delete("email_recipients", "subject_id = ?", args);
+            db.delete("subjects", "subject_id = ?", args);
+            return;
         }
         int deleted = db.delete(
                 change.getTableName(),
@@ -1199,7 +1211,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         if ("students".equals(table)) return key(payload, "student_id");
         if ("enrollments".equals(table)) return key(payload, "student_id", "subject_id");
         if ("checkin_history".equals(table))
-            return key(payload, "student_id", "subject_id", "checkin_date");
+            return key(payload, "student_id", "subject_id", "checkin_date", "checkin_time");
         if ("email_recipients".equals(table)) return key(payload, "subject_id", "email_address");
         return null;
     }

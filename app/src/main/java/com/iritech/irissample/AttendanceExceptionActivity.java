@@ -43,7 +43,9 @@ public class AttendanceExceptionActivity extends AppCompatActivity {
         ArrayAdapter<CharSequence> adapter=ArrayAdapter.createFromResource(this,R.array.exception_kinds,R.layout.item_instructor_selected);
         adapter.setDropDownViewResource(R.layout.item_instructor_dropdown);kind.setAdapter(adapter);content.addView(kind);
         FeatureUi.button(content,getString(R.string.exception_photo)).setOnClickListener(v -> capture());
-        FeatureUi.button(content,getString(R.string.exception_submit)).setOnClickListener(v -> submit());
+        Button submitButton = FeatureUi.button(content, getString(R.string.exception_submit));
+        FeatureUi.primary(submitButton);
+        submitButton.setOnClickListener(v -> submit());
         status=FeatureUi.text(content,"");FeatureUi.status(status);
         FeatureUi.button(content,getString(R.string.session_reload)).setOnClickListener(v -> load());
         FeatureUi.button(content,getString(R.string.exception_previous)).setOnClickListener(v -> {if(!busy && offset>=50){offset-=50;load();}});

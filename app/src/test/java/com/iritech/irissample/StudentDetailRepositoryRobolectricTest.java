@@ -34,7 +34,7 @@ public class StudentDetailRepositoryRobolectricTest {
         db.createSubject("OWN", "Own", null, teacherId, teacherId);
         db.createSubject("OTHER", "Other", null, db.getAdminIdByEmail("super@example.invalid"), null);
         db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('S1','Student One'),('S2','Student Two')");
-        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES('S1','OWN'),('S1','OTHER'),('S2','OTHER')");
+        db.getWritableDatabase().execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES('S1','OWN','Enrolled'),('S1','OTHER','Enrolled'),('S2','OTHER','Enrolled')");
         db.getWritableDatabase().execSQL("INSERT INTO checkin_history(student_id,subject_id,checkin_date,checkin_time) "
                 + "VALUES('S1','OWN','02/12/2026','08:00:00'),('S1','OTHER','01/12/2026','09:00:00')");
     }

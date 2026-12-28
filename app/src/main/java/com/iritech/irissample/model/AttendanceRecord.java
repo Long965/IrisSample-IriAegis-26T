@@ -14,6 +14,10 @@ public class AttendanceRecord {
 
     private String studentId;
     private String fullName;
+    private String shift = "";
+    public String getShift() { return shift; }
+    public void setShift(String shift) { this.shift = shift; }
+    public String getNameWithShift() { return shift.isEmpty() ? fullName : fullName + " · " + shift; }
     private boolean attended;
     private String checkinDate;  // Format: dd/MM/yyyy
     private String checkinTime;  // Format: HH:mm:ss

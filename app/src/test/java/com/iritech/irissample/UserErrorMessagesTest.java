@@ -14,8 +14,8 @@ public class UserErrorMessagesTest {
     @Test public void preservesValidationAndDuplicateHeaders() {
         assertEquals("Email không hợp lệ", UserErrorMessages.from(
                 new IllegalArgumentException("Email không hợp lệ"), "Không thể lưu"));
-        assertEquals("File CSV có cột trùng tên: full_name", UserErrorMessages.from(
-                new IllegalArgumentException("File CSV có cột trùng tên: full_name"), "Không thể nhập"));
+        assertEquals("Tệp CSV có cột trùng tên: full_name", UserErrorMessages.from(
+                new IllegalArgumentException("Tệp CSV có cột trùng tên: full_name"), "Không thể nhập"));
     }
 
     @Test public void hidesTechnicalDetailsAndHandlesMissingMessages() {

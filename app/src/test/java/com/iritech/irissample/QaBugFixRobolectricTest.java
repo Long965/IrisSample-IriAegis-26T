@@ -67,7 +67,7 @@ public class QaBugFixRobolectricTest {
 
     private void student(String id, boolean enrolled) {
         db.execSQL("INSERT INTO students(student_id,full_name) VALUES(?,?)", new Object[]{id, "Tên " + id});
-        if (enrolled) db.execSQL("INSERT INTO enrollments(student_id,subject_id) VALUES(?,'OWN')", new Object[]{id});
+        if (enrolled) db.execSQL("INSERT INTO enrollments(student_id,subject_id,enrollment_status) VALUES(?,'OWN','Enrolled')", new Object[]{id});
     }
 
     private void checkin(String student, String day) {
@@ -99,7 +99,7 @@ public class QaBugFixRobolectricTest {
         checkin("A", DAY);
         AttendanceAdjustments.excuse(context, "OWN", "A", "02/10/2026", "Ốm");
         AttendanceAdjustments.setIgnored(context, "OWN", DAY, true);
-        AutoReport.enable(context, "OWN", new String[]{"parent@example.test"});
+        assertTrue(AutoReport.enable(context, "OWN", new String[]{"parent@example.test"}, AutoReport.classIdentity(context, "OWN")));
 
         assertTrue(helper.deleteSubject("OWN"));
         assertTrue(helper.createSubject("OWN", "Lớp mới", null, teacherId, teacherId) != -1);

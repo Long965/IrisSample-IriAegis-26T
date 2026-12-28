@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:clipChildren="false">
+    <EditText android:id="@+id/studentCourseSearch" style="@style/UiInput"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:drawableStart="@drawable/ic_home_search" android:drawablePadding="10dp"
+        android:hint="@string/student_course_search" android:inputType="text" android:maxLines="1"
+        android:imeOptions="actionSearch" android:importantForAutofill="no" />
+    <com.iritech.irissample.FilterChips android:id="@+id/studentCourseChips"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+        android:layout_marginStart="-16dp" android:layout_marginEnd="-16dp" android:paddingStart="16dp" android:paddingEnd="8dp" />
+    <LinearLayout android:id="@+id/studentCourseList" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="vertical" />
+</LinearLayout>

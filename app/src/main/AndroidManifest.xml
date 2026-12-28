@@ -91,6 +91,18 @@
         <activity android:name=".StudentListActivity" android:screenOrientation="portrait" />
         <activity android:name=".SpotCheckActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail" />
+        <activity android:name=".StudentAccountActivity" android:screenOrientation="portrait" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_account_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClassAccountsActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
+        <activity android:name=".FaceReviewActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
+        <activity android:name=".QrAttendanceActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
+        <activity android:name=".QrScanActivity" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:screenOrientation="portrait" />
+        <activity android:name=".StudentSelfActivity" android:screenOrientation="portrait" android:exported="false"
+            android:theme="@style/AppTheme.StudentDetail" android:label="@string/student_self_title" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".StudentDetailActivity" android:screenOrientation="portrait" android:exported="false"
             android:theme="@style/AppTheme.StudentDetail"
             android:windowSoftInputMode="adjustResize" android:label="@string/student_detail_title" />

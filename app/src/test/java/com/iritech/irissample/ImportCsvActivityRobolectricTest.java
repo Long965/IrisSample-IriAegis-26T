@@ -99,7 +99,7 @@ public class ImportCsvActivityRobolectricTest {
                 (StudentCsvEncodingTest.csv("NEW") + "BAD,\uFFFD\n").getBytes(StandardCharsets.UTF_8)}) {
             Uri uri = csv(bytes);
             deliverAndWait(importer, uri);
-            assertEquals("Lỗi import CSV: " + StudentCsvReader.ENCODING_ERROR,
+            assertEquals("Lỗi nhập CSV: " + StudentCsvReader.ENCODING_ERROR,
                     org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
             assertTrue(importer.isFinishing());
             importer.onDestroy();
@@ -132,13 +132,13 @@ public class ImportCsvActivityRobolectricTest {
                 .setValue(new CsvImportViewModel.State(3, 8));
         Field field = ImportCsvActivity.class.getDeclaredField("progress");
         field.setAccessible(true);
-        android.app.ProgressDialog progress = (android.app.ProgressDialog) field.get(controller.get());
+        android.widget.ProgressBar progress = (android.widget.ProgressBar) field.get(controller.get());
         assertFalse(progress.isIndeterminate());
         assertEquals(8, progress.getMax());
         assertEquals(3, progress.getProgress());
         controller.recreate();
-        progress = (android.app.ProgressDialog) field.get(controller.get());
-        assertTrue(progress.isShowing());
+        progress = (android.widget.ProgressBar) field.get(controller.get());
+        assertTrue(progress.isShown());
         assertFalse(progress.isIndeterminate());
         assertEquals(8, progress.getMax());
         assertEquals(3, progress.getProgress());

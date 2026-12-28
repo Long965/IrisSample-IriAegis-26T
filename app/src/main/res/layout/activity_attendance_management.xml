@@ -242,7 +242,7 @@
                 <com.google.android.material.tabs.TabLayout
                     android:id="@+id/subTabLayout"
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="54dp"
                     style="@style/UiPillTabs">
                     <com.google.android.material.tabs.TabItem
                         android:layout_width="wrap_content"
@@ -265,12 +265,12 @@
                         android:id="@+id/btnSelectDateRange"
                         android:layout_width="0dp"
                         android:layout_weight="1"
-                        android:layout_height="@dimen/ui_input_height"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/ui_input_height"
                         android:gravity="start|center_vertical"
                         android:drawableStart="@drawable/ic_calendar"
+                        android:singleLine="false"
                         android:drawablePadding="10dp"
-                        android:maxLines="2"
-                        android:ellipsize="end"
                         android:textSize="14sp"
                         android:text="Ngày: Đang tải..." />
 
@@ -296,7 +296,7 @@
                     <com.google.android.material.tabs.TabLayout
                         android:id="@+id/viewModeTabLayout"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="54dp"
                         style="@style/UiPillTabs" />
 
                     <TextView

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:orientation="vertical" android:background="@color/iris_ink">
+    <include android:id="@+id/studentMePerson" layout="@layout/view_iris_person" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="vertical" android:background="@drawable/iris_sheet" android:paddingTop="6dp"
+        android:paddingStart="@dimen/ui_gutter" android:paddingEnd="@dimen/ui_gutter"
+        android:paddingBottom="@dimen/ui_gutter">
+    <TextView style="@style/MeSection" android:text="@string/me_account" />
+    <include android:id="@+id/studentMeProfile" layout="@layout/item_student_row" />
+    <TextView android:id="@+id/openGuide" style="@style/MeSetting"
+        android:drawableStart="@drawable/ic_settings_guide" android:text="@string/me_guide"
+        android:focusable="true" android:clickable="true" />
+    <include android:id="@+id/studentMePassword" layout="@layout/item_student_row" />
+    <TextView style="@style/MeSection" android:text="@string/student_me_study" />
+    <include android:id="@+id/studentMeHistory" layout="@layout/item_student_row" />
+    <TextView style="@style/MeSection" android:text="@string/me_system" />
+    <androidx.appcompat.widget.SwitchCompat android:id="@+id/studentMeDark" style="@style/MeSetting"
+        android:drawableStart="@drawable/ic_settings_moon" android:text="@string/student_me_dark" />
+    <androidx.appcompat.widget.AppCompatButton android:id="@+id/studentSelfLogout" style="@style/MeAction"
+        android:background="@drawable/iris_row" android:paddingStart="7dp" android:paddingEnd="4dp"
+        android:text="@string/me_logout"
+        android:textColor="@color/me_logout_color" app:drawableStartCompat="@drawable/ic_modern_logout"
+        app:drawableTint="@color/me_logout_color" />
+    <TextView android:id="@+id/studentMeVersion" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center"
+        android:textSize="12sp" android:textColor="@color/home_muted" />
+    </LinearLayout>
+</LinearLayout>

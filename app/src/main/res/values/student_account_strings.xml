@@ -4,7 +4,48 @@
     <item type="id" name="studentAccountEmail" />
     <item type="id" name="studentAccountPassword" />
     <item type="id" name="studentAccountConfirmation" />
+    <item type="id" name="studentAccountShowPassword" />
     <item type="id" name="studentAccountSave" />
+    <item type="id" name="studentAccountToggle" />
     <item type="id" name="studentAccountRetry" />
+    <string name="student_class_account_scope">Mỗi sinh viên dùng một tài khoản cho mọi môn. Tài khoản đã cấp, kể cả tài khoản bị khóa, được bỏ qua.</string>
+    <string name="student_class_account_email">Email trong hồ sơ sẽ là tên đăng nhập.</string>
+    <string name="student_class_no_missing">Lớp chưa có sinh viên. Hãy ghi danh sinh viên trước khi cấp tài khoản.</string>
+    <string name="student_class_complete">Tất cả sinh viên trong lớp đã có tài khoản. Khi học thêm môn, sinh viên vẫn dùng tài khoản này.</string>
+    <string name="student_class_fix_missing">Hãy sửa các hồ sơ bên dưới rồi mở lại danh sách.</string>
     <string name="student_account_title">Quản lý tài khoản sinh viên</string>
+    <string name="student_account_student_code">Mã sinh viên: %1$s</string>
+    <string name="student_account_status_heading">Trạng thái tài khoản</string>
+    <string name="student_account_email">Email đăng nhập (riêng với email liên hệ)</string>
+    <string name="student_account_password">Mật khẩu đăng nhập (6–128 ký tự)</string>
+    <string name="student_account_confirmation">Nhập lại mật khẩu mới</string>
+    <string name="student_account_show_password">Hiển thị mật khẩu</string>
+    <string name="student_account_create">Cấp tài khoản</string>
+    <string name="student_account_reset">Đặt lại mật khẩu</string>
+    <string name="student_account_lock">Khóa tài khoản</string>
+    <string name="student_account_unlock">Mở khóa tài khoản</string>
+    <string name="student_account_lock_confirm_title">Khóa tài khoản?</string>
+    <string name="student_account_lock_confirm_message">Sinh viên sẽ bị đăng xuất và mất quyền đăng nhập ở tất cả các môn cho đến khi được mở khóa.</string>
+    <string name="student_account_lock_confirm_action">Khóa tài khoản</string>
+    <string name="student_account_lock_unsupported">Máy chủ chưa hỗ trợ khóa tài khoản.</string>
+    <string name="student_account_locked">Đã khóa tài khoản. Sinh viên đã bị đăng xuất và không thể đăng nhập cho đến khi được mở khóa.</string>
+    <string name="student_account_unlocked">Đã mở khóa tài khoản. Sinh viên có thể đăng nhập lại.</string>
+    <string name="student_account_reload">Tải lại trạng thái tài khoản</string>
+    <string name="student_account_working">Đang xử lý…</string>
+    <string name="student_account_invalid_server">Địa chỉ máy chủ không hợp lệ.</string>
+    <string name="student_account_invalid_email">Email đăng nhập không hợp lệ.</string>
+    <string name="student_account_short_password">Mật khẩu cần ít nhất 6 ký tự.</string>
+    <string name="student_account_long_password">Mật khẩu tối đa 128 ký tự.</string>
+    <string name="student_account_password_spaces">Mật khẩu không được có dấu cách ở đầu hoặc cuối.</string>
+    <string name="student_account_password_mismatch">Hai mật khẩu chưa khớp.</string>
+    <string name="student_account_denied">Phiên hết hạn hoặc không còn quyền. Vui lòng đăng nhập lại.</string>
+    <string name="student_account_saved">Đã lưu tài khoản. Hãy gửi thông tin đăng nhập cho sinh viên qua kênh riêng. Nếu vừa đặt lại mật khẩu, các phiên đăng nhập cũ đã bị đăng xuất.</string>
+    <string name="student_account_active">Tài khoản đang hoạt động cho mọi môn đã ghi danh. Đặt lại mật khẩu đăng nhập sẽ đăng xuất các phiên cũ và giữ nguyên mật khẩu điểm danh.</string>
+    <string name="student_account_none">Cấp một tài khoản dùng chung cho mọi môn đã ghi danh. Hãy đặt mật khẩu đăng nhập riêng với mật khẩu điểm danh.</string>
+    <string name="student_account_disabled">Tài khoản bị khóa ở tất cả các môn. Hãy mở khóa tài khoản hiện có để sinh viên đăng nhập lại.</string>
+    <string name="student_account_conflict">Sinh viên hoặc email đã có tài khoản. Tải lại trạng thái trước khi thao tác tiếp.</string>
+    <string name="student_account_unknown">Chưa xác nhận được kết quả. Hãy tải lại trạng thái; ứng dụng không tự gửi lại mật khẩu. Nếu cần đặt lại mật khẩu, hãy nhập lại sau khi kiểm tra.</string>
+    <string name="student_account_load_failed">Không tải được tài khoản. Kiểm tra kết nối rồi tải lại.</string>
+    <string name="student_account_missing">Máy chủ chưa có sinh viên hoặc tài khoản này. Hãy đồng bộ rồi tải lại.</string>
+    <string name="student_account_rejected">Máy chủ chưa lưu: email không hợp lệ hoặc mật khẩu không đủ 6–128 ký tự. Hãy sửa rồi gửi lại.</string>
 </resources>

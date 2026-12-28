@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.tabs.TabLayout;
+import com.iritech.irissample.sync.data.AndroidSyncPrefs;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.LinkedHashMap;
@@ -92,6 +93,11 @@ public final class StudentDetailActivity extends AppCompatActivity {
         content.removeAllViews();
         findViewById(R.id.studentDetailLoading).setVisibility(state.loading ? View.VISIBLE : View.GONE);
         if (state.loading) { text(getString(R.string.waiting_profile), false); return; }
+        if (state.accessEndedAfterWithdrawal && model.sameIdentity()) {
+            AppNotice.makeText(this, "Đã hủy ghi danh. Bạn không còn quyền xem hồ sơ này.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         if (state.error != null || !model.sameIdentity()) {
             text(state.error != null ? state.error : "Phiên làm việc đã thay đổi.", false);
             button(getString(R.string.student_detail_retry), model::refresh);
@@ -143,14 +149,14 @@ public final class StudentDetailActivity extends AppCompatActivity {
         name.setText(value(profile.name));
         name.setTextSize(20);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setTextColor(android.graphics.Color.WHITE);
+        name.setTextColor(getColor(R.color.iris_on_ink));
         name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setTextIsSelectable(true);
         who.addView(name);
         TextView code = new TextView(this);
         code.setText("Mã sinh viên: " + profile.id);
         code.setTextSize(14);
-        code.setTextColor(android.graphics.Color.WHITE);
+        code.setTextColor(getColor(R.color.iris_on_ink));
         code.setTextIsSelectable(true);
         LinearLayout.LayoutParams codeParams = new LinearLayout.LayoutParams(-2, -2);
         codeParams.topMargin = spacing(R.dimen.ui_spacing_sm); who.addView(code, codeParams);
@@ -172,6 +178,14 @@ public final class StudentDetailActivity extends AppCompatActivity {
             Button edit = FeatureUi.button(content, "Chỉnh sửa thông tin");
             FeatureUi.primary(edit);
             edit.setOnClickListener(clicked -> { if (model.sameIdentity()) edit(profile); else finish(); });
+            if (profile.superAdmin) {
+                if (new AndroidSyncPrefs(this).isServerMode()) {
+                    button(getString(R.string.student_account_title),
+                            () -> startActivity(StudentAccountActivity.intent(this, studentId)));
+                } else {
+                    FeatureUi.explain(FeatureUi.text(content, getString(R.string.feature_student_account_online)));
+                }
+            }
         }
     }
 
@@ -248,7 +262,7 @@ public final class StudentDetailActivity extends AppCompatActivity {
             text("Giảng viên: " + value(course.teacher) + "\nLịch học: " + value(course.schedule), false);
             if (!profile.disabled) button("Gỡ khỏi môn học", () -> new AlertDialog.Builder(this)
                     .setTitle("Gỡ khỏi " + course.id + "?")
-                    .setMessage("Chỉ gỡ ghi danh. Hồ sơ và lịch sử điểm danh đã lưu được giữ nguyên.")
+                    .setMessage(SubjectRemote.CONFIRM)
                     .setPositiveButton("Gỡ ghi danh", (dialog, which) -> model.changeMembership(course.id, false))
                     .setNegativeButton(android.R.string.cancel, null).show());
         }

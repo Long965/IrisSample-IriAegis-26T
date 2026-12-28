@@ -111,7 +111,7 @@ public final class AccessPolicy {
         }
         if ("SUPER_ADMIN".equals(db.getAdminRole(signedInEmail))) return true;
         try (Cursor enrolled = db.getReadableDatabase().rawQuery(
-                "SELECT 1 FROM enrollments WHERE student_id = ? AND subject_id = ?",
+                "SELECT 1 FROM enrollments WHERE student_id = ? AND subject_id = ? AND enrollment_status='Enrolled'",
                 new String[]{studentId, subjectId})) {
             return enrolled.moveToFirst();
         }
@@ -162,7 +162,7 @@ public final class AccessPolicy {
             if (!exists && subjectId != null && !subjectId.isEmpty()) return;
         }
         try (Cursor scope = db.query("SELECT 1 FROM enrollments e JOIN subjects s ON s.subject_id=e.subject_id "
-                + "WHERE e.student_id=? AND s.instructor_id=? AND (? IS NULL OR e.subject_id=?) LIMIT 1",
+                + "WHERE e.student_id=? AND e.enrollment_status='Enrolled' AND s.instructor_id=? AND (? IS NULL OR e.subject_id=?) LIMIT 1",
                 new Object[]{studentId, actor[0], subjectId, subjectId})) {
             if (scope.moveToFirst()) return;
         }

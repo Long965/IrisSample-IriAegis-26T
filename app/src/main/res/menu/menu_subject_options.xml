@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/action_qr_attendance"
+        android:title="Mở mã QR điểm danh"
+        android:visible="false" />
+    <item
+        android:id="@+id/qr_local_hint"
+        android:title="Điểm danh QR cần chế độ máy chủ"
+        android:enabled="false"
+        android:visible="false" />
+    <item
+        android:id="@+id/action_class_accounts"
+        android:title="Tạo tài khoản cho lớp"
+        android:visible="false" />
+    <item
         android:id="@+id/action_assign_instructor"
         android:title="Phân công giảng viên"
         android:icon="@drawable/ic_person" />

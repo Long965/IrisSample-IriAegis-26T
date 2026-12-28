@@ -69,7 +69,7 @@ public class StudentCsvParserTest {
     @Test public void rejectsDuplicateHeadersIgnoringCaseAndSpaces() throws Exception {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> parse("student_id,full_name, FULL_NAME \nS1,An,Bình\n"));
-        assertEquals("File CSV có cột trùng tên: full_name", error.getMessage());
+        assertEquals("Tệp CSV có cột trùng tên: full_name", error.getMessage());
         assertEquals(error.getMessage(), UserErrorMessages.from(error, "Không thể nhập"));
     }
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="iris_ink">#17362F</color>
+    <color name="iris_on_ink">#FFFFFF</color>
+    <color name="iris_ink_soft">#B5D3CB</color>
+    <color name="iris_ink_off">#35594F</color>
+    <color name="iris_glow">#8FE0C8</color>
+    <color name="iris_on_glow">#12352D</color>
+    <color name="iris_off">#3B4B50</color>
+    <color name="iris_peach">#422D24</color>
+    <color name="iris_on_peach">#FFDAC2</color>
+    <color name="iris_lavender">#322D49</color>
+    <color name="iris_on_lavender">#E1DBFF</color>
+    <color name="iris_sky">#20354B</color>
+    <color name="iris_on_sky">#CDE5FF</color>
+    <color name="iris_course_off">#40FFFFFF</color>
+</resources>

@@ -47,7 +47,7 @@ public class ServerLoginRobolectricTest {
     }
 
     @Before public void setup() {
-        
+        StudentSession.clear();
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
         RuntimeEnvironment.getApplication().getSharedPreferences("attendance_sync_preferences",0).edit().clear().commit();
@@ -91,7 +91,7 @@ public class ServerLoginRobolectricTest {
         repository=new AuthRepository(RuntimeEnvironment.getApplication(),api);
     }
     @After public void cleanup() {
-        
+        StudentSession.clear();
         AccessPolicy.clearSession(RuntimeEnvironment.getApplication());
         DatabaseHelper.resetInstance();
         RuntimeEnvironment.getApplication().deleteDatabase("attendance.db");
@@ -138,25 +138,133 @@ public class ServerLoginRobolectricTest {
         assertEquals("old-refresh",prefs.getRefreshToken());
         assertFalse(((TextView)activity.findViewById(R.id.textViewError)).getText().toString().contains(LEAK));
     }
-    @Test public void studentAccountIsRefusedAndStaffCacheIsKept() throws Exception {
+    @Test public void studentLoginOpensOwnScreenAndKeepsStaffCache() throws Exception {
         student = true;
         db.applyRemote(() -> db.getWritableDatabase().execSQL("INSERT INTO students(student_id,full_name) VALUES('KEEP','Keep')"));
         TestLoginActivity activity = login();
-        assertFalse(activity.isFinishing());
+        assertTrue(activity.isFinishing());
+        assertTrue(startedStudentSelf(activity));
+        assertEquals("Đăng nhập thành công! Xin chào Student",
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertEquals("", ((EditText) activity.findViewById(R.id.editTextPassword)).getText().toString());
         assertNull(AccessPolicy.email());
         assertNull(db.getAdminIdByEmail(EMAIL));
-        assertNotEquals("access", prefs.getAuthToken());
-        assertTrue(((TextView)activity.findViewById(R.id.textViewError)).getText().toString().contains("giảng viên"));
+        StudentSession session = StudentSession.current(activity);
+        assertNotNull(session);
+        assertEquals("S1", session.studentId); assertEquals("Student", session.fullName);
+        assertEquals("", prefs.getAuthToken()); assertEquals("", prefs.getRefreshToken());
+        for (Object stored : activity.getSharedPreferences("attendance_sync_preferences", 0).getAll().values())
+            assertFalse("Student token on disk", String.valueOf(stored).contains("new-"));
+        assertEquals(0, new SQLiteSyncRepository(activity).getPendingCount());
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM students WHERE student_id='KEEP'", null)) {
             assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0));
         }
     }
+    private static boolean startedStudentSelf(android.app.Activity activity) {
+        Intent intent;
+        while ((intent = Shadows.shadowOf(activity).getNextStartedActivity()) != null)
+            if (intent.getComponent() != null
+                    && StudentSelfActivity.class.getName().equals(intent.getComponent().getClassName())) return true;
+        return false;
+    }
+    private static StudentIdentity studentIdentity() {
+        StudentIdentity identity = new StudentIdentity();
+        identity.accountId = "REMOTE"; identity.studentId = "S1"; identity.email = EMAIL;
+        identity.fullName = "Student"; identity.role = "STUDENT";
+        return identity;
+    }
+    private static void openStudentSession(String refresh) {
+        StudentSession.login(RuntimeEnvironment.getApplication(), studentIdentity(), "student-access", refresh, () -> true);
+        assertNotNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+    }
+    @Test public void changedStudentIdentityNeverCreatesSession() throws Exception {
+        student = true; meId = "DIFFERENT";
+        failed(login()); assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+    }
+    @Test public void activeStudentSessionSkipsLoginAndEndedOneDoesNotLoop() {
+        openStudentSession("student-refresh");
+        controller = Robolectric.buildActivity(TestLoginActivity.class).create();
+        assertTrue(controller.get().isFinishing());
+        assertTrue(startedStudentSelf(controller.get()));
+
+        StudentSession.clear();
+        controller = Robolectric.buildActivity(TestLoginActivity.class).create();
+        assertFalse(controller.get().isFinishing());
+        assertFalse(startedStudentSelf(controller.get()));
+    }
+    @Test public void launcherIconReturnsToOpenStudentScreenInsteadOfRestartingIt() {
+        openStudentSession("student-refresh");
+        controller = Robolectric.buildActivity(TestLoginActivity.class);
+        Shadows.shadowOf(controller.get()).setIsTaskRoot(false); // the student screen is still below
+        controller.create();
+        assertTrue(controller.get().isFinishing());
+        assertFalse(startedStudentSelf(controller.get()));
+    }
+    @Test public void loginLinkShowsLoginEvenWithStudentSession() {
+        openStudentSession("student-refresh");
+        controller = Robolectric.buildActivity(TestLoginActivity.class, new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("irissample://login?email=next%40example.invalid"))).create();
+        assertFalse(controller.get().isFinishing());
+        assertFalse(startedStudentSelf(controller.get()));
+    }
+    @Test public void studentSessionEndsWhenServerModeOrAccountChanges() throws Exception {
+        openStudentSession("student-refresh");
+        prefs.setServerUrl("http://127.0.0.1:2/");
+        assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+        prefs.setServerUrl("http://127.0.0.1:1/");
+        openStudentSession("student-refresh");
+        prefs.setServerMode(false);
+        assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+        prefs.setServerMode(true);
+        openStudentSession("student-refresh");
+        AccessPolicy.signIn(EMAIL);
+        assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+    }
+    @Test public void studentSignOutClosesAtOnceAndTellsServer() throws Exception {
+        try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5000);
+            prefs.setServerUrl("http://127.0.0.1:" + server.getLocalPort() + "/");
+            openStudentSession("student-refresh");
+            StudentSession.signOut();
+            assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+            StringBuilder received = new StringBuilder();
+            try (java.net.Socket socket = server.accept()) {
+                socket.setSoTimeout(5000);
+                java.io.InputStream in = socket.getInputStream();
+                int next;
+                while (received.indexOf("}") < 0 && (next = in.read()) >= 0) received.append((char) next);
+                socket.getOutputStream().write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".getBytes("US-ASCII"));
+            }
+            assertTrue(received.toString().startsWith("POST /api/v1/auth/logout "));
+            assertTrue(received.toString().contains("Authorization: Bearer student-access"));
+            assertTrue(received.toString().endsWith("{\"refresh_token\":\"student-refresh\"}"));
+        }
+    }
+    @Test public void studentSignOutWorksOffline() {
+        openStudentSession("student-refresh"); // cổng 1 không có máy chủ nào
+        StudentSession.signOut();
+        assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+        StudentSession.signOut();
+    }
     @Test public void pendingStaffChangesBlockStudentSwitch() throws Exception {
         student = true; seedPendingAdmin(); prefs.clearAuthSession();
+        assertStudentBlockedByPendingChanges();
+    }
+    @Test public void unsentChangesOfSignedInStaffAlsoBlockStudentSwitch() throws Exception {
+        student = true; seedPendingAdmin();
+        assertStudentBlockedByPendingChanges();
+        assertEquals("old-access", prefs.getAuthToken()); assertEquals("old-refresh", prefs.getRefreshToken());
+    }
+    private void assertStudentBlockedByPendingChanges() throws Exception {
         TestLoginActivity activity = login();
-        assertFalse(activity.isFinishing()); 
+        assertFalse(activity.isFinishing());
+        assertNull(StudentSession.current(activity));
+        assertFalse(startedStudentSelf(activity));
+        assertTrue(((TextView) activity.findViewById(R.id.textViewError)).getText().toString()
+                .contains("còn 1 thay đổi của giảng viên chưa gửi"));
         assertTrue(db.verifyAdminPassword(EMAIL, "test-only-local"));
-        assertEquals(1, new SQLiteSyncRepository(activity).getPendingCount());
+        SQLiteSyncRepository repo = new SQLiteSyncRepository(activity);
+        assertEquals(1, repo.getPendingCount() + repo.getFailedCount());
     }
     @Test public void meFailurePreservesTokensAndData() throws Exception {
         db.setLastSeq(12); prefs.setServerAccountId("REMOTE"); meCode=500;
@@ -259,8 +367,75 @@ public class ServerLoginRobolectricTest {
         for(int i=0;i<30;i++) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10); }
         assertNull(AccessPolicy.email()); assertNull(db.getAdminIdByEmail(EMAIL)); assertEquals("old-access",prefs.getAuthToken());
     }
+    @Test public void serverChangedDuringStudentPublishNeverBindsOldTokensToNewServer() {
+        AtomicInteger checks = new AtomicInteger();
+        StudentSession.login(RuntimeEnvironment.getApplication(), studentIdentity(), "student-access", "student-refresh", () -> {
+            // Địa chỉ đổi ngay sau lần kiểm tra cuối, khi lần kiểm tra đó vẫn trả về "còn hiệu lực".
+            if (checks.incrementAndGet() == 2) prefs.setServerUrl("http://127.0.0.1:2/");
+            return true;
+        });
+        assertEquals(2, checks.get());
+        assertNull(StudentSession.current(RuntimeEnvironment.getApplication()));
+    }
+    @Test public void serverChangedWhileMeIsPendingDoesNotPublishStaffLogin() throws Exception {
+        meEntered = new java.util.concurrent.CountDownLatch(1);
+        releaseMe = new java.util.concurrent.CountDownLatch(1);
+        TestLoginActivity activity = launch();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (meEntered.getCount() > 0 && System.nanoTime() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertEquals(0, meEntered.getCount());
+        // Như màn hình Cấu hình máy chủ: đổi địa chỉ thì xóa phiên cũ.
+        prefs.clearAuthSession(); prefs.setServerUrl("http://127.0.0.1:2/");
+        releaseMe.countDown();
+        deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (!activity.isFinishing() && !activity.findViewById(R.id.buttonLogin).isEnabled() && System.nanoTime() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
+        }
+        assertFalse(activity.isFinishing());
+        assertEquals("Cấu hình máy chủ vừa thay đổi. Vui lòng đăng nhập lại.",
+                ((TextView) activity.findViewById(R.id.textViewError)).getText().toString());
+        assertTrue(activity.findViewById(R.id.buttonLogin).isEnabled());
+        assertEquals("", prefs.getAuthToken()); assertEquals("", prefs.getRefreshToken());
+        assertNull(AccessPolicy.email()); assertNull(db.getAdminIdByEmail(EMAIL));
+    }
+    @Test public void serverChangedWhileSavingStaffLoginRollsBackWithoutRestoringOldTokens() {
+        MeResponse.AdminInfo admin = new MeResponse.AdminInfo();
+        admin.adminId = "REMOTE"; admin.email = EMAIL; admin.fullName = "TV5"; admin.role = "ADMIN";
+        AtomicInteger checks = new AtomicInteger();
+        assertFalse(ServerSessionCoordinator.login(RuntimeEnvironment.getApplication(), admin, SECRET,
+                "new-access", "new-refresh", () -> {
+                    if (checks.incrementAndGet() == 1) return true;
+                    prefs.clearAuthSession(); prefs.setServerUrl("http://127.0.0.1:2/");
+                    return false;
+                }));
+        assertEquals(2, checks.get());
+        assertEquals("", prefs.getAuthToken()); assertEquals("", prefs.getRefreshToken());
+        assertNull(prefs.getServerAccountId()); assertNull(db.getAdminIdByEmail(EMAIL));
+    }
+    @Test public void logoutClearsNotificationsOnlyWhenItReallyHappens() {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        android.app.NotificationManager manager =
+                (android.app.NotificationManager) context.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+        SmartScheduleReminders.channel(context);
+        manager.notify(7, new androidx.core.app.NotificationCompat.Builder(context, SmartScheduleReminders.CHANNEL)
+                .setSmallIcon(R.drawable.ic_modern_course).setContentTitle("Synthetic course").build());
+        seedPendingAdmin();
+        try {
+            ServerSessionCoordinator.logout(context);
+            fail("Unsent changes must refuse the logout");
+        } catch (ServerSessionCoordinator.UnsentChanges expected) { }
+        assertEquals(1, Shadows.shadowOf(manager).size());
+
+        ServerSessionCoordinator.logout(context, true);
+        assertEquals(0, Shadows.shadowOf(manager).size());
+    }
     @Test public void newLoginLinkCannotPublishDelayedStaffLogin() throws Exception {
         assertNewLoginLinkInvalidatesPendingAttempt(false);
+    }
+    @Test public void newLoginLinkCannotPublishDelayedStudentLogin() throws Exception {
+        assertNewLoginLinkInvalidatesPendingAttempt(true);
     }
     private void assertNewLoginLinkInvalidatesPendingAttempt(boolean studentLogin) throws Exception {
         student = studentLogin;
@@ -282,6 +457,7 @@ public class ServerLoginRobolectricTest {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10);
         }
         assertNull("Old staff attempt must not publish", AccessPolicy.email());
+        assertNull("Old student attempt must not publish", StudentSession.current(activity));
         assertNull(db.getAdminIdByEmail(EMAIL));
         assertEquals("old-access", prefs.getAuthToken());
         assertEquals("old-refresh", prefs.getRefreshToken());

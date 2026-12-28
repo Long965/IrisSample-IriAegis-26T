@@ -195,7 +195,6 @@ public class AntiSpoofHelper {
 
             // 5. Áp dụng Softmax
             float[] probs = softmax(outputScores[0]);
-            Log.d(TAG, "Raw Logits: " + Arrays.toString(outputScores[0]) + " -> Probs: " + Arrays.toString(probs));
 
             float realScore;
             float spoofScore;
@@ -210,8 +209,6 @@ public class AntiSpoofHelper {
             }
 
             boolean isReal = realScore >= REAL_THRESHOLD;
-            Log.d(TAG, String.format("Kết quả MiniVision AI -> RealScore: %.3f, SpoofScore: %.3f => isReal: %b",
-                    realScore, spoofScore, isReal));
 
             return new AntiSpoofResult(isReal, realScore, spoofScore);
 

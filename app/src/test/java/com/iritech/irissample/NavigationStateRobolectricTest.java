@@ -92,7 +92,7 @@ public class NavigationStateRobolectricTest {
         assertEquals(1, list.getAdapter().getItemCount());
     }
 
-    @Test public void dashboardAndSubjectCardsHaveBordersAndSeparatedStatistics() {
+    @Test public void managementRowsHaveBordersAndUseFullWidth() {
         MainActivity activity = main("ADMIN");
         com.google.android.material.card.MaterialCardView homeCourses = activity.findViewById(R.id.cardMonHoc);
         com.google.android.material.card.MaterialCardView homeStudents = activity.findViewById(R.id.cardSinhVien);
@@ -101,17 +101,22 @@ public class NavigationStateRobolectricTest {
         assertTrue(homeCourses.getStrokeWidth() > 0);
         assertTrue(homeStudents.getStrokeWidth() > 0);
         float density = activity.getResources().getDisplayMetrics().density;
-        android.view.ViewGroup.MarginLayoutParams statisticsParams =
-                (android.view.ViewGroup.MarginLayoutParams) activity.findViewById(R.id.homeStatistics)
-                        .getLayoutParams();
-        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm),
-                statisticsParams.bottomMargin);
+        android.widget.LinearLayout rows = activity.findViewById(R.id.homeStatistics);
+        assertEquals(android.widget.LinearLayout.VERTICAL, rows.getOrientation());
+        assertEquals(3, rows.getChildCount());
+        assertEquals(R.id.cardQuanLyAdmin, rows.getChildAt(0).getId());
+        assertSame(homeStudents, rows.getChildAt(1));
+        assertSame(homeCourses, rows.getChildAt(2));
         android.widget.LinearLayout.LayoutParams coursesParams =
                 (android.widget.LinearLayout.LayoutParams) homeCourses.getLayoutParams();
         android.widget.LinearLayout.LayoutParams studentsParams =
                 (android.widget.LinearLayout.LayoutParams) homeStudents.getLayoutParams();
-        assertEquals(4f, coursesParams.getMarginEnd() / density, 0.1f);
-        assertEquals(4f, studentsParams.getMarginStart() / density, 0.1f);
+        assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, coursesParams.width);
+        assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, studentsParams.width);
+        assertEquals(activity.getResources().getDimensionPixelSize(R.dimen.ui_spacing_sm),
+                studentsParams.bottomMargin);
+        android.widget.TextView summary = activity.findViewById(R.id.dashboardSummary);
+        if (summary.getVisibility() == View.VISIBLE) assertTrue(summary.getText().toString().contains("SV đang học"));
 
         com.google.android.material.card.MaterialCardView adminCard =
                 activity.findViewById(R.id.cardQuanLyAdmin);
@@ -141,11 +146,28 @@ public class NavigationStateRobolectricTest {
                 ((android.graphics.drawable.ColorDrawable) studentsList.getDivider()).getColor());
     }
 
-    @Test public void teacherCanOpenGlobalStudentMenu() {
+    @Test public void teacherOpensStudentsFromAssignedCoursesInTerm() {
         MainActivity activity = main("ADMIN");
+        assertEquals("Sinh viên trong kỳ", activity.<android.widget.TextView>findViewById(R.id.homeStudentsLabel).getText().toString());
+        assertEquals("Môn học phụ trách", activity.<android.widget.TextView>findViewById(R.id.homeCoursesLabel).getText().toString());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.cardSinhVien).getVisibility());
         assertTrue(activity.findViewById(R.id.cardSinhVien).performClick());
-        assertNotNull(nextScreen(activity, StudentListActivity.class));
+        Intent opened = nextScreen(activity, StudentListActivity.class);
+        assertNotNull(opened);
+        assertEquals(StudentListActivity.QUICK_ACTIVE, opened.getIntExtra(StudentListActivity.EXTRA_QUICK_FILTER, -1));
+    }
+
+    @Test public void superAdminManagementShowsAllThreeRowsAndAllStudents() {
+        AuthorizedTestSession.start(RuntimeEnvironment.getApplication());
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class,
+                new Intent().putExtra("USER_EMAIL", AccessPolicy.email())).setup().get();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.cardQuanLyAdmin).getVisibility());
+        assertEquals("Quản lý sinh viên", activity.<android.widget.TextView>findViewById(R.id.homeStudentsLabel).getText().toString());
+        assertEquals("Quản lý môn học", activity.<android.widget.TextView>findViewById(R.id.homeCoursesLabel).getText().toString());
+        assertTrue(activity.findViewById(R.id.cardSinhVien).performClick());
+        Intent opened = nextScreen(activity, StudentListActivity.class);
+        assertNotNull(opened);
+        assertEquals(StudentListActivity.QUICK_ALL, opened.getIntExtra(StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_ALL));
     }
 
     @Test public void teacherCanOpenDemoMenu() {

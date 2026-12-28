@@ -56,6 +56,11 @@ public interface SyncApiService {
     Call<JsonObject> sendAccountNotification(@Body JsonObject request);
 
     @retrofit2.http.Multipart
+    @POST("api/v1/attendance/face/identify")
+    Call<JsonObject> identifyFace(@retrofit2.http.Part("subject_id") okhttp3.RequestBody subjectId,
+                                  @retrofit2.http.Part okhttp3.MultipartBody.Part image);
+
+    @retrofit2.http.Multipart
     @POST("api/v1/attendance/face")
     Call<com.iritech.irissample.sync.model.CheckinFaceResponse> checkinFaceOnline(
             @retrofit2.http.Part("student_id") okhttp3.RequestBody studentId,

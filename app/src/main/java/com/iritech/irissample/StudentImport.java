@@ -36,7 +36,7 @@ final class StudentImport {
                 int line = parsed.lineNumbers.get(i);
                 if (!permission.allowed()) {
                     result.failed++;
-                    result.errors.add("Dòng " + line + ": Không có quyền import");
+                    result.errors.add("Dòng " + line + ": Không có quyền nhập");
                     progress.update(i + 1, parsed.students.size());
                     continue;
                 }

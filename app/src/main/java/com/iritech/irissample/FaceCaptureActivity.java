@@ -80,6 +80,17 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     public static final String MODE_REGISTER = "register";
     public static final String MODE_CHECKIN  = "checkin";
+    static final String MODE_QR_CHECKIN = "qr_checkin";
+    static final String EXTRA_QR_IDENTITY = "qr_identity";
+    static final String MODE_FACE_REQUEST = "student_face_request";
+    static final String RESULT_FACE_JPEG = "student_face_jpeg";
+    private boolean studentRegistration;
+    private boolean qrCheckin;
+
+    private boolean currentQrStudent() {
+        StudentSession student = StudentSession.current(this);
+        return student != null && student.qrIdentity.equals(getIntent().getStringExtra(EXTRA_QR_IDENTITY));
+    }
 
     // ── Extras trả về ──────────────────────────────────────────────────────────
     public static final String RESULT_PHOTO_PATH     = "photo_path";
@@ -127,6 +138,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private String  existingPhotoPath;
     private boolean isAutoCheckinMode = false;
     private boolean photoOnly;
+    private boolean serverLogin;
     private String  targetFolder;       // "students" hoặc "admins"
     private boolean mbfEnabled = false;
     // ── Timeout (chỉ dùng ở chế độ checkin) ──────────────────────────────────
@@ -271,7 +283,16 @@ public class FaceCaptureActivity extends AppCompatActivity
                 || FOLDER_ADMINS.equals(targetFolder)   // Admin cung dung MBF/R50 512D
         );
         boolean allowed = false;
-        if (FOLDER_ADMINS.equals(targetFolder)) {
+        studentRegistration = MODE_FACE_REQUEST.equals(mode);
+        qrCheckin = studentRegistration || MODE_QR_CHECKIN.equals(mode);
+        if (qrCheckin) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            Class<?> source = studentRegistration ? StudentSelfActivity.class : QrScanActivity.class;
+            allowed = new android.content.ComponentName(this, source).equals(callingActivity)
+                    && FOLDER_STUDENTS.equals(targetFolder) && !photoOnly
+                    && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, false)
+                    && currentQrStudent();
+        } else if (FOLDER_ADMINS.equals(targetFolder)) {
             if (LoginActivity.class.getName().equals(caller) && AccessPolicy.email() == null
                     && MODE_CHECKIN.equals(mode)) {
                 allowed = true;
@@ -293,10 +314,18 @@ public class FaceCaptureActivity extends AppCompatActivity
                     || SpotCheckActivity.class.getName().equals(caller)) {
                 allowed = MODE_CHECKIN.equals(mode)
                         && AccessPolicy.can(accessDb, AccessPolicy.Action.ATTENDANCE, subjectId)
-                        && AccessPolicy.canEditStudent(accessDb, subjectId, entityId);
+                        && (entityId == null
+                            ? photoOnly && new android.content.ComponentName(this, StudentListActivity.class).equals(callingActivity)
+                                && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, false)
+                            : AccessPolicy.canEditStudent(accessDb, subjectId, entityId));
             }
         }
-        boolean supportsPhotoOnly = photoOnly && FOLDER_STUDENTS.equals(targetFolder)
+        serverLogin = photoOnly && FOLDER_ADMINS.equals(targetFolder) && MODE_CHECKIN.equals(mode)
+                && new android.content.ComponentName(this, LoginActivity.class).equals(callingActivity)
+                && getIntent().getBooleanExtra(EXTRA_REQUIRE_LIVENESS, false)
+                && new AndroidSyncPrefs(this).isServerMode();
+        if (serverLogin) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        boolean supportsPhotoOnly = serverLogin || photoOnly && FOLDER_STUDENTS.equals(targetFolder)
                 && ((StudentListActivity.class.getName().equals(caller) && MODE_CHECKIN.equals(mode))
                 || (AddStudentActivity.class.getName().equals(caller) && MODE_REGISTER.equals(mode))
                 )
@@ -313,7 +342,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         if (MODE_REGISTER.equals(mode)) {
             isAutoCheckinMode = false;
-        } else if (MODE_CHECKIN.equals(mode)) {
+        } else if (qrCheckin || MODE_CHECKIN.equals(mode)) {
             isAutoCheckinMode = true;
         } else {
             isAutoCheckinMode = (existingPhotoPath != null
@@ -325,19 +354,30 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (livenessEnabled) setupLiveness();
 
         backgroundExecutor = Executors.newSingleThreadExecutor();
-        if (photoOnly) {
-            ready = true;
+        if (photoOnly || qrCheckin) {
+            ready = photoOnly;
             if (livenessEnabled) {
                 backgroundExecutor.execute(() -> {
                     try {
                         antiSpoofHelper = new AntiSpoofHelper(getApplicationContext());
+                        if (qrCheckin) {
+                            ready = true;
+                        }
                         runOnUiThread(() -> {
                             if (stopped || !recognitionGate.isCurrent(recognitionGate.session())) return;
                             if (isAutoCheckinMode && livenessLogic != null) {
                                 livenessLogic.start();
                             }
                         });
-                    } catch (Exception e) {
+                    } catch (Exception | LinkageError e) {
+                        if (qrCheckin) {
+                            runOnUiThread(() -> {
+                                if (stopped) return;
+                                setResult(RESULT_OK, new Intent().putExtra(RESULT_LIVENESS_FAILED, true));
+                                finish();
+                            });
+                            return;
+                        }
                         Log.e(TAG, "AntiSpoof initialization failed", e);
                         failLivenessOnUi("Không thể khởi tạo chống giả mạo. Vui lòng thử lại.");
                     }
@@ -376,7 +416,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
 
         btnCapture.setOnClickListener(v -> {
-            if (isSafeToCapture && ready) capturePhotoManual();
+            if (!qrCheckin && isSafeToCapture && ready) capturePhotoManual();
         });
 
         btnCancel.setOnClickListener(v -> {
@@ -519,6 +559,10 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override protected void onResume() {
         super.onResume();
+        if (qrCheckin && !currentQrStudent()) {
+            finish();
+            return;
+        }
         recognitionGate.resume();
         if (livenessEnabled) {
             setWindowBrightnessMax();
@@ -776,7 +820,17 @@ public class FaceCaptureActivity extends AppCompatActivity
                                             Log.d("FACE_CROP_DEBUG", "face=" + bounds.width() + "x" + bounds.height()
                                                     + " crop=" + w + "x" + h + " frame=" + frameW + "x" + frameH);
                                         }
-                                        croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
+                                        if (qrCheckin) {
+                                            // Use the five landmarks of the exact frame that passed the challenge.
+                                            try {
+                                                croppedFace = FaceAlignmentHelper.align(rotatedBitmap,
+                                                        extractMbfLandmarks(detectedFace));
+                                            } finally {
+                                                rotatedBitmap.recycle();
+                                            }
+                                        } else {
+                                            croppedFace = cropAndRecycleSource(rotatedBitmap, x, y, w, h);
+                                        }
                                     } catch (RuntimeException e) {
                                         if (expandedFace != null) expandedFace.recycle();
                                         throw e;
@@ -854,13 +908,27 @@ public class FaceCaptureActivity extends AppCompatActivity
             isProcessingFrame = false;
             return;
         }
-        if (livenessEnabled && !passesPassiveAntiSpoof(expandedFaceCrop)) {
+        java.io.ByteArrayOutputStream photo = qrCheckin || serverLogin ? new java.io.ByteArrayOutputStream() : null;
+        if (livenessEnabled && !passesPassiveAntiSpoof(expandedFaceCrop, photo)) {
             currentFaceCrop.recycle();
             return;
         }
         if (!recognitionGate.allows(session)) {
             currentFaceCrop.recycle();
             isProcessingFrame = false;
+            return;
+        }
+        if (serverLogin) {
+            currentFaceCrop.recycle();
+            runOnUiThread(() -> {
+                if (stopped || isFinishing() || !isSafeToCapture || !recognitionGate.allows(session)
+                        || !livenessLogic.isCompleted()) return;
+                stopTimeout();
+                isSafeToCapture = false;
+                setResult(RESULT_OK, new Intent().putExtra(RESULT_FACE_JPEG, photo.toByteArray())
+                        .putExtra(RESULT_LIVENESS_FAILED, false).putExtra(EXTRA_STUDENT_ID, entityId));
+                finish();
+            });
             return;
         }
         if (photoOnly) {
@@ -880,6 +948,10 @@ public class FaceCaptureActivity extends AppCompatActivity
         boolean matched = false;
         Bitmap alignedForMatch = null;
         try {
+            if (qrCheckin) {
+                runOnUiThread(() -> returnQrCapture(session, photo));
+                return;
+            }
             if (mbfEnabled && Mbf512SimilarityCalculator.isValidEmbedding(referenceMbf512Embedding)) {
                 // Crop hiện tại đã chứa riêng khuôn mặt; phát hiện lại 5 landmark
                 // trên crop để căn chỉnh đúng hệ tọa độ trước khi chạy MBF/R50.
@@ -899,7 +971,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 matched = FaceVerification.matches(faceMatchHelper, referenceEmbedding, currentFaceCrop);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Face matching failed", e);
+            if (!qrCheckin) Log.e(TAG, "Face matching failed", e);
             matched = false;
         } finally {
             if (alignedForMatch != null && !alignedForMatch.isRecycled()) alignedForMatch.recycle();
@@ -932,7 +1004,8 @@ public class FaceCaptureActivity extends AppCompatActivity
                     isProcessingFrame = false;
                     return;
                 }
-                tvStatus.setText("Khuôn mặt không khớp. Vui lòng xác thực lại từ đầu...");
+                tvStatus.setText(qrCheckin ? "Chưa đọc được khuôn mặt. Hãy làm lại theo hướng dẫn."
+                        : "Khuôn mặt không khớp. Vui lòng xác thực lại từ đầu...");
                 stopTimeout();
                 objectScans.reset();
                 livenessLogic.start();
@@ -941,13 +1014,34 @@ public class FaceCaptureActivity extends AppCompatActivity
         } else {
             runOnUiThread(() -> {
                 if (!stopped && recognitionGate.allows(session))
-                    tvStatus.setText("Khuôn mặt không khớp. Đang quét lại...");
+                    tvStatus.setText(qrCheckin ? "Hãy nhìn thẳng để quét lại khuôn mặt."
+                            : "Khuôn mặt không khớp. Đang quét lại...");
             });
             timeoutHandler.postDelayed(() -> isProcessingFrame = false, 500);
         }
     }
 
     // ==================== LIVENESS (Nhóm 4) ====================
+
+    // Only the server compares the QR capture. No local lookup or photo file.
+    private void returnQrCapture(long session, java.io.ByteArrayOutputStream photo) {
+        if (!currentQrStudent()) {
+            finish();
+            return;
+        }
+        if (stopped || isFinishing() || !isSafeToCapture || !recognitionGate.allows(session)
+                || !livenessLogic.isCompleted()) {
+            isProcessingFrame = false;
+            return;
+        }
+        stopTimeout();
+        isSafeToCapture = false;
+        Intent result = new Intent().putExtra(RESULT_FACE_MATCHED, true)
+                .putExtra(RESULT_LIVENESS_FAILED, false);
+        result.putExtra(RESULT_FACE_JPEG, photo.toByteArray());
+        setResult(RESULT_OK, result);
+        finish();
+    }
 
     private void setupLiveness() {
         setWindowBrightnessMax();
@@ -988,7 +1082,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 verifyFailCount = 0;
                 runOnUiThread(() -> {
                     if (stopped || !recognitionGate.allows(completedSession)) return;
-                    tvStatus.setText("Liveness hợp lệ! Đang so khớp khuôn mặt...");
+                    tvStatus.setText(qrCheckin ? "Đang đọc khuôn mặt…" : "Đang so khớp khuôn mặt…");
                     stopTimeout();
                     startTimeoutCount();   // 10s cho bước so khớp
                 });
@@ -1131,7 +1225,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     /** Lớp 2: MiniVision. Luôn recycle expanded. Model lỗi/thiếu -> từ chối (an toàn). */
-    private boolean passesPassiveAntiSpoof(Bitmap expanded) {
+    private boolean passesPassiveAntiSpoof(Bitmap expanded, java.io.ByteArrayOutputStream photo) {
         try {
             if (expanded == null) {          // cắt rộng thất bại: thử lại ở khung sau
                 isProcessingFrame = false;
@@ -1144,8 +1238,14 @@ public class FaceCaptureActivity extends AppCompatActivity
                 return false;
             }
             AntiSpoofHelper.AntiSpoofResult r = helper.classifyFace(expanded);
-            if (r.isReal()) return true;
-            Log.w(TAG, "Spoof detected: " + r);
+            if (r.isReal()) {
+                // Keep only this live frame in memory. No file, gallery or local profile.
+                if (photo == null || (expanded.compress(Bitmap.CompressFormat.JPEG, 90, photo)
+                        && photo.size() > 0 && photo.size() <= 400 * 1024)) return true;
+                failLivenessOnUi("Không lưu được ảnh khuôn mặt. Hãy chụp lại.");
+                return false;
+            }
+            if (!qrCheckin) Log.w(TAG, "Spoof detected: " + r);
             failLivenessOnUi("Phát hiện video/ảnh giả mạo!");
             return false;
         } finally {
@@ -1321,7 +1421,7 @@ public class FaceCaptureActivity extends AppCompatActivity
                 && (normBlueShift >= 0.0010f)
                 && (ratioRedInRedFlash > ratioRedInBlueFlash)
                 && baseCheckPassed;
-        Log.d(TAG, String.format("Flash Check -> shift: %.3f, normR: %.3f, normB: %.3f => PASS: %b",
+        if (!qrCheckin) Log.d(TAG, String.format("Flash Check -> shift: %.3f, normR: %.3f, normB: %.3f => PASS: %b",
                 redBlueShift, normRedShift, normBlueShift, passed));
         return passed;
     }
@@ -1971,6 +2071,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             result.putExtra(EXTRA_ENTITY_ID, entityId);
             result.putExtra(EXTRA_STUDENT_ID, entityId);
             result.putExtra(RESULT_PHOTO_PATH, path);
+            if (photoOnly && isAutoCheckinMode) result.putExtra(RESULT_LIVENESS_FAILED, false);
             if (!photoOnly) {
                 result.putExtra(RESULT_FACE_MATCHED, true);
                 result.putExtra(RESULT_FACE_EMBEDDING, embedding);

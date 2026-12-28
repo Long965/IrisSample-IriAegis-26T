@@ -89,10 +89,9 @@
             android:id="@+id/textViewEmpty"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
+            style="@style/UiEmptyTitle"
+            android:padding="@dimen/ui_gutter"
             android:text="Chưa có giảng viên nào"
-            android:textSize="16sp"
-            android:textColor="@color/colorTextHint"
             android:visibility="gone" />
     </FrameLayout>
 

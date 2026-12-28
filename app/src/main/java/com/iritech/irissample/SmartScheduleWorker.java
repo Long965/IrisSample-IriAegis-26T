@@ -66,9 +66,18 @@ public class SmartScheduleWorker extends Worker {
                     .setWhen(before?start:System.currentTimeMillis()).setShowWhen(true)
                     .setContentIntent(tap).setAutoCancel(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).build();
-            manager.notify(id,notification);
+            post(c,scope,manager,id,notification);
         } catch(SecurityException ignored) { return Result.success(); }
         catch(RuntimeException ignored) { return Result.retry(); }
         return Result.success();
+    }
+    /**
+     * Gửi báo cáo có thể chờ vài phút, giảng viên có thể đã đăng xuất trong lúc đó nên phải kiểm tra lại phiên.
+     * Dùng chung khóa với đăng xuất để thông báo không lọt ra ngay sau khi đăng xuất vừa xóa hết thông báo.
+     */
+    static void post(Context c,String scope,NotificationManager manager,int id,Notification notification){
+        synchronized(com.iritech.irissample.sync.worker.SyncWorkScheduler.class){
+            if(scope.equals(SmartScheduleReminders.scope(c)))manager.notify(id,notification);
+        }
     }
 }

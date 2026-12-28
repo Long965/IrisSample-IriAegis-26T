@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -16,14 +17,15 @@ public class ImportCsvActivity extends AppCompatActivity {
     private android.app.AlertDialog resultDialog;
     private String subjectId;
     private String currentUserEmail;
-    private android.app.ProgressDialog progress;
+    private androidx.appcompat.app.AlertDialog progressDialog;
+    private ProgressBar progress;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         subjectId = getIntent().getStringExtra("subject_id");
         currentUserEmail = getIntent().getStringExtra("USER_EMAIL");
         if (!canImportStudents()) {
-            AppNotice.makeText(this, "Bạn không có quyền import sinh viên", Toast.LENGTH_LONG).show();
+            AppNotice.makeText(this, "Bạn không có quyền nhập sinh viên", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -60,12 +62,15 @@ public class ImportCsvActivity extends AppCompatActivity {
 
     private void showProgress() {
         if (progress != null || isFinishing()) return;
-        progress = new android.app.ProgressDialog(this);
-        progress.setMessage(getString(R.string.csv_import_processing));
-        progress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
-        progress.setCancelable(false);
-        progress.show();
+        int gutter = getResources().getDimensionPixelSize(R.dimen.ui_gutter);
+        progress.setPadding(gutter, 0, gutter, gutter);
+        progressDialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setMessage(R.string.csv_import_processing)
+                .setView(progress)
+                .setCancelable(false)
+                .show();
     }
 
     private void showResult(CsvImportViewModel.State state) {
@@ -76,6 +81,8 @@ public class ImportCsvActivity extends AppCompatActivity {
             progress.setIndeterminate(false);
             progress.setMax(state.total);
             progress.setProgress(state.completed);
+            progressDialog.setMessage(getString(R.string.csv_import_processing)
+                    + " " + state.completed + "/" + state.total);
             return;
         }
         dismissProgress();
@@ -90,7 +97,7 @@ public class ImportCsvActivity extends AppCompatActivity {
             showPreview(state.preview);
             return;
         }
-        resultDialog = new android.app.AlertDialog.Builder(this).setTitle("Kết quả Import CSV")
+        resultDialog = new android.app.AlertDialog.Builder(this).setTitle("Kết quả nhập CSV")
                 .setMessage(state.result.summary()).setPositiveButton("OK", (dialog, which) -> finishImport(state.result))
                 .setOnCancelListener(dialog -> finishImport(state.result)).show();
     }
@@ -144,8 +151,9 @@ public class ImportCsvActivity extends AppCompatActivity {
     }
 
     private void dismissProgress() {
-        if (progress != null) {
-            progress.dismiss();
+        if (progressDialog != null) {
+            progressDialog.dismiss();
+            progressDialog = null;
             progress = null;
         }
     }

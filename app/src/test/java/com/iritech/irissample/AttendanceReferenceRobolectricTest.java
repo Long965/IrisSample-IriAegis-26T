@@ -1,5 +1,7 @@
 package com.iritech.irissample;
 
+import com.iritech.irissample.face.FaceModelConfig;
+
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
@@ -27,10 +29,16 @@ public class AttendanceReferenceRobolectricTest {
     private static final String SUBJECT_ID = "QA_REF_SUBJECT";
 
     private Context context;
+    private android.content.SharedPreferences modelPrefs;
+    private String previousModel;
     private DatabaseHelper db;
 
     @Before public void setUp() {
         context = RuntimeEnvironment.getApplication();
+        // This suite seeds and asserts the legacy MBF column, not the separate R50 gallery.
+        modelPrefs = context.getSharedPreferences("face_model_config", Context.MODE_PRIVATE);
+        previousModel = modelPrefs.getString("active_512_model", null);
+        FaceModelConfig.setActiveModel(context, FaceModelConfig.MODEL_MBF);
         DatabaseHelper.resetInstance();
         context.deleteDatabase("attendance.db");
         db = DatabaseHelper.getInstance(context);
@@ -40,9 +48,41 @@ public class AttendanceReferenceRobolectricTest {
     }
 
     @After public void tearDown() {
-        AccessPolicy.signOut();
-        DatabaseHelper.resetInstance();
-        context.deleteDatabase("attendance.db");
+        try {
+            AccessPolicy.signOut();
+            DatabaseHelper.resetInstance();
+            context.deleteDatabase("attendance.db");
+        } finally {
+            if (modelPrefs != null) modelPrefs.edit().putString("active_512_model", previousModel).apply();
+        }
+    }
+
+    @Test public void emptyCourseCanBeManagedButCannotStartAttendance() {
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        StudentListActivity activity = launchStudentList();
+        assertFalse(activity.findViewById(R.id.btnIdentify).isEnabled());
+        assertFalse(activity.findViewById(R.id.btnQrAttendance).isEnabled());
+        assertTrue(Robolectric.buildActivity(StudentListActivity.class,
+                StudentListActivity.checkinIntent(context, SUBJECT_ID)).create().get().isFinishing());
+    }
+
+    @Test public void rosterRejectsUnenrolledAndDisabledStudents() {
+        insertStudent("QA_MEMBER", null);
+        assertTrue(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        assertFalse(AttendanceRoster.hasStudents(context, "OTHER"));
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Not Enrolled'");
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+        db.getWritableDatabase().execSQL("UPDATE enrollments SET enrollment_status='Enrolled'");
+        db.getWritableDatabase().execSQL("UPDATE students SET deleted_at=1");
+        assertFalse(AttendanceRoster.hasStudents(context, SUBJECT_ID));
+    }
+
+    @Test public void searchWithoutResultsDoesNotDisableAttendanceForAnEnrolledCourse() {
+        insertStudent("QA_MEMBER", null);
+        StudentListActivity activity = launchStudentList();
+        activity.edtSearch.setText("no-matching-student");
+        assertEquals(0, activity.adapter.getCount());
+        assertTrue(activity.findViewById(R.id.btnIdentify).isEnabled());
     }
 
     @Test public void studentWithoutReferenceCannotOpenAttendanceCamera() {

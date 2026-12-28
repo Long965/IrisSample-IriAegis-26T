@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="management_heading">Quản lý</string>
+    <string name="management_students_teacher">Sinh viên trong kỳ</string>
+    <string name="management_students_teacher_hint">Sinh viên thuộc các môn bạn phụ trách trong kỳ này</string>
+    <string name="management_courses_teacher">Môn học phụ trách</string>
+    <string name="management_courses_teacher_hint">Xem lớp, điểm danh và lịch sử từng môn</string>
+    <string name="management_students_admin">Quản lý sinh viên</string>
+    <string name="management_students_admin_hint">Hồ sơ và ghi danh của sinh viên toàn trường</string>
+    <string name="management_courses_admin">Quản lý môn học</string>
+    <string name="management_courses_admin_hint">Danh sách môn học và phân công giảng viên</string>
+</resources>

@@ -75,7 +75,7 @@
             android:text="Chưa chọn"
             android:textSize="12sp" android:textColor="@color/colorTextSecondary"
             android:layout_marginTop="2dp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end" />
         <TextView
             android:id="@+id/tvStudentCourseCount"
