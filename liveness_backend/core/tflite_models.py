@@ -170,21 +170,12 @@ class AntiSpoofHelper:
             logger.info("Raw Logits: %s -> Probs: %s", output_scores.tolist(), probs.tolist())
 
             if self.output_class_count == 3:
-                # Hỗ trợ linh hoạt cả 2 chuẩn class mapping của MiniVision
-                real_candidate1 = probs[1]
-                real_candidate0 = probs[0]
-                if real_candidate1 >= real_candidate0 and real_candidate1 >= probs[2]:
-                    real_score = real_candidate1
-                    spoof_score = max(probs[0], probs[2])
-                elif real_candidate0 >= real_candidate1 and real_candidate0 >= probs[2]:
-                    real_score = real_candidate0
-                    spoof_score = max(probs[1], probs[2])
-                else:
-                    real_score = max(probs[0], probs[1])
-                    spoof_score = probs[2]
+                # Chuẩn MiniVision Silent-Face-Anti-Spoofing: [0: Paper, 1: Real, 2: Screen]
+                real_score = probs[1]
+                spoof_score = probs[0] + probs[2]
             else:
-                real_score = max(probs[0], probs[1])
-                spoof_score = min(probs[0], probs[1])
+                real_score = probs[1]
+                spoof_score = probs[0]
 
             is_real = bool(real_score >= self.REAL_THRESHOLD)
             logger.info("Kết quả MiniVision AI -> RealScore: %.3f, SpoofScore: %.3f => isReal: %s",
