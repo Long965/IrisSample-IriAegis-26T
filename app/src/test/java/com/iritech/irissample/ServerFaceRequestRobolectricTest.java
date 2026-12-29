@@ -167,6 +167,46 @@ public class ServerFaceRequestRobolectricTest {
         assertFeedback(ServerFaceRequest.Phase.SUCCESS, ServerFaceRequest.CHECKIN_SUCCESS);
     }
 
+    @Test public void legacyServerReceiptIsReadableWithoutChangingItsTimeOrSendingAgain() throws Exception {
+        request.checkIn(STUDENT, SUBJECT, newPhoto());
+        repository.checkin.onSuccess(GSON.fromJson("{\"status\":\"already_exists\",\"created\":false,"
+                + "\"checkin\":{\"student_id\":\"" + STUDENT + "\",\"subject_id\":\"" + SUBJECT
+                + "\",\"checkin_date\":\"28/12/2026\",\"checkin_time\":\"08:05:14\"}}", CheckinFaceResponse.class));
+        idle();
+        assertFeedback(ServerFaceRequest.Phase.SUCCESS, ServerFaceRequest.ALREADY);
+        assertEquals("28/12/2026", request.state().getValue().checkinDate);
+        assertEquals("08:05:14", request.state().getValue().checkinTime);
+        assertEquals(1, repository.calls);
+    }
+
+    @Test public void identifiedReceiptAcceptsBothFormatsAndRejectsImpossibleDays() {
+        JsonObject response = new JsonObject();
+        response.addProperty("subject_id", SUBJECT); response.addProperty("student_id", STUDENT);
+        response.addProperty("status", "created"); response.addProperty("created", true);
+        response.addProperty("already_checked_in", false); response.addProperty("checkin_time", "08:05:14");
+        for (String date : new String[]{"28/12/2026", "2026-12-28"}) {
+            response.addProperty("checkin_date", date);
+            ServerFaceRequest.State receipt = ServerFaceRequest.identified(response, SUBJECT);
+            assertNotNull(receipt); assertEquals("28/12/2026", receipt.checkinDate);
+            assertEquals("08:05:14", receipt.checkinTime);
+        }
+        response.addProperty("checkin_time", "08:05");
+        assertNotNull(ServerFaceRequest.identified(response, SUBJECT));
+        for (String date : new String[]{"2026-02-31", "29/02/2027", "", "2026-12-28T08:05:14"}) {
+            response.addProperty("checkin_date", date);
+            assertNull(ServerFaceRequest.identified(response, SUBJECT));
+        }
+    }
+
+    @Test public void invalidDatedReceiptCannotFallBackToLegacyMatchedOnlySuccess() throws Exception {
+        for (String date : new String[]{"2027-02-29", "31/02/2026", ""}) {
+            request.checkIn(STUDENT, SUBJECT, newPhoto());
+            JsonObject data = new JsonObject(); data.addProperty("matched", true); data.addProperty("checkin_date", date);
+            repository.checkin.onSuccess(GSON.fromJson(data, CheckinFaceResponse.class));
+            idle(); assertFeedback(ServerFaceRequest.Phase.ERROR, ServerFaceRequest.INVALID_RESPONSE);
+        }
+    }
+
     @Test public void serverBusyMismatchAndTimeoutHaveDistinctFeedback() throws Exception {
         request.checkIn(STUDENT, SUBJECT, newPhoto());
         repository.checkin.onError("raw service response", "HTTP_422");

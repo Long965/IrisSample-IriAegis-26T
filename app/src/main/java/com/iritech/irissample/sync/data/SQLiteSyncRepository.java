@@ -22,6 +22,7 @@ import com.google.mlkit.vision.face.FaceDetection;
 import com.google.mlkit.vision.face.FaceDetector;
 import com.google.mlkit.vision.face.FaceDetectorOptions;
 import com.iritech.irissample.CheckinCredential;
+import com.iritech.irissample.AttendanceDate;
 import com.iritech.irissample.DatabaseHelper;
 import com.iritech.irissample.PasswordHash;
 import com.iritech.irissample.database.face.FaceEmbeddingConverter;
@@ -190,6 +191,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
     public List<SyncChange> getPendingChanges(int limit) {
         List<SyncChange> changes = new ArrayList<>();
         List<String> missingPayloadIds = new ArrayList<>();
+        List<String> invalidAttendanceDateIds = new ArrayList<>();
 
         if (limit <= 0) {
             return changes;
@@ -251,6 +253,19 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
                         payload = tombstone;
                         operation = "DELETE";
                     }
+                    // Normalize only the outbound copy. Stored history/outbox and sync identities stay intact.
+                    if ("checkin_history".equals(tableName)
+                            && (payload.has("checkin_date") || "INSERT".equalsIgnoreCase(operation))) {
+                        JsonElement value = payload.get("checkin_date");
+                        String iso = value != null && value.isJsonPrimitive()
+                                && value.getAsJsonPrimitive().isString() ? AttendanceDate.toIso(value.getAsString()) : null;
+                        if (iso == null) {
+                            invalidAttendanceDateIds.add(changeId);
+                            continue;
+                        }
+                        payload = payload.deepCopy();
+                        payload.addProperty("checkin_date", iso);
+                    }
                     payload = sanitizePushPayload(tableName, payload,
                             "INSERT".equalsIgnoreCase(operation) || passwordChanged);
                 }
@@ -271,6 +286,7 @@ public class SQLiteSyncRepository implements SyncRepository, AutoCloseable {
         // Quarantine broken rows after closing the read cursor. Otherwise the
         // same first page can block every valid change behind it indefinitely.
         markFailed(missingPayloadIds, "Local payload is missing or invalid");
+        markFailed(invalidAttendanceDateIds, "Invalid attendance date; expected yyyy-MM-dd or dd/MM/yyyy");
 
         return changes;
     }

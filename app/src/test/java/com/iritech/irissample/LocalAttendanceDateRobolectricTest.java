@@ -82,11 +82,46 @@ public class LocalAttendanceDateRobolectricTest {
     @Test public void differentDayAllowsNewLocalRecord() throws Exception {
         seed("S1", "M1", yesterday); assertTrue(record("S1", "M1")); assertEquals(2, history().size());
         try (Cursor c = helper.getReadableDatabase().rawQuery("SELECT checkin_date FROM checkin_history ORDER BY checkin_id DESC LIMIT 1", null)) {
-            assertTrue(c.moveToFirst()); assertEquals(localToday, c.getString(0));
+            assertTrue(c.moveToFirst()); assertEquals(isoToday, c.getString(0));
         }
     }
     @Test public void differentSubjectIsIndependent() throws Exception {
         seed("S1", "M1", isoToday); assertTrue(record("S1", "M2")); assertEquals(2, history().size());
+    }
+    @Test public void newOfflineAttendanceUsesIsoWithoutRewritingLegacyRows() throws Exception {
+        seed("S2", "M1", localToday);
+        List<String> before = history();
+        assertTrue(record("S1", "M1"));
+        assertEquals(before, history().subList(0, before.size()));
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT checkin_date FROM checkin_history WHERE student_id='S1'", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(isoToday, c.getString(0));
+        }
+    }
+    @Test public void uiReceiptKeepsDisplayDateWhileStoredRecordIsIso() throws Exception {
+        AttendanceRecorder.Receipt receipt = workers.submit(
+                () -> AttendanceRecorder.recordReceipt(context, "S1", "M1")).get(20, TimeUnit.SECONDS);
+        assertNotNull(receipt); assertEquals(localToday, receipt.date);
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT checkin_date,checkin_time FROM checkin_history WHERE student_id='S1'", null)) {
+            assertTrue(c.moveToFirst()); assertEquals(isoToday, c.getString(0)); assertEquals(receipt.time, c.getString(1));
+        }
+    }
+    @Test public void overnightClassDaySurvivesIsoNormalizationAtYearAndLeapBoundaries() {
+        android.database.sqlite.SQLiteDatabase db = helper.getWritableDatabase();
+        db.execSQL("UPDATE subjects SET time_slot='Thứ 2, Thứ 3, Thứ 4, Thứ 5, Thứ 6, Thứ 7, Chủ nhật - 22:00 đến 01:00' WHERE subject_id='M1'");
+        for (int[] day : new int[][]{{2026,Calendar.DECEMBER,31},{2028,Calendar.FEBRUARY,28},{2028,Calendar.FEBRUARY,29}}) {
+            Calendar now = Calendar.getInstance(SmartSchedulePlanner.ZONE, Locale.ROOT);
+            now.clear(); now.set(day[0],day[1],day[2],23,59);
+            String classDay = AttendanceDate.formatVietnam(now.getTime());
+            String slot = AttendanceRecorder.currentSlot(db, "M1", DatabaseHelper.dateKey(classDay), now.getTime());
+            assertEquals(classDay, AttendanceRecorder.storageDay(slot));
+            now.add(Calendar.MINUTE,6);
+            String nextDay = AttendanceDate.formatVietnam(now.getTime());
+            assertNotEquals(classDay,nextDay);
+            slot = AttendanceRecorder.currentSlot(db, "M1", DatabaseHelper.dateKey(nextDay), now.getTime());
+            assertEquals(classDay, AttendanceRecorder.storageDay(slot));
+        }
     }
     @Test public void differentStudentIsIndependent() throws Exception {
         seed("S1", "M1", isoToday); assertTrue(record("S2", "M1")); assertEquals(2, history().size());
@@ -146,6 +181,7 @@ public class LocalAttendanceDateRobolectricTest {
         now.set(2024, Calendar.JANUARY, 9, 0, 5);
         String slot = AttendanceRecorder.currentSlot(db, "M1", "20240109", now.getTime());
         assertEquals("20240108 23:30", slot);
+        assertEquals("2024-01-08", AttendanceRecorder.storageDay(slot));
         assertTrue(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", slot));
         assertFalse(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", "20240108"));
         assertFalse(AttendanceRecorder.alreadyRecorded(db, "M1", "S1", "20240108 00:20"));

@@ -72,7 +72,7 @@ public final class DemoData {
                     checkin.put("student_id", id);
                     checkin.put("subject_id", SUBJECT_ID);
                     checkin.put("checkin_time", "07:00:00");
-                    checkin.put("checkin_date", day(-2 * (SESSIONS - session)));
+                    checkin.put("checkin_date", AttendanceDate.toIso(day(-2 * (SESSIONS - session))));
                     db.insertOrThrow("checkin_history", null, checkin);
                 }
             }

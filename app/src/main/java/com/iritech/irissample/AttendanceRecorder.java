@@ -37,6 +37,13 @@ final class AttendanceRecorder {
         return slot.substring(6,8) + "/" + slot.substring(4,6) + "/" + slot.substring(0,4);
     }
 
+    /** Normalize the selected class day, which can precede the scan's wall-clock day. */
+    static String storageDay(String slot) {
+        String date = AttendanceDate.toIso(displayDay(slot));
+        if (date == null) throw new IllegalArgumentException("Ngày điểm danh không hợp lệ");
+        return date;
+    }
+
     static boolean alreadyRecorded(SQLiteDatabase db, String subject, String student, String slot) {
         String day = slot.substring(0, 8);
         ShiftClock shifts = new ShiftClock(db, subject);
@@ -65,11 +72,10 @@ final class AttendanceRecorder {
             if (!AccessPolicy.can(helper, AccessPolicy.Action.ATTENDANCE, subjectId)
                     || !AccessPolicy.canEditStudent(helper, subjectId, studentId))
                 throw new SecurityException("Không có quyền điểm danh");
-            SimpleDateFormat date = new SimpleDateFormat("dd/MM/yyyy", Locale.ROOT);
             SimpleDateFormat time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
-            date.setTimeZone(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
-            time.setTimeZone(date.getTimeZone());
+            time.setTimeZone(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
             Date now = new Date();
+            String calendarDay = AttendanceDate.formatVietnam(now);
             SQLiteDatabase db = helper.getWritableDatabase();
             db.beginTransaction();
             try {
@@ -77,18 +83,18 @@ final class AttendanceRecorder {
                         new String[]{studentId, subjectId})) {
                     if (!enrolled.moveToFirst()) throw new IllegalStateException("Sinh viên không thuộc môn học");
                 }
-                String slot = currentSlot(db, subjectId, DatabaseHelper.dateKey(date.format(now)), now);
+                String slot = currentSlot(db, subjectId, DatabaseHelper.dateKey(calendarDay), now);
                 if (AttendanceAdjustments.ignoredDays(db, subjectId).contains(slot))
                     throw new IllegalStateException("Ca này đã bị loại khỏi thống kê. Hãy khôi phục trước khi điểm danh.");
                 if (alreadyRecorded(db, subjectId, studentId, slot)) return null;
                 ContentValues row = new ContentValues();
                 row.put("student_id", studentId); row.put("subject_id", subjectId);
-                row.put("checkin_date", displayDay(slot)); row.put("checkin_time", time.format(now));
+                row.put("checkin_date", storageDay(slot)); row.put("checkin_time", time.format(now));
                 db.insertOrThrow("checkin_history", null, row);
                 TransactionalOperationAudit.record(context, db,
                         TransactionalOperationAudit.Action.LEGACY_ATTENDANCE_RECORD, studentId, subjectId);
                 db.setTransactionSuccessful();
-                return new Receipt(row.getAsString("checkin_date"), row.getAsString("checkin_time"));
+                return new Receipt(displayDay(slot), row.getAsString("checkin_time"));
             } finally { db.endTransaction(); }
         }
     }
