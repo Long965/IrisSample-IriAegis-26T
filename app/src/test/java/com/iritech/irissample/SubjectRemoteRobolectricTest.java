@@ -38,6 +38,14 @@ public class SubjectRemoteRobolectricTest {
         assertEquals("attendance-summary?date_from=2026-12-01&date_to=2026-12-30",
                 SubjectRemote.summaryPath("01/12/2026", "2026-12-30"));
     }
+    @Test public void impossibleSummaryDateIsRejectedBeforeBuildingQuery() {
+        for (String date : new String[]{"31/02/2026", "2027-02-29", "2026-13-01", ""}) {
+            try {
+                SubjectRemote.summaryPath(date, null);
+                fail("Invalid calendar date accepted: " + date);
+            } catch (IllegalArgumentException expected) { /* no guessed calendar day */ }
+        }
+    }
 
     @Test public void currentPresenceDoesNotForceEndedSessionOrAbsence() throws Exception {
         JSONObject row = new JSONObject().put("student_id", "a").put("present_count", 1)

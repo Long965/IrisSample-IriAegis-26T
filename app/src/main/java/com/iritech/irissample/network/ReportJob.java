@@ -36,12 +36,9 @@ public final class ReportJob {
         }
     }
 
-    /** "dd/MM/yyyy" (as the app stores dates) to "yyyy-MM-dd"; null when not in that form. */
+    /** Strict ISO wire date from ISO or legacy input; null when missing/invalid. */
     public static String isoDate(String date) {
-        if (date != null && date.matches("\\d{2}/\\d{2}/\\d{4}")) {
-            return date.substring(6) + "-" + date.substring(3, 5) + "-" + date.substring(0, 2);
-        }
-        return date != null && date.matches("\\d{4}-\\d{2}-\\d{2}") ? date : null;
+        return com.iritech.irissample.AttendanceDate.toIso(date);
     }
 
     private static String text(JsonObject object, String key) {

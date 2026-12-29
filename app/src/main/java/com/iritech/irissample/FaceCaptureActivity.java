@@ -51,6 +51,10 @@ import com.iritech.irissample.database.face.FaceRepository;
 import com.iritech.irissample.database.face.FaceSimilarityCalculator;
 import com.iritech.irissample.database.face.Mbf512SimilarityCalculator;
 import com.iritech.irissample.sync.data.AndroidSyncPrefs;
+import com.iritech.irissample.flash.FlashPalette;
+import com.iritech.irissample.flash.FlashFrame;
+import com.iritech.irissample.flash.FlashEvaluator;
+import com.iritech.irissample.flash.FlashSession;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -160,19 +164,27 @@ public class FaceCaptureActivity extends AppCompatActivity
     private final Handler   livenessHandler = new Handler(Looper.getMainLooper());
     private volatile int    verifyFailCount = 0;
 
-    // Red/Blue Flash Challenge: colorFlashPhase 0=tắt, 1=ĐỎ, 2=XANH, 3=baseline
+    // Flash state is confined to the main thread; each async detector callback carries its session/step.
     private volatile boolean isContinuousFlashing = false;
-    private volatile int     colorFlashPhase = 0;
-    private final float[] rgbBaseline  = new float[3];
-    private final float[] rgbRedFlash  = new float[3];
-    private final float[] rgbBlueFlash = new float[3];
+    // Explicit user-approved compatibility: Server retains official baseline red/blue Flash.
+    private boolean legacyServerFlashActive;
+    private volatile int colorFlashPhase;
+    private final float[] rgbBaseline = new float[3], rgbRedFlash = new float[3], rgbBlueFlash = new float[3];
     private int baseSampleCount, redSampleCount, blueSampleCount;
-    private volatile Rect  lastFaceBounds;
     private volatile float lastFaceEulerY, lastFaceEulerX;
+    private FlashSession flashSession;
+    private long flashGeneration, flashRecognitionSession, flashFrameSequence;
+    private boolean flashFramePending;
+    private Runnable pendingFlashDisplay;
+    private Camera flashLockedCamera;
+    private Boolean previousFlashAeLock, previousFlashAwbLock;
+    private boolean flashWindowSaved, previousFlashKeepScreenOn;
+    private float previousFlashBrightness;
+    private volatile Rect  lastFaceBounds;
 
     // ==================== LỚP PHỦ KHUNG KHUÔN MẶT (LIVENESS) ====================
 
-    /** Lớp phủ vẽ khung oval khuôn mặt, đổi màu viền ngoài khi Flash Đỏ/Xanh. */
+    /** Lớp phủ vẽ khung oval khuôn mặt, đổi màu viền ngoài khi Flash. */
     public static class FaceOverlayView extends View {
         private static final int DEFAULT_MASK_COLOR = Color.parseColor("#B3000000");
         private Paint paintBackground, paintTransparent, paintBorder;
@@ -394,6 +406,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             // Liveness cần xác suất mắt mở + landmark mũi.
             optionsBuilder.setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
                     .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL);
+            if (livenessEnabled) optionsBuilder.enableTracking();
         }
         if (mbfEnabled) {
             // MBF/R50 cần 5 landmark để căn chỉnh khuôn mặt 112x112.
@@ -421,6 +434,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
         btnCancel.setOnClickListener(v -> {
             stopTimeout();
+            stopContinuousColorFlash();
             setResult(RESULT_CANCELED);
             finish();
         });
@@ -559,6 +573,11 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onPause();
     }
 
+    @Override protected void onStop() {
+        stopContinuousColorFlash();
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (qrCheckin && !currentQrStudent()) {
@@ -569,7 +588,6 @@ public class FaceCaptureActivity extends AppCompatActivity
         isProcessingFrame = false;
         if (!isAutoCheckinMode && btnCapture != null) btnCapture.setEnabled(true);
         if (livenessEnabled) {
-            setWindowBrightnessMax();
             if (ready && isAutoCheckinMode && livenessLogic != null) {
                 stopTimeout();
                 verifyFailCount = 0;
@@ -734,7 +752,8 @@ public class FaceCaptureActivity extends AppCompatActivity
     public void onPreviewFrame(byte[] data, Camera camera) {
         if (camera != this.camera || stopped || !ready || !isAutoCheckinMode || !isSafeToCapture) return;
         if (livenessEnabled && isContinuousFlashing) {
-            sampleFlashFrame(data, camera);   // đang nháy Đỏ/Xanh: chỉ lấy mẫu màu da
+            if (legacyServerFlashActive) sampleLegacyServerFlashFrame(data, camera);
+            else sampleFlashFrame(data, camera);
             return;
         }
         // Continue scanning during ML Kit processing, except during a committed match.
@@ -1048,8 +1067,6 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void setupLiveness() {
-        setWindowBrightnessMax();
-
         faceOverlayView = new FaceOverlayView(this);
         faceOverlayView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         View parentView = (View) surfaceView.getParent();
@@ -1078,7 +1095,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
 
             @Override public void onRequestFlashChallenge() {
-                startSingleColorFlashChallenge();
+                startMultiColorFlashChallenge();
             }
 
             @Override public void onLivenessCompleted() {
@@ -1119,9 +1136,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void releaseLivenessResources() {
-        isContinuousFlashing = false;
-        colorFlashPhase = 0;
-        livenessHandler.removeCallbacksAndMessages(null);
+        stopContinuousColorFlash();
         if (livenessLogic != null) {
             livenessLogic.reset();        // gỡ timer nội bộ của LivenessLogic
             livenessLogic.setListener(null);
@@ -1283,6 +1298,12 @@ public class FaceCaptureActivity extends AppCompatActivity
         try {
             android.view.Window window = getWindow();
             if (window == null) return;
+            if (!flashWindowSaved) {
+                previousFlashBrightness = window.getAttributes().screenBrightness;
+                previousFlashKeepScreenOn = (window.getAttributes().flags
+                        & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+                flashWindowSaved = true;
+            }
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             WindowManager.LayoutParams lp = window.getAttributes();
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL;
@@ -1295,41 +1316,209 @@ public class FaceCaptureActivity extends AppCompatActivity
     private void restoreWindowBrightness() {
         try {
             android.view.Window window = getWindow();
-            if (window == null) return;
+            if (window == null || !flashWindowSaved) return;
             WindowManager.LayoutParams lp = window.getAttributes();
-            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            lp.screenBrightness = previousFlashBrightness;
             window.setAttributes(lp);
+            if (!previousFlashKeepScreenOn) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            flashWindowSaved = false;
         } catch (Exception e) {
             Log.e(TAG, "Lỗi khôi phục độ sáng màn hình", e);
         }
     }
 
-    // ── Red/Blue Flash Challenge (chỉ đổi màu vùng ngoài khung, mặt vẫn trong suốt) ──
+    // ── Flash 12 colors: Local only until the official Server Flash contract is confirmed. ──
 
     private void lockCameraAutoExposureAndWhiteBalance(boolean lock) {
-        Camera cam = camera;
+        Camera cam = lock ? camera : flashLockedCamera;
         if (cam == null) return;
         try {
             Camera.Parameters parameters = cam.getParameters();
-            if (parameters.isAutoExposureLockSupported()) parameters.setAutoExposureLock(lock);
-            if (parameters.isAutoWhiteBalanceLockSupported()) parameters.setAutoWhiteBalanceLock(lock);
+            if (lock) {
+                flashLockedCamera = cam;
+                previousFlashAeLock = parameters.isAutoExposureLockSupported() ? parameters.getAutoExposureLock() : null;
+                previousFlashAwbLock = parameters.isAutoWhiteBalanceLockSupported() ? parameters.getAutoWhiteBalanceLock() : null;
+            }
+            if (previousFlashAeLock != null) parameters.setAutoExposureLock(lock || previousFlashAeLock);
+            if (previousFlashAwbLock != null) parameters.setAutoWhiteBalanceLock(lock || previousFlashAwbLock);
             cam.setParameters(parameters);
-        } catch (Exception e) {
-            Log.e(TAG, "Lỗi thiết lập AE/AWB Lock", e);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Không thể cập nhật camera cho Flash", e);
+        } finally {
+            if (!lock) {
+                flashLockedCamera = null;
+                previousFlashAeLock = previousFlashAwbLock = null;
+            }
         }
     }
 
-    private void postFlashStep(long delayMs, Runnable step) {
+    private void startMultiColorFlashChallenge() {
+        runOnUiThread(() -> {
+            if (stopped || isFinishing() || faceOverlayView == null || livenessLogic == null
+                    || livenessLogic.getCurrentState() != LivenessLogic.State.FLASH_CHALLENGE) return;
+            stopContinuousColorFlash();
+            flashRecognitionSession = recognitionGate.session();
+            // Run 12-color Flash on Android for both Local Mode and Server Mode until a dedicated Server Flash API is deployed.
+            flashSession = new FlashSession(FlashPalette.generate(), android.os.SystemClock.elapsedRealtime());
+            isContinuousFlashing = true;
+            setWindowBrightnessMax();
+            lockCameraAutoExposureAndWhiteBalance(true);
+            FlashSession session = flashSession;
+            long generation = flashGeneration;
+            displayFlashStep(session, generation);
+            pollFlashTimeout(session, generation);
+        });
+    }
+
+    private boolean isCurrentFlash(FlashSession session, long generation) {
+        return session != null && flashSession == session && generation == flashGeneration
+                && isContinuousFlashing && !stopped && !isFinishing()
+                && recognitionGate.isCurrent(flashRecognitionSession) && livenessLogic != null
+                && livenessLogic.getCurrentState() == LivenessLogic.State.FLASH_CHALLENGE;
+    }
+
+    private void displayFlashStep(FlashSession session, long generation) {
+        if (!isCurrentFlash(session, generation)) return;
+        final int index = session.index();
+        if (index < 0) faceOverlayView.resetMaskColor();
+        else faceOverlayView.setMaskColor(session.colors().get(index).argb());
+        if (tvStatus != null) tvStatus.setText(index < 0 ? "Giữ thẳng mặt để kiểm tra ánh sáng..."
+                : "Giữ thẳng mặt (" + (index + 1) + "/" + session.colors().size() + ")...");
+        // Give the updated mask a render opportunity before starting the 250ms settling interval.
+        Runnable markDisplayed = () -> {
+            if (isCurrentFlash(session, generation) && session.index() == index) {
+                pendingFlashDisplay = null;
+                session.displayed(index, android.os.SystemClock.elapsedRealtime());
+            }
+        };
+        pendingFlashDisplay = () -> {
+            if (!isCurrentFlash(session, generation)) return;
+            pendingFlashDisplay = markDisplayed;
+            faceOverlayView.postOnAnimation(markDisplayed);
+        };
+        faceOverlayView.postOnAnimation(pendingFlashDisplay);
+    }
+
+    private void pollFlashTimeout(FlashSession session, long generation) {
         livenessHandler.postDelayed(() -> {
-            if (stopped || !isContinuousFlashing) return;
+            if (!isCurrentFlash(session, generation)) return;
+            if (session.timeout(android.os.SystemClock.elapsedRealtime())) finishFlashSession(session, generation);
+            else pollFlashTimeout(session, generation);
+        }, 100);
+    }
+
+    private void stopContinuousColorFlash() {
+        flashGeneration++;
+        isContinuousFlashing = false;
+        legacyServerFlashActive = false;
+        colorFlashPhase = 0;
+        flashFramePending = false;
+        if (flashSession != null) flashSession.cancel();
+        flashSession = null;
+        livenessHandler.removeCallbacksAndMessages(null);
+        if (faceOverlayView != null && pendingFlashDisplay != null) faceOverlayView.removeCallbacks(pendingFlashDisplay);
+        pendingFlashDisplay = null;
+        lockCameraAutoExposureAndWhiteBalance(false);
+        restoreWindowBrightness();
+        runOnUiThread(() -> { if (faceOverlayView != null) faceOverlayView.resetMaskColor(); });
+    }
+
+    private void finishFlashSession(FlashSession session, long generation) {
+        if (!isCurrentFlash(session, generation)) return;
+        FlashEvaluator.Result result = session.takeResult();
+        if (result == null) return;
+        // Preserve the recognition token through cleanup and camera resettling.
+        long recognitionSession = flashRecognitionSession;
+        stopContinuousColorFlash();
+        long deliveryGeneration = flashGeneration;
+        livenessHandler.postDelayed(() -> {
+            if (stopped || isFinishing() || deliveryGeneration != flashGeneration
+                    || !recognitionGate.isCurrent(recognitionSession) || livenessLogic == null
+                    || livenessLogic.getCurrentState() != LivenessLogic.State.FLASH_CHALLENGE) return;
+            livenessLogic.onFlashChallengeResult(result.passed, (float) result.shift);
+        }, 220);
+    }
+
+    private void sampleFlashFrame(byte[] data, Camera cam) {
+        FlashSession session = flashSession;
+        long generation = flashGeneration;
+        long capturedAt = android.os.SystemClock.elapsedRealtime();
+        if (!isCurrentFlash(session, generation) || flashFramePending) return;
+        if (!session.ready(capturedAt)) {
+            if (session.state() == FlashSession.State.FAILED) finishFlashSession(session, generation);
+            return;
+        }
+        try {
+            Camera.Parameters parameters = cam.getParameters();
+            if (parameters.getPreviewFormat() != ImageFormat.NV21) throw new IllegalArgumentException("Flash requires NV21");
+            Camera.Size size = parameters.getPreviewSize();
+            final int width = size.width, height = size.height, rotation = imageRotation, index = session.index();
+            final long sequence = ++flashFrameSequence;
+            byte[] frame = data.clone();
+            flashFramePending = true;
+            InputImage image = InputImage.fromByteArray(frame, width, height, rotation, InputImage.IMAGE_FORMAT_NV21);
+            faceDetector.process(image).addOnSuccessListener(faces -> {
+                if (!isCurrentFlash(session, generation)) return;
+                flashFramePending = false;
+                try {
+                    if (faces == null || faces.size() != 1) {
+                        session.fail("Không tìm thấy một khuôn mặt hợp lệ");
+                        finishFlashSession(session, generation);
+                        return;
+                    }
+                    Face face = faces.get(0);
+                    Rect bounds = face.getBoundingBox();
+                    if (!checkFaceInCircle(bounds, width, height)) {
+                        session.fail("Khuôn mặt đã di chuyển khỏi khung");
+                        finishFlashSession(session, generation);
+                        return;
+                    }
+                    FlashFrame.Box box = FlashFrame.rawBox(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                            width, height, rotation);
+                    FlashFrame sample = new FlashFrame(FlashFrame.decodeNv21(frame, width, height), width, height,
+                            rotation, sequence, capturedAt, box, face.getTrackingId(),
+                            face.getHeadEulerAngleY(), face.getHeadEulerAngleX());
+                    acceptFlashFrame(session, generation, index, sample, android.os.SystemClock.elapsedRealtime());
+                } catch (RuntimeException e) {
+                    session.fail("Không thể đọc khung hình Flash");
+                    finishFlashSession(session, generation);
+                }
+            }).addOnFailureListener(e -> {
+                if (!isCurrentFlash(session, generation)) return;
+                flashFramePending = false;
+                session.fail("Không thể kiểm tra khuôn mặt trong phiên Flash");
+                finishFlashSession(session, generation);
+            });
+        } catch (RuntimeException e) {
+            flashFramePending = false;
+            session.fail("Không thể lấy khung hình Flash");
+            finishFlashSession(session, generation);
+        }
+    }
+
+    private void acceptFlashFrame(FlashSession session, long generation, int index, FlashFrame frame, long now) {
+        if (!isCurrentFlash(session, generation)) return;
+        FlashSession.Capture capture = session.capture(index, frame, now);
+        if (capture == FlashSession.Capture.ACCEPTED) displayFlashStep(session, generation);
+        else if (capture == FlashSession.Capture.FINISHED || capture == FlashSession.Capture.FAILED) {
+            finishFlashSession(session, generation);
+        }
+    }
+
+    // Official f594961 legacy Server compatibility. Optical math and 150/300/650/800/1150ms timings retained.
+    private void postLegacyServerFlashStep(long delayMs, Runnable step) {
+        final long generation = flashGeneration;
+        livenessHandler.postDelayed(() -> {
+            if (stopped || isFinishing() || !isContinuousFlashing || !legacyServerFlashActive || generation != flashGeneration || !recognitionGate.isCurrent(flashRecognitionSession)) return;
             step.run();
         }, delayMs);
     }
 
-    private void startSingleColorFlashChallenge() {
-        long challenge = recognitionGate.session();
+    private void startLegacyServerFlashChallenge() {
         runOnUiThread(() -> {
-            if (stopped || !recognitionGate.isCurrent(challenge) || faceOverlayView == null) return;
+            if (stopped || !recognitionGate.isCurrent(flashRecognitionSession) || faceOverlayView == null) return;
+            legacyServerFlashActive = true;
+            final long generation = flashGeneration;
             setWindowBrightnessMax();
 
             Arrays.fill(rgbBaseline, 0f);
@@ -1340,41 +1529,33 @@ public class FaceCaptureActivity extends AppCompatActivity
             isContinuousFlashing = true;
             lockCameraAutoExposureAndWhiteBalance(true);
 
-            postFlashStep(150, () -> { colorFlashPhase = 0; faceOverlayView.setMaskColor(Color.parseColor("#FF0000")); });
-            postFlashStep(300, () -> colorFlashPhase = 1);
-            postFlashStep(650, () -> { colorFlashPhase = 0; faceOverlayView.setMaskColor(Color.parseColor("#0000FF")); });
-            postFlashStep(800, () -> colorFlashPhase = 2);
-            postFlashStep(1150, () -> {
+            postLegacyServerFlashStep(150, () -> { colorFlashPhase = 0; faceOverlayView.setMaskColor(Color.parseColor("#FF0000")); });
+            postLegacyServerFlashStep(300, () -> colorFlashPhase = 1);
+            postLegacyServerFlashStep(650, () -> { colorFlashPhase = 0; faceOverlayView.setMaskColor(Color.parseColor("#0000FF")); });
+            postLegacyServerFlashStep(800, () -> colorFlashPhase = 2);
+            postLegacyServerFlashStep(1150, () -> {
                 faceOverlayView.resetMaskColor();
                 colorFlashPhase = 0;
                 lockCameraAutoExposureAndWhiteBalance(false);
-                final float shift = calculateRedBlueShiftValue();
-                final boolean passed = evaluateRedBlueRatioCycle();
+                final float shift = calculateLegacyRedBlueShiftValue();
+                final boolean passed = evaluateLegacyRedBlueRatioCycle();
                 // Chờ camera cân sáng lại trước khi cắt ảnh so khớp.
                 livenessHandler.postDelayed(() -> {
-                    if (stopped) return;
-                    isContinuousFlashing = false;
+                    if (stopped || isFinishing() || !legacyServerFlashActive || generation != flashGeneration || !recognitionGate.isCurrent(flashRecognitionSession)) return;
+                    stopContinuousColorFlash();
                     if (livenessLogic != null) livenessLogic.onFlashChallengeResult(passed, shift);
                 }, 220);
             });
         });
     }
 
-    private void stopContinuousColorFlash() {
-        isContinuousFlashing = false;
-        colorFlashPhase = 0;
-        livenessHandler.removeCallbacksAndMessages(null);
-        lockCameraAutoExposureAndWhiteBalance(false);
-        runOnUiThread(() -> { if (faceOverlayView != null) faceOverlayView.resetMaskColor(); });
-    }
-
-    private void sampleFlashFrame(byte[] data, Camera cam) {
+    private void sampleLegacyServerFlashFrame(byte[] data, Camera cam) {
         int phase = colorFlashPhase;
         if (phase < 1 || phase > 3) return;
         try {
             Camera.Size size = cam.getParameters().getPreviewSize();
             Rect faceBounds = (imageRotation == 270) ? lastFaceBounds : null;
-            float[] sample = calculateFaceCoreRGB(data, size.width, size.height, faceBounds);
+            float[] sample = calculateLegacyFaceCoreRGB(data, size.width, size.height, faceBounds);
             float[] target = phase == 1 ? rgbRedFlash : (phase == 2 ? rgbBlueFlash : rgbBaseline);
             int n = phase == 1 ? redSampleCount : (phase == 2 ? blueSampleCount : baseSampleCount);
             for (int i = 0; i < 3; i++) target[i] = (target[i] * n + sample[i]) / (n + 1);
@@ -1384,13 +1565,13 @@ public class FaceCaptureActivity extends AppCompatActivity
         }
     }
 
-    private float calculateRedBlueShiftValue() {
+    private float calculateLegacyRedBlueShiftValue() {
         float ratioRedInRedFlash  = rgbRedFlash[0]  / (rgbRedFlash[2]  + 1.0f);
         float ratioRedInBlueFlash = rgbBlueFlash[0] / (rgbBlueFlash[2] + 1.0f);
         return ratioRedInRedFlash - ratioRedInBlueFlash;
     }
 
-    private boolean evaluateRedBlueRatioCycle() {
+    private boolean evaluateLegacyRedBlueRatioCycle() {
         if (redSampleCount == 0 || blueSampleCount == 0 || lastFaceBounds == null) {
             Log.w(TAG, "Flash thất bại: thiếu mẫu hoặc mất khuôn mặt");
             return false;
@@ -1432,7 +1613,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     /** Lấy mẫu RGB vùng lõi da mặt (co vào 22%). faceBoundsRot270 = null -> dùng vùng giữa khung. */
-    private float[] calculateFaceCoreRGB(byte[] nv21Data, int width, int height, Rect faceBoundsRot270) {
+    private float[] calculateLegacyFaceCoreRGB(byte[] nv21Data, int width, int height, Rect faceBoundsRot270) {
         if (nv21Data == null || width <= 0 || height <= 0) return new float[]{0f, 0f, 0f};
 
         int startX = width * 3 / 8, endX = width * 5 / 8;

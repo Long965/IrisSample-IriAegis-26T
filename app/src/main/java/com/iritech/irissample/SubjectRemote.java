@@ -155,9 +155,9 @@ final class SubjectRemote {
     }
 
     private static String iso(String date) {
-        String key = DatabaseHelper.dateKey(date);
-        if (!key.matches("[0-9]{8}")) throw new IllegalArgumentException();
-        return key.substring(0, 4) + "-" + key.substring(4, 6) + "-" + key.substring(6);
+        String iso = AttendanceDate.toIso(date);
+        if (iso == null) throw new IllegalArgumentException("Invalid attendance date");
+        return iso;
     }
 
     static final class Summary {

@@ -116,7 +116,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
             String id = data.get("student_id").getAsString().trim();
             String date = isoDate(data.get("checkin_date").getAsString());
             String time = data.get("checkin_time").getAsString();
-            if (id.isEmpty() || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+            if (id.isEmpty() || date == null
                     || !time.matches("[0-9]{2}:[0-9]{2}(:[0-9]{2})?")) return null;
             return new State(Phase.SUCCESS, duplicate ? ALREADY : CHECKIN_SUCCESS, id, time,
                     date.substring(8) + "/" + date.substring(5,7) + "/" + date.substring(0,4));
@@ -126,9 +126,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
     }
 
     private static String isoDate(String date) {
-        if (date != null && date.matches("[0-9]{2}/[0-9]{2}/[0-9]{4}"))
-            return date.substring(6) + "-" + date.substring(3,5) + "-" + date.substring(0,2);
-        return date;
+        return AttendanceDate.toIso(date);
     }
 
     static final String ALREADY = "Đã điểm danh trước đó";
@@ -142,7 +140,7 @@ public final class ServerFaceRequest extends AndroidViewModel {
         timeFormat.setTimeZone(vietnam);
         String slot = AttendanceRecorder.currentSlot(DatabaseHelper.getInstance(getApplication()).getReadableDatabase(),
                 subjectId, dateFormat.format(now).replace("-", ""), now);
-        String date = slot.substring(0,4) + "-" + slot.substring(4,6) + "-" + slot.substring(6,8);
+        String date = AttendanceRecorder.storageDay(slot);
         String time = timeFormat.format(now);
         // Preserve legacy UUIDs for the first class and separate additional shifts.
         String key = "attendance:" + studentId.length() + ":" + studentId + subjectId + ":" + date + slot.substring(8);
@@ -153,9 +151,10 @@ public final class ServerFaceRequest extends AndroidViewModel {
                 response -> checkinError(response, studentId),
                 null, response -> {
                     if (response == null || !response.consistentWith(studentId, subjectId)) return null;
-                    String originalDate = isoDate(response.getCheckinDate());
+                    String rawDate = response.getCheckinDate();
+                    String originalDate = isoDate(rawDate);
                     String originalTime = response.getCheckinTime();
-                    if (!response.isDuplicate() && originalDate == null && originalTime == null) {
+                    if (!response.isDuplicate() && rawDate == null && originalTime == null) {
                         // Legacy matched-only replies have no server receipt.
                         return new State(Phase.SUCCESS, CHECKIN_SUCCESS, studentId, time, AttendanceRecorder.displayDay(slot));
                     }
