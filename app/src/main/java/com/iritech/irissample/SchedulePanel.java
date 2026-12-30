@@ -86,14 +86,9 @@ final class SchedulePanel {
                         button = link;
                     }
                     if (!eligible.contains(row.course.id)) {
-                        button.setEnabled(false);
                         TextView action = button.findViewById(R.id.homeAction);
                         if (action != null) action.setText("Thêm sinh viên trong Môn học");
                         else if (button instanceof TextView) ((TextView) button).append("\nChưa có sinh viên");
-                        openNext = false;
-                        shown++;
-                        if (!full && shown == 3) break;
-                        continue;
                     }
                     button.setOnClickListener(v->{if(navigating||!repository.authorized())return;navigating=true;int navigationEpoch=epoch;
                         // Re-read at tap time: assignment/semester/timetable may have changed since rendering.
@@ -102,12 +97,7 @@ final class SchedulePanel {
                             boolean accepted=valid;handler.post(()->{if(navigationEpoch!=epoch)return;if(active&&accepted&&repository.authorized())
                                 try {
                                     Intent target = SmartScheduleRepository.destination(parent.getContext(), row.course.id);
-                                    if (!AttendanceRoster.requireStudents(parent.getContext(), row.course.id)) {
-                                        navigating = false;
-                                        refresh();
-                                        return;
-                                    }
-                                    if (!full && nearlyTime(row)) target.putExtra(
+                                    if (!full && nearlyTime(row) && eligible.contains(row.course.id)) target.putExtra(
                                             StudentListActivity.EXTRA_QUICK_FILTER, StudentListActivity.QUICK_NOT_ATTENDED);
                                     navigate.open(target);
                                 }catch(SecurityException ignored){navigating=false;}
@@ -119,7 +109,7 @@ final class SchedulePanel {
                     });
                     if (openNext) {
                         openNext = false;
-                        if (nearlyTime(row)) button.performClick();
+                        if (nearlyTime(row) && eligible.contains(row.course.id)) button.performClick();
                     }
                     shown++;if(!full&&shown==3)break;
                 }
