@@ -146,6 +146,34 @@
                         android:layout_marginTop="20dp"
                         android:text="Đăng nhập" />
 
+                    <LinearLayout
+                        android:id="@+id/loginSyncProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:visibility="gone">
+
+                        <ProgressBar
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:indeterminate="true"
+                            android:indeterminateTint="@color/colorPrimaryDark" />
+
+                        <TextView
+                            android:id="@+id/textLoginSyncProgress"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:text="Đang đồng bộ dữ liệu…"
+                            android:textColor="@color/colorPrimaryDark"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
                     <LinearLayout android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

@@ -327,14 +327,29 @@ public class ServerSettingsActivity extends AppCompatActivity {
 
     private LiveData<WorkInfo> manualSyncWork;
 
+    private void setManualSyncProgress(boolean visible, String message, TextView status) {
+        View progress = findViewById(R.id.serverSyncProgress);
+        TextView progressText = findViewById(R.id.txtServerSyncProgress);
+        if (progress != null) {
+            progress.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        if (progressText != null && message != null) {
+            progressText.setText(message);
+        }
+        if (status != null) {
+            status.setVisibility(visible ? View.GONE : View.VISIBLE);
+        }
+    }
+
     private void observeSyncStatus(UUID workId, Button button, TextView status) {
         if (manualSyncWork != null) manualSyncWork.removeObservers(this);
         button.setEnabled(false);
-        status.setText("Đang chờ đồng bộ...");
+        setManualSyncProgress(true, "Đang đồng bộ dữ liệu…", status);
         manualSyncWork = WorkManager.getInstance(this).getWorkInfoByIdLiveData(workId);
         manualSyncWork.observe(this, work -> {
             if (work == null) {
                 button.setEnabled(true);
+                setManualSyncProgress(false, null, status);
                 status.setText("Không tìm thấy yêu cầu đồng bộ.");
                 getPreferences(MODE_PRIVATE).edit().remove("manual_sync_id").apply();
                 return;
@@ -342,22 +357,24 @@ public class ServerSettingsActivity extends AppCompatActivity {
             button.setEnabled(work.getState().isFinished());
             switch (work.getState()) {
                 case ENQUEUED:
-                    status.setText(work.getRunAttemptCount() > 0
-                            ? "Đang chờ lượt đồng bộ tiếp theo..." : "Đang chờ đồng bộ...");
+                    setManualSyncProgress(true, work.getRunAttemptCount() > 0
+                            ? "Đang chờ lượt đồng bộ tiếp theo…" : "Đang đồng bộ dữ liệu…", status);
                     break;
                 case BLOCKED:
-                    status.setText("Đang chờ lượt đồng bộ trước đó...");
+                    setManualSyncProgress(true, "Đang chờ lượt đồng bộ trước đó…", status);
                     break;
                 case RUNNING:
-                    status.setText("Đang đồng bộ...");
+                    setManualSyncProgress(true, "Đang đồng bộ dữ liệu…", status);
                     break;
                 case SUCCEEDED:
                 case FAILED:
+                    setManualSyncProgress(false, null, status);
                     String message = work.getOutputData().getString(SyncWorker.OUTPUT_MESSAGE);
                     status.setText(message != null ? message : work.getState() == WorkInfo.State.SUCCEEDED
                             ? "Đồng bộ thành công." : "Đồng bộ thất bại.");
                     break;
                 case CANCELLED:
+                    setManualSyncProgress(false, null, status);
                     status.setText("Yêu cầu đồng bộ đã bị hủy.");
                     break;
             }
