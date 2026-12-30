@@ -140,6 +140,34 @@
                 android:layout_height="wrap_content"
                 android:text="Đồng bộ ngay" />
 
+            <LinearLayout
+                android:id="@+id/serverSyncProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/colorPrimaryDark" />
+
+                <TextView
+                    android:id="@+id/txtServerSyncProgress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:text="Đang đồng bộ dữ liệu…"
+                    android:textColor="@color/colorPrimaryDark"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/txtSyncStatus"
                 android:layout_width="match_parent"

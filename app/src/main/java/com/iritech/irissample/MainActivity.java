@@ -987,13 +987,20 @@ public class MainActivity extends AppCompatActivity {
         if (stage == LogoutTask.Stage.EXIT || stage == LogoutTask.Stage.SYNC) {
             if (logoutDialog == null) {
                 int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+                int spinnerSize = Math.round(22 * getResources().getDisplayMetrics().density);
+                int gap = Math.round(10 * getResources().getDisplayMetrics().density);
+                int primaryDark = ContextCompat.getColor(this, R.color.colorPrimaryDark);
                 android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setGravity(android.view.Gravity.CENTER);
                 row.setPadding(pad, pad, pad, pad);
-                row.addView(new android.widget.ProgressBar(this), pad * 2, pad * 2);
+                android.widget.ProgressBar spinner = new android.widget.ProgressBar(this);
+                spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(primaryDark));
+                row.addView(spinner, spinnerSize, spinnerSize);
                 logoutText = new android.widget.TextView(this);
-                logoutText.setPaddingRelative(pad, 0, 0, 0);
-                logoutText.setTextSize(16);
+                logoutText.setPaddingRelative(gap, 0, 0, 0);
+                logoutText.setTextSize(15);
+                logoutText.setTextColor(primaryDark);
+                logoutText.setTypeface(logoutText.getTypeface(), android.graphics.Typeface.BOLD);
                 logoutText.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 row.addView(logoutText);
                 logoutDialog = new AlertDialog.Builder(this).setView(row).setCancelable(false).show();

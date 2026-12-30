@@ -44,6 +44,8 @@ public class LoginActivity extends AppCompatActivity {
     private Button    buttonRegister;
     private TextView  textViewError;
     private TextView  textViewForgotPassword;
+    private View      loginSyncProgress;
+    private TextView  textLoginSyncProgress;
 
     private DatabaseHelper dbHelper;
     private volatile int serverLoginAttempt;
@@ -144,6 +146,8 @@ protected void onCreate(Bundle savedInstanceState) {
         buttonRegister       = findViewById(R.id.buttonRegister);
         textViewError        = findViewById(R.id.textViewError);
         textViewForgotPassword = findViewById(R.id.textViewForgotPassword);
+        loginSyncProgress    = findViewById(R.id.loginSyncProgress);
+        textLoginSyncProgress = findViewById(R.id.textLoginSyncProgress);
 
         showDataSource();
         handleDeepLink(getIntent());
@@ -956,6 +960,7 @@ protected void onCreate(Bundle savedInstanceState) {
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             runOnUiThread(() -> {
                 if (!isCurrentServerAttempt(attempt)) return;
+                setLoginSyncProgress(false, null);
                 buttonLogin.setEnabled(true);
                 buttonLogin.setText("Đăng nhập");
                 // Scheduling is best effort after authentication, never a reason to lose a valid login.
@@ -1002,7 +1007,7 @@ protected void onCreate(Bundle savedInstanceState) {
                 repository.discard();
                 pendingServerRepository = null;
                 editTextPassword.setText("");
-                buttonLogin.setText("Đang tải môn học và sinh viên...");
+                setLoginSyncProgress(true, "Đang đồng bộ dữ liệu…");
                 preloadServerDataThenOpenMain(attempt);
             });
         }, "server-session-login").start();
@@ -1076,11 +1081,28 @@ protected void onCreate(Bundle savedInstanceState) {
         });
     }
 
+    private void setLoginSyncProgress(boolean visible, String message) {
+        if (loginSyncProgress != null) {
+            loginSyncProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        if (textLoginSyncProgress != null && message != null) {
+            textLoginSyncProgress.setText(message);
+        }
+        if (buttonLogin != null) {
+            buttonLogin.setVisibility(visible ? View.GONE : View.VISIBLE);
+        }
+        if (buttonServerSettings != null) {
+            buttonServerSettings.setEnabled(!visible);
+            buttonServerSettings.setAlpha(visible ? 0.55f : 1f);
+        }
+    }
+
     private void serverLoginError(int attempt, String message) {
         if (!isCurrentServerAttempt(attempt)) return;
         pendingServerFace = null;
         if (pendingServerRepository != null) pendingServerRepository.discard();
         pendingServerRepository = null;
+        setLoginSyncProgress(false, null);
         buttonLogin.setEnabled(true);
         buttonLogin.setText("Đăng nhập");
         editTextPassword.setText("");
