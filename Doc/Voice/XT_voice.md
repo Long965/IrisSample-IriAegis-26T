@@ -64,6 +64,4 @@ Giọng nói mỗi người mang đặc trưng sinh học riêng biệt từ c�
 | **Chính chủ đọc đúng câu** | `"xin chào u tê hát"` | `99.49%` | `71.54%` | **PASS** (Đạt cả 3 tầng) |
 | **Người khác đọc đúng câu** | `"xin chào u tê hát"` | `> 95%` | `-5.05%` | **FAIL** (Bị CAM++ chặn) |
 | **Chính chủ đọc sai câu lệnh** | `""` / `"xin chào"` | *(Bỏ qua)* | *(Bỏ qua)* | **FAIL** (Bị Vosk chặn ngay) |
-| **Giọng tạo bằng AI / TTS** | `"xin chào u tê hát"` | `1.19% – 54.45%` | *(Bỏ qua)* | **FAIL** (Bị AASIST-L chặn) |
-
----
+| **Giọng tạo bằng AI / TTS** | `"xin chào u tê hát"` | `1.19% – 54.45%` | *(Bỏ qua)* | **FAIL** (Bị AASIST-L
