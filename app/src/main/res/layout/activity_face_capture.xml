@@ -14,7 +14,62 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/layoutBottom" />
 
-    <!-- Overlay chớp sáng màu trắng để kiểm tra phản chiếu ánh sáng (Screen Flash Challenge) -->
+    <!-- Giao diện xác thực bằng giọng nói (ẩn mặc định) -->
+    <LinearLayout
+        android:id="@+id/layoutVoiceContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp"
+        android:background="#121826"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layoutBottom">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🎙️"
+            android:textSize="64sp"
+            android:layout_marginBottom="16dp"/>
+
+        <TextView
+            android:id="@+id/tvVoiceHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Nhấn nút bên dưới và đọc rõ:\n&quot;Xin chào UTH&quot;"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:gravity="center"
+            android:layout_marginBottom="24dp"/>
+
+        <Button
+            android:id="@+id/btnStartVoice"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🎤 Bắt đầu nói"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:backgroundTint="#26A69A"
+            android:textColor="@android:color/white"/>
+    </LinearLayout>
+
+    <!-- Nút chuyển đổi Camera <-> Âm thanh -->
+    <Button
+        android:id="@+id/btnSwitchAuthMode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="🎙️ Dùng Giọng nói"
+        android:textSize="13sp"
+        android:backgroundTint="#CC1E293B"
+        android:textColor="#FFFFFF"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"/>
+
+    <!-- Overlay chớp sáng -->
     <View
         android:id="@+id/vFlashOverlay"
         android:layout_width="match_parent"

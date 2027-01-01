@@ -62,7 +62,7 @@ haar_face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_f
 
 # Lưu phiên Challenge Token dùng 1 lần (Lớp 3: Chống Postman / Replay Attack)
 ACTIVE_CHALLENGES: Dict[str, Dict[str, Any]] = {}
-CHALLENGE_TTL_SECONDS = 65  # Khớp timeout 45s + thời gian nháy Flash khi test
+CHALLENGE_TTL_SECONDS = 35  # Thời gian hết hạn của token xác thực
 
 
 # ==================== CƠ SỞ DỮ LIỆU SQLITE (attendance.db) ====================

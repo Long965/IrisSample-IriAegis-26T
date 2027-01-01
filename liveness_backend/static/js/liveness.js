@@ -24,7 +24,7 @@ const MAX_FRAME_PITCH_ROLL_DELTA = 25.0;
 const MAX_FRAME_YAW_DELTA_NORMAL = 35.0;
 const MIN_3D_PERSPECTIVE_VARIANCE = 0.015;
 const MIN_NOSE_PARALLAX_VARIANCE = 0.05;
-const DEFAULT_TIMEOUT_MS = 45000;           // điều chỉnh 25 -> 45 test
+const DEFAULT_TIMEOUT_MS = 25000;
 
 let currentState = State.IDLE;
 let timeoutTimer = null;
@@ -462,12 +462,12 @@ async function triggerEdgeFlashChallenge() {
 
     // 2. Nháy viền ĐỎ (#FF0000), giữa mặt trong suốt
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-red";
-    await new Promise(r => setTimeout(r, 4500)); // Thời gian test bạn đang đặt
+    await new Promise(r => setTimeout(r, 350));
     const redBlob = await captureWebcamBlob();
 
     // 3. Nháy viền XANH DƯƠNG (#0000FF), giữa mặt trong suốt
     faceOvalRing.className = "w-56 h-72 rounded-[50%] border-4 flashing-blue";
-    await new Promise(r => setTimeout(r, 4500)); // Thời gian test bạn đang đặt
+    await new Promise(r => setTimeout(r, 350));
     const blueBlob = await captureWebcamBlob();
 
     // Trả về màu mặc định

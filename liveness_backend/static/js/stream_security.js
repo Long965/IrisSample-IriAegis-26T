@@ -10,8 +10,6 @@ const VIRTUAL_CAM_KEYWORDS = [
 ];
 
 function checkWebStreamSecurity(mediaStream) {
-    // return { isSafe: true, reason: "Tạm tắt để test" };
-
     // Lớp 1: Kiểm tra luồng & tên thiết bị Camera ảo / Capture Card
     if (!mediaStream) {
         return { isSafe: false, reason: "Không tìm thấy luồng Camera hợp lệ." };
@@ -23,16 +21,15 @@ function checkWebStreamSecurity(mediaStream) {
 
     const track = videoTracks[0];
     const label = (track.label || "").toLowerCase();
-/*
+
     for (const kw of VIRTUAL_CAM_KEYWORDS) {
         if (label.includes(kw)) {
             return {
                 isSafe: false,
-                reason: `Phát hiện Camera ảo / Thiết bị thu hình!`
+                reason: `Phát hiện Camera ảo / Thiết bị thu hình (${kw})!`
             };
         }
     }
-*/
     const settings = track.getSettings ? track.getSettings() : {};
     if (!settings.deviceId) {
         return { isSafe: false, reason: "Nguồn Camera không có định danh phần cứng hợp lệ." };

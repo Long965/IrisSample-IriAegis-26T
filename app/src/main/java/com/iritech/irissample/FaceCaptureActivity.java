@@ -18,6 +18,9 @@ import android.hardware.Camera;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Log;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -44,6 +47,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,6 +57,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     private static final String TAG = "FaceCaptureActivity";
     private static final int REQUEST_CAMERA_PERMISSION = 100;
+    private static final int REQUEST_AUDIO_PERMISSION  = 101;
 
     // ── Extras truyền vào ──────────────────────────────────────────────────────
     public static final String EXTRA_STUDENT_ID     = "student_id";
@@ -76,7 +81,13 @@ public class FaceCaptureActivity extends AppCompatActivity
     private Button          btnCapture;
     private Button          btnCancel;
     private View            vFlashOverlay;
-    private FaceOverlayView faceOverlayView; // Lớp phủ khung hình dáng khuôn mặt người
+    private FaceOverlayView faceOverlayView;
+
+    // Views cho chế độ Giọng nói
+    private View     layoutVoiceContainer;
+    private TextView tvVoiceHint;
+    private Button   btnStartVoice;
+    private Button   btnSwitchAuthMode;
 
     // ── Camera & AI ───────────────────────────────────────────────────────────
     private Camera                    camera;
@@ -88,13 +99,18 @@ public class FaceCaptureActivity extends AppCompatActivity
     private SpoofObjectDetectorHelper spoofObjectDetector;
     private ExecutorService           objectDetectorExecutor;
 
+    // ── Giọng nói (SpeechRecognizer + ONNX Speaker Verification) ──────────────
+    private boolean          isVoiceMode = false;
+    private boolean          isCommandVerified = false;
+    private SpeechRecognizer speechRecognizer;
+    private VoiceAuthHelper  voiceAuthHelper;
+
     // ── Trạng thái nhận diện vật thể gian lận (Screen & Bezel Detection ~2.5 FPS) ──
     private volatile boolean isDetectingObject = false;
     private long lastObjectDetectTimeMs = 0L;
     private static final long OBJECT_DETECT_INTERVAL_MS = 400L;
 
     // ── Trạng thái Red/Blue Flash Challenge ───────────────────────────────────
-    // colorFlashPhase: 0=Wait/Off, 1=RED (#FF0000), 2=BLUE (#0000FF), 3=BASELINE (Trước khi nháy)
     private volatile boolean isContinuousFlashing = false;
     private volatile int colorFlashPhase = 0;
     private float[] rgbBaseline  = new float[]{0f, 0f, 0f};
@@ -104,8 +120,7 @@ public class FaceCaptureActivity extends AppCompatActivity
     private int redSampleCount   = 0;
     private int blueSampleCount  = 0;
 
-    // Lưu vị trí khuôn mặt ngay trước và trong khi nháy Flash để đo đúng vùng da mặt
-    private volatile Rect lastFaceBounds = null;
+    private volatile Rect  lastFaceBounds = null;
     private volatile float lastFaceEulerY = 0f;
     private volatile float lastFaceEulerX = 0f;
 
@@ -120,20 +135,20 @@ public class FaceCaptureActivity extends AppCompatActivity
     private static final int MAX_VERIFY_RETRIES_PER_LIVENESS = 3;
 
     // ── Dữ liệu từ Intent ─────────────────────────────────────────────────────
-    private String  entityId;           // student_id hoặc admin_id
+    private String  entityId;
     private String  existingPhotoPath;
     private boolean isAutoCheckinMode = false;
-    private String  targetFolder;       // "students" hoặc "admins"
+    private String  targetFolder;
 
     // ── Timeout (chỉ dùng ở chế độ checkin) ──────────────────────────────────
     private final Handler timeoutHandler = new Handler(Looper.getMainLooper());
     private Runnable timeoutRunnable;
     private boolean  isTimeoutStarted = false;
 
-    // ==================== LỚP PHỦ HÌNH DÁNG KHUÔN MẶT NGƯỜI (FACE CONTOUR MASK) ====================
+    // ==================== LỚP PHỦ HÌNH DÁNG KHUÔN MẶT NGƯỜI ====================
 
     public static class FaceOverlayView extends View {
-        private static final int DEFAULT_MASK_COLOR = Color.parseColor("#B3000000"); // Nền đen mờ 70%
+        private static final int DEFAULT_MASK_COLOR = Color.parseColor("#B3000000");
 
         private Paint paintBackground;
         private Paint paintTransparent;
@@ -244,7 +259,6 @@ public class FaceCaptureActivity extends AppCompatActivity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_face_capture);
 
-        // Kiểm tra bảo mật môi trường (Emulator, Root, Hook/VCAM, Phần cứng Camera) trước khi mở Camera
         StreamSecurityHelper.SecurityCheckResult secResult = StreamSecurityHelper.checkEnvironment(this);
         if (!secResult.isSafe) {
             Toast.makeText(this, "❌ " + secResult.reason, Toast.LENGTH_LONG).show();
@@ -266,17 +280,31 @@ public class FaceCaptureActivity extends AppCompatActivity
             targetFolder = FOLDER_STUDENTS;
         }
 
-        surfaceView   = findViewById(R.id.surfaceView);
-        tvStatus      = findViewById(R.id.tvStatus);
-        btnCapture    = findViewById(R.id.btnCapture);
-        btnCancel     = findViewById(R.id.btnCancel);
-        vFlashOverlay = findViewById(R.id.vFlashOverlay);
+        surfaceView          = findViewById(R.id.surfaceView);
+        tvStatus             = findViewById(R.id.tvStatus);
+        btnCapture           = findViewById(R.id.btnCapture);
+        btnCancel            = findViewById(R.id.btnCancel);
+        vFlashOverlay        = findViewById(R.id.vFlashOverlay);
+        layoutVoiceContainer = findViewById(R.id.layoutVoiceContainer);
+        tvVoiceHint          = findViewById(R.id.tvVoiceHint);
+        btnStartVoice        = findViewById(R.id.btnStartVoice);
+        btnSwitchAuthMode    = findViewById(R.id.btnSwitchAuthMode);
+
+        btnSwitchAuthMode.setOnClickListener(v -> toggleAuthMode());
+        btnStartVoice.setOnClickListener(v -> startVoiceFlow());
+        btnStartVoice.setOnLongClickListener(v -> {
+            File voiceFile = getVoiceTemplateFile();
+            if (voiceFile.exists() && voiceFile.delete()) {
+                Toast.makeText(this, "Đã xóa giọng mẫu cũ! Nhấn lại để đăng ký mới.", Toast.LENGTH_SHORT).show();
+                enterVoiceMode();
+            }
+            return true;
+        });
 
         if (vFlashOverlay != null) {
             vFlashOverlay.setVisibility(View.GONE);
         }
 
-        // Khởi tạo và gắn lớp phủ khung mặt người ngay trên SurfaceView
         faceOverlayView = new FaceOverlayView(this);
         faceOverlayView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         if (surfaceView != null && surfaceView.getParent() instanceof ViewGroup) {
@@ -290,6 +318,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         faceMatchHelper        = new FaceMatchHelper(this);
         antiSpoofHelper        = new AntiSpoofHelper(this);
         spoofObjectDetector    = new SpoofObjectDetectorHelper(this);
+        voiceAuthHelper        = new VoiceAuthHelper(this);
         backgroundExecutor     = Executors.newSingleThreadExecutor();
         objectDetectorExecutor = Executors.newSingleThreadExecutor();
 
@@ -423,10 +452,15 @@ public class FaceCaptureActivity extends AppCompatActivity
         if (livenessLogic          != null) livenessLogic.reset();
         if (antiSpoofHelper        != null) antiSpoofHelper.close();
         if (spoofObjectDetector    != null) spoofObjectDetector.close();
+        if (voiceAuthHelper        != null) voiceAuthHelper.close();
         if (faceDetector           != null) faceDetector.close();
         if (faceMatchHelper        != null) faceMatchHelper.close();
         if (backgroundExecutor     != null) backgroundExecutor.shutdown();
         if (objectDetectorExecutor != null) objectDetectorExecutor.shutdown();
+        if (speechRecognizer != null) {
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
         super.onDestroy();
     }
 
@@ -460,7 +494,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         isTimeoutStarted = false;
     }
 
-    // ==================== QUYỀN CAMERA ====================
+    // ==================== QUYỀN CAMERA & MICRO ====================
 
     private void checkCameraPermission() {
         if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
@@ -481,6 +515,13 @@ public class FaceCaptureActivity extends AppCompatActivity
             } else {
                 Toast.makeText(this, "Ứng dụng cần quyền truy cập Camera", Toast.LENGTH_SHORT).show();
                 finish();
+            }
+        }
+        if (requestCode == REQUEST_AUDIO_PERMISSION) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                enterVoiceMode();
+            } else {
+                Toast.makeText(this, "Ứng dụng cần quyền Micro để xác thực giọng nói", Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -590,7 +631,7 @@ public class FaceCaptureActivity extends AppCompatActivity
             setWindowBrightnessMax();
 
             isContinuousFlashing = true;
-            colorFlashPhase = 3; // Baseline
+            colorFlashPhase = 3;
             rgbBaseline  = new float[]{0f, 0f, 0f};
             rgbRedFlash  = new float[]{0f, 0f, 0f};
             rgbBlueFlash = new float[]{0f, 0f, 0f};
@@ -604,7 +645,6 @@ public class FaceCaptureActivity extends AppCompatActivity
 
             lockCameraAutoExposureAndWhiteBalance(true);
 
-            // Dùng chung flashHandler để có thể hủy sạch mọi callback khi stopContinuousColorFlash() được gọi
             flashHandler.postDelayed(() -> {
                 if (!isContinuousFlashing) return;
                 colorFlashPhase = 0;
@@ -832,7 +872,7 @@ public class FaceCaptureActivity extends AppCompatActivity
         return isCenterInside && isInsideX && isInsideY && isProperSize;
     }
 
-    // ==================== PHÁT HIỆN VẬT THỂ GIAN LẬN (SCREEN & BEZEL DETECTION) ====================
+    // ==================== PHÁT HIỆN VẬT THỂ GIAN LẬN ====================
 
     private void scheduleSpoofObjectDetection(byte[] nv21Data, Camera cam) {
         if (spoofObjectDetector == null || !spoofObjectDetector.isModelLoaded()) return;
@@ -893,7 +933,6 @@ public class FaceCaptureActivity extends AppCompatActivity
     public void onPreviewFrame(byte[] data, Camera camera) {
         if (!isAutoCheckinMode || !isSafeToCapture) return;
 
-        // Lấy mẫu RGB vùng lõi da mặt theo 3 pha: Baseline (3), ĐỎ (1), XANH DƯƠNG (2)
         if (isContinuousFlashing) {
             try {
                 Camera.Size size = camera.getParameters().getPreviewSize();
@@ -922,9 +961,6 @@ public class FaceCaptureActivity extends AppCompatActivity
             }
             return;
         }
-
-        // Chạy song song bộ phát hiện thiết bị điện tử ở tần suất thấp (~2.5 FPS)
-      //  scheduleSpoofObjectDetection(data, camera);
 
         if (isProcessingFrame) return;
         isProcessingFrame = true;
@@ -1018,13 +1054,11 @@ public class FaceCaptureActivity extends AppCompatActivity
                                 Rect bounds = detectedFace.getBoundingBox();
                                 int mirroredLeft = rotatedBitmap.getWidth() - bounds.right;
 
-                                // 1. Tight Crop (1.0x) cho MobileFaceNet
                                 int tx = Math.max(0, mirroredLeft);
                                 int ty = Math.max(0, bounds.top);
                                 int tw = Math.min(bounds.width(),  rotatedBitmap.getWidth()  - tx);
                                 int th = Math.min(bounds.height(), rotatedBitmap.getHeight() - ty);
 
-                                // 2. Expanded Crop (2.7x) cho MiniVision AI Anti-Spoofing
                                 int centerX = rotatedBitmap.getWidth() - bounds.centerX();
                                 int centerY = bounds.centerY();
                                 int maxDim  = (int) (Math.max(bounds.width(), bounds.height()) * 2.7f / 2.0f);
@@ -1061,7 +1095,6 @@ public class FaceCaptureActivity extends AppCompatActivity
     }
 
     private void verifyFaceAuto(Bitmap tightFaceCrop, Bitmap expandedFaceCrop) {
-        // Bước 1: Passive Liveness AI (MiniVision Anti-Spoofing)
         if (antiSpoofHelper != null && antiSpoofHelper.isModelLoaded()) {
             AntiSpoofHelper.AntiSpoofResult spoofResult = antiSpoofHelper.classifyFace(expandedFaceCrop);
             expandedFaceCrop.recycle();
@@ -1080,7 +1113,6 @@ public class FaceCaptureActivity extends AppCompatActivity
             expandedFaceCrop.recycle();
         }
 
-        // Bước 2: So khớp khuôn mặt (MobileFaceNet)
         if (existingPhotoPath == null || !new File(existingPhotoPath).exists()) {
             tightFaceCrop.recycle();
             isProcessingFrame = false;
@@ -1411,7 +1443,7 @@ public class FaceCaptureActivity extends AppCompatActivity
 
     @Override
     public void surfaceCreated(@NonNull SurfaceHolder holder) {
-        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
+        if (!isVoiceMode && ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
                 == PackageManager.PERMISSION_GRANTED) {
             startCamera();
         }
@@ -1446,4 +1478,174 @@ public class FaceCaptureActivity extends AppCompatActivity
             camera = null;
         }
     }
+
+    // ==================== XÁC THỰC GIỌNG NÓI ("XIN CHÀO UTH" + ONNX CAM++) ====================
+
+    private File getVoiceTemplateFile() {
+        String id = (entityId != null && !entityId.isEmpty()) ? entityId : "default";
+        return new File(getTargetDir(), "voice_" + id + ".dat");
+    }
+
+    private void toggleAuthMode() {
+        if (!isVoiceMode) {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this,
+                        new String[]{android.Manifest.permission.RECORD_AUDIO},
+                        REQUEST_AUDIO_PERMISSION);
+                return;
+            }
+            enterVoiceMode();
+        } else {
+            exitVoiceMode();
+        }
+    }
+
+    private void enterVoiceMode() {
+        isVoiceMode = true;
+        isCommandVerified = false;
+        stopTimeout();
+        stopContinuousColorFlash();
+        releaseCamera();
+
+        surfaceView.setVisibility(View.GONE);
+        if (faceOverlayView != null) faceOverlayView.setVisibility(View.GONE);
+        layoutVoiceContainer.setVisibility(View.VISIBLE);
+        btnSwitchAuthMode.setText("📷 Dùng Camera");
+
+        boolean hasVoiceTemplate = getVoiceTemplateFile().exists();
+        if (!isAutoCheckinMode || !hasVoiceTemplate) {
+            tvVoiceHint.setText("Chưa có giọng mẫu.\nNhấn nút và đọc rõ: \"Xin chào UTH\" (2.5 giây) để đăng ký.");
+            btnStartVoice.setText("🎙️ Đăng ký giọng mẫu");
+            tvStatus.setText("Chế độ đăng ký giọng nói");
+        } else {
+            tvVoiceHint.setText("Bước 1/2: Nhấn nút và đọc rõ:\n\"Xin chào UTH\"");
+            btnStartVoice.setText("🎤 Bắt đầu xác thực");
+            tvStatus.setText("Sẵn sàng xác thực bằng giọng nói");
+        }
+    }
+
+    private void exitVoiceMode() {
+        isVoiceMode = false;
+        isCommandVerified = false;
+        if (speechRecognizer != null) {
+            speechRecognizer.stopListening();
+            speechRecognizer.cancel();
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
+        layoutVoiceContainer.setVisibility(View.GONE);
+        surfaceView.setVisibility(View.VISIBLE);
+        if (faceOverlayView != null) faceOverlayView.setVisibility(View.VISIBLE);
+        btnSwitchAuthMode.setText("🎙️ Dùng Giọng nói");
+
+        if (isAutoCheckinMode && livenessLogic != null) {
+            livenessLogic.start();
+        }
+    }
+
+    private void enrollVoiceTemplate(File voiceFile) {
+        btnStartVoice.setEnabled(false);
+        tvStatus.setText("🔴 Đang ghi âm giọng mẫu... Hãy đọc: \"Xin chào UTH\"");
+        backgroundExecutor.execute(() -> {
+            short[] pcm = VoiceAuthHelper.recordAudioPcm(4000);
+            float[] emb = voiceAuthHelper.extractVoiceEmbedding(pcm);
+            runOnUiThread(() -> {
+                btnStartVoice.setEnabled(true);
+                if (emb == null) {
+                    tvStatus.setText("❌ Không thu được giọng nói rõ! Vui lòng nói to hơn và thử lại.");
+                    return;
+                }
+                if (VoiceAuthHelper.saveVoiceEmbedding(voiceFile, emb)) {
+                    isCommandVerified = false;
+                    tvStatus.setText("✅ Đã lưu giọng mẫu! Giờ bạn có thể bấm để xác thực.");
+                    tvVoiceHint.setText("Bước 1/2: Nhấn nút và đọc rõ:\n\"Xin chào UTH\"");
+                    btnStartVoice.setText("🎤 Bắt đầu xác thực");
+                } else {
+                    tvStatus.setText("❌ Lỗi lưu file giọng mẫu!");
+                }
+            });
+        });
+    }
+
+    private void startVoiceFlow() {
+        File voiceFile = getVoiceTemplateFile();
+        if (!isAutoCheckinMode || !voiceFile.exists()) {
+            enrollVoiceTemplate(voiceFile);
+        } else {
+            verifyVoiceOneShot();
+        }
+    }
+
+    private void verifyVoiceOneShot() {
+        if (!voiceAuthHelper.isVoskLoaded()) {
+            tvStatus.setText("Bộ nhận diện giọng nói");
+            return;
+        }
+
+        btnStartVoice.setEnabled(false);
+        tvVoiceHint.setText("Đang thu âm \nHãy đọc rõ: \"Xin chào UTH\"");
+        tvStatus.setText("Đang ghi âm xác thực...");
+
+        backgroundExecutor.execute(() -> {
+            // 1. Thu âm ĐÚNG 1 LẦN duy nhất
+            short[] pcm = VoiceAuthHelper.recordAudioPcm(4000);
+            if (pcm == null) {
+                runOnUiThread(() -> {
+                    btnStartVoice.setEnabled(true);
+                    tvStatus.setText("Lỗi thu âm Micro! Vui lòng thử lại.");
+                });
+                return;
+            }
+
+            // 2. Kiểm tra câu lệnh "Xin chào UTH" bằng Vosk trên chính mảng pcm đó
+            String recognizedText = voiceAuthHelper.recognizeSpeechFromPcm(pcm);
+            if (!VoiceAuthHelper.isCommandMatched(recognizedText)) {
+                runOnUiThread(() -> {
+                    btnStartVoice.setEnabled(true);
+                    tvStatus.setText("Sai câu lệnh (Nghe được: \"" + recognizedText + "\"). Hãy đọc \"Xin chào UTH\"!");
+                    tvVoiceHint.setText("Nhấn nút bên dưới và đọc rõ:\n\"Xin chào UTH\"");
+                });
+                return;
+            }
+
+            // 2.5. Kiểm tra chống giả mạo âm thanh (Ghi âm phát lại / AI / MP3)
+            if (voiceAuthHelper.isAntiSpoofLoaded()) {
+                float realProb = voiceAuthHelper.checkAudioAntiSpoof(pcm);
+                if (realProb >= 0f && realProb < VoiceAuthHelper.ANTISPOOF_REAL_THRESHOLD) {
+                    runOnUiThread(() -> {
+                        btnStartVoice.setEnabled(true);
+                        float fakeProb = (1.0f - realProb) * 100f;
+                        tvStatus.setText(String.format("Phát hiện âm thanh giả mạo (Fake: %.1f%%)", fakeProb));
+                        tvVoiceHint.setText("Vui lòng nói trực tiếp vào Micro:\n\"Xin chào UTH\"");
+                    });
+                    return;
+                }
+            }
+
+            // 3. Kiểm tra chính chủ bằng ONNX CAM++ trên CÙNG mảng pcm đó
+            float[] refEmb = VoiceAuthHelper.loadVoiceEmbedding(getVoiceTemplateFile());
+            float[] curEmb = voiceAuthHelper.extractVoiceEmbedding(pcm);
+            float sim = VoiceAuthHelper.cosineSimilarity(refEmb, curEmb);
+            Log.d(TAG, String.format("OneShot Voice -> text=\"%s\", Similarity=%.4f (threshold=%.2f)",
+                    recognizedText, sim, VoiceAuthHelper.VOICE_MATCH_THRESHOLD));
+
+            runOnUiThread(() -> {
+                btnStartVoice.setEnabled(true);
+                if (curEmb != null && sim >= VoiceAuthHelper.VOICE_MATCH_THRESHOLD) {
+                    tvStatus.setText(String.format("Xác thực thành công! (Độ khớp: %.1f%%)", sim * 100f));
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        Intent result = new Intent();
+                        result.putExtra(RESULT_FACE_MATCHED, true);
+                        setResult(RESULT_OK, result);
+                        finish();
+                    }, 900);
+                } else {
+                    tvStatus.setText(String.format("không khớp chính chủ! (%.1f%%)", sim * 100f));
+                    tvVoiceHint.setText("Nhấn nút bên dưới và đọc rõ:\n\"Xin chào UTH\"");
+                }
+            });
+        });
+    }
+
 }
