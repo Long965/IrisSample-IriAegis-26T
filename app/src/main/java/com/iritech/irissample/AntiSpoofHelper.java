@@ -152,7 +152,7 @@ public class AntiSpoofHelper {
             // 1. Resize ảnh về chuẩn đầu vào của mô hình
             Bitmap scaledBitmap = Bitmap.createScaledBitmap(faceBitmap, inputWidth, inputHeight, true);
 
-            // 2. Chuyển đổi Bitmap sang ByteBuffer với chuẩn hóa [-1.0, 1.0]
+            // 2. Chuyển đổi Bitmap sang ByteBuffer (BGR [0.0f, 255.0f])
             ByteBuffer imgData = ByteBuffer.allocateDirect(1 * 3 * inputHeight * inputWidth * 4);
             imgData.order(ByteOrder.nativeOrder());
             imgData.rewind();
@@ -191,9 +191,11 @@ public class AntiSpoofHelper {
             // 4. Run Inference
             tflite.run(imgData, outputScores);
 
-            // 5. Áp dụng Softmax
-            float[] probs = softmax(outputScores[0]);
-            Log.d(TAG, "Raw Logits: " + Arrays.toString(outputScores[0]) + " -> Probs: " + Arrays.toString(probs));
+            // 5. Tránh double-softmax: chỉ chạy softmax nếu đầu ra là raw logits
+            float[] probs = isAlreadyProbabilities(outputScores[0])
+                    ? outputScores[0]
+                    : softmax(outputScores[0]);
+            Log.d(TAG, "Raw Output: " + Arrays.toString(outputScores[0]) + " -> Probs: " + Arrays.toString(probs));
 
             float realScore;
             float spoofScore;
@@ -217,6 +219,19 @@ public class AntiSpoofHelper {
             Log.e(TAG, "Lỗi phân tích MiniVision TFLite: " + e.getMessage(), e);
             return new AntiSpoofResult(false, 0.0f, 1.0f);
         }
+    }
+
+    /**
+     * Kiểm tra đầu ra của model đã qua Softmax sẵn chưa (tất cả phần tử trong [0, 1] và tổng xấp xỉ 1.0).
+     */
+    private boolean isAlreadyProbabilities(float[] values) {
+        if (values == null || values.length == 0) return false;
+        float sum = 0.0f;
+        for (float v : values) {
+            if (v < -1e-4f || v > 1.0f + 1e-4f) return false;
+            sum += v;
+        }
+        return Math.abs(sum - 1.0f) < 1e-2f;
     }
 
     private float[] softmax(float[] logits) {

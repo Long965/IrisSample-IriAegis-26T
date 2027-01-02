@@ -44,8 +44,8 @@ class AntiSpoofResult:
     is_real: bool
     real_score: float
     spoof_score: float
-    raw_logits: Optional[List[float]] = None
-    probs: Optional[List[float]] = None
+    raw_logits: Optional[list[float]] = None
+    probs: Optional[list[float]] = None
 
     def to_dict(self) -> dict:
         return {
@@ -66,8 +66,8 @@ class AntiSpoofHelper:
 
     MODEL_FILE = "minivision_anti_spoof.tflite"
 
-    # Ngưỡng xác suất đánh giá người thật (Cân bằng an toàn >= 0.35f)
-    REAL_THRESHOLD = 0.35
+    # Đồng bộ ngưỡng với AntiSpoofHelper.java (>= 0.50f là người thật)
+    REAL_THRESHOLD = 0.50
 
     def __init__(self, model_path: str):
         self._lock = threading.Lock()
@@ -129,6 +129,13 @@ class AntiSpoofHelper:
             logger.error("Lỗi đọc Tensor shape: %s", e)
 
     @staticmethod
+    def _is_already_probabilities(values: np.ndarray) -> bool:
+        return bool(
+            np.all((values >= -1e-4) & (values <= 1.0 + 1e-4))
+            and abs(float(np.sum(values)) - 1.0) < 1e-2
+        )
+
+    @staticmethod
     def _softmax(logits: np.ndarray) -> np.ndarray:
         logits = logits.astype(np.float32)
         mx = np.float32(np.max(logits))
@@ -165,9 +172,12 @@ class AntiSpoofHelper:
                 self.tflite.invoke()
                 output_scores = np.array(self.tflite.get_tensor(self._output_index)[0], dtype=np.float32)
 
-            # 5. Áp dụng Softmax
-            probs = self._softmax(output_scores)
-            logger.info("Raw Logits: %s -> Probs: %s", output_scores.tolist(), probs.tolist())
+            # 5. Chỉ áp dụng Softmax nếu đầu ra chưa phải xác suất (tránh double-softmax)
+            if self._is_already_probabilities(output_scores):
+                probs = output_scores
+            else:
+                probs = self._softmax(output_scores)
+            logger.info("Raw Output: %s -> Probs: %s", output_scores.tolist(), probs.tolist())
 
             if self.output_class_count == 3:
                 # Chuẩn MiniVision Silent-Face-Anti-Spoofing: Class 1 luôn là REAL PERSON (Người thật)
@@ -262,13 +272,13 @@ class FaceMatchHelper:
 
     @classmethod
     def compare_faces(cls, embedding1: Optional[np.ndarray], embedding2: Optional[np.ndarray]) -> Tuple[bool, Optional[float]]:
-        """So sánh Cosine Similarity; trả về (similarity > 0.75, similarity)."""
+        """So sánh Cosine Similarity; trả về (similarity > MATCH_THRESHOLD, similarity)."""
         if embedding1 is None or embedding2 is None:
             return False, None
         similarity = cls.cosine_similarity(embedding1, embedding2)
         logger.info("Độ tương đồng thực tế giữa 2 khuôn mặt: %s", similarity)
         if similarity is None or np.isnan(similarity):
-            return False, None  # Java: NaN > 0.75 == false
+            return False, None
         return bool(similarity > cls.MATCH_THRESHOLD), float(similarity)
 
 
